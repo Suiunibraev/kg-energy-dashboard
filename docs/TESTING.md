@@ -219,3 +219,15 @@ rewritten (review finding 3), so it should be re-checked in the re-run. Full rep
 - Large imports near 500 features or 5 MB; MultiPolygon splitting and CRS members in the browser (unit-tested only).
 - WebGL context loss and restore.
 - Performance with many fields.
+
+## 8. Phase 6 language checks (2026-12-18, branch `claude/phase6-i18n-1797612127`)
+
+| Check | Result |
+| --- | --- |
+| `npx vitest run` | **241 passed** (29 in `lib/i18n/__tests__/i18n.test.ts`) |
+| `npx tsc --noEmit`, `npx eslint .`, `npm run build` | clean |
+| `node e2e/i18n.e2e.mjs` (fixture backend + `next start`) | **11/11**: default and switching, persistence and `<html lang>`, Kyrgyz import with Ө Ү Ң, Russian details and byte-identical export, Kyrgyz analysis with chart summary and no names sent, data saver with decimal-comma input, keyboard, 15 width × language layouts, 200 % zoom, throttled network, 390 px analysis and consent |
+| `node e2e/field-analysis.e2e.mjs` | 6/6 |
+| `QA_NO_SHIM=1 node e2e/my-land.e2e.mjs` | 22/22 (check 7 updated for the localized planting date) |
+
+Not covered: Safari/WebKit, real phones, screen readers, translation quality (P6-01, P6-06).

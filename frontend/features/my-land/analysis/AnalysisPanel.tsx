@@ -1,26 +1,30 @@
 "use client";
 
 import { LoaderCircle, RefreshCw, ShieldCheck, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Label } from "@/components/ui";
 import { AnalysisSession } from "@/lib/land/analysis/client";
-import { describeBalance, describeIndex, describeObservation, describeWeather, reasonText } from "@/lib/land/analysis/explain";
+import { describeBalance, describeIndex, describeObservation, describeWeather, knownText, reasonText } from "@/lib/land/analysis/explain";
 import { defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
 import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
-import { MODEL_CROP_LABEL, MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
+import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
 import type { Field, FieldMeasurement } from "@/lib/land/types";
 import { ActionButton } from "../parts";
 import { Bars, Legend, LineChart } from "./charts";
+import { formatDate, parseLocaleNumber, useI18n } from "@/lib/i18n";
+import { fmt as fmtN } from "@/lib/land/format";
+import { LanguageSwitcher } from "../LanguageSwitcher";
 
-const KIND_TAG: Record<string, string> = { observation: "Observation", forecast: "Forecast", estimate: "Model estimate", input: "Your input" };
+type Kind = "observation" | "forecast" | "estimate" | "input";
 
-function Tag({ kind }: { kind: keyof typeof KIND_TAG }) {
-  return <span className="chip" data-kind={kind}>{KIND_TAG[kind]}</span>;
+function Tag({ kind }: { kind: Kind }) {
+  const { t } = useI18n();
+  return <span className="chip" data-kind={kind}>{t.analysis.kind[kind]}</span>;
 }
 
-function Block({ title, kind, children, source }: { title: string; kind: keyof typeof KIND_TAG; children: React.ReactNode; source?: React.ReactNode }) {
+function Block({ title, kind, children, source }: { title: string; kind: Kind; children: React.ReactNode; source?: React.ReactNode }) {
   return (
     <section className="grid gap-2 border border-line p-3" aria-label={title}>
       <div className="flex items-center justify-between gap-2">
@@ -34,14 +38,21 @@ function Block({ title, kind, children, source }: { title: string; kind: keyof t
 }
 
 function SectionError({ s }: { s: Section<unknown> }) {
-  if (s.status === "error") return <p role="status" className="text-[12px] text-warn">Unavailable: {reasonText(s.code)} {s.message && s.message !== reasonText(s.code) ? `(${s.message})` : ""}</p>;
-  if (s.status === "skipped") return <p className="text-[12px] text-faint">{s.reason}</p>;
+  const L = useI18n();
+  if (s.status === "error") {
+    const text = reasonText(s.code, L);
+    // The server's own detail is English; show it in English only, where it adds to the reason.
+    const detail = L.locale === "en" && s.message && s.message !== text ? `(${s.message})` : "";
+    return <p role="status" className="text-[12px] text-warn">{L.t.analysis.unavailable} {text} {detail}</p>;
+  }
+  if (s.status === "skipped") return <p className="text-[12px] text-faint">{knownText(s.reason, L)}</p>;
   return null;
 }
 
-const fmt = (x: number | null | undefined, d = 2) => (x === null || x === undefined || Number.isNaN(x) ? "—" : x.toFixed(d));
+const fmt = (x: number | null | undefined, d = 2) => (x === null || x === undefined || Number.isNaN(x) ? "—" : fmtN(x, d));
 
 export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMeasurement; onClose: () => void }) {
+  const { t, locale } = useI18n();
   const store = useMemo(() => getAnalysisStore(), []);
   const session = useRef(new AnalysisSession());
   const [rec, setRec] = useState<FieldAnalysisRecord | null>(null);
@@ -50,7 +61,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [live, setLive] = useState<Partial<Record<SectionName, Section<unknown>>>>({});
-  const [storageNote, setStorageNote] = useState<string | null>(null);
+  const [storageNote, setStorageNote] = useState<"storageRead" | "storageWrite" | "storageRemove" | null>(null);
   const clearGen = useRef(0);
 
   useEffect(() => {
@@ -67,7 +78,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
       () => {
         if (!alive) return;
         setRec({ fieldId: field.id });
-        setStorageNote("Stored analyses could not be read on this device (browser storage unavailable). New results are shown but may not be kept.");
+        setStorageNote("storageRead");
       },
     );
     return () => { alive = false; s.cancel(); };
@@ -116,7 +127,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
         // A clear that started while the write was in flight wins: remove what was just written.
         if (gen !== clearGen.current) await store.remove(field.id);
       } catch {
-        setStorageNote("This result could not be saved on this device (browser storage is full or unavailable). It is shown now but will be gone after you close the panel.");
+        setStorageNote("storageWrite");
       }
     } catch {
       /* cancelled: nothing to show */
@@ -137,7 +148,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
       await store.remove(field.id);
       setStorageNote(null);
     } catch {
-      setStorageNote("The stored analysis could not be removed from this device's storage. Try again, or clear site data in the browser settings.");
+      setStorageNote("storageRemove");
     }
   };
 
@@ -146,15 +157,19 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   // Portal to <body>: the field panel is inside a transformed (animated) container, which would
   // otherwise trap position:fixed and let the map controls and site header draw over the dialog.
   return createPortal(
-    <div className="fixed inset-0 z-[1000] flex justify-end bg-black/40" role="dialog" aria-modal="true" aria-label={`Analysis of ${field.name}`}>
+    <div className="fixed inset-0 z-[1000] flex justify-end bg-black/40" role="dialog" aria-modal="true" aria-label={t.analysis.dialog(field.name)} lang={locale}>
       <div className="flex h-full w-full max-w-[760px] flex-col overflow-hidden border-l border-line bg-ink shadow-2xl">
         <header className="flex items-start justify-between gap-3 border-b border-line p-4">
           <div className="min-w-0">
-            <Label className="text-agri">Field analysis · satellite, weather, soil and water</Label>
+            <Label className="text-agri">{t.analysis.kicker}</Label>
             <h2 className="mt-1 truncate text-[20px]">{field.name}</h2>
-            <p className="text-[11.5px] text-faint">{m.areaHa.toFixed(2)} ha. Results are estimates for planning, not field measurements. Nothing here has been validated on Kyrgyz farms yet.</p>
+            <p className="text-[11.5px] text-faint">{t.analysis.header(fmtN(m.areaHa, 2))}</p>
+            {locale !== "en" && <p className="text-[10.5px] text-faint">{t.analysis.translatedNote}</p>}
           </div>
-          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close analysis" className="flex h-8 w-8 shrink-0 items-center justify-center text-muted hover:text-fg"><X size={16} /></button>
+          <div className="flex shrink-0 items-start gap-1">
+            <LanguageSwitcher compact />
+            <button ref={closeRef} type="button" onClick={onClose} aria-label={t.analysis.close} className="flex h-8 w-8 shrink-0 items-center justify-center text-muted hover:text-fg"><X size={16} /></button>
+          </div>
         </header>
 
         <div className="grid flex-1 gap-3 overflow-y-auto p-4">
@@ -162,19 +177,19 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
 
           <div className="flex flex-wrap items-center gap-2">
             <ActionButton tone="primary" onClick={() => setConsentOpen(true)} disabled={running}>
-              {running ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}{result ? "Analyze again" : "Analyze field"}
+              {running ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}{result ? t.analysis.analyzeAgain : t.analysis.analyze}
             </ActionButton>
-            {running && <ActionButton tone="ghost" onClick={() => { session.current.cancel(); setRunning(false); setLive({}); }}>Cancel</ActionButton>}
-            {(result || rec?.consentAt) && <ActionButton tone="ghost" onClick={clear}><Trash2 size={13} />Clear stored analysis</ActionButton>}
-            {stale && <span className="chip" role="status">Inputs changed since the last analysis: results are hidden until you analyze again</span>}
+            {running && <ActionButton tone="ghost" onClick={() => { session.current.cancel(); setRunning(false); setLive({}); }}>{t.analysis.cancel}</ActionButton>}
+            {(result || rec?.consentAt) && <ActionButton tone="ghost" onClick={clear}><Trash2 size={13} />{t.analysis.clear}</ActionButton>}
+            {stale && <span className="chip" role="status">{t.analysis.stale}</span>}
           </div>
-          {m.areaHa > MAX_ANALYSIS_AREA_HA && <p role="status" className="text-[12px] text-warn">This field is {m.areaHa.toFixed(0)} ha. Water use is modelled only for fields up to {MAX_ANALYSIS_AREA_HA} ha; split it into smaller fields for a water estimate.</p>}
-          {storageNote && <p role="status" className="text-[12px] text-warn">{storageNote}</p>}
-          {running && <p className="text-[12px] text-muted" role="status" aria-live="polite">Working… {SECTION_ORDER.map((n) => `${SECTION_LABEL[n]}: ${live[n] ? (live[n]!.status === "ok" ? "done" : live[n]!.status === "skipped" ? "skipped" : "unavailable") : "waiting"}`).join(" · ")}</p>}
-          {running && Object.keys(live).length > 0 && <Results r={provisional(field.id, hash, live)} inputs={inputs} partial />}
+          {m.areaHa > MAX_ANALYSIS_AREA_HA && <p role="status" className="text-[12px] text-warn">{t.analysis.tooLarge(fmtN(m.areaHa, 0), MAX_ANALYSIS_AREA_HA)}</p>}
+          {storageNote && <p role="status" className="text-[12px] text-warn">{t.analysis[storageNote]}</p>}
+          {running && <p className="text-[12px] text-muted" role="status" aria-live="polite">{t.analysis.working} {SECTION_ORDER.map((n) => t.analysis.status(t.analysis.sectionName[n], live[n] ? (live[n]!.status === "ok" ? t.analysis.sectionDone : live[n]!.status === "skipped" ? t.analysis.sectionSkipped : t.analysis.sectionFailed) : t.analysis.sectionWaiting)).join(" · ")}</p>}
+          {running && Object.keys(live).length > 0 && <Results r={provisional(field.id, hash, live, t.analysis.stillWorking)} inputs={inputs} partial />}
 
           {!running && result && !stale && <Results r={result} inputs={inputs} />}
-          {!result && !running && <p className="text-[12.5px] text-faint">No analysis yet. Nothing about this field has left your device.</p>}
+          {!result && !running && <p className="text-[12.5px] text-faint">{t.analysis.nothingYet}</p>}
         </div>
       </div>
 
@@ -185,130 +200,180 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
 }
 
 const SECTION_ORDER: SectionName[] = ["weather", "soil", "balance", "observations", "history"];
-const SECTION_LABEL: Record<SectionName, string> = { observations: "satellite", history: "earlier seasons", weather: "weather", soil: "soil", balance: "water model" };
 
 /** Sections that have arrived so far; the rest show as pending. Never stored. */
-function provisional(fieldId: string, hash: string, live: Partial<Record<SectionName, Section<unknown>>>): AnalysisResult {
-  const pending = { status: "skipped", reason: "Still working…" } as const;
+function provisional(fieldId: string, hash: string, live: Partial<Record<SectionName, Section<unknown>>>, stillWorking: string): AnalysisResult {
+  const pending = { status: "skipped", reason: stillWorking } as const;
   const g = <T,>(n: SectionName) => (live[n] ?? pending) as Section<T>;
   return { fieldId, inputsHash: hash, createdAt: new Date().toISOString(), observations: g("observations"), history: g("history"), weather: g("weather"), soil: g("soil"), balance: g("balance") };
 }
 
 function ConsentDialog({ onCancel, onAccept }: { onCancel: () => void; onAccept: () => void }) {
+  const { t } = useI18n();
   const [ok, setOk] = useState(false);
   return (
     <div className="fixed inset-0 z-[1010] flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="consent-title">
       <div className="grid max-w-[520px] gap-3 border border-line-strong bg-ink p-5 text-[12.5px] leading-relaxed">
-        <h3 id="consent-title" className="flex items-center gap-2 text-[16px]"><ShieldCheck size={16} />Before DALA analyzes this field</h3>
-        <p>Saving, opening and editing fields stays on this device. Analysis is different: to compute it, this browser sends the following to the DALA server.</p>
+        <h3 id="consent-title" className="flex items-center gap-2 text-[16px]"><ShieldCheck size={16} />{t.consent.title}</h3>
+        <p>{t.consent.intro}</p>
         <ul className="list-disc pl-5">
-          <li>This field&apos;s boundary and the date range, to read Sentinel-2 satellite pixels over it.</li>
-          <li>A point rounded to about 1 km, for weather and soil estimates.</li>
-          <li>The crop, planting date and the soil and irrigation numbers you entered, for the water model.</li>
+          <li>{t.consent.item1}</li>
+          <li>{t.consent.item2}</li>
+          <li>{t.consent.item3}</li>
         </ul>
-        <p>The DALA server passes only a rounded box (about 1 km) to Element 84 Earth Search and only the rounded point to Open-Meteo and ISRIC SoilGrids. Field names, notes, farm names, other fields and device ids are never sent. The server does not store or log boundaries. Results are kept only in this browser, and you can clear them.</p>
-        <label className="flex items-start gap-2"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} className="mt-1" />I understand and want to analyze this field.</label>
+        <p>{t.consent.outro}</p>
+        <label className="flex items-start gap-2"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} className="mt-1" />{t.consent.agree}</label>
         <div className="flex justify-end gap-2">
-          <ActionButton tone="ghost" onClick={onCancel}>Don&apos;t send</ActionButton>
-          <ActionButton tone="primary" onClick={onAccept} disabled={!ok}>Send and analyze</ActionButton>
+          <ActionButton tone="ghost" onClick={onCancel}>{t.consent.decline}</ActionButton>
+          <ActionButton tone="primary" onClick={onAccept} disabled={!ok}>{t.consent.accept}</ActionButton>
         </div>
       </div>
     </div>
   );
 }
 
-function NumberInput({ label, value, onChange, step = "any", min, max, unit, hint }: { label: string; value: number | null; onChange: (v: number | null) => void; step?: string; min?: number; max?: number; unit?: string; hint?: string }) {
+/**
+ * Number field that accepts a decimal comma or point ("0,3" or "0.3") whatever the browser
+ * language. type="number" follows the browser's locale, not the page's, so a Russian or Kyrgyz
+ * grower typing "0,3" in an English browser would silently get an empty value.
+ */
+function DecimalInput({ value, onChange, className, invalidId, ...rest }: { value: number | null; onChange: (v: number | null) => void; className: string; invalidId?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) {
+  const { locale } = useI18n();
+  const show = (v: number | null) => (v == null ? "" : locale === "en" ? String(v) : String(v).replace(".", ","));
+  const [text, setText] = useState(() => show(value));
+  const [seen, setSeen] = useState<{ value: number | null; locale: string }>({ value, locale });
+  const [bad, setBad] = useState(false);
+  if (seen.value !== value || seen.locale !== locale) {
+    // changed from outside (reset, other control) or language switched: show the stored value
+    setSeen({ value, locale });
+    if (parseLocaleNumber(text) !== value || seen.locale !== locale) {
+      setText(show(value));
+      setBad(false);
+    }
+  }
   return (
-    <label className="grid gap-1 text-[11.5px] text-muted">
+    <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={text} aria-invalid={bad || undefined} aria-describedby={bad ? invalidId : undefined}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setText(raw);
+        if (!raw.trim()) {
+          setBad(false);
+          setSeen({ value: null, locale });
+          onChange(null);
+          return;
+        }
+        const n = parseLocaleNumber(raw);
+        setBad(n === null);
+        if (n !== null) {
+          setSeen({ value: n, locale });
+          onChange(n);
+        }
+      }}
+      className={`${className} ${bad ? "!border-warn" : ""}`} />
+  );
+}
+
+function NumberInput({ label, value, onChange, min, max, unit, hint }: { label: string; value: number | null; onChange: (v: number | null) => void; step?: string; min?: number; max?: number; unit?: string; hint?: string }) {
+  const { t } = useI18n();
+  const id = useId();
+  return (
+    <label className="grid min-w-0 gap-1 text-[11.5px] text-muted">
       <span>{label}{unit ? ` (${unit})` : ""}</span>
-      <input type="number" inputMode="decimal" step={step} min={min} max={max} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-        className="border border-line bg-transparent px-2 py-1.5 text-[13px] text-fg" />
+      <DecimalInput value={value} onChange={onChange} invalidId={`${id}-bad`} data-min={min} data-max={max}
+        className="w-full min-w-0 border border-line bg-transparent px-2 py-1.5 text-[13px] text-fg" />
+      <span id={`${id}-bad`} className="sr-only">{t.inputs.invalidNumber}</span>
       {hint && <span className="text-[10.5px] text-faint">{hint}</span>}
     </label>
   );
 }
 
 function InputsForm({ field, inputs, update, cropReason }: { field: Field; inputs: AnalysisInputs; update: (p: Partial<AnalysisInputs>) => void; cropReason?: string }) {
+  const { t, locale } = useI18n();
+  const T = t.inputs;
   return (
-    <Block title="Your inputs" kind="input" source="Stored on this device only. Changing any input hides old results until you analyze again.">
+    <Block title={T.title} kind="input" source={T.source}>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <label className="grid gap-1 text-[11.5px] text-muted">
-          <span>Crop model</span>
-          <select value={inputs.modelCrop ?? ""} onChange={(e) => update({ modelCrop: (e.target.value || null) as ModelCrop | null })} className="border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
-            <option value="">Not modelled</option>
-            {MODEL_CROPS.map((c) => <option key={c} value={c}>{MODEL_CROP_LABEL[c]}</option>)}
+        <label className="grid min-w-0 gap-1 text-[11.5px] text-muted">
+          <span>{T.cropModel}</span>
+          <select value={inputs.modelCrop ?? ""} onChange={(e) => update({ modelCrop: (e.target.value || null) as ModelCrop | null })} className="w-full min-w-0 border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
+            <option value="">{T.notModelled}</option>
+            {MODEL_CROPS.map((c) => <option key={c} value={c}>{t.labels.modelCrop[c]}</option>)}
           </select>
-          {!inputs.modelCrop && cropReason && <span className="text-[10.5px] text-faint">{cropReason}</span>}
+          {!inputs.modelCrop && cropReason && <span className="text-[10.5px] text-faint">{knownText(cropReason, { t, locale })}</span>}
         </label>
-        <label className="grid gap-1 text-[11.5px] text-muted">
-          <span>Planting date</span>
+        <label className="grid min-w-0 gap-1 text-[11.5px] text-muted">
+          <span>{T.plantingDate}</span>
           <input type="date" value={inputs.plantingDate ?? ""} onChange={(e) => update({ plantingDate: e.target.value || null })} className="border border-line bg-transparent px-2 py-1.5 text-[13px] text-fg" />
         </label>
-        <label className="grid gap-1 text-[11.5px] text-muted">
-          <span>Crop stage today</span>
-          <select value={inputs.stageOverride ?? ""} onChange={(e) => update({ stageOverride: (e.target.value || null) as AnalysisInputs["stageOverride"] })} className="border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
-            <option value="">From planting date</option>
-            <option value="initial">Initial</option>
-            <option value="development">Development</option>
-            <option value="mid">Mid-season</option>
-            <option value="late">Late season</option>
+        <label className="grid min-w-0 gap-1 text-[11.5px] text-muted">
+          <span>{T.stageToday}</span>
+          <select value={inputs.stageOverride ?? ""} onChange={(e) => update({ stageOverride: (e.target.value || null) as AnalysisInputs["stageOverride"] })} className="w-full min-w-0 border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
+            <option value="">{T.fromPlanting}</option>
+            <option value="initial">{T.stage.initial}</option>
+            <option value="development">{T.stage.development}</option>
+            <option value="mid">{T.stage.mid}</option>
+            <option value="late">{T.stage.late}</option>
           </select>
         </label>
-        <label className="grid gap-1 text-[11.5px] text-muted">
-          <span>Soil values</span>
-          <select value={inputs.soilSource} onChange={(e) => update({ soilSource: e.target.value as AnalysisInputs["soilSource"], manualSoil: e.target.value === "manual" ? inputs.manualSoil ?? { thetaFc: 0.3, thetaWp: 0.15, depthM: 1.0 } : inputs.manualSoil })} className="border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
-            <option value="soilgrids">SoilGrids estimate (coarse)</option>
-            <option value="manual">My own values</option>
+        <label className="grid min-w-0 gap-1 text-[11.5px] text-muted">
+          <span>{T.soilValues}</span>
+          <select value={inputs.soilSource} onChange={(e) => update({ soilSource: e.target.value as AnalysisInputs["soilSource"], manualSoil: e.target.value === "manual" ? inputs.manualSoil ?? { thetaFc: 0.3, thetaWp: 0.15, depthM: 1.0 } : inputs.manualSoil })} className="w-full min-w-0 border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
+            <option value="soilgrids">{T.soilgrids}</option>
+            <option value="manual">{T.manual}</option>
           </select>
         </label>
         {inputs.soilSource === "manual" && inputs.manualSoil && (
           <>
-            <NumberInput label="Field capacity" unit="m³/m³" value={inputs.manualSoil.thetaFc} min={0.05} max={0.6} step="0.01" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, thetaFc: v ?? 0.3 } })} />
-            <NumberInput label="Wilting point" unit="m³/m³" value={inputs.manualSoil.thetaWp} min={0} max={0.5} step="0.01" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, thetaWp: v ?? 0.15 } })} />
-            <NumberInput label="Soil depth" unit="m" value={inputs.manualSoil.depthM} min={0.1} max={3} step="0.1" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, depthM: v ?? 1 } })} />
+            <NumberInput label={T.fieldCapacity} unit="m³/m³" value={inputs.manualSoil.thetaFc} min={0.05} max={0.6} step="0.01" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, thetaFc: v ?? 0.3 } })} />
+            <NumberInput label={T.wiltingPoint} unit="m³/m³" value={inputs.manualSoil.thetaWp} min={0} max={0.5} step="0.01" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, thetaWp: v ?? 0.15 } })} />
+            <NumberInput label={T.soilDepth} unit={t.units.m} value={inputs.manualSoil.depthM} min={0.1} max={3} step="0.1" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, depthM: v ?? 1 } })} />
           </>
         )}
-        <NumberInput label="Max root depth" unit="m" value={inputs.rootDepthMaxM} min={0.1} max={3} step="0.1" onChange={(v) => update({ rootDepthMaxM: v })} hint="Blank = FAO-56 typical" />
-        <label className="grid gap-1 text-[11.5px] text-muted">
-          <span>Soil water at the start</span>
-          <select value={inputs.initial.kind} onChange={(e) => update({ initial: e.target.value === "depletion" ? { kind: "depletion", date: bishkekDate(new Date(Date.now() - 20 * 864e5)), depletionMm: 0 } : { kind: "unknown" } })} className="border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
-            <option value="unknown">Unknown (show scenarios)</option>
-            <option value="depletion">I know it on a date</option>
+        <NumberInput label={T.maxRoot} unit={t.units.m} value={inputs.rootDepthMaxM} min={0.1} max={3} step="0.1" onChange={(v) => update({ rootDepthMaxM: v })} hint={T.maxRootHint} />
+        <label className="grid min-w-0 gap-1 text-[11.5px] text-muted">
+          <span>{T.startWater}</span>
+          <select value={inputs.initial.kind} onChange={(e) => update({ initial: e.target.value === "depletion" ? { kind: "depletion", date: bishkekDate(new Date(Date.now() - 20 * 864e5)), depletionMm: 0 } : { kind: "unknown" } })} className="w-full min-w-0 border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
+            <option value="unknown">{T.startUnknown}</option>
+            <option value="depletion">{T.startKnown}</option>
           </select>
         </label>
         {inputs.initial.kind === "depletion" && (
           <>
-            <label className="grid gap-1 text-[11.5px] text-muted"><span>On date</span>
+            <label className="grid min-w-0 gap-1 text-[11.5px] text-muted"><span>{T.onDate}</span>
               <input type="date" value={inputs.initial.date} onChange={(e) => update({ initial: { ...(inputs.initial as { kind: "depletion"; date: string; depletionMm: number }), date: e.target.value } })} className="border border-line bg-transparent px-2 py-1.5 text-[13px] text-fg" />
             </label>
-            <NumberInput label="Depletion" unit="mm below field capacity" value={inputs.initial.depletionMm} min={0} step="1" onChange={(v) => update({ initial: { ...(inputs.initial as { kind: "depletion"; date: string; depletionMm: number }), depletionMm: v ?? 0 } })} hint="0 = soil at field capacity (e.g. the day after a full watering)" />
+            <NumberInput label={T.depletion} unit={T.depletionUnit} value={inputs.initial.depletionMm} min={0} step="1" onChange={(v) => update({ initial: { ...(inputs.initial as { kind: "depletion"; date: string; depletionMm: number }), depletionMm: v ?? 0 } })} hint={T.depletionHint} />
           </>
         )}
-        <label className="flex items-center gap-2 text-[11.5px] text-muted"><input type="checkbox" checked={inputs.rainFed} onChange={(e) => update(e.target.checked ? { rainFed: true, candidate: null } : { rainFed: false })} />Rain-fed (no irrigation)</label>
+        <label className="grid gap-0.5 text-[11.5px] text-muted sm:col-span-2">
+          <span className="flex items-center gap-2"><input type="checkbox" checked={!!inputs.dataSaver} onChange={(e) => update({ dataSaver: e.target.checked || undefined })} />{T.dataSaver}</span>
+          <span className="text-[10.5px] text-faint">{T.dataSaverHint}</span>
+        </label>
+        <label className="flex items-center gap-2 text-[11.5px] text-muted"><input type="checkbox" checked={inputs.rainFed} onChange={(e) => update(e.target.checked ? { rainFed: true, candidate: null } : { rainFed: false })} />{T.rainFed}</label>
         {!inputs.rainFed && (
           <>
-            <NumberInput label="Irrigation efficiency" unit="0–1" value={inputs.efficiency} min={0.1} max={1} step="0.05" onChange={(v) => update({ efficiency: v })} hint={`Blank = show net depth only. Field irrigation: ${field.irrigation}.`} />
-            <NumberInput label="Flow to this field" unit="L/s" value={inputs.flowLps} min={0} step="1" onChange={(v) => update({ flowLps: v })} hint="Only if measured at the field" />
+            <NumberInput label={T.efficiency} unit="0–1" value={inputs.efficiency} min={0.1} max={1} step="0.05" onChange={(v) => update({ efficiency: v })} hint={T.efficiencyHint(t.labels.irrigation[field.irrigation])} />
+            <NumberInput label={T.flow} unit={t.units.lps} value={inputs.flowLps} min={0} step="1" onChange={(v) => update({ flowLps: v })} hint={T.flowHint} />
           </>
         )}
       </div>
       {!inputs.rainFed && (
         <div className="grid gap-2 border-t border-line pt-2">
-          <span className="text-[11.5px] text-muted">Irrigation already applied (net mm reaching the root zone)</span>
+          <span className="text-[11.5px] text-muted">{T.applied}</span>
           {inputs.irrigationLog.map((r, k) => (
             <div key={k} className="flex items-center gap-2 text-[12px]">
               <input type="date" value={r.date} onChange={(e) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, date: e.target.value } : x)) })} className="border border-line bg-transparent px-2 py-1" />
-              <input type="number" value={r.netMm} min={0} onChange={(e) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, netMm: Number(e.target.value) } : x)) })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label="Net depth in mm" />
-              <span className="text-faint">mm</span>
-              <button type="button" className="text-faint hover:text-fg" onClick={() => update({ irrigationLog: inputs.irrigationLog.filter((_, j) => j !== k) })} aria-label="Remove">×</button>
+              <DecimalInput value={r.netMm} onChange={(v) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, netMm: v ?? 0 } : x)) })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.netDepth} />
+              <span className="text-faint">{t.units.mm}</span>
+              <button type="button" className="text-faint hover:text-fg" onClick={() => update({ irrigationLog: inputs.irrigationLog.filter((_, j) => j !== k) })} aria-label={T.remove}>×</button>
             </div>
           ))}
-          <button type="button" className="w-fit text-[12px] text-agri" onClick={() => update({ irrigationLog: [...inputs.irrigationLog, { date: bishkekDate(new Date()), netMm: 30 }] })}>+ Add a watering</button>
-          <span className="text-[11.5px] text-muted">Planned watering to compare (future date)</span>
+          <button type="button" className="w-fit text-[12px] text-agri" onClick={() => update({ irrigationLog: [...inputs.irrigationLog, { date: bishkekDate(new Date()), netMm: 30 }] })}>{T.addWatering}</button>
+          <span className="text-[11.5px] text-muted">{T.planned}</span>
           <div className="flex items-center gap-2 text-[12px]">
             <input type="date" value={inputs.candidate?.date ?? ""} onChange={(e) => update({ candidate: e.target.value ? { date: e.target.value, netMm: inputs.candidate?.netMm ?? 30 } : null })} className="border border-line bg-transparent px-2 py-1" />
-            <input type="number" value={inputs.candidate?.netMm ?? ""} min={0} onChange={(e) => update({ candidate: inputs.candidate ? { ...inputs.candidate, netMm: Number(e.target.value) } : null })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label="Planned net depth in mm" disabled={!inputs.candidate} />
-            <span className="text-faint">mm net</span>
+            <DecimalInput value={inputs.candidate?.netMm ?? null} onChange={(v) => update({ candidate: inputs.candidate ? { ...inputs.candidate, netMm: v ?? 0 } : null })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.plannedDepth} disabled={!inputs.candidate} />
+            <span className="text-faint">{T.mmNet}</span>
           </div>
         </div>
       )}
@@ -317,9 +382,10 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
 }
 
 function Results({ r, inputs, partial }: { r: AnalysisResult; inputs: AnalysisInputs; partial?: boolean }) {
+  const { t, locale } = useI18n();
   return (
     <div className="grid gap-3" aria-busy={partial || undefined}>
-      <p className="text-[11px] text-faint">{partial ? "Partial results, still working" : `Analysed ${new Date(r.createdAt).toLocaleString("en-GB")}`}</p>
+      <p className="text-[11px] text-faint">{partial ? t.analysis.partial : t.analysis.analysed(formatDate(locale, r.createdAt, { dateStyle: "medium", timeStyle: "short" }))}</p>
       <SatelliteBlock r={r} />
       <HistoryBlock r={r} />
       <WeatherBlock r={r} />
@@ -330,9 +396,11 @@ function Results({ r, inputs, partial }: { r: AnalysisResult; inputs: AnalysisIn
 }
 
 function SatelliteBlock({ r }: { r: AnalysisResult }) {
+  const L = useI18n();
+  const { t } = L;
   const s = r.observations;
   const [idx, setIdx] = useState<"NDVI" | "NDMI">("NDVI");
-  if (s.status !== "ok") return <Block title="Latest clear satellite pass" kind="observation"><SectionError s={s} /></Block>;
+  if (s.status !== "ok") return <Block title={t.results.satelliteTitle} kind="observation"><SectionError s={s} /></Block>;
   const d = s.data;
   const latest = d.observations.find((o) => o.sceneId === d.latestUsableSceneId);
   const series = [...d.observations].reverse();
@@ -340,115 +408,117 @@ function SatelliteBlock({ r }: { r: AnalysisResult }) {
   const line = (name: "NDVI" | "NDMI", color: string) => ({ label: name, color, points: series.flatMap((o) => { const i = o.indices.find((x) => x.name === name); return i?.stats ? [{ x: o.acquiredAt.slice(0, 10), y: i.stats.mean * 100 }] : []; }) });
   const shown = latest?.indices.find((i) => i.name === idx);
   return (
-    <Block title="Latest clear satellite pass" kind="observation"
+    <Block title={t.results.satelliteTitle} kind="observation"
       source={<>Contains modified Copernicus Sentinel-2 data {latest?.acquiredAt.slice(0, 4) ?? ""}, Level-2A, via Element 84 Earth Search ({d.search.adapter}). NDVI = (B08 − B04)/(B08 + B04) at 10 m; NDMI = (B8A − B11)/(B8A + B11) at 20 m. Cloud, shadow, snow and water pixels are excluded using the 20 m scene classification.</>}>
-      {!latest ? <p className="text-[12.5px] text-warn">{reasonText(d.status)} Searched {d.search.from} to {d.search.to}.</p> : (
+      {!latest ? <p className="text-[12.5px] text-warn">{reasonText(d.status, L)} {t.results.searched(d.search.from, d.search.to)}</p> : (
         <>
-          <p className="text-[12.5px]">{describeObservation(latest)}</p>
-          {latest.indices.map((i) => <p key={i.name} className="text-[12.5px] text-muted">{describeIndex(i)}</p>)}
+          <p className="text-[12.5px]">{describeObservation(latest, L)}</p>
+          {latest.indices.map((i) => <p key={i.name} className="text-[12.5px] text-muted">{describeIndex(i, L)}</p>)}
           <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
             {latest.indices.map((i) => (
               <div key={i.name} className="border border-line p-2">
-                <div className="text-faint">{i.name} mean</div>
+                <div className="text-faint">{t.results.indexMean(i.name)}</div>
                 <div className="text-[18px]">{fmt(i.stats?.mean)}</div>
                 <div className="text-faint">P10–P90 {fmt(i.stats?.p10)}–{fmt(i.stats?.p90)}</div>
-                <div className="text-faint">{i.support.pixelCount} px · {Math.round(i.support.validAreaFraction * 100)}% visible</div>
+                <div className="text-faint">{t.results.visible(i.support.pixelCount, Math.round(i.support.validAreaFraction * 100))}</div>
               </div>
             ))}
           </div>
           {shown?.layer && (
             <div className="grid gap-1">
               <div className="flex gap-2 text-[11.5px]">
-                {(["NDVI", "NDMI"] as const).map((n) => <button key={n} type="button" onClick={() => setIdx(n)} className={idx === n ? "text-agri" : "text-faint"}>{n} map</button>)}
+                {(["NDVI", "NDMI"] as const).map((n) => <button key={n} type="button" onClick={() => setIdx(n)} className={idx === n ? "text-agri" : "text-faint"} aria-pressed={idx === n}>{t.results.indexMap(n)}</button>)}
               </div>
               {/* eslint-disable-next-line @next/next/no-img-element -- inline data URL of native pixels */}
-              <img src={shown.layer.png} alt={`${idx} pixels over the field on ${latest.acquiredAt.slice(0, 10)}; clouded or invalid pixels are transparent`} className="max-h-[220px] w-auto self-start border border-line" style={{ imageRendering: "pixelated", minWidth: 160 }} />
+              <img src={shown.layer.png} alt={t.results.pixelAlt(idx, latest.acquiredAt.slice(0, 10))} className="max-h-[220px] w-auto self-start border border-line" style={{ imageRendering: "pixelated", minWidth: 160 }} />
               <Legend scale={shown.layer.scale} name={idx} />
-              <p className="text-[10.5px] text-faint">Each square is one {shown.layer.pixelSizeM} m satellite pixel; pixels at the edge also contain neighbouring land.</p>
+              <p className="text-[10.5px] text-faint">{t.results.pixelNote(shown.layer.pixelSizeM)}</p>
             </div>
           )}
         </>
       )}
-      {series.length > 1 && <LineChart xs={dates} lines={[line("NDVI", "#a3c98b"), line("NDMI", "#7fb3d5")]} yLabel="Index × 100, scenes in the window (gaps = no clear value)" />}
+      {series.length > 1 && <LineChart xs={dates} lines={[line("NDVI", "#a3c98b"), line("NDMI", "#7fb3d5")]} yLabel={t.results.indexAxis} />}
     </Block>
   );
 }
 
 function HistoryBlock({ r }: { r: AnalysisResult }) {
+  const L = useI18n();
+  const { t } = L;
   const s = r.history;
-  if (s.status !== "ok") return <Block title="Same window in earlier seasons" kind="observation"><SectionError s={s} /></Block>;
+  if (s.status !== "ok") return <Block title={t.results.historyTitle} kind="observation"><SectionError s={s} /></Block>;
   const d = s.data;
+  const signed = (v: number | null | undefined) => (v == null ? "n/a" : (v >= 0 ? "+" : "") + fmtN(v, 3));
   return (
-    <Block title="Same window in earlier seasons" kind="observation" source={d.comparisonNote}>
+    <Block title={t.results.historyTitle} kind="observation" source={d.comparisonNote}>
       <table className="w-full text-[12px]">
-        <thead><tr className="text-left text-faint"><th>Season</th><th>NDVI median</th><th>NDMI median</th><th>Scenes</th><th>Note</th></tr></thead>
+        <thead><tr className="text-left text-faint"><th scope="col">{t.results.season}</th><th scope="col">{t.results.ndviMedian}</th><th scope="col">{t.results.ndmiMedian}</th><th scope="col">{t.results.scenes}</th><th scope="col">{t.results.note}</th></tr></thead>
         <tbody>
           {d.seasons.map((x) => (
             <tr key={x.year} className="border-t border-line">
               <td>{x.year}</td><td>{fmt(x.summary?.NDVI?.median)}</td><td>{fmt(x.summary?.NDMI?.median)}</td>
-              <td>{x.summary?.NDVI?.n ?? 0}</td><td className="text-faint">{x.status !== "ok" ? reasonText(x.status) : x.summary.NDVI.n < 2 ? "1 scene: spread unknown" : `MAD ${fmt(x.summary.NDVI.mad, 3)}`}</td>
+              <td>{x.summary?.NDVI?.n ?? 0}</td><td className="text-faint">{x.status !== "ok" ? reasonText(x.status, L) : x.summary.NDVI.n < 2 ? t.results.oneScene : `MAD ${fmt(x.summary.NDVI.mad, 3)}`}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {d.changesVsCurrent.map((c) => (
         <p key={c.against} className="text-[12px] text-muted">
-          {c.status !== "ok" ? `Versus ${c.against}: no like-for-like comparison (${reasonText(c.reason ?? c.status)}).`
-            : `Versus ${c.against}, on pixels clear in both images: NDVI ${c.NDVI?.change == null ? "n/a" : (c.NDVI.change >= 0 ? "+" : "") + c.NDVI.change.toFixed(3)}, NDMI ${c.NDMI?.change == null ? "n/a" : (c.NDMI.change >= 0 ? "+" : "") + c.NDMI.change.toFixed(3)}.`}
+          {c.status !== "ok" ? t.results.versusNone(String(c.against), reasonText(c.reason ?? c.status, L))
+            : t.results.versusChange(String(c.against), signed(c.NDVI?.change), signed(c.NDMI?.change))}
         </p>
       ))}
-      <p className="text-[11.5px] text-faint">Trend: {d.trend.NDVI.slopePerYear == null ? `not shown (${d.trend.NDVI.reason}).` : `${d.trend.NDVI.slopePerYear.toFixed(3)} NDVI per year (Theil–Sen).`}</p>
+      <p className="text-[11.5px] text-faint">{d.trend.NDVI.slopePerYear == null ? t.results.trendNone(reasonText(String(d.trend.NDVI.reason ?? ""), L)) : t.results.trendSlope(fmtN(d.trend.NDVI.slopePerYear, 3))}</p>
     </Block>
   );
 }
 
 function WeatherBlock({ r }: { r: AnalysisResult }) {
+  const L = useI18n();
+  const { t } = L;
   const s = r.weather;
-  if (s.status !== "ok") return <Block title="Weather and dry-period check" kind="estimate"><SectionError s={s} /></Block>;
+  if (s.status !== "ok") return <Block title={t.results.weatherTitle} kind="estimate"><SectionError s={s} /></Block>;
   const w = s.data;
   const days = w.days.slice(-37);
   return (
-    <Block title="Weather and dry-period check" kind="estimate"
+    <Block title={t.results.weatherTitle} kind="estimate"
       source={<>Weather data by Open-Meteo.com (CC BY 4.0), model grid at {w.grid.gridLatitude}°N {w.grid.gridLongitude}°E, {w.grid.gridElevationM} m. Retrieved {w.retrievedAt ?? "—"}. {w.issueTimeNote} Baseline: ERA5 (Copernicus Climate Change Service). Days are Asia/Bishkek local days.</>}>
-      {describeWeather(w).map((t, k) => <p key={k} className={`text-[12.5px] ${w.notice && t === w.notice.text ? "text-warn" : ""}`}>{t}</p>)}
-      <Bars unit="mm" items={days.map((d) => ({ x: d.date, y: d.precip_mm, muted: d.kind === "forecast" || d.kind === "today_partial" }))} />
-      <LineChart xs={days.map((d) => d.date)} todayX={w.today} yLabel="Reference evapotranspiration ET₀, mm/day"
-        lines={[{ label: "DALA FAO-56 (daily)", color: "#a3c98b", points: days.flatMap((d) => (d.et0_mm == null ? [] : [{ x: d.date, y: d.et0_mm }])) },
-                { label: "Open-Meteo ET₀ (hourly)", color: "#7fb3d5", dashed: true, points: days.flatMap((d) => (d.et0_provider_mm == null ? [] : [{ x: d.date, y: d.et0_provider_mm }])) }]} />
-      <p className="text-[11px] text-faint">Bars: precipitation (pale = forecast or today). Past days are model analyses, not station readings. ET₀ comparison over {w.et0Comparison.n} days: mean difference {fmt(w.et0Comparison.meanDifferenceMm)} mm/day.</p>
+      {describeWeather(w, L).map((line, k) => <p key={k} className={`text-[12.5px] ${w.notice && line === w.notice.text ? "text-warn" : ""}`}>{line}</p>)}
+      <Bars unit={t.units.mm} items={days.map((d) => ({ x: d.date, y: d.precip_mm, muted: d.kind === "forecast" || d.kind === "today_partial" }))} />
+      <LineChart xs={days.map((d) => d.date)} todayX={w.today} yLabel={t.results.et0Axis}
+        lines={[{ label: t.results.et0Dala, color: "#a3c98b", points: days.flatMap((d) => (d.et0_mm == null ? [] : [{ x: d.date, y: d.et0_mm }])) },
+                { label: t.results.et0Provider, color: "#7fb3d5", dashed: true, points: days.flatMap((d) => (d.et0_provider_mm == null ? [] : [{ x: d.date, y: d.et0_provider_mm }])) }]} />
+      <p className="text-[11px] text-faint">{t.results.weatherNote(w.et0Comparison.n, fmt(w.et0Comparison.meanDifferenceMm))}</p>
     </Block>
   );
 }
 
 function SoilBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs }) {
+  const { t } = useI18n();
   const s = r.soil;
   if (inputs.soilSource === "manual" && inputs.manualSoil) {
     const m = inputs.manualSoil;
-    return <Block title="Soil assumptions" kind="input"><p className="text-[12.5px]">Your values: field capacity {m.thetaFc} m³/m³, wilting point {m.thetaWp} m³/m³, soil depth {m.depthM} m. Available water {((m.thetaFc - m.thetaWp) * 1000).toFixed(0)} mm per metre.</p></Block>;
+    return <Block title={t.results.soilTitle} kind="input"><p className="text-[12.5px]">{t.results.manualSoil(fmtN(m.thetaFc, 3, 0), fmtN(m.thetaWp, 3, 0), fmtN(m.depthM, 2, 0), fmtN((m.thetaFc - m.thetaWp) * 1000, 0))}</p></Block>;
   }
-  if (s.status !== "ok") return <Block title="Soil assumptions" kind="estimate"><SectionError s={s} /></Block>;
+  if (s.status !== "ok") return <Block title={t.results.soilTitle} kind="estimate"><SectionError s={s} /></Block>;
   const layers = Array.isArray(s.data.layers.fc33) ? s.data.layers.fc33 : [];
   return (
-    <Block title="Soil assumptions" kind="estimate" source={`${s.data.source.name}, ~${s.data.source.resolutionM} m, ${s.data.source.licence}.`}>
-      <table className="w-full text-[12px]"><thead><tr className="text-left text-faint"><th>Depth</th><th>Field capacity</th><th>Wilting point</th><th>Available</th></tr></thead>
-        <tbody>{layers.map((l) => <tr key={l.topM} className="border-t border-line"><td>{Math.round(l.topM * 100)}–{Math.round(l.bottomM * 100)} cm</td><td>{l.thetaFc.toFixed(3)}</td><td>{l.thetaWp.toFixed(3)}</td><td>{((l.thetaFc - l.thetaWp) * 1000).toFixed(0)} mm/m</td></tr>)}</tbody>
+    <Block title={t.results.soilTitle} kind="estimate" source={`${s.data.source.name}, ~${s.data.source.resolutionM} m, ${s.data.source.licence}.`}>
+      <table className="w-full text-[12px]"><thead><tr className="text-left text-faint"><th scope="col">{t.results.depth}</th><th scope="col">{t.results.fieldCapacity}</th><th scope="col">{t.results.wiltingPoint}</th><th scope="col">{t.results.available}</th></tr></thead>
+        <tbody>{layers.map((l) => <tr key={l.topM} className="border-t border-line"><td>{Math.round(l.topM * 100)}–{Math.round(l.bottomM * 100)} cm</td><td>{fmtN(l.thetaFc, 3)}</td><td>{fmtN(l.thetaWp, 3)}</td><td>{fmtN((l.thetaFc - l.thetaWp) * 1000, 0)} {t.units.mm}/{t.units.m}</td></tr>)}</tbody>
       </table>
       <ul className="list-disc pl-5 text-[11.5px] text-faint">{s.data.caveats.map((c) => <li key={c}>{c}</li>)}</ul>
     </Block>
   );
 }
 
-const BRANCH_LABEL: Record<string, string> = {
-  no_additional_irrigation: "No more water",
-  refill_at_raw: "Refill when stress starts",
-  refill_at_raw_rain_aware: "Refill when stress starts, counting forecast rain",
-  your_plan: "Your planned watering",
-  refill_on_rotation_days: "Refill on rotation days",
-};
 const BRANCH_COLOR: Record<string, string> = { no_additional_irrigation: "#e07a5f", refill_at_raw: "#a3c98b", refill_at_raw_rain_aware: "#6fb38a", your_plan: "#7fb3d5", refill_on_rotation_days: "#c8d48a" };
-const BALANCE_TITLE = "Root-zone water, today and the next 7 days";
 
 function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs }) {
+  const L = useI18n();
+  const { t } = L;
+  const BALANCE_TITLE = t.results.balanceTitle;
+  const branchLabel = (k: string) => (t.results.branch as Record<string, string>)[k] ?? k;
   const s = r.balance;
   if (s.status !== "ok") return <Block title={BALANCE_TITLE} kind="estimate"><SectionError s={s} /></Block>;
   const b = s.data;
@@ -460,58 +530,62 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
   if (b.status === "incomplete_history" || !keyState?.branches?.no_additional_irrigation) {
     return (
       <Block title={BALANCE_TITLE} kind="estimate">
-        {describeBalance(b).map((t, k) => <p key={k} role={k === 0 ? "status" : undefined} className={`text-[12.5px] ${k === 0 ? "text-warn" : ""}`}>{t}</p>)}
-        {q && q.missingHistoryDates.length > 0 && <p className="text-[11px] text-faint">Missing days: {q.missingHistoryDates.slice(0, 10).join(", ")}{q.missingHistoryCount > 10 ? ` and ${q.missingHistoryCount - 10} more` : ""}.</p>}
+        {describeBalance(b, L).map((line, k) => <p key={k} role={k === 0 ? "status" : undefined} className={`text-[12.5px] ${k === 0 ? "text-warn" : ""}`}>{line}</p>)}
+        {q && q.missingHistoryDates.length > 0 && <p className="text-[11px] text-faint">{t.results.missingDays(q.missingHistoryDates.slice(0, 10).join(", "), q.missingHistoryCount - 10)}</p>}
       </Block>
     );
   }
   const xs = [...keyState.replay.map((x) => x.date), ...keyState.branches.no_additional_irrigation.rows.map((x) => x.date)];
   const lines = states.recorded
-    ? Object.entries(states.recorded.branches).map(([k, br]) => ({ label: BRANCH_LABEL[k] ?? k, color: BRANCH_COLOR[k] ?? "#aaa", dashed: k !== "no_additional_irrigation", points: [...states.recorded.replay, ...br.rows].map((x) => ({ x: x.date, y: x.d_end })) }))
-    : Object.entries(states).map(([k, st]) => ({ label: `start ${k}`, color: k === "wet" ? "#7fb3d5" : k === "dry" ? "#e07a5f" : "#c8d48a", points: [...st.replay, ...(st.branches.no_additional_irrigation?.rows ?? [])].map((x) => ({ x: x.date, y: x.d_end })) }));
+    ? Object.entries(states.recorded.branches).map(([k, br]) => ({ label: branchLabel(k), color: BRANCH_COLOR[k] ?? "#aaa", dashed: k !== "no_additional_irrigation", points: [...states.recorded.replay, ...br.rows].map((x) => ({ x: x.date, y: x.d_end })) }))
+    : Object.entries(states).map(([k, st]) => ({ label: (t.results.startScenario as Record<string, string>)[k] ?? k, color: k === "wet" ? "#7fb3d5" : k === "dry" ? "#e07a5f" : "#c8d48a", points: [...st.replay, ...(st.branches.no_additional_irrigation?.rows ?? [])].map((x) => ({ x: x.date, y: x.d_end })) }));
   const raw = [...keyState.replay, ...keyState.branches.no_additional_irrigation.rows].map((x) => ({ x: x.date, y: x.raw }));
   const withheld = !b.singlePrescriptionAllowed;
   const sens = b.sensitivity;
   return (
     <Block title={BALANCE_TITLE} kind="estimate"
       source={<>FAO-56 single crop coefficient model (ETa ≈ Ks·Kc·ET₀), {b.crop?.label}, Kc mid {fmt(b.crop?.kcMid)} ({b.crop?.sources.join(", ")}; global values, provisional for Kyrgyzstan). Days are Bishkek local days; today&apos;s soil water is the start of today, and today itself is a projected (partial) day. Rain and irrigation count early in the day; snow is not counted as water. Runoff {inputs.runoffFraction * 100}% and capillary rise 0 assumed. Refill rows are benchmark rules, not recommendations.</>}>
-      {describeBalance(b).map((t, k) => <p key={k} className={`text-[12.5px] ${b.status === "partial_projection" && k === 0 ? "text-warn" : ""}`} role={b.status === "partial_projection" && k === 0 ? "status" : undefined}>{t}</p>)}
-      <LineChart xs={xs} lines={lines} threshold={raw} thresholdLabel="Stress starts (RAW)" todayX={today} yLabel="Root-zone depletion, mm below field capacity (higher = drier)" />
+      {describeBalance(b, L).map((line, k) => <p key={k} className={`text-[12.5px] ${b.status === "partial_projection" && k === 0 ? "text-warn" : ""}`} role={b.status === "partial_projection" && k === 0 ? "status" : undefined}>{line}</p>)}
+      <LineChart xs={xs} lines={lines} threshold={raw} thresholdLabel={t.results.stressLine} todayX={today} yLabel={t.results.depletionAxis}
+        summary={t.results.chartSummary(xs[0], xs[xs.length - 1], fmtN(Math.max(...lines.flatMap((l) => l.points.map((p) => p.y))), 0), keyState.branches.no_additional_irrigation.firstRawCrossing ?? null)} />
       {states.recorded
-        ? <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} />
-        : <p className="text-[12px] text-faint">No irrigation amount is suggested while today&apos;s soil water is unknown. Measure soil moisture or enter the date of the last full watering to get one.</p>}
-      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">Amounts above are for comparison only: the weather record or forecast is incomplete, so DALA does not suggest a single amount.</p>}
+        ? <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} label={branchLabel} />
+        : <p className="text-[12px] text-faint">{t.results.noAmountUnknown}</p>}
+      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{t.results.comparisonOnly}</p>}
       {sens && sens.status !== "unavailable" && sens.ranked.length > 0 && (
         <div className="grid gap-1">
-          <Label>What would improve this estimate most</Label>
+          <Label>{t.results.improveMost}</Label>
           <ol className="list-decimal pl-5 text-[12px] text-muted">{sens.ranked.slice(0, 3).map((x) => <li key={x.input}>{x.measurement} <span className="text-faint">({x.input})</span></li>)}</ol>
-          {sens.skipped.length > 0 && <p className="text-[10.5px] text-faint">Not tested for this field: {sens.skipped.map((x) => `${x.input} ${x.side} (${reasonText(x.reason)})`).join("; ")}.</p>}
+          {sens.skipped.length > 0 && <p className="text-[10.5px] text-faint">{t.results.notTested} {sens.skipped.map((x) => `${x.input} ${x.side} (${reasonText(x.reason, L)})`).join("; ")}.</p>}
         </div>
       )}
     </Block>
   );
 }
 
-function BranchTable({ branches, rainFed }: { branches: Record<string, Branch>; rainFed: boolean }) {
+function BranchTable({ branches, rainFed, label }: { branches: Record<string, Branch>; rainFed: boolean; label: (k: string) => string }) {
+  const { t } = useI18n();
+  const R = t.results;
+  const mm = t.units.mm;
   const rainFail = branches.refill_at_raw_rain_aware?.ifForecastRainFails;
   return (
     <table className="w-full text-[12px]">
-      <thead><tr className="text-left text-faint"><th>Scenario</th><th>Shortage from</th><th>Net water</th>{!rainFed && <><th>Gross</th><th>Volume</th><th>Hours</th><th>Deliverable</th></>}<th>Stress days</th></tr></thead>
+      <thead><tr className="text-left text-faint"><th scope="col">{R.scenario}</th><th scope="col">{R.shortageFrom}</th><th scope="col">{R.netWater}</th>{!rainFed && <><th scope="col">{R.gross}</th><th scope="col">{R.volume}</th><th scope="col">{R.hours}</th><th scope="col">{R.deliverable}</th></>}<th scope="col">{R.stressDays}</th></tr></thead>
       <tbody>
         {Object.entries(branches).map(([k, br]) => (
           <tr key={k} className="border-t border-line">
-            <td>{BRANCH_LABEL[k] ?? k}</td>
-            <td>{br.firstRawCrossing ?? "none in window"}</td>
-            <td>{br.totals.netIrrigationMm.toFixed(0)} mm{Object.keys(br.events).length ? ` (${Object.entries(br.events).map(([d, v]) => `${d.slice(5)}: ${v.toFixed(0)}`).join(", ")})` : ""}</td>
-            {!rainFed && <><td>{br.totals.grossIrrigationMm == null ? "efficiency unknown" : `${br.totals.grossIrrigationMm.toFixed(0)} mm`}</td><td>{br.totals.grossVolumeM3 == null ? "—" : `${br.totals.grossVolumeM3.toFixed(0)} m³`}</td><td>{br.totals.pumpHours == null ? "—" : br.totals.pumpHours.toFixed(1)}</td>
-              <td>{br.deliveryFeasible == null ? "—" : br.deliveryFeasible ? "yes" : <span className="text-warn" title={(br.deliveryIssues ?? []).map((x) => `${x.date}: ${x.issue.replaceAll("_", " ")}`).join("; ")}>no: {(br.deliveryIssues ?? []).map((x) => x.issue.replaceAll("_", " ")).filter((v, i, a) => a.indexOf(v) === i).join(", ")}</span>}</td></>}
+            <th scope="row" className="font-normal">{label(k)}</th>
+            <td>{br.firstRawCrossing ?? R.noneInWindow}</td>
+            <td>{fmtN(br.totals.netIrrigationMm, 0)} {mm}{Object.keys(br.events).length ? ` (${Object.entries(br.events).map(([d, v]) => `${d.slice(5)}: ${fmtN(v, 0)}`).join("; ")})` : ""}</td>
+            {!rainFed && <><td>{br.totals.grossIrrigationMm == null ? R.efficiencyUnknown : `${fmtN(br.totals.grossIrrigationMm, 0)} ${mm}`}</td><td>{br.totals.grossVolumeM3 == null ? "—" : `${fmtN(br.totals.grossVolumeM3, 0)} ${t.units.m3}`}</td><td>{br.totals.pumpHours == null ? "—" : fmtN(br.totals.pumpHours, 1)}</td>
+              <td>{br.deliveryFeasible == null ? "—" : br.deliveryFeasible ? R.yes : <span className="text-warn" title={(br.deliveryIssues ?? []).map((x) => `${x.date}: ${x.issue.replaceAll("_", " ")}`).join("; ")}>{R.no}: {(br.deliveryIssues ?? []).map((x) => x.issue.replaceAll("_", " ")).filter((v, i, a) => a.indexOf(v) === i).join(", ")}</span>}</td></>}
             <td>{br.totals.stressDays}</td>
           </tr>
         ))}
       </tbody>
       <caption className="caption-bottom pt-1 text-left text-[10.5px] text-faint">
-        Volumes are what the field would need, not what the canal can deliver. Gross = net ÷ efficiency; volume = gross mm × area ha × 10. &quot;Deliverable&quot; checks the per-watering cap, rotation days and at most 24 pump hours a day.
-        {rainFail ? ` If the forecast rain does not come, the rain-aware plan gives ${rainFail.stressDays} stress day(s) and ends at ${rainFail.endDepletionMm == null ? "—" : rainFail.endDepletionMm.toFixed(0)} mm depletion.` : ""}
+        {R.tableCaption}
+        {rainFail ? R.rainFails(rainFail.stressDays, rainFail.endDepletionMm == null ? "—" : fmtN(rainFail.endDepletionMm, 0)) : ""}
       </caption>
     </table>
   );

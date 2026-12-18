@@ -5,6 +5,118 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 5 — 2026-12-18, Phase 6 interface languages (milestone 3 of the eight-hour assignment)
+
+| | |
+| --- | --- |
+| Branch | `claude/phase6-i18n-1797612127` |
+| Base | `claude/fa-audit-fixes-1797608817` (draft PR #12). Depends on PR #12; independent of Phase 5 (PR #13). |
+| Merged / deployed | **No.** Needs the owner's authorization. |
+| Translation status | Russian and Kyrgyz are **drafts by Claude, not reviewed by native speakers.** No translator service was used. |
+| Evidence | `frontend/lib/i18n/__tests__/i18n.test.ts`, `frontend/e2e/i18n.e2e.mjs` (11 checks), `docs/screenshots/phase6/`, `docs/i18n/GLOSSARY.md` |
+
+(Entry 4 is the Phase 5 accounts work on its own branch; it is not in this branch's history.)
+
+### 1. What changed
+
+- **Typed message catalogues** `frontend/lib/i18n/{en,ru,ky}.ts`. English defines the shape
+  (`Messages = typeof en`); TypeScript rejects a Russian or Kyrgyz catalogue that misses a key or
+  changes a parameter list. Interpolated texts are functions, so parameters are typed.
+- **Locale store** `frontend/lib/i18n/index.ts` (`useI18n`, `setLocale`): module store read with
+  `useSyncExternalStore`, persisted in `localStorage["dala.locale"]`, mirrored to `<html lang>`, synced
+  across tabs (storage event). Server render is English; the stored choice applies after hydration
+  (no hydration warnings in the browser checks).
+- **Language picker** `features/my-land/LanguageSwitcher.tsx` (native `<select>`, labelled, keyboard
+  and touch friendly) in the My Land panel header, the collapsed phone sheet (compact), and the
+  analysis panel header. A visible "draft" marker in ru/ky.
+- **Strings moved** out of `MyLandWorkspace.tsx`, `parts.tsx`, `AnalysisPanel.tsx`, `charts.tsx`,
+  `LandMap.tsx` (WebGL / context-lost / location marker), and `lib/land/analysis/explain.ts`
+  (all explanation functions take `{ t, locale }`, default English, so existing callers and tests are
+  unchanged). Validation issues show the translated text for the issue code (English keeps the
+  detailed geometry message). Reason codes, skip reasons and crop notes are translated
+  (`knownText` matches stored English sentences so older stored results also display translated).
+- **Locale-aware numbers** in `lib/land/format.ts` (`setFormatLocale`): ru/ky use a decimal comma
+  and no-break-space grouping with Cyrillic units (`1 234,57 га`); coordinates keep a decimal point.
+- **Decimal-comma input**: analysis number fields are `type="text" inputMode="decimal"` parsed by
+  `parseLocaleNumber` ("0,65" → 0.65); invalid text is flagged with `aria-invalid` and not sent.
+  `type="number"` follows the browser's locale, not the page's, so it would drop "0,65" in an English browser.
+- **Dates**: `formatDate` — en/ru via Intl; **Kyrgyz numeric `dd.mm.yyyy`** because Chromium has no
+  Kyrgyz month names (screenshot showed "August 16, 2025" in a Kyrgyz sentence before the fix).
+- **Accessibility**: every chart has a text summary in `aria-label` (balance chart: period, highest
+  depletion, first stress date); table headers use `scope`; NDVI/NDMI toggle uses `aria-pressed`;
+  the analysis dialog carries `lang`.
+- **Low-bandwidth path ("Data saver")**: optional input `dataSaver` asks for no pixel layers, skips
+  the earlier-season request and the sensitivity ranking. The water numbers are identical (checked in
+  the browser). It is absent by default, so stored results keep their hash. The request now always
+  sends `sensitivity` (true unless data saver).
+- **Not localized on purpose**: licence/source attributions, index names, and sentences written by
+  the server (out-of-season reasons, provider notices, soil caveats, sensitivity measurement hints).
+  ru/ky panels say so. Field names, notes, ids and numbers are never translated.
+
+### 2. Requirement → code → test → evidence
+
+| Requirement (brief, Phase 6) | Code | Test | Evidence |
+| --- | --- | --- | --- |
+| Persistent language switcher | `lib/i18n/index.ts`, `LanguageSwitcher.tsx` | e2e 1, 2, 7 | reload keeps `ky`; `<html lang>` follows; Tab + arrows work |
+| My Land, analysis, consent, validation, charts, offline states, help | catalogues + wiring | unit "catalogues"; e2e 3–6, 11 | `ky-desktop-list.png`, `ky-analysis-desktop.png`, `ky-consent-390.png` |
+| Typed resources | `Messages = typeof en` | `tsc`; unit "exactly the English keys, same arities" | |
+| Preserve names, notes, ids, numbers | catalogues never touch user data | unit round-trip ×3 locales; e2e 4 (browser export) | names with Ө Ү Ң and «» byte-identical |
+| Ө Ү Ң, Cyrillic | Geist font covers them (fontTools cmap check: Ө ө Ү ү Ң ң Ё «» № all present) | unit "Kyrgyz-specific letters"; e2e 3 | |
+| Decimal commas | `format.ts`, `parseLocaleNumber`, `DecimalInput` | unit numbers; e2e 6 ("0,65" → 0.65 in request) | |
+| Dates | `formatDate` | unit dates (time zone + ky numeric) | |
+| Plurals | `plural()` with `Intl.PluralRules` | unit plurals (1/2/5/11/21/22) | |
+| Units | `units` namespace, `format.ts` | unit + e2e 3 (`га`) | |
+| Import/export round trip | unchanged GeoJSON code | unit ×3 locales + e2e 4 | |
+| Glossary, drafts flagged | `docs/i18n/GLOSSARY.md`, `TRANSLATION_STATUS` | unit "marked as draft" | visible "долбоор"/"черновик" |
+| 320/375/390/768/desktop | Tailwind layout + fixes (nowrap, min-w-0 selects) | e2e 8 (15 combinations), 11 | `ky-320.png`, `ru-375.png`, `ky-768.png`, `ky-analysis-390.png` |
+| Text enlargement | page zoom | e2e 9 (200 % zoom, ru) | `ru-zoom200.png`; see P6-04 for the browser font-size setting |
+| Slow network | — | e2e 10 (≈400 kbit/s, 400 ms) | Kyrgyz page usable after ≈10 s, ≈454 KB |
+| Keyboard, touch, chart summaries, screen-reader labels | native select; chart `aria-label` summaries | e2e 5, 7 | |
+| Low-bandwidth path | `dataSaver` | unit "data saver"; e2e 6 | 31 KB vs 36 KB on fixtures (map tiles excluded) |
+| Never cache private server responses | unchanged: analysis results stay in the browser's IndexedDB; Phase 5 sync responses are `no-store` | — | no service worker or shared cache added |
+
+### 3. Commands and results (this tree)
+
+```
+cd frontend && npx tsc --noEmit -p .        # 0 errors
+npx eslint .                                # clean
+npx vitest run                              # 241 passed (212 before; +29 i18n)
+npm run build                               # OK
+python scripts/fieldanalysis/fixture_backend.py --port 8000 &  npx next start -p 3200 &
+node e2e/i18n.e2e.mjs                       # 11/11
+node e2e/field-analysis.e2e.mjs             # 6/6
+QA_NO_SHIM=1 node e2e/my-land.e2e.mjs       # 22/22 (check 7 now expects the localized planting date "15 Apr 2026")
+```
+
+### 4. Status of each feature
+
+| Feature | Status |
+| --- | --- |
+| Language mechanics (switch, persist, html lang, typed catalogues) | locally tested (unit + Chromium) |
+| Russian and Kyrgyz wording | **draft, unverified by native speakers** |
+| Layout at 320–1440 px in three languages | locally tested (Chromium only) |
+| Safari / iPhone, Android Chrome on a real device | **not tested** |
+| Screen reader (VoiceOver / TalkBack) | **not tested** (labels checked programmatically only) |
+| Data saver | locally tested on fixtures |
+| Server-written sentences in ru/ky | **not done** (English, labelled) |
+
+### 5. Checks for the reviewer
+
+1. `npx vitest run lib/i18n` — 29 tests; read the "exactly the English keys" test.
+2. Run `e2e/i18n.e2e.mjs`; open `docs/screenshots/phase6/*.png` and look for clipped Kyrgyz labels.
+3. Switch to Kyrgyz, type `0,3` and `0.3` in "Field capacity" (manual soil): both should give 0.3.
+4. Confirm no translated string interpolates user data except names shown verbatim (search the
+   catalogues for `${name}`).
+5. Ask a native Kyrgyz speaker to review `docs/i18n/GLOSSARY.md` before any grower sees the UI.
+
+### 6. Known issues added
+
+P6-01 (drafts not reviewed), P6-02 (server sentences English), P6-03 (native date picker follows the
+browser language), P6-04 (px font sizes ignore the browser font-size setting), P6-05 (rest of the site
+English), P6-06 (Safari/real phones and screen readers untested). See KNOWN_ISSUES §6.
+
+---
+
 ## Entry 3 — 2026-12-18, audit 2 fixes (milestone 1 of the eight-hour assignment)
 
 | | |

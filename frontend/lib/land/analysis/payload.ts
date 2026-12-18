@@ -14,8 +14,8 @@ export function boundaryOnly(field: Pick<Field, "boundary">): PolygonGeometry {
   return { type: "Polygon", coordinates: field.boundary.geometry.coordinates.map((ring) => ring.map(([x, y]) => [x, y] as LngLat)) };
 }
 
-export function observationRequest(field: Pick<Field, "boundary">, from: string, to: string, maxScenes = 6): ObservationRequest {
-  return { schema: "dala.analysis.request.v1", boundary: boundaryOnly(field), from, to, maxScenes, layers: true };
+export function observationRequest(field: Pick<Field, "boundary">, from: string, to: string, maxScenes = 6, layers = true): ObservationRequest {
+  return { schema: "dala.analysis.request.v1", boundary: boundaryOnly(field), from, to, maxScenes, layers };
 }
 
 export function coarsePoint([lon, lat]: LngLat, step = 0.01): { lat: number; lon: number } {
@@ -138,6 +138,7 @@ export function waterBalanceRequest(inputs: AnalysisInputs, weather: WeatherResp
     userRain: rainByDate(inputs.rainLog),
     irrigationLog: inputs.rainFed ? {} : sumByDate(inputs.irrigationLog),
     schedules,
+    sensitivity: !inputs.dataSaver,
   };
 }
 

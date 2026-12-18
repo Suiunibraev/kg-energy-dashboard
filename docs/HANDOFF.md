@@ -1,5 +1,18 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Phase 6 interface languages (2026-12-18, branch `claude/phase6-i18n-1797612127`, draft PR, not merged)
+
+Built on the audit-2 fix branch (PR #12). My Land and field analysis now switch between English,
+Russian and Kyrgyz (picker in the panel header; choice kept in `localStorage["dala.locale"]`).
+Start with `docs/REVIEW_HANDOFF.md` Entry 5 and `docs/i18n/GLOSSARY.md`.
+
+Continuity notes:
+- Add every new user-visible string to `frontend/lib/i18n/en.ts` first; TypeScript will then demand
+  it in `ru.ts` and `ky.ts`. Use `useI18n()` in components and pass `{ t, locale }` to `explain.ts`.
+- Format numbers with `fmt`/`formatArea` from `lib/land/format.ts` (follows the language) and dates
+  with `formatDate` from `lib/i18n/core.ts`. Never format coordinates with a comma.
+- Russian and Kyrgyz are drafts (P6-01). Do not show them to growers as final.
+
 ## Audit 2 fixes (2026-12-18, branch `claude/fa-audit-fixes-1797608817`, draft PR, not merged)
 
 PR #11 is merged into main (`aec9887`). This branch fixes the second independent review: time

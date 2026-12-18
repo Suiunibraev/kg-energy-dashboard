@@ -6,6 +6,13 @@ and labelled as such.
 
 ---
 
+## 2026-12-18 · Phase 6 interface languages: English, Russian, Kyrgyz (draft, branch `claude/phase6-i18n-1797612127`)
+
+- **Status:** IMPLEMENTED and locally TESTED (Chromium); draft PR on top of PR #12; not merged; not deployed. Russian and Kyrgyz texts are drafts not reviewed by native speakers.
+- **Added:** typed catalogues `frontend/lib/i18n/{en,ru,ky}.ts`, locale store and language picker (persisted on the device, `<html lang>`), locale-aware numbers/units/dates, decimal-comma number inputs, chart text summaries, "Data saver" low-bandwidth option, glossary `docs/i18n/GLOSSARY.md`.
+- **Changed:** My Land shows the planting date and timestamps in the interface language ("15 Apr 2026" in English, "15.04.2026" in Kyrgyz); analysis requests now always send `sensitivity`.
+- Tests: frontend unit 212 → 241; new e2e `frontend/e2e/i18n.e2e.mjs` (11 checks); existing e2e 22/22 and 6/6.
+
 ## 2026-12-18 · Field analysis audit 2 fixes (draft, branch `claude/fa-audit-fixes-1797608817`)
 
 - **Status:** IMPLEMENTED and locally TESTED; draft PR; not merged; not deployed; not field-validated.

@@ -3,113 +3,104 @@
  * missing, the sentence says it is missing and why.
  */
 import type { IndexResult, ObservationV2, WaterBalanceResponse, WeatherResponse } from "./types";
+import { formatDate, formatNumber, type Locale } from "@/lib/i18n/core";
+import en, { type Messages } from "@/lib/i18n/en";
 
-export const REASON_TEXT: Record<string, string> = {
-  no_valid_pixels: "No clear pixels over the field (cloud, shadow, snow or missing data).",
-  low_valid_area_fraction: "Less than 60% of the field was clearly visible.",
-  too_few_pixels: "Too few satellite pixels cover the field for a stable value.",
-  no_interior_pixels: "The field is narrower than one satellite pixel, so every pixel mixes in neighbouring land.",
-  mixed_edge_pixels: "Most of the field lies in edge pixels that mix in neighbouring land.",
-  boundary_sensitive: "The value changes too much between edge and inner pixels to be reliable.",
-  shift_sensitive: "Moving the boundary by half a pixel changes the value too much.",
-  no_scene: "The satellite archive has no image for these dates.",
-  no_clear_scene: "Images exist, but none was clear enough over this field.",
-  unreachable: "The data service could not be reached.",
-  timeout: "The data service took too long to answer.",
-  network: "No connection to the analysis service.",
-  busy: "The analysis service is busy. Try again in a minute.",
-  rate_limited: "The data provider is limiting requests. Try again later.",
-  unsupported_crop: "This crop has no water-use model yet.",
-  too_large: "Analysis is limited to fields up to 500 ha.",
-  outside_supported_region: "The field is outside the area DALA supports.",
-  area_unsupported: "Water use is modelled only for fields up to 500 ha.",
-  area_invalid: "The field area could not be measured.",
-  invalid_response: "The service returned an incomplete result.",
-  date_range: "The chosen dates are not valid.",
-  rain_fed_conflict: "A rain-fed field cannot have irrigation entries.",
-  irrigation_log_in_future: "An irrigation entry is dated in the future. Enter it as a planned watering instead.",
-  schedule_in_past: "A planned watering is dated before today.",
-  schedule_outside_horizon: "A planned watering is beyond the 7-day projection.",
-  initial_date_in_future: "The date of the known soil water is in the future.",
-  initial_before_planting: "The date of the known soil water is before planting.",
-  initial_depletion: "The entered depletion is outside 0 to the water the root zone can hold on that date.",
-  theta_below_wilting_point: "A soil moisture reading is below the wilting point.",
-  soil_profile_gap: "The soil layers have a gap.",
-  soil_profile_overlap: "The soil layers overlap.",
-  root_depth_max_too_small: "The maximum root depth is shallower than the starting root depth.",
-  duplicate_rain: "Two different rain readings were entered for the same day.",
-  invalid_irrigation: "An irrigation entry is incomplete.",
-  invalid_rain: "A rain entry is incomplete.",
-};
+/**
+ * Every function takes the message catalogue and locale (default English), so the same code
+ * produces Russian and Kyrgyz text. Texts written by the server (reasons in `b.reason`, notices,
+ * measurement hints) arrive in English and are passed through unchanged.
+ */
+export interface Lang {
+  t: Messages;
+  locale: Locale;
+}
+const EN: Lang = { t: en, locale: "en" };
 
-export const reasonText = (code: string) => REASON_TEXT[code] ?? code.replaceAll("_", " ");
+/** English reason texts (kept as an export for tests and existing callers). */
+export const REASON_TEXT: Record<string, string> = en.reasons;
 
-const f2 = (x: number) => x.toFixed(2);
+/**
+ * Fixed English sentences produced on this device (skip reasons, crop notes) and stored with old
+ * results. They are matched by their exact English text, so records saved before Phase 6 are
+ * shown in the current language too. Anything unknown is shown as stored.
+ */
+export function knownText(text: string, L: Lang = EN): string {
+  for (const [id, en0] of Object.entries(en.known)) if (en0 === text) return (L.t.known as Record<string, string>)[id] ?? text;
+  return text;
+}
 
-export function describeIndex(i: IndexResult): string {
-  if (i.status !== "ok" || !i.stats) return `${i.name}: no value. ${i.reasons.map(reasonText).join(" ")}`;
+export const reasonText = (code: string, L: Lang = EN) => (L.t.reasons as Record<string, string>)[code] ?? code.replaceAll("_", " ");
+
+
+
+export function describeIndex(i: IndexResult, L: Lang = EN): string {
+  const f2 = (x: number) => formatNumber(L.locale, x, 2, 2);
+  if (i.status !== "ok" || !i.stats) return L.t.explain.noValue(i.name, i.reasons.map((r) => reasonText(r, L)).join(" "));
   const s = i.stats;
-  const what = i.name === "NDVI" ? "greenness" : "canopy moisture signal";
-  return `${i.name} (${what}) averaged ${f2(s.mean)} over ${Math.round(s.valid_area_fraction * 100)}% of the field, with most pixels between ${f2(s.p10)} and ${f2(s.p90)}. It is an index from ${i.resolutionM} m pixels, not a measure of soil water.`;
+  const what = i.name === "NDVI" ? L.t.explain.greenness : L.t.explain.moistureSignal;
+  return L.t.explain.index(i.name, what, f2(s.mean), Math.round(s.valid_area_fraction * 100), f2(s.p10), f2(s.p90), i.resolutionM ?? "?");
 }
 
-export function describeObservation(o: ObservationV2): string {
-  const d = new Date(o.acquiredAt);
-  const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Bishkek" });
-  return `Satellite pass of ${date} (${o.platform}, scene ${o.sceneId}). Cloud and shadow covered ${Math.round(o.quality.cloudFraction * 100)}% of the field.`;
+export function describeObservation(o: ObservationV2, L: Lang = EN): string {
+  const date = formatDate(L.locale, o.acquiredAt, { day: "numeric", month: "long", year: "numeric" });
+  return L.t.explain.pass(date, o.platform, o.sceneId, Math.round(o.quality.cloudFraction * 100));
 }
 
-export function describeWeather(w: WeatherResponse): string[] {
+export function describeWeather(w: WeatherResponse, L: Lang = EN): string[] {
   const out: string[] = [];
   const i = w.indicators;
-  if (i.p30Mm !== null) out.push(`Rain and snow in the 30 days to ${i.windowEnd}: ${i.p30Mm.toFixed(0)} mm at the weather grid cell.`);
-  else out.push("The 30-day total is unknown because some days are missing.");
+  const n0 = (x: number) => formatNumber(L.locale, x, 0);
+  if (i.p30Mm !== null) out.push(L.t.explain.rain30(i.windowEnd ?? "—", n0(i.p30Mm)));
+  else out.push(L.t.explain.rain30Unknown);
   if (w.baseline.status === "ok" && w.baseline.p30Percentile != null) {
-    out.push(`That is at the ${w.baseline.p30Percentile.toFixed(0)}th percentile of the same 30 days in ${w.baseline.years} (n = ${w.baseline.n}).`);
+    out.push(L.t.explain.percentile(n0(w.baseline.p30Percentile), String(w.baseline.years), w.baseline.n ?? 0));
   } else {
-    out.push("No long-term comparison is available right now.");
+    out.push(L.t.explain.noBaseline);
   }
   if (w.notice) out.push(w.notice.text);
-  if (w.flags.includes("snowfall_in_window")) out.push("Some precipitation fell as snow; it is not counted as water in the soil until it melts, and melt is not modelled.");
+  if (w.flags.includes("snowfall_in_window")) out.push(L.t.explain.snow);
   return out;
 }
 
-export function describeBalance(b: WaterBalanceResponse): string[] {
-  if (b.status === "out_of_season" || !b.initialStates) return [b.reason ?? "Water use could not be modelled."];
+export function describeBalance(b: WaterBalanceResponse, L: Lang = EN): string[] {
+  const t = L.t.explain;
+  const n0 = (x: number) => formatNumber(L.locale, x, 0);
+  if (b.status === "out_of_season" || !b.initialStates) return [b.reason ?? t.notModelled];
   const out: string[] = [];
   const q = b.quality;
   if (b.status === "incomplete_history") {
-    out.push(`Weather is missing for ${q?.missingHistoryCount ?? "some"} past day(s)${q?.firstMissingHistoryDate ? `, starting ${q.firstMissingHistoryDate}` : ""}, so today's soil water cannot be tracked. No projection or watering amount is shown.`);
+    out.push(t.incompleteHistory(q?.missingHistoryCount ?? null, q?.firstMissingHistoryDate ?? null));
     const st = b.initialStates.recorded ?? Object.values(b.initialStates)[0];
-    if (st?.lastReliableStateDate) out.push(`The model is reliable up to the end of ${st.lastReliableStateDate}.`);
+    if (st?.lastReliableStateDate) out.push(t.reliableUntil(st.lastReliableStateDate));
     return out;
   }
   if (b.status === "partial_projection" && q) {
-    out.push(`The forecast covers only ${q.projectionDaysCovered} of ${q.projectionDaysExpected} projected days. The projection stops early and no watering amount is recommended.`);
+    out.push(t.partialProjection(q.projectionDaysCovered, q.projectionDaysExpected));
   }
   const states = b.initialStates;
   const today = b.window?.today ?? q?.projectionStart;
-  const when = (c: string) => (c === today ? "by the end of today" : `from ${c}`);
   if (states.recorded) {
     const st = states.recorded;
     const nb = st.branches.no_additional_irrigation;
     if (st.currentDepletionMm != null && st.currentTawMm != null) {
-      out.push(`Modelled root-zone depletion at the start of today: ${st.currentDepletionMm.toFixed(0)} mm of ${st.currentTawMm.toFixed(0)} mm available water.`);
+      out.push(t.depletionNow(n0(st.currentDepletionMm), n0(st.currentTawMm)));
     }
     if (nb) {
       const days = q?.projectionDaysCovered ?? 8;
-      out.push(nb.firstRawCrossing ? (nb.firstRawCrossing === today ? "Without more water the crop is projected to be short of water by the end of today." : `Without more water the crop is projected to start running short on ${nb.firstRawCrossing}.`) : `Without more water the crop is not projected to run short in the ${days} projected days (today and the next ${Math.max(0, days - 1)}).`);
+      out.push(nb.firstRawCrossing ? (nb.firstRawCrossing === today ? t.shortToday : t.shortOn(nb.firstRawCrossing)) : t.noShortage(days));
     }
   } else {
-    out.push("Today's soil water is unknown, so DALA shows wet, middle and dry starting points instead of one answer.");
+    out.push(t.unknownStart);
     for (const [name, st] of Object.entries(states)) {
       const nb = st.branches.no_additional_irrigation;
       if (!nb) continue;
       const c = nb.firstRawCrossing;
-      out.push(`If the soil was ${name === "intermediate" ? "half dry" : name}: ${c ? `short of water ${when(c)}` : "no shortage in the projected days"}.`);
+      const state = (t.soilState as Record<string, string>)[name] ?? name;
+      out.push(t.ifSoil(state, c ? (c === today ? t.shortByEndToday : t.shortFrom(c)) : t.noShortInDays));
     }
   }
   const sens = b.sensitivity;
-  if (sens && sens.status !== "unavailable" && sens.ranked.length) out.push(`The measurement that would most improve this estimate: ${sens.ranked[0].measurement}.`);
+  if (sens && sens.status !== "unavailable" && sens.ranked.length) out.push(t.bestMeasurement(sens.ranked[0].measurement));
   return out;
 }

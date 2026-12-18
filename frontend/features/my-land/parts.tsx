@@ -3,14 +3,12 @@
 import { ChevronDown, Info, LoaderCircle, Search, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Label } from "@/components/ui";
-import { formatArea, formatAreaAuto, formatLength, formatLngLat } from "@/lib/land/format";
+import { fmt, formatArea, formatAreaAuto, formatLength, formatLngLat } from "@/lib/land/format";
+import { useI18n, type Messages } from "@/lib/i18n";
 import {
-  CROP_LABEL,
   CROP_TYPES,
-  IRRIGATION_LABEL,
   IRRIGATION_METHODS,
   LAND_CLASSES,
-  LAND_CLASS_LABEL,
   type CropType,
   type Farm,
   type FieldMeasurement,
@@ -55,6 +53,7 @@ export function ActionButton({ children, onClick, tone = "default", disabled, ty
 
 /** Accessible modal dialog: focus moves inside once, Tab stays inside, Escape closes, focus returns. */
 export function Dialog({ title, children, onClose, labelledBy }: { title: string; children: React.ReactNode; onClose: () => void; labelledBy?: string }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const autoId = useId();
   const id = labelledBy ?? autoId;
@@ -98,7 +97,7 @@ export function Dialog({ title, children, onClose, labelledBy }: { title: string
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} className="panel ticks w-full max-w-[460px] bg-surface p-5 land-pop">
         <div className="flex items-start justify-between gap-4">
           <h2 id={id} className="text-[17px] tracking-[-0.01em]">{title}</h2>
-          <button type="button" onClick={onClose} className="-mr-1 -mt-1 flex h-8 w-8 items-center justify-center text-muted hover:text-fg" aria-label="Close">
+          <button type="button" onClick={onClose} className="-mr-1 -mt-1 flex h-8 w-8 items-center justify-center text-muted hover:text-fg" aria-label={t.common.close}>
             <X size={16} />
           </button>
         </div>
@@ -109,11 +108,12 @@ export function Dialog({ title, children, onClose, labelledBy }: { title: string
 }
 
 export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onClose, busy }: { title: string; body: React.ReactNode; confirmLabel: string; onConfirm: () => void; onClose: () => void; busy?: boolean }) {
+  const { t } = useI18n();
   return (
     <Dialog title={title} onClose={onClose}>
       <div className="t-body text-[13.5px]">{body}</div>
       <div className="mt-5 flex justify-end gap-2">
-        <ActionButton onClick={onClose} tone="ghost">Keep it</ActionButton>
+        <ActionButton onClick={onClose} tone="ghost">{t.common.keepIt}</ActionButton>
         <ActionButton onClick={onConfirm} tone="danger" disabled={busy}>{confirmLabel}</ActionButton>
       </div>
     </Dialog>
@@ -122,13 +122,14 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onClose, b
 
 /* ───────────────────────── measurements ───────────────────────── */
 
-export function AreaHeadline({ m, label = "Area", pending }: { m: FieldMeasurement | null; label?: string; pending?: string }) {
+export function AreaHeadline({ m, label, pending }: { m: FieldMeasurement | null; label?: string; pending?: string }) {
+  const { t } = useI18n();
   return (
     <div>
-      <Label>{label}</Label>
+      <Label>{label ?? t.field.area}</Label>
       <div className="mt-1.5 flex items-baseline gap-1.5">
-        <span className="t-num text-[34px] font-light leading-none text-agri">{m ? formatArea(m.areaM2, "ha").replace(/\s*ha$/, "") : "—"}</span>
-        <span className="text-[12px] text-muted">ha</span>
+        <span className="t-num text-[34px] font-light leading-none text-agri">{m && Number.isFinite(m.areaM2) ? fmt(m.areaM2 / 1e4, 2) : "—"}</span>
+        <span className="text-[12px] text-muted">{t.units.ha}</span>
       </div>
       {!m && pending && <p className="mt-1 text-[12px] text-faint">{pending}</p>}
     </div>
@@ -136,17 +137,18 @@ export function AreaHeadline({ m, label = "Area", pending }: { m: FieldMeasureme
 }
 
 export function MeasureTable({ m, coords = true }: { m: FieldMeasurement; coords?: boolean }) {
+  const { t } = useI18n();
   const rows: [string, string][] = [
-    ["Square metres", formatArea(m.areaM2, "m2")],
-    ["Hectares", formatArea(m.areaM2, "ha")],
-    ["Square kilometres", formatArea(m.areaM2, "km2")],
-    ["Acres", formatArea(m.areaM2, "acres")],
-    ["Perimeter", formatLength(m.perimeterM)],
-    ["Vertices", String(m.vertexCount)],
+    [t.measure.squareMetres, formatArea(m.areaM2, "m2")],
+    [t.measure.hectares, formatArea(m.areaM2, "ha")],
+    [t.measure.squareKilometres, formatArea(m.areaM2, "km2")],
+    [t.measure.acres, formatArea(m.areaM2, "acres")],
+    [t.measure.perimeter, formatLength(m.perimeterM)],
+    [t.measure.vertices, String(m.vertexCount)],
   ];
   if (coords) {
-    rows.push(["Centre", formatLngLat(m.centroid, "decimal")]);
-    rows.push(["Centre (DMS)", formatLngLat(m.centroid, "dms")]);
+    rows.push([t.measure.centre, formatLngLat(m.centroid, "decimal")]);
+    rows.push([t.measure.centreDms, formatLngLat(m.centroid, "dms")]);
   }
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 text-[12.5px]">
@@ -160,12 +162,14 @@ export function MeasureTable({ m, coords = true }: { m: FieldMeasurement; coords
   );
 }
 
+/** English keeps the detailed geometry message; other languages show the translated text for the code. */
 export function IssueList({ issues }: { issues: ValidationIssue[] }) {
+  const { t, locale } = useI18n();
   if (!issues.length) return null;
   return (
     <div role="alert" className="border border-warn/40 bg-warn/[0.06] p-3 text-[12.5px] text-warn">
       {issues.map((i) => (
-        <p key={i.code}>{i.message}</p>
+        <p key={i.code}>{locale === "en" ? i.message : t.validation[i.code] ?? i.message}</p>
       ))}
     </div>
   );
@@ -187,11 +191,12 @@ export interface FieldFormValues {
   notes: string;
 }
 
-export function emptyForm(farms: Farm[], fieldCount: number): FieldFormValues {
+/** Default names are written in the interface language; once saved they are the user's data. */
+export function emptyForm(farms: Farm[], fieldCount: number, t?: Messages): FieldFormValues {
   return {
     farmId: farms[0]?.id ?? NEW_FARM,
-    newFarmName: farms.length ? "" : "My farm",
-    name: `Field ${fieldCount + 1}`,
+    newFarmName: farms.length ? "" : t?.myLand.defaultFarm ?? "My farm",
+    name: t ? t.myLand.defaultFieldName(fieldCount + 1) : `Field ${fieldCount + 1}`,
     landClass: "agricultural_field",
     crop: "",
     plantingDate: "",
@@ -211,6 +216,7 @@ function Row({ label, htmlFor, children, hint }: { label: string; htmlFor: strin
 }
 
 export function FieldForm({ initial, farms, onSubmit, onCancel, submitLabel, busy, disabled, error }: { initial: FieldFormValues; farms: Farm[]; onSubmit: (v: FieldFormValues) => void; onCancel: () => void; submitLabel: string; busy?: boolean; disabled?: boolean; error?: string | null }) {
+  const { t } = useI18n();
   const [v, setV] = useState(initial);
   const id = useId();
   const set = <K extends keyof FieldFormValues>(k: K, val: FieldFormValues[K]) => setV((s) => ({ ...s, [k]: val }));
@@ -223,48 +229,48 @@ export function FieldForm({ initial, farms, onSubmit, onCancel, submitLabel, bus
         onSubmit(v);
       }}
     >
-      <Row label="Farm" htmlFor={`${id}-farm`}>
+      <Row label={t.form.farm} htmlFor={`${id}-farm`}>
         <div className="relative">
           <select id={`${id}-farm`} className="land-input appearance-none pr-8" value={v.farmId} onChange={(e) => set("farmId", e.target.value)}>
             {farms.map((f) => (
               <option key={f.id} value={f.id}>{f.name}</option>
             ))}
-            <option value={NEW_FARM}>+ New farm…</option>
+            <option value={NEW_FARM}>{t.form.newFarmOption}</option>
           </select>
           <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-faint" />
         </div>
       </Row>
       {newFarm && (
-        <Row label="New farm name" htmlFor={`${id}-newfarm`}>
-          <input id={`${id}-newfarm`} className="land-input" value={v.newFarmName} maxLength={120} required onChange={(e) => set("newFarmName", e.target.value)} placeholder="e.g. Family farm, Sokuluk" />
+        <Row label={t.form.newFarmName} htmlFor={`${id}-newfarm`}>
+          <input id={`${id}-newfarm`} className="land-input" value={v.newFarmName} maxLength={120} required onChange={(e) => set("newFarmName", e.target.value)} placeholder={t.myLand.newFarmPlaceholder} />
         </Row>
       )}
-      <Row label="Field name" htmlFor={`${id}-name`}>
+      <Row label={t.form.fieldName} htmlFor={`${id}-name`}>
         <input id={`${id}-name`} data-autofocus className="land-input" value={v.name} maxLength={120} required onChange={(e) => set("name", e.target.value)} />
       </Row>
       <div className="grid grid-cols-2 gap-3">
-        <Row label="Land type" htmlFor={`${id}-class`}>
-          <Select id={`${id}-class`} value={v.landClass} onChange={(x) => set("landClass", x as LandClass)} options={LAND_CLASSES.map((c) => [c, LAND_CLASS_LABEL[c]])} />
+        <Row label={t.form.landType} htmlFor={`${id}-class`}>
+          <Select id={`${id}-class`} value={v.landClass} onChange={(x) => set("landClass", x as LandClass)} options={LAND_CLASSES.map((c) => [c, t.labels.landClass[c]])} />
         </Row>
-        <Row label="Crop" htmlFor={`${id}-crop`}>
-          <Select id={`${id}-crop`} value={v.crop} required placeholder="Choose crop" onChange={(x) => set("crop", x as CropType)} options={CROP_TYPES.map((c) => [c, CROP_LABEL[c]])} />
+        <Row label={t.form.crop} htmlFor={`${id}-crop`}>
+          <Select id={`${id}-crop`} value={v.crop} required placeholder={t.form.chooseCrop} onChange={(x) => set("crop", x as CropType)} options={CROP_TYPES.map((c) => [c, t.labels.crop[c]])} />
         </Row>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Row label="Irrigation" htmlFor={`${id}-irr`}>
-          <Select id={`${id}-irr`} value={v.irrigation} onChange={(x) => set("irrigation", x as IrrigationMethod)} options={IRRIGATION_METHODS.map((c) => [c, IRRIGATION_LABEL[c]])} />
+        <Row label={t.form.irrigation} htmlFor={`${id}-irr`}>
+          <Select id={`${id}-irr`} value={v.irrigation} onChange={(x) => set("irrigation", x as IrrigationMethod)} options={IRRIGATION_METHODS.map((c) => [c, t.labels.irrigation[c]])} />
         </Row>
-        <Row label="Planting date" htmlFor={`${id}-date`} hint="Optional">
+        <Row label={t.form.plantingDate} htmlFor={`${id}-date`} hint={t.common.optional}>
           <input id={`${id}-date`} type="date" className="land-input" value={v.plantingDate} onChange={(e) => set("plantingDate", e.target.value)} />
         </Row>
       </div>
-      <Row label="Notes" htmlFor={`${id}-notes`} hint="Optional · stays on this device">
+      <Row label={t.form.notes} htmlFor={`${id}-notes`} hint={t.form.notesHint}>
         <textarea id={`${id}-notes`} className="land-input min-h-[64px] py-2" maxLength={2000} value={v.notes} onChange={(e) => set("notes", e.target.value)} />
       </Row>
       {error && <p role="alert" className="text-[12.5px] text-crit">{error}</p>}
       <div className="flex gap-2 pt-1">
         <ActionButton type="submit" tone="primary" disabled={busy || disabled} className="flex-1">{busy ? <LoaderCircle size={14} className="animate-spin" /> : null}{submitLabel}</ActionButton>
-        <ActionButton onClick={onCancel} tone="ghost">Cancel</ActionButton>
+        <ActionButton onClick={onCancel} tone="ghost">{t.common.cancel}</ActionButton>
       </div>
     </form>
   );
@@ -291,6 +297,7 @@ function Select({ id, value, onChange, options, required, placeholder }: { id: s
 /* ───────────────────────── place search ───────────────────────── */
 
 export function PlaceSearch({ onPick }: { onPick: (r: PlaceResult) => void }) {
+  const { t, locale } = useI18n();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<PlaceResult[] | null>(null);
@@ -317,7 +324,7 @@ export function PlaceSearch({ onPick }: { onPick: (r: PlaceResult) => void }) {
     } catch (err) {
       if (err instanceof SearchError && err.code === "aborted") return;
       setResults(null);
-      setError(err instanceof SearchError && err.code === "network" ? "Place search could not be reached. Check your connection, or type coordinates like 42.87, 74.59." : err instanceof Error ? err.message : "Search failed.");
+      setError(err instanceof SearchError && err.code === "network" ? t.search.offline : err instanceof SearchError && err.code === "rate_limited" ? t.search.rateLimited : err instanceof Error && locale === "en" ? err.message : t.search.failed);
     } finally {
       if (ctrl.current === c) setBusy(false);
     }
@@ -326,12 +333,12 @@ export function PlaceSearch({ onPick }: { onPick: (r: PlaceResult) => void }) {
   return (
     <div>
       <form onSubmit={submit} role="search" className="relative">
-        <label htmlFor={`${id}-q`} className="sr-only">Search a place or coordinates in Kyrgyzstan</label>
+        <label htmlFor={`${id}-q`} className="sr-only">{t.search.label}</label>
         <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
         <input
           id={`${id}-q`}
           className="land-input pl-9 pr-9"
-          placeholder="Village, district or 42.87, 74.59"
+          placeholder={t.search.placeholder}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           enterKeyHint="search"
@@ -340,7 +347,7 @@ export function PlaceSearch({ onPick }: { onPick: (r: PlaceResult) => void }) {
         {busy ? (
           <LoaderCircle size={14} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-faint" />
         ) : q ? (
-          <button type="button" className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center text-faint hover:text-fg" aria-label="Clear search" onClick={() => { setQ(""); setResults(null); setError(null); }}>
+          <button type="button" className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center text-faint hover:text-fg" aria-label={t.search.clear} onClick={() => { setQ(""); setResults(null); setError(null); }}>
             <X size={13} />
           </button>
         ) : null}
@@ -349,7 +356,7 @@ export function PlaceSearch({ onPick }: { onPick: (r: PlaceResult) => void }) {
       {results && (
         <div className="mt-2 border border-line bg-ink/60" aria-live="polite">
           {results.length === 0 ? (
-            <p className="p-3 text-[12px] text-muted">No places found in Kyrgyzstan. Try another spelling, a district name, or coordinates.</p>
+            <p className="p-3 text-[12px] text-muted">{t.search.none}</p>
           ) : (
             <ul>
               {results.map((r) => (
@@ -374,15 +381,16 @@ export function PlaceSearch({ onPick }: { onPick: (r: PlaceResult) => void }) {
 /* ───────────────────────── notices ───────────────────────── */
 
 export function DeviceNotice({ persistent }: { persistent: boolean }) {
+  const { t } = useI18n();
   return persistent ? (
     <p className="flex gap-2 text-[11.5px] leading-relaxed text-faint">
       <Info size={13} className="mt-0.5 shrink-0" />
-      <span>Field boundaries and details are saved only in this browser on this device. Saving, opening and editing never upload anything. When you choose Analyze field and confirm, only that field&rsquo;s boundary, dates and crop inputs are sent to DALA for analysis; names and notes are never sent. Export GeoJSON to keep a copy. Map imagery and place search come from outside services, which see the area you view and the words you search.</span>
+      <span>{t.notice.device}</span>
     </p>
   ) : (
     <p role="alert" className="flex gap-2 border border-warn/40 p-2 text-[11.5px] leading-relaxed text-warn">
       <Info size={13} className="mt-0.5 shrink-0" />
-      <span>This browser is not allowing local storage (private mode?). Fields will be lost when you close the tab. Export GeoJSON to keep them.</span>
+      <span>{t.notice.noStorage}</span>
     </p>
   );
 }

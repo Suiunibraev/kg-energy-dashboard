@@ -151,7 +151,8 @@ export async function runAnalysis(field: Field, m: FieldMeasurement, inputs: Ana
       return { observations: note<ObservationsResponse>("observations")(winError!), history: note<HistoryResponse>("history")(winError!) };
     }
     const w = win;
-    const observations = await sec("observations", async () => checkObservations(await postJson("/observations", observationRequest(field, w.from, w.to), { ...opts, timeoutMs: 90_000 })));
+    const observations = await sec("observations", async () => checkObservations(await postJson("/observations", observationRequest(field, w.from, w.to, 6, !inputs.dataSaver), { ...opts, timeoutMs: 90_000 })));
+    if (inputs.dataSaver) return { observations, history: skip<HistoryResponse>("history", "Skipped to save data (data saver is on).") };
     const hwin = historyWindow(w);
     const history = await sec("history", async () =>
       checkHistory(await postJson("/history", { boundary: observationRequest(field, hwin.from, hwin.to).boundary, from: hwin.from, to: hwin.to, yearsBack: HISTORY_YEARS_BACK, scenesPerSeason: 2 }, { ...opts, timeoutMs: 120_000 })));
