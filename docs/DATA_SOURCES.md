@@ -160,6 +160,8 @@ hosts). Automated tests used stubs for all of them (see `docs/TESTING.md`).
 
 # Part C. PLANNED analytical source for Phase 2 (candidates, unverified)
 
+*Historical (kept as written). Superseded on 2026-12-18 by Part D, which records what was integrated.*
+
 Nothing in this part is integrated or verified. The properties listed are the commonly published
 characteristics of the product and must be confirmed against the provider's documentation before use.
 
@@ -172,3 +174,20 @@ characteristics of the product and must be confirmed against the provider's docu
 | Resolution limits | 10 m pixels: a 1 ha field is about 100 pixels; a 0.1 ha plot about 10 pixels, too few for robust statistics; 20 m bands (NDMI) have a quarter of that |
 | Revisit | About 5 days with two satellites at the equator, more often at Kyrgyz latitudes; cloud cover reduces usable scenes |
 | Interfaces ready | `SatelliteObservation`, `VegetationIndex`, `ObservationQuality`, `FieldAnalysisService` in `frontend/lib/land/types.ts` (interfaces only) |
+
+
+# Part D. Field analysis sources (Phases 2–4, integrated 2026-12-18 on branch `claude/project-thread-1o3852`)
+
+| Source | Use | Access | Licence / terms | Tested how |
+| --- | --- | --- | --- | --- |
+| Copernicus Sentinel-2 L2A, Collection 1, via Element 84 Earth Search (`sentinel-2-c1-l2a`) | NDVI (B04, B08, 10 m), NDMI (B8A, B11, 20 m), SCL masks | STAC `https://earth-search.aws.element84.com/v1/search`; fallback: S3 listing of `e84-earth-search-sentinel-data` (us-west-2); COG range reads | Copernicus Sentinel data free and open; attribution "Contains modified Copernicus Sentinel data [year]" shown in the panel. Earth Search is a free public service without SLA | live via S3 in the container; STAC path fixture-tested only (host blocked) |
+| Open-Meteo forecast API (best-match models) | 60 past + 7 forecast days, provider ET₀ | `api.open-meteo.com/v1/forecast`, daily, Asia/Bishkek, wind m/s | data CC BY 4.0; **free API for non-commercial use** | recorded fixture (captured live 2026-12-18 in the owner's browser) |
+| ERA5 via Open-Meteo historical API (`models=era5`) | 1991–(Y−1) baseline for rainfall and P − ET₀ percentiles | `archive-api.open-meteo.com/v1/archive` | ERA5: Copernicus Climate Change Service; Open-Meteo CC BY 4.0, non-commercial free tier | recorded fixture |
+| ISRIC SoilGrids v2.0 | wv0010, wv0033, wv1500, cfvo per depth | `rest.isric.org/soilgrids/v2.0/properties/query` | CC BY 4.0; REST service labelled beta by ISRIC | recorded fixture |
+| FAO Irrigation and Drainage Paper 56 | equations, Kc tables, Examples 18 and 38 | publication | reference text | known-answer tests |
+
+Privacy: providers receive only a box or point rounded to about 1 km (0.01°); the field boundary goes to
+the DALA backend only after consent and is not forwarded. Outbound hosts needed at runtime by the API
+for field analysis: `earth-search.aws.element84.com`, `e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com`,
+`api.open-meteo.com`, `archive-api.open-meteo.com`, `rest.isric.org` (host allowlists `ALLOWED_HOSTS` in
+`backend/app/fieldanalysis/providers/sentinel.py`, `providers/openmeteo.py` and `soil.py`, enforced by `providers/http.py`).

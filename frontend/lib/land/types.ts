@@ -147,7 +147,11 @@ export interface ObservationQuality {
 
 export type VegetationIndexName = "NDVI" | "NDMI";
 
-/** Zonal statistics of one index over one field for one observation. */
+/**
+ * Zonal statistics of one index over one field for one observation.
+ * @deprecated Phase 1 placeholder kept for existing records; field analysis uses
+ * `IndexResult` in `lib/land/analysis/types.ts` (`dala.observation.v2`).
+ */
 export interface VegetationIndex {
   name: VegetationIndexName;
   /** Formula as text, e.g. "(B08 - B04) / (B08 + B04)". */
@@ -160,6 +164,7 @@ export interface VegetationIndex {
   pixelCount: number;
 }
 
+/** @deprecated Phase 1 placeholder; see `ObservationV2` in `lib/land/analysis/types.ts`. */
 export interface SatelliteObservation {
   fieldId: string;
   /** e.g. "sentinel-2-l2a" */
@@ -178,6 +183,7 @@ export interface SatelliteObservation {
  * the boundary is sent only when the user explicitly asks for an analysis.
  * No implementation exists in Phase 1.
  */
+/** @deprecated Phase 1 placeholder; analysis runs through `lib/land/analysis/run.ts`. */
 export interface FieldAnalysisService {
   listObservations(field: Pick<Field, "id" | "boundary">, range: { from: string; to: string }): Promise<SatelliteObservation[]>;
 }

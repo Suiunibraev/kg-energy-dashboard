@@ -99,3 +99,20 @@ def test_area_scaling_and_overlap():
     f2 = utm_square_lonlat(470100, 4740000, 200, 100)  # overlaps half of f1
     total, union = union_area_ha([f1, f2])
     assert total == pytest.approx(4.0, rel=2e-3) and union == pytest.approx(3.0, rel=2e-3)
+
+
+def test_monotonic_responses_on_random_cases():
+    """More rain or irrigation never leaves the soil drier; more ET0 never leaves it wetter."""
+    from dataclasses import replace
+    from app.fieldanalysis.waterbalance import taw_mm
+    for seed in range(300):
+        params, days, f0 = random_case(10_000 + seed)
+        d0 = f0 * taw_mm(params.layers, days[0].zr_m)
+        base = simulate(days, params, d0, days[0].zr_m)
+        k = random.Random(seed).randrange(len(days))
+        wetter = [replace(d, rain=d.rain + 10.0) if i == k else d for i, d in enumerate(days)]
+        hotter = [replace(d, et0=d.et0 + 2.0) if i == k else d for i, d in enumerate(days)]
+        for variant, sign in ((wetter, -1), (hotter, +1)):
+            rows = simulate(variant, params, d0, days[0].zr_m)
+            for a, b in zip(base, rows):
+                assert sign * (b.d_end - a.d_end) >= -1e-9, (seed, a.date, sign)

@@ -1,5 +1,25 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Phases 2–4 field analysis (2026-12-18, branch `claude/project-thread-1o3852`, draft PR, not merged)
+
+Release candidate for satellite indices, history, weather, drought, soil and a 7-day FAO-56 water
+balance behind an **Analyze field** button with explicit consent. Start with `docs/REVIEW_HANDOFF.md`
+(Entry 2): what changed, how to reproduce, equations (`docs/MATHEMATICS.md` §15), test results
+(`docs/TESTING.md`), validation (`docs/reports/fieldanalysis/VALIDATION.md`), open issues
+(`docs/KNOWN_ISSUES.md` §4), decisions (`docs/DECISIONS.md` D-FA-01..08).
+
+Continuity notes for the next engineer:
+- Backend package `backend/app/fieldanalysis/`, router `backend/app/api/fields.py`; new runtime deps
+  rasterio, shapely, pyproj (`backend/requirements.txt`). Render must install the rasterio wheel (it
+  bundles GDAL); untested on Render.
+- Frontend: `frontend/lib/land/analysis/` (contracts, payload, client, IndexedDB store `dala-analysis`)
+  and `frontend/features/my-land/analysis/`. The panel is portalled to `<body>` because the field
+  panel is inside an animated (transformed) container.
+- The Phase 1 promise "never uploaded" is now "saving, opening and editing never upload; analysis sends
+  one field after consent" (`parts.tsx` DeviceNotice, consent dialog text).
+- Offline browser testing uses `scripts/fieldanalysis/fixture_backend.py`.
+- Not done: field validation, winter wheat, seam mosaicking, WebKit, deployed timing.
+
 ## Follow-up on 2026-12-18
 
 PR #9 merged into `main`. The historical handoff below describes the original feature branch. The proposed follow-up on `fix/my-land-safe-imports` replaces compensating deletes with atomic farm and field writes, separates refresh failures from save failures and protects GeoJSON restores from duplicate fields and lost farm groups. No database migration is required.

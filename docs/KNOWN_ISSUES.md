@@ -9,7 +9,7 @@ Status: **Open**, **Deferred** (known and consciously postponed), **By design**,
 (pending re-test)**.
 
 Sections: 1. Open issues in My Land (Phase 1). 2. Resolved in this session. 3. Pre-existing issues
-(water and electricity analytics, backend, process).
+(water and electricity analytics, backend, process). 4. Field analysis (Phases 2–4, added 2026-12-18).
 
 ## 1. Open issues — My Land
 
@@ -259,3 +259,43 @@ These predate My Land and are unchanged. IDs follow the existing-system audit of
 Full descriptions and evidence for D, B, F (site) and T items: see the existing-system audit
 reproduced in `docs/MATHEMATICS.md` (formulas and limitations), `docs/API_REFERENCE.md` (endpoint
 behaviour) and `docs/DATA_SOURCES.md` (source limitations).
+
+
+## 4. Field analysis (Phases 2–4, branch `claude/project-thread-1o3852`, added 2026-12-18)
+
+### FA-01 · High (product) · No field validation
+- **Description:** soil-water, irrigation and index outputs have not been compared with measurements on any farm. The UI says so in the panel header.
+- **Proposed solution:** pilot protocol in `docs/reports/fieldanalysis/VALIDATION.md` §8. **Status:** Open.
+
+### FA-02 · High (product) · Winter wheat is not supported
+- **Description:** winter wheat needs vernalisation and degree-day staging; the planner refuses it (`unsupported_crop`), as well as rice, alfalfa, orchards, pasture and greenhouse crops. **Status:** Open.
+
+### FA-03 · Medium · Open-Meteo free API and EOX basemap are non-commercial
+- **Description:** the free Open-Meteo API is for non-commercial use; commercial use needs a paid plan. Same for EOX (K-01). **Status:** Deferred (owner decision).
+
+### FA-04 · Medium · One tile per pass, no seam mosaicking
+- **Description:** when a field straddles two MGRS tiles, the tile covering most of the field is analysed and the flag `field_not_fully_covered_by_one_tile` is shown; the valid-area gate then often blocks the index. **Status:** Open.
+
+### FA-05 · Medium · Earth Search Collection 1 archive gaps
+- **Description:** `sentinel-2-c1-l2a` has no items for tile 43TDH in 2017 and 2022, few in 2018. History shows `no_scene` for those years. The older `sentinel-2-l2a` collection could fill gaps but has different offsets; not used. **Status:** Open.
+
+### FA-06 · Medium · Deployed timing untested
+- **Description:** history took about 30 s live in the container. Vercel's proxy to an external backend allows 120 s; a sleeping Render free instance adds a cold start. Not measured on the deployed stack. **Status:** Open.
+
+### FA-07 · Medium · SoilGrids basis assumption and coarse resolution
+- **Description:** retention values are assumed to refer to fine earth and are reduced by coarse fragments (unverified); 250 m model values; the REST service is labelled beta by ISRIC and may be unavailable. Manual soil values are offered. **Status:** Open.
+
+### FA-08 · Low · ERA5 drizzle at the demo point
+- **Description:** recorded ERA5 summer days show light rain on most days, likely reanalysis drizzle bias; P7/P30 can be overstated. A field rain gauge is the suggested measurement. **Status:** Open.
+
+### FA-09 · Low · Model run time unknown
+- **Description:** Open-Meteo does not return the forecast model run time; the panel shows the retrieval time instead. **Status:** By design.
+
+### FA-10 · Low · WebKit / Safari untested
+- **Description:** the WebKit binary cannot be downloaded in the container; the analysis panel was tested in Chromium (desktop and Pixel 7 emulation) only. **Status:** Open.
+
+### FA-11 · Low · Single crop coefficient only
+- **Description:** no dual Kc (no separate soil evaporation), linear root growth, runoff and capillary rise default to 0. Early-season water use after rain is therefore approximate. **Status:** Deferred.
+
+### FA-12 · Low · Container cannot reach several providers
+- **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.
