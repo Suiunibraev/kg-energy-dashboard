@@ -8,12 +8,13 @@ The regional layer uses the Settlement Center's official 2024 annual useful-supp
 
 ## How To Use It
 
-1. Open the dashboard URL.
-2. Start with Executive Overview to confirm the data year, source status, load time, and latest factual indicators.
-3. Use National Monitoring to choose a historical period and compare production and consumption.
-4. Use Regional Planning to rank official useful supply across ПЭС service territories and review provenance.
-5. Use Energy Security Assessment to compare Dry, Normal, and Wet planning assumptions.
-6. Use Scenario Planning to review monthly energy forecasts; these are monthly TWh projections, not instantaneous MW peaks.
+1. Open the dashboard URL. The Home page gives the latest water and power picture in one screen.
+2. Use Water & farming to see whether river flow is above or below usual and which growing seasons were dry.
+3. Use Electricity > Production and use to choose a historical period and compare production and consumption.
+4. Use Electricity > Risk for the next 12 months to see the Security Index, its breakdown, and the Dry, Normal, and Wet comparison, and to download the PDF briefing.
+5. Use Electricity > Monthly demand to review monthly energy forecasts; these are monthly TWh projections, not instantaneous MW peaks.
+6. Use Electricity > By region to compare official useful supply across ПЭС service territories and review provenance.
+7. Use About the data for sources, methods, and limits.
 
 ## What Staff Can Learn
 

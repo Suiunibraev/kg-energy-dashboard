@@ -67,6 +67,15 @@ flowchart TD
     I --> F
 ```
 
+## Pages
+
+The app has four pages:
+
+- **Home:** a plain-language answer to "will there be enough water and power this year?", with the latest growing-season flow, the share of electricity made at home, the 12-month risk score, and the growing-season chart.
+- **Water & farming:** Naryn river flow against the usual range, dry and wet growing seasons, the dry-summer to next-year hydropower link, and published Toktogul figures.
+- **Electricity:** four tabs for production and use, the 12-month risk score (with its breakdown, thresholds, dry/normal/wet comparison, suggested actions and the PDF briefing), monthly demand, and use by region.
+- **About the data:** sources, how the score and forecast work, limits, and CSV downloads.
+
 ## Module Breakdown
 
 | Module | Responsibility |
@@ -172,7 +181,7 @@ The primary forecast uses Holt-Winters exponential smoothing with:
 
 If model fitting fails, the application falls back to a seasonal average with a simple trend. Illustrative upper and lower model ranges use the fitted residual standard deviation and a `1.64` multiplier. These are uncalibrated sensitivity bands, not probabilistic confidence intervals.
 
-Forecasts begin immediately after the latest complete annual data year. The dashboard displays the exact model period and warns when part of that period has already elapsed. Synthetic monthly values preceding the forecast are labeled **Estimated monthly history**, not observed demand.
+The model is anchored to the latest complete annual data year, but the dashboard shows forecasts starting from the current month (`forecast_from_month`). Model months that have already passed are dropped rather than shown as forecasts, and the Security Index looks at the next 12 months from today. Synthetic monthly values before the forecast are labeled **Estimated past months**, not observed demand.
 
 Planning scenarios apply the existing demand and hydropower multipliers:
 
@@ -195,7 +204,7 @@ The hydropower availability index is used in the scenario balance estimate, but 
 
 ## Water and Agriculture Layer
 
-The **Water & Agriculture** section links river flow, irrigation timing, and winter hydropower. It is implemented in `energy_dashboard/water.py`.
+The **Water & farming** page links river flow, irrigation timing, and winter hydropower. It is implemented in `energy_dashboard/water.py`.
 
 - **Naryn river flow:** monthly mean discharge for the GloFAS grid cell at 41.775 N, 73.025 E on the Naryn arm of the Toktogul reservoir, from the [Open-Meteo Flood API](https://open-meteo.com/en/docs/flood-api) (Copernicus GloFAS). GloFAS has no values for this cell before 1997. If the API is unavailable, the app uses the packaged snapshot `data/naryn_glofas_monthly.csv` (January 1997 to November 2026).
 - **Modelled, not measured:** in this cell GloFAS runs well below the reservoir's published average inflow, so the dashboard reports flow relative to the 1997–2024 average for each calendar month rather than as an exact inflow.

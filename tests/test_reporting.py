@@ -44,3 +44,28 @@ def test_briefing_pdf_builds_with_metadata():
 
     assert pdf.startswith(b"%PDF")
     assert b"Kyrgyzstan Energy Situation Briefing 2024" in pdf
+
+
+def test_year_over_year_summary_avoids_zero_change_wording():
+    changes = {
+        "domestic_gap_change_twh": -0.0,
+        "production_change_twh": 0.0,
+        "demand_change_twh": 0.1,
+        "net_imports_change_twh": 0.0,
+    }
+    text = year_over_year_summary(changes)
+    assert "stayed about the same" in text
+    assert "0.0 TWh" not in text
+    assert "demand, which rose by 0.1 TWh" in text
+
+
+def test_year_over_year_summary_reports_direction():
+    changes = {
+        "domestic_gap_change_twh": -0.6,
+        "production_change_twh": -0.4,
+        "demand_change_twh": 0.2,
+        "net_imports_change_twh": 0.5,
+    }
+    text = year_over_year_summary(changes)
+    assert "grew by 0.6 TWh" in text
+    assert "net imports, which rose by 0.5 TWh" in text

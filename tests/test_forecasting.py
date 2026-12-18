@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from energy_dashboard.data_sources import _fallback_national_data
-from energy_dashboard.forecasting import build_monthly_history, forecast_demand
+from energy_dashboard.forecasting import build_monthly_history, forecast_demand, forecast_from_month
 
 
 def test_monthly_history_preserves_annual_totals():
@@ -45,3 +45,25 @@ def test_unknown_scenario_falls_back_to_normal():
 def test_non_positive_horizon_is_rejected():
     with pytest.raises(ValueError):
         forecast_demand(_fallback_national_data(), months=0, scenario="Normal year")
+
+
+def test_forecast_from_month_drops_months_that_have_passed():
+    national = _fallback_national_data()
+    first_month = pd.Timestamp(int(national["year"].max()) + 1, 1, 1)
+    start = first_month + pd.DateOffset(months=11)
+    forecast = forecast_from_month(national, months=12, scenario="Normal year", start=start)
+    future = forecast[forecast["period"].eq("Forecast")]
+
+    assert len(future) == 12
+    assert future["date"].min() == start
+    assert forecast[forecast["period"].eq("Estimated history")]["date"].max() < first_month
+
+
+def test_forecast_from_month_never_starts_before_the_model():
+    national = _fallback_national_data()
+    first_month = pd.Timestamp(int(national["year"].max()) + 1, 1, 1)
+    forecast = forecast_from_month(national, months=6, scenario="Normal year", start=first_month - pd.DateOffset(years=2))
+    future = forecast[forecast["period"].eq("Forecast")]
+
+    assert len(future) == 6
+    assert future["date"].min() == first_month
