@@ -1,0 +1,106 @@
+{
+ "seed": 20261218,
+ "case": "fictional maize field, ERA5 Jul 2025 weather from fixture",
+ "results": {
+  "1000": {
+   "depletionDay7Mm": {
+    "P10": 82.32110098577066,
+    "P50": 130.0644912041507,
+    "P90": 193.62477621474378
+   },
+   "depletionOverRawDay7": {
+    "P10": 1.182565563443108,
+    "P50": 1.5077599453424555,
+    "P90": 1.6732283738472138
+   },
+   "fractionCrossingRaw": 0.97,
+   "refillRuleGrossVolumeM3PerHa": {
+    "P10": 1199.181811962663,
+    "P50": 1959.9448949532923,
+    "P90": 3092.7401177044535
+   },
+   "rejectedDraws": 29,
+   "seconds": 0.477406247999852,
+   "msPerRun": 0.477406247999852
+  },
+  "4000": {
+   "depletionDay7Mm": {
+    "P10": 80.58379612322355,
+    "P50": 131.05248751919964,
+    "P90": 196.90214745208937
+   },
+   "depletionOverRawDay7": {
+    "P10": 1.1764174939072531,
+    "P50": 1.5115929803954844,
+    "P90": 1.673795656835111
+   },
+   "fractionCrossingRaw": 0.97175,
+   "refillRuleGrossVolumeM3PerHa": {
+    "P10": 1153.6015885734528,
+    "P50": 1979.5844157593579,
+    "P90": 3209.2988293885496
+   },
+   "rejectedDraws": 124,
+   "seconds": 1.7477120060000289,
+   "msPerRun": 0.4369280015000072
+  }
+ },
+ "sensitivityRanking": [
+  {
+   "input": "starting soil water (+-25% of TAW)",
+   "measurement": "measure soil moisture now (probe or gravimetric sample)",
+   "lowRatio": 1.0536109934723736,
+   "highRatio": 1.4756413646801927,
+   "lowCrossingDay": 22,
+   "highCrossingDay": 2,
+   "spread": 0.42203037120781906,
+   "baseRatio": 1.2911939824483492,
+   "baseCrossingDay": 16
+  },
+  {
+   "input": "maximum root depth (+-20%)",
+   "measurement": "dig to check rooting depth",
+   "lowRatio": 1.4385621965832203,
+   "highRatio": 1.1458825208491576,
+   "lowCrossingDay": 12,
+   "highCrossingDay": 19,
+   "spread": 0.2926796757340626,
+   "baseRatio": 1.2911939824483492,
+   "baseCrossingDay": 16
+  },
+  {
+   "input": "field capacity (+-0.03 m3/m3)",
+   "measurement": "soil texture / water-retention test",
+   "lowRatio": 1.4385621965832203,
+   "highRatio": 1.1458825208491579,
+   "lowCrossingDay": 12,
+   "highCrossingDay": 19,
+   "spread": 0.2926796757340624,
+   "baseRatio": 1.2911939824483492,
+   "baseCrossingDay": 16
+  },
+  {
+   "input": "ET0 / crop coefficient (+-10%)",
+   "measurement": "confirm crop stage and canopy cover",
+   "lowRatio": 1.141798018286211,
+   "highRatio": 1.432602619602927,
+   "lowCrossingDay": 19,
+   "highCrossingDay": 12,
+   "spread": 0.2908046013167158,
+   "baseRatio": 1.2911939824483492,
+   "baseCrossingDay": 16
+  },
+  {
+   "input": "rainfall at the field (+-30%)",
+   "measurement": "rain gauge at the field",
+   "lowRatio": 1.4183414357598998,
+   "highRatio": 1.1502787925780806,
+   "lowCrossingDay": 14,
+   "highCrossingDay": 19,
+   "spread": 0.26806264318181916,
+   "baseRatio": 1.2911939824483492,
+   "baseCrossingDay": 16
+  }
+ ],
+ "caveat": "Parameter scenario spread only; weather held at recorded values. Fractions are not calibrated probabilities."
+}

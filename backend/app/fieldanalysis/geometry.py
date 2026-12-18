@@ -143,3 +143,17 @@ def mgrs_tiles_for_bbox(bbox: tuple[float, float, float, float], samples: int = 
             elif west_edge + 6 - lon < 0.5:
                 tiles.add(mgrs_tile(lon, lat, zone + 1))
     return sorted(tiles)
+
+
+def union_area_ha(boundaries: list[dict]) -> tuple[float, float]:
+    """(sum of areas, area of the union) in ha, projected to a common equal-area CRS (EPSG:6933
+    is global; for Kyrgyzstan a local LAEA keeps error < 1e-4). Use the union for totals so
+    overlapping fields are not counted twice."""
+    from shapely.ops import unary_union
+
+    polys = [parse_boundary(b) for b in boundaries]
+    lon0 = sum(p.centroid[0] for p in polys) / len(polys)
+    lat0 = sum(p.centroid[1] for p in polys) / len(polys)
+    t = Transformer.from_crs("EPSG:4326", f"+proj=laea +lat_0={lat0} +lon_0={lon0} +datum=WGS84 +units=m", always_xy=True)
+    proj = [shapely.transform(p.polygon, lambda xy: np.column_stack(t.transform(xy[:, 0], xy[:, 1]))) for p in polys]
+    return sum(p.area for p in proj) / 1e4, unary_union(proj).area / 1e4
