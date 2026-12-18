@@ -7,7 +7,7 @@ import type { Field, LngLat, PolygonGeometry } from "../types";
 import type { AnalysisInputs, ModelCrop, ObservationRequest, SoilLayerIn, WeatherResponse } from "./types";
 import { MODEL_CROPS } from "./types";
 
-export const ANALYSIS_MODEL_VERSION = "dala-fa-0.1.0";
+export const ANALYSIS_MODEL_VERSION = "dala-fa-0.2.0";
 
 export function boundaryOnly(field: Pick<Field, "boundary">): PolygonGeometry {
   // copy coordinates only: the request carries nothing else from the field record
@@ -68,22 +68,63 @@ export function isModelCrop(x: unknown): x is ModelCrop {
   return typeof x === "string" && (MODEL_CROPS as readonly string[]).includes(x);
 }
 
+/** Largest field the analysis service accepts (matches backend MAX_AREA_HA). Larger fields are refused, never resized. */
+export const MAX_ANALYSIS_AREA_HA = 500;
+
+export class PayloadError extends Error {
+  constructor(public code: string, message: string) {
+    super(message);
+  }
+}
+
+/**
+ * Sum recorded applications per date. Two entries on one date are two separate applications
+ * (e.g. morning and evening), so their depths add; the backend takes one total per day.
+ */
+export function sumByDate(rows: { date: string; netMm: number }[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    if (!r.date || !Number.isFinite(r.netMm) || r.netMm < 0) throw new PayloadError("invalid_irrigation", `Check the watering on ${r.date || "(no date)"}.`);
+    out[r.date] = (out[r.date] ?? 0) + r.netMm;
+  }
+  return out;
+}
+
+/**
+ * Rain readings replace the model value for that day. Two different readings for one date are
+ * contradictory (a gauge has one daily total), so they are refused rather than summed or guessed.
+ */
+export function rainByDate(rows: { date: string; mm: number }[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    if (!r.date || !Number.isFinite(r.mm) || r.mm < 0) throw new PayloadError("invalid_rain", `Check the rain reading on ${r.date || "(no date)"}.`);
+    if (r.date in out && out[r.date] !== r.mm) throw new PayloadError("duplicate_rain", `Two different rain readings on ${r.date}; keep one daily total.`);
+    out[r.date] = r.mm;
+  }
+  return out;
+}
+
 export function waterBalanceRequest(inputs: AnalysisInputs, weather: WeatherResponse, layers: SoilLayerIn[], areaHa: number) {
-  if (!inputs.modelCrop || !inputs.plantingDate) throw new Error("crop and planting date are required");
-  const rainOverride = Object.fromEntries(inputs.rainLog.map((r) => [r.date, r.mm]));
-  const irr = Object.fromEntries(inputs.irrigationLog.map((r) => [r.date, r.netMm]));
-  const days = weather.days
-    .filter((d) => d.date >= (inputs.initial.kind === "depletion" ? inputs.initial.date : "0000"))
-    .map((d) => ({ date: d.date, kind: d.kind, et0: d.et0_mm, rain: d.rain_liquid_mm, snowWe: d.snow_we_mm ?? 0, rhMin: d.rh_min }));
+  if (!inputs.modelCrop || !inputs.plantingDate) throw new PayloadError("missing_crop", "crop and planting date are required");
+  if (!(areaHa > 0) || !Number.isFinite(areaHa)) throw new PayloadError("area_invalid", "The field area is not valid.");
+  if (areaHa > MAX_ANALYSIS_AREA_HA) {
+    throw new PayloadError("area_unsupported", `Fields larger than ${MAX_ANALYSIS_AREA_HA} ha cannot be analysed yet. Split the field into smaller parts.`);
+  }
+  // Every supplied day goes to the server; it decides what is relevant and reports gaps.
+  const days = weather.days.map((d) => ({
+    date: d.date, kind: d.kind, et0: d.et0_mm, rain: d.rain_liquid_mm, snowWe: d.snow_we_mm ?? 0, rhMin: d.rh_min,
+    u2: d.u2_ms ?? null,
+  }));
   const schedules: Record<string, Record<string, number>> = {};
-  if (inputs.candidate && inputs.candidate.date > weather.today) schedules["your_plan"] = { [inputs.candidate.date]: inputs.candidate.netMm };
+  // a planned watering is only meaningful for an irrigated field and only from today on
+  if (!inputs.rainFed && inputs.candidate && inputs.candidate.date >= weather.today) schedules["your_plan"] = { [inputs.candidate.date]: inputs.candidate.netMm };
   return {
     crop: inputs.modelCrop,
     plantingDate: inputs.plantingDate,
     today: weather.today,
     weather: days,
     layers,
-    areaHa: Math.min(500, Math.max(0.0001, areaHa)),
+    areaHa,
     initialKind: inputs.initial.kind,
     initialDate: inputs.initial.kind === "depletion" ? inputs.initial.date : null,
     initialDepletionMm: inputs.initial.kind === "depletion" ? inputs.initial.depletionMm : null,
@@ -93,8 +134,9 @@ export function waterBalanceRequest(inputs: AnalysisInputs, weather: WeatherResp
     runoffFraction: inputs.runoffFraction,
     rootDepthMaxM: inputs.rootDepthMaxM,
     stageOverride: inputs.stageOverride,
-    userRain: rainOverride,
-    irrigationLog: irr,
+    kcClimateAdjust: true,
+    userRain: rainByDate(inputs.rainLog),
+    irrigationLog: inputs.rainFed ? {} : sumByDate(inputs.irrigationLog),
     schedules,
   };
 }
@@ -106,8 +148,8 @@ export function manualLayers(inputs: AnalysisInputs): SoilLayerIn[] | null {
 }
 
 /** Stable string hash (FNV-1a, 32-bit) of everything that should invalidate a stored result. */
-export function inputsHash(field: Pick<Field, "boundary" | "crop" | "plantingDate">, inputs: AnalysisInputs, extra = ""): string {
-  const s = JSON.stringify([ANALYSIS_MODEL_VERSION, field.boundary.geometry.coordinates, field.crop, field.plantingDate, inputs, extra]);
+export function inputsHash(field: Pick<Field, "boundary" | "crop" | "plantingDate" | "landClass" | "irrigation">, inputs: AnalysisInputs, extra = ""): string {
+  const s = JSON.stringify([ANALYSIS_MODEL_VERSION, field.boundary.geometry.coordinates, field.crop, field.plantingDate, field.landClass, field.irrigation, inputs, extra]);
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);

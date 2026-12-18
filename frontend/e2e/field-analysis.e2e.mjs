@@ -150,7 +150,7 @@ await check(2, "Accepted run: all sections render with sources and units; only f
   await consent.getByRole("button", { name: "Send and analyze" }).click();
   await panel.getByText(/^Analysed /).waitFor({ timeout: 60000 });
   const txt = await panel.evaluate((el) => el.textContent);
-  for (const s of ["Latest clear satellite pass", "Same window in earlier seasons", "Weather and dry-period check", "Soil assumptions", "Root-zone water, next 7 days"]) t.ok(txt.includes(s), `section "${s}"`);
+  for (const s of ["Latest clear satellite pass", "Same window in earlier seasons", "Weather and dry-period check", "Soil assumptions", "Root-zone water, today and the next 7 days"]) t.ok(txt.includes(s), `section "${s}"`);
   t.ok(/NDVI mean/.test(txt) && /NDMI mean/.test(txt), "NDVI and NDMI values shown separately");
   t.ok(/Copernicus Sentinel-2/.test(txt) && /Open-Meteo/.test(txt) && /SoilGrids/.test(txt), "sources named");
   t.ok(/mm/.test(txt), "units shown");
@@ -163,6 +163,11 @@ await check(2, "Accepted run: all sections render with sources and units; only f
   t.note(`endpoints: ${paths.join(",")}`);
   const wx = apiLog.find((r) => r.url.endsWith("/weather"));
   t.ok(wx && /"lat":42\.81,"lon":74\.64/.test(wx.body), `weather point rounded: ${wx?.body.slice(0, 60)}`);
+  t.ok(wx && JSON.parse(wx.body).forecastDays === 8, "weather asks for today + 7 future days");
+  const wb = apiLog.find((r) => r.url.endsWith("/water-balance"));
+  const wbBody = wb ? JSON.parse(wb.body) : null;
+  t.ok(wbBody && wbBody.weather.some((d) => typeof d.u2 === "number"), "2 m wind passed to the water model");
+  t.ok(/start of today/.test(txt), "time convention stated (start of today)");
   t.ok(errors.length === 0, `page errors: ${errors.join(" | ") || "none"}`);
   await shot(page, "analysis-desktop.png", { fullPage: false });
   for (const [i, sec] of ["Same window in earlier seasons", "Weather", "Soil", "Root-zone water"].entries()) {

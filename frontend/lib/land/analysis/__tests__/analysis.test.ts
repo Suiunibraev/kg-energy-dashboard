@@ -98,7 +98,7 @@ describe("runAnalysis", () => {
       if (u.endsWith("/history")) return new Response("oops", { status: 502 });
       if (u.endsWith("/weather")) return new Response(JSON.stringify(weather), { status: 200 });
       if (u.endsWith("/soil")) return new Response(JSON.stringify({ layers: { fc33: [{ topM: 0, bottomM: 1, thetaFc: 0.3, thetaWp: 0.15 }], fc10: [] } }), { status: 200 });
-      if (u.endsWith("/water-balance")) return new Response(JSON.stringify({ schema: "dala.waterbalance.v1", status: "ok", flags: [] }), { status: 200 });
+      if (u.endsWith("/water-balance")) return new Response(JSON.stringify({ schema: "dala.waterbalance.v2", status: "out_of_season", reason: "x", flags: [] }), { status: 200 });
       throw new Error("unexpected " + u);
     });
     const res = await runAnalysis(a, meas(a), defaultInputs(a), { fetcher: fetcher as unknown as typeof fetch, now: () => new Date("2026-07-20T06:00:00Z") });
@@ -136,9 +136,9 @@ describe("explanations are grounded", () => {
   });
   it("unknown initial state gives scenarios, not one answer", () => {
     const st = (c: string | null) => ({ initialDepletionMm: 0, replay: [], currentDepletionMm: 0, currentTawMm: 100, currentRawMm: 50, branches: { no_additional_irrigation: { rows: [], firstRawCrossing: c, totals: {} as never, events: {}, feasibleWithoutStress: null } } });
-    const lines = describeBalance({ schema: "dala.waterbalance.v1", status: "ok", flags: [], initialStates: { wet: st(null), intermediate: st("2026-07-24"), dry: st("2026-07-21") } });
+    const lines = describeBalance({ schema: "dala.waterbalance.v2", status: "ok", flags: [], initialStates: { wet: st(null), intermediate: st("2026-07-24"), dry: st("2026-07-21") } });
     expect(lines[0]).toMatch(/unknown/);
-    expect(lines.join(" ")).toContain("2026-07-21");
+    expect(lines.join(" ")).toContain("from 2026-07-21");
   });
 });
 
