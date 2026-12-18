@@ -580,3 +580,113 @@ def forecast_chart(forecast: pd.DataFrame) -> go.Figure:
         legend_title_text="",
     )
     return fig
+
+
+def naryn_flow_chart(monthly: pd.DataFrame, years: int = 6) -> go.Figure:
+    """Recent monthly modelled flow against the usual range for each calendar month."""
+    recent = monthly[monthly["date"] >= monthly["date"].max() - pd.DateOffset(years=years)]
+    fig = go.Figure()
+    for start in recent.loc[recent["month_num"].eq(4), "date"]:
+        fig.add_vrect(
+            x0=start,
+            x1=start + pd.DateOffset(months=6),
+            fillcolor="rgba(21, 128, 61, 0.07)",
+            line_width=0,
+            layer="below",
+        )
+    fig.add_trace(
+        go.Scatter(
+            x=recent["date"],
+            y=recent["p90_m3s"],
+            mode="lines",
+            line=dict(width=0),
+            showlegend=False,
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=recent["date"],
+            y=recent["p10_m3s"],
+            name="Usual range (10th–90th percentile, 1997–2024)",
+            mode="lines",
+            fill="tonexty",
+            fillcolor="rgba(8, 145, 178, 0.15)",
+            line=dict(width=0),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=recent["date"],
+            y=recent["normal_m3s"],
+            name="Average for that month",
+            line=dict(color=PALETTE["muted"], width=1.5, dash="dot"),
+            hovertemplate="<b>%{x|%b %Y}</b><br>Average: %{y:.0f} m³/s<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=recent["date"],
+            y=recent["mean_discharge_m3s"],
+            name="Modelled Naryn flow",
+            line=dict(color=PALETTE["blue"], width=2.5),
+            customdata=recent[["anomaly_pct", "season"]],
+            hovertemplate="<b>%{x|%b %Y}</b><br>Flow: %{y:.0f} m³/s<br>vs average: %{customdata[0]:+.0f}%"
+            "<br>%{customdata[1]}<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        margin=dict(l=20, r=20, t=30, b=20),
+        height=420,
+        yaxis_title="Monthly mean flow, m³/s (modelled)",
+        xaxis_title="",
+        hovermode="x unified",
+        legend=dict(orientation="h", y=-0.15),
+    )
+    return fig
+
+
+def irrigation_season_chart(season: pd.DataFrame) -> go.Figure:
+    colors = [PALETTE["red"] if value < -20 else PALETTE["teal"] if value > 20 else PALETTE["zero_line"] for value in season["anomaly_pct"]]
+    fig = go.Figure(
+        go.Bar(
+            x=season["year"],
+            y=season["anomaly_pct"],
+            marker_color=colors,
+            hovertemplate="<b>%{x}</b><br>April–September flow vs average: %{y:+.0f}%<extra></extra>",
+        )
+    )
+    fig.add_hline(y=0, line_color=PALETTE["zero_line"])
+    fig.update_layout(
+        margin=dict(l=20, r=20, t=30, b=20),
+        height=340,
+        yaxis_title="vs 1997–2024 average, %",
+        xaxis_title="",
+        showlegend=False,
+    )
+    return fig
+
+
+def carryover_chart(paired: pd.DataFrame) -> go.Figure:
+    fig = go.Figure(
+        go.Scatter(
+            x=paired["previous_summer_flow_m3s"],
+            y=paired["hydro_twh"],
+            mode="markers+text",
+            text=paired["year"],
+            textposition="top center",
+            textfont=dict(size=10, color=PALETTE["muted"]),
+            marker=dict(size=9, color=PALETTE["blue"]),
+            hovertemplate="<b>%{text}</b><br>Previous April–September flow: %{x:.0f} m³/s"
+            "<br>Hydropower output: %{y:.1f} TWh<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        margin=dict(l=20, r=20, t=30, b=20),
+        height=420,
+        xaxis_title="Previous year's April–September modelled Naryn flow, m³/s",
+        yaxis_title="Hydropower output that year, TWh",
+        showlegend=False,
+    )
+    return fig
