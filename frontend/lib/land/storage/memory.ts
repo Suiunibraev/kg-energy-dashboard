@@ -1,3 +1,4 @@
+import { prepareImport, prepareNewFarm } from "./batch";
 import type { LandRepository } from "../repository";
 import type { Farm, Field, FieldDraft } from "../types";
 import {
@@ -53,6 +54,21 @@ export function createMemoryRepository(opts: MemoryRepositoryOptions = {}): Land
     async deleteFarm(id: string) {
       farms.delete(id);
       for (const [fid, f] of fields) if (f.farmId === id) fields.delete(fid);
+    },
+
+    async saveWithNewFarm(name, edit) {
+      const existing = edit.kind === "move" ? fields.get(edit.id) : undefined;
+      const next = prepareNewFarm(name, edit, existing, now, opts.validateGeometry);
+      farms.set(next.farm.id, next.farm);
+      fields.set(next.field.id, next.field);
+      return copy(next.field);
+    },
+
+    async importFields(rows, target) {
+      const batch = prepareImport(rows, target, [...farms.values()], [...fields.values()], now, opts.validateGeometry);
+      for (const farm of batch.farms) farms.set(farm.id, farm);
+      for (const field of batch.fields) fields.set(field.id, field);
+      return copy(batch);
     },
 
     async listFields(farmId?: string) {

@@ -3,6 +3,10 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Follow-up checks for `fix/my-land-safe-imports`
+
+Use [the verification prompt](MY_LAND_VERIFICATION.md) for the current acceptance cases. The suite counts and observed results below refer to the original feature branch. The follow-up adds repository tests for both storage implementations, duplicate preview and a fresh-profile multi-farm restore.
+
 ## 1. Test suites
 
 | Suite | Framework | Location | Tests | Network |
@@ -56,15 +60,17 @@ Requires Playwright with Chromium, `sharp`, and the frontend's dev dependencies 
 `playwright` is not resolvable from `frontend/`.
 
 ```bash
-cd frontend && npm run build                        # production build
-cd backend && uvicorn app.main:app --port 8000 &    # backend (nav status uses it)
-cd frontend && npx next start -p 3200 &             # frontend on :3200
-cd <repo root> && QA_NO_SHIM=1 node frontend/e2e/my-land.e2e.mjs
+(cd frontend && npm run build)
+(cd backend && uvicorn app.main:app --port 8000) &
+(cd frontend && npx next start -p 3200) &
+# From the repo root, with both servers running
+SHOT_DIR="$(mktemp -d)" node frontend/e2e/my-land.e2e.mjs
+BROWSER=webkit SHOT_DIR="$(mktemp -d)" node frontend/e2e/my-land.e2e.mjs
 ```
 
 Environment variables of the script: `BASE_URL` (default `http://localhost:3200`), `SHOT_DIR` (default
 `docs/screenshots`), `ONLY=1,5,7` (subset; later checks depend on earlier ones), `HEADFUL=1`,
-`QA_NO_SHIM=1` (disable the test-only CSS shim that was needed before the QA-1 fix). A full run takes
+`BROWSER=webkit` (requires the Playwright WebKit binary). The historical CSS workaround is off by default. A full run takes
 about 9–10 minutes under SwiftShader. It prints one PASS/FAIL line per check, exits non-zero on any
 failure, and writes `summary.json` to `$TMPDIR/my-land-e2e-*/`.
 
@@ -76,8 +82,7 @@ tiles, fonts and sprites → 404; Nominatim → a canned response ("Sokuluk" →
 ## 3. CI
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `main`: backend job (Python 3.12, both
-pytest suites) and frontend job (Node 22, `npm ci`, lint, `tsc --noEmit`, build). **It does not run
-`npm test` (vitest) or the e2e script.** Adding `npm test` is a one-line change (KNOWN_ISSUES K-19).
+pytest suites) and frontend job (Node 22, `npm ci`, `npm test`, lint, `tsc --noEmit`, build). Run the browser script separately.
 
 ## 4. Results observed on 2026-12-18
 

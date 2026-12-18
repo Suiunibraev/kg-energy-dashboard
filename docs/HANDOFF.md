@@ -1,5 +1,13 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Follow-up on 2026-12-18
+
+PR #9 merged into `main`. The historical handoff below describes the original feature branch. The proposed follow-up on `fix/my-land-safe-imports` replaces compensating deletes with atomic farm and field writes, separates refresh failures from save failures and protects GeoJSON restores from duplicate fields and lost farm groups. No database migration is required.
+
+Use the [verification prompt](MY_LAND_VERIFICATION.md) and [testing guide](TESTING.md) for this branch. Desktop Safari testing of the earlier version showed duplicate area after reimport. Dragging a corner in Safari remains inconclusive. Verify it separately from deleting a corner. Check the draft PR for current CI results.
+
+## Original Phase 1 handoff
+
 - **Date:** 2026-12-18
 - **Repository:** `Suiunibraev/kg-energy-dashboard` (owner: Suiun, GitHub `Suiunibraev`)
 - **Branch:** `feature/my-land`; commit `8f72ee4` plus uncommitted fixes in the working tree (the lead

@@ -1,4 +1,5 @@
 import { wrap, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from "idb";
+import { prepareImport, prepareNewFarm } from "./batch";
 import type { LandRepository } from "../repository";
 import type { Farm, Field, FieldDraft } from "../types";
 import { LandStorageError, toLandStorageError } from "./errors";
@@ -214,6 +215,32 @@ export function createIndexedDbRepository(opts: IndexedDbRepositoryOptions = {})
         const fields = tx.objectStore("fields");
         const fieldIds = await fields.index("byFarm").getAllKeys(id);
         await Promise.all([...fieldIds.map((k) => fields.delete(k)), tx.objectStore("farms").delete(id)]);
+      });
+    },
+
+    async saveWithNewFarm(name, edit) {
+      return inTx(["farms", "fields"], "readwrite", async (tx) => {
+        const fields = tx.objectStore("fields");
+        const existing = edit.kind === "move" ? await fields.get(edit.id) : undefined;
+        const next = prepareNewFarm(name, edit, existing, now, validateGeometry);
+        await tx.objectStore("farms").add(next.farm);
+        if (edit.kind === "move") await fields.put(next.field);
+        else await fields.add(next.field);
+        return next.field;
+      });
+    },
+
+    async importFields(rows, target) {
+      return inTx(["farms", "fields"], "readwrite", async (tx) => {
+        const farms = tx.objectStore("farms");
+        const fields = tx.objectStore("fields");
+        const [parents, saved] = await Promise.all([farms.getAll(), fields.getAll()]);
+        const batch = prepareImport(rows, target, parents, saved, now, validateGeometry);
+        await Promise.all([
+          ...batch.farms.map((farm) => farms.add(farm)),
+          ...batch.fields.map((field) => fields.add(field)),
+        ]);
+        return batch;
       });
     },
 

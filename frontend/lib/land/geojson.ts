@@ -160,6 +160,9 @@ export interface ImportCandidate {
   name?: string;
   /** Recognised attributes mapped to My Land values (see ImportedAttributes). */
   properties: ImportedAttributes;
+  /** Local identity hints only for a versioned DALA export. Never use as new database keys. */
+  sourceFieldId?: string;
+  sourceFarmId?: string;
   /** The feature's original properties, untouched. */
   raw: Record<string, unknown>;
 }
@@ -412,6 +415,7 @@ export function parseGeoJsonImport(
     throw new GeoJsonImportError("not_geojson", `Unsupported GeoJSON type "${root.type}".`);
   }
 
+  const native = isRecord(root.dala) && root.dala.schema === EXPORT_SCHEMA;
   const warnings: string[] = [];
   const warn = (m: string) => warnings.push(m);
   const candidates: ImportCandidate[] = [];
@@ -465,7 +469,12 @@ export function parseGeoJsonImport(
       const result = opts.validate({ type: "Polygon", coordinates: coords });
       if (result.ok) {
         const geometry = result.geometry ?? ({ type: "Polygon", coordinates: coords } as PolygonGeometry);
-        candidates.push({ geometry, name: partName, properties: { ...attrs }, raw: entry.props });
+        const { id, farmId } = entry.props;
+        candidates.push({
+          geometry, name: partName, properties: { ...attrs }, raw: entry.props,
+          ...(native && parts.length === 1 && typeof id === "string" && id ? { sourceFieldId: id } : {}),
+          ...(native && typeof farmId === "string" && farmId ? { sourceFarmId: farmId } : {}),
+        });
       } else {
         const why = result.issues.map((x) => x.message);
         rejected.push({

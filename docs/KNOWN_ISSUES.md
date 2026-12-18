@@ -86,14 +86,14 @@ Sections: 1. Open issues in My Land (Phase 1). 2. Resolved in this session. 3. P
 - **Description:** each `createField` in `runImport` triggers `listFarms` + `listFields` and a re-render; slow near the 500-feature limit.
 - **Files:** `MyLandWorkspace.tsx` (`runImport`), `useLand.ts` (`run`).
 - **Proposed solution:** a batch repository method with one transaction and one reload (DECISIONS D-P1-17).
-- **Status:** Open.
+- **Follow-up on `fix/my-land-safe-imports`** The import uses one batch write and one refresh.
 
 ### K-11 · Low · A failed list reload after a successful write is reported as a failed save
 
 - **Description:** `useLand.run` awaits `reload()` after the write; if the reload fails, the caller sees an error although the data was saved, and a retry can create a duplicate.
 - **Files:** `frontend/features/my-land/useLand.ts`.
 - **Proposed solution:** catch reload errors separately.
-- **Status:** Open.
+- **Follow-up on `fix/my-land-safe-imports`** A failed read after commit displays a warning and a retry button. Retrying only reloads the lists.
 
 ### K-12 · Medium (developer setup) · `npm install` without the lockfile crashes npm 10
 
@@ -139,12 +139,12 @@ Sections: 1. Open issues in My Land (Phase 1). 2. Resolved in this session. 3. P
 
 - **Description:** `feature/my-land` has no production deployment. `.github/workflows/ci.yml` runs lint, typecheck and build for the frontend but not `vitest` or the e2e script.
 - **Proposed solution:** add `npm test` to the frontend CI job.
-- **Status:** Open.
+- **Follow-up on `fix/my-land-safe-imports`** PR #9 merged. The frontend job now runs Vitest. Browser checks still run separately.
 
 ### K-20 · Low · Multi-step writes are rolled back, not atomic
 
 - **Description:** see DECISIONS D-P1-17. A crash between a write and its compensating delete can still leave an empty farm or a partial import.
-- **Status:** Open.
+- **Follow-up on `fix/my-land-safe-imports`** Creating a farm with a field, moving a field to a new farm and importing a batch each use one write transaction. See D-P1-19.
 
 ### K-21 · Low · Two open tabs do not see each other's changes
 

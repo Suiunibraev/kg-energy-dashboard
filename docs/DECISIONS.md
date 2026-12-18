@@ -200,3 +200,11 @@ trigger for review), **Superseded**.
 - **Choice:** `MAX_FIELD_VERTICES = 5000` (`too_large`), `IMPORT_MAX_BYTES` = 5 MB checked on `file.size` before reading, `IMPORT_MAX_FEATURES = 500`.
 - **Rationale:** real field outlines have tens to a few thousand corners.
 - **Migration:** move import parsing to a Web Worker if larger files are needed.
+
+### D-P1-19. Commit related writes together and keep imports additive
+
+Supersedes D-P1-17 on `fix/my-land-safe-imports`. A failed refresh after moving a field could trigger deletion of the destination farm and its field. IndexedDB now writes both stores in one transaction. The memory fallback prepares all records before changing either collection. The UI can retry a failed read separately.
+
+Import checks the latest saved fields inside the write transaction. A matching local field ID from a recognised DALA backup or an identical ring, regardless of start corner or direction, skips the incoming field. Existing details win. Partial overlap and approximate boundaries are outside this rule. Foreign IDs serve as hints and are never assigned as storage keys. A boundary changed after a cross-device restore may import again if the original ID no longer matches.
+
+The default preserves distinct source farms. It first matches local IDs, then unambiguous names and otherwise creates new farms. An explicit destination can combine groups. This approach reads all saved boundaries per batch, which is a tradeoff for small browser-local collections. No schema change or automatic cleanup of existing duplicates is involved.

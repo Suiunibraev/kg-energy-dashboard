@@ -32,6 +32,8 @@ import { Label } from "@/components/ui";
 import { formatAreaAuto, formatLngLat } from "@/lib/land/format";
 import { measureLine, measurePolygon, validateBoundary } from "@/lib/land/geometry";
 import { downloadText, exportFileName, fieldsToFeatureCollection, GeoJsonImportError, IMPORT_MAX_BYTES, parseGeoJsonImport, type ImportResult } from "@/lib/land/geojson";
+import type { ImportTarget } from "@/lib/land/repository";
+import { farmGroup, uniqueCandidates } from "@/lib/land/storage/batch";
 import { requestPersistentStorage } from "@/lib/land/storage";
 import { useApp } from "@/lib/store";
 import { CROP_LABEL, IRRIGATION_LABEL, LAND_CLASS_LABEL, type CropType, type Farm, type Field, type FieldMeasurement, type LngLat, type PolygonGeometry, type ValidationIssue } from "@/lib/land/types";
@@ -267,13 +269,6 @@ export function MyLandWorkspace() {
     requestAnimationFrame(() => requestAnimationFrame(() => focusField(f)));
   };
 
-  /** Returns the farm id, and whether the farm was created now (so a failed save can remove it). */
-  const ensureFarm = async (v: FieldFormValues): Promise<{ farmId: string; created: boolean }> => {
-    if (v.farmId !== NEW_FARM) return { farmId: v.farmId, created: false };
-    const farm = await actions.createFarm(v.newFarmName || "My farm");
-    return { farmId: farm.id, created: true };
-  };
-
   /** Ask the browser once, after the first save (a user action), not to evict local data. */
   const askPersistence = () => {
     if (persistAsked.current || !land.persistent) return;
@@ -286,24 +281,14 @@ export function MyLandWorkspace() {
     setBusy(true);
     setFormError(null);
     try {
-      const { farmId, created } = await ensureFarm(v);
-      let field: Field;
-      try {
-        field = await actions.createField({
-          farmId,
-          name: v.name,
-          landClass: v.landClass,
-          crop: v.crop as CropType,
-          plantingDate: v.plantingDate || null,
-          irrigation: v.irrigation,
-          notes: v.notes,
-          boundary: { geometry: draft.geometry, crs: "EPSG:4326", source: "drawn" },
-        });
-      } catch (e) {
-        // Don't leave an empty farm behind (a retry would create another one).
-        if (created) await actions.deleteFarm(farmId).catch(() => undefined);
-        throw e;
-      }
+      const data = {
+        name: v.name, landClass: v.landClass, crop: v.crop as CropType,
+        plantingDate: v.plantingDate || null, irrigation: v.irrigation, notes: v.notes,
+        boundary: { geometry: draft.geometry, crs: "EPSG:4326", source: "drawn" } as const,
+      };
+      const field = v.farmId === NEW_FARM
+        ? await actions.saveWithNewFarm(v.newFarmName || "My farm", { kind: "create", draft: data })
+        : await actions.createField({ ...data, farmId: v.farmId });
       askPersistence();
       map.current?.deleteDraft();
       setDraft(null);
@@ -320,12 +305,14 @@ export function MyLandWorkspace() {
     setBusy(true);
     setFormError(null);
     try {
-      const { farmId, created } = await ensureFarm(v);
-      try {
-        await actions.updateField(id, { farmId, name: v.name, landClass: v.landClass, crop: v.crop as CropType, plantingDate: v.plantingDate || null, irrigation: v.irrigation, notes: v.notes });
-      } catch (e) {
-        if (created) await actions.deleteFarm(farmId).catch(() => undefined);
-        throw e;
+      const patch = {
+        name: v.name, landClass: v.landClass, crop: v.crop as CropType,
+        plantingDate: v.plantingDate || null, irrigation: v.irrigation, notes: v.notes,
+      };
+      if (v.farmId === NEW_FARM) {
+        await actions.saveWithNewFarm(v.newFarmName || "My farm", { kind: "move", id, patch });
+      } else {
+        await actions.updateField(id, { ...patch, farmId: v.farmId });
       }
       setPanel({ kind: "details", id });
       toast("Changes saved");
@@ -471,45 +458,33 @@ export function MyLandWorkspace() {
     }
   };
 
-  const runImport = async (farmChoice: string, newFarmName: string) => {
-    if (!importState) return;
+  const runImport = async (target: ImportTarget) => {
+    if (!importState || busy) return;
     setBusy(true);
-    const createdIds: string[] = [];
-    let newFarmId: string | null = null;
     try {
-      if (farmChoice === NEW_FARM) newFarmId = (await actions.createFarm(newFarmName || "Imported fields")).id;
-      const farmId = newFarmId ?? farmChoice;
-      const bbox: [number, number, number, number] = [180, 90, -180, -90];
-      for (const [i, c] of importState.result.candidates.entries()) {
-        const p = c.properties;
-        const field = await actions.createField({
-          farmId,
-          name: c.name?.trim() || `Imported field ${i + 1}`,
-          landClass: p.landClass ?? "agricultural_field",
-          crop: p.crop ?? "other",
-          plantingDate: p.plantingDate ?? null,
-          irrigation: p.irrigation ?? "unknown",
-          notes: p.notes ?? "",
-          boundary: { geometry: c.geometry, crs: "EPSG:4326", source: "imported" },
-        });
-        createdIds.push(field.id);
-        const m = measurePolygon(c.geometry);
-        bbox[0] = Math.min(bbox[0], m.bbox[0]);
-        bbox[1] = Math.min(bbox[1], m.bbox[1]);
-        bbox[2] = Math.max(bbox[2], m.bbox[2]);
-        bbox[3] = Math.max(bbox[3], m.bbox[3]);
-      }
-      const n = createdIds.length;
+      const { fields: added, skipped } = await actions.importFields(importState.result.candidates, target);
       setImportState(null);
-      askPersistence();
-      if (n) map.current?.fitBbox(bbox);
-      toast(`Imported ${n === 1 ? "1 field" : `${n} fields`}`);
+      const n = added.length;
+      const skippedText = skipped ? " · " + skipped + (skipped === 1 ? " duplicate skipped" : " duplicates skipped") : "";
+      toast("Imported " + n + (n === 1 ? " field" : " fields") + skippedText);
+      if (n) {
+        askPersistence();
+        try {
+          const bbox: [number, number, number, number] = [180, 90, -180, -90];
+          for (const field of added) {
+            const b = measurePolygon(field.boundary.geometry).bbox;
+            bbox[0] = Math.min(bbox[0], b[0]);
+            bbox[1] = Math.min(bbox[1], b[1]);
+            bbox[2] = Math.max(bbox[2], b[2]);
+            bbox[3] = Math.max(bbox[3], b[3]);
+          }
+          map.current?.fitBbox(bbox);
+        } catch {
+          toast("Fields saved. Could not zoom to the imported area.", "warn");
+        }
+      }
     } catch (e) {
-      // All or nothing: remove what this import already wrote, so pressing Import again
-      // cannot create duplicates.
-      if (newFarmId) await actions.deleteFarm(newFarmId).catch(() => undefined);
-      else for (const id of createdIds) await actions.deleteField(id).catch(() => undefined);
-      toast(`Import failed, nothing was added. ${errorMessage(e)}`, "error");
+      toast("Import failed. " + errorMessage(e), "error");
     } finally {
       setBusy(false);
     }
@@ -857,6 +832,12 @@ export function MyLandWorkspace() {
 
         <InfoStrip store={live$} basemap={basemap} />
 
+        {land.refreshFailed && (
+          <div role="alert" className="land-panel absolute inset-x-3 top-3 z-50 flex items-center justify-between gap-3 p-3 text-sm">
+            Changes saved. The field list may be out of date. Refresh it before editing again.
+            <ActionButton onClick={() => void land.retryRefresh()}>Refresh list</ActionButton>
+          </div>
+        )}
         {confirm && (
           <ConfirmDialog
             title={confirm.title}
@@ -877,7 +858,7 @@ export function MyLandWorkspace() {
             }}
           />
         )}
-        {importState && <ImportDialog state={importState} farms={farms} busy={busy} onClose={() => setImportState(null)} onImport={runImport} />}
+        {importState && <ImportDialog state={importState} fields={fields} farms={farms} busy={busy} onClose={() => setImportState(null)} onImport={runImport} />}
       </div>
     </MotionConfig>
   );
@@ -1206,20 +1187,41 @@ function InfoStrip({ store, basemap }: { store: LiveStore; basemap: BasemapId })
 
 /* ───────────────────────── import dialog ───────────────────────── */
 
-function ImportDialog({ state, farms, busy, onClose, onImport }: { state: { result: ImportResult; fileName: string }; farms: Farm[]; busy: boolean; onClose: () => void; onImport: (farmId: string, newFarmName: string) => void }) {
+const KEEP_FARMS = "__keep_farms__";
+
+function ImportDialog({ state, farms, fields, busy, onClose, onImport }: {
+  state: { result: ImportResult; fileName: string };
+  farms: Farm[];
+  fields: Field[];
+  busy: boolean;
+  onClose: () => void;
+  onImport: (target: ImportTarget) => void;
+}) {
   const { result, fileName } = state;
-  const suggested = result.candidates.find((c) => c.properties.farm)?.properties.farm;
+  const pending = useMemo(() => uniqueCandidates(result.candidates, fields), [result, fields]);
+  const duplicates = result.candidates.length - pending.length;
+  const n = pending.length;
+  const groups = new Set(pending.map(farmGroup)).size;
+  const preserve = groups > 1 || pending.some((row) => row.sourceFarmId);
+  const suggested = pending.find((c) => c.properties.farm)?.properties.farm;
   const existing = suggested ? farms.find((f) => f.name === suggested) : undefined;
-  const [farmId, setFarmId] = useState(existing?.id ?? (farms.length && !suggested ? farms[0].id : NEW_FARM));
+  const [farmId, setFarmId] = useState(preserve ? KEEP_FARMS : existing?.id ?? (farms.length && !suggested ? farms[0].id : NEW_FARM));
   const [newName, setNewName] = useState(suggested ?? "Imported fields");
-  const n = result.candidates.length;
+  const target: ImportTarget = farmId === KEEP_FARMS ? { kind: "preserve" }
+    : farmId === NEW_FARM ? { kind: "new", name: newName.trim() || "Imported fields" }
+    : { kind: "existing", id: farmId };
   return (
     <Dialog title={`Import ${fileName}`} onClose={onClose}>
       <div className="grid gap-3 text-[13px]">
         <p className="text-muted">
-          {n ? <><span className="text-fg">{n} valid {n === 1 ? "field" : "fields"}</span> found.</> : "No valid fields were found."}
+          {n ? <><span className="text-fg">{n} valid {n === 1 ? "field" : "fields"}</span> found.</> : duplicates ? "No new fields to import." : "No valid fields were found."}
           {result.rejected.length > 0 && <> {result.rejected.length} skipped.</>}
         </p>
+        {duplicates > 0 && (
+          <p role="status" className="text-warn">
+            {duplicates} duplicate {duplicates === 1 ? "field" : "fields"} skipped. Matching field IDs or identical boundaries are kept once. Existing details stay unchanged.
+          </p>
+        )}
         {result.rejected.length > 0 && (
           <ul className="scroll-y max-h-28 border border-line p-2 text-[12px] text-warn">
             {result.rejected.map((r) => (
@@ -1235,24 +1237,28 @@ function ImportDialog({ state, farms, busy, onClose, onImport }: { state: { resu
             <label className="grid gap-1.5">
               <span className="t-label !text-[10px]">Add to farm</span>
               <select className="land-input" value={farmId} onChange={(e) => setFarmId(e.target.value)}>
+                {preserve && <option value={KEEP_FARMS}>Keep original farms ({groups})</option>}
                 {farms.map((f) => (
                   <option key={f.id} value={f.id}>{f.name}</option>
                 ))}
                 <option value={NEW_FARM}>+ New farm…</option>
               </select>
             </label>
+            {groups > 1 && farmId !== KEEP_FARMS && (
+              <p className="text-warn">All {groups} source groups will be combined in the selected farm.</p>
+            )}
             {farmId === NEW_FARM && (
               <label className="grid gap-1.5">
                 <span className="t-label !text-[10px]">New farm name</span>
                 <input className="land-input" value={newName} maxLength={120} onChange={(e) => setNewName(e.target.value)} />
               </label>
             )}
-            <p className="text-[11.5px] text-faint">Fields are saved only on this device. Crop and land type are taken from the file when recognised; otherwise you can set them afterwards.</p>
+            <p className="text-[11.5px] text-faint">Fields are saved only on this device. You can set the crop and land type after import if the file omits them.</p>
           </>
         )}
         <div className="mt-1 flex justify-end gap-2">
           <ActionButton tone="ghost" onClick={onClose}>Cancel</ActionButton>
-          {n > 0 && <ActionButton tone="primary" onClick={() => onImport(farmId, newName)} disabled={busy}>{busy ? <LoaderCircle size={14} className="animate-spin" /> : <Upload size={14} />}Import {n === 1 ? "field" : `${n} fields`}</ActionButton>}
+          {n > 0 && <ActionButton tone="primary" onClick={() => onImport(target)} disabled={busy}>{busy ? <LoaderCircle size={14} className="animate-spin" /> : <Upload size={14} />}Import {n === 1 ? "field" : `${n} fields`}</ActionButton>}
         </div>
       </div>
     </Dialog>
