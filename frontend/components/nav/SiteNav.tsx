@@ -13,6 +13,7 @@ import { Logo } from "./Logo";
 const ITEMS = [
   { id: "explore", label: "Explore", href: "/", mode: "explore" as Mode },
   { id: "overview", label: "Overview", href: "/?view=overview", mode: "overview" as Mode },
+  { id: "my-land", label: "My Land", href: "/my-land" },
   { id: "water", label: "Water & Agriculture", href: "/water" },
   { id: "electricity", label: "Electricity", href: "/electricity" },
   { id: "methodology", label: "Methodology", href: "/methodology" },

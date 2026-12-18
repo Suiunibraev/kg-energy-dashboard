@@ -1,0 +1,365 @@
+{
+  "generator": "tools/land/make_geodesic_fixtures.py",
+  "pyproj_version": "3.8.0",
+  "proj_version": "9.8.1",
+  "ellipsoid": {
+    "name": "WGS84",
+    "a": 6378137.0,
+    "f": 0.0033528106647474805
+  },
+  "note": "pyproj.Geod wraps PROJ's geodesic.c, the C implementation of GeographicLib (Karney 2013). Independent implementation of the same algorithm, not an independent algorithm.",
+  "polygons": {
+    "square_1ha_chuy": {
+      "description": "~100 m x 100 m square near Bishkek (Chuy valley), ~1 ha",
+      "coordinates": [
+        [
+          74.6,
+          42.85
+        ],
+        [
+          74.60122545,
+          42.85
+        ],
+        [
+          74.60122545,
+          42.85089932
+        ],
+        [
+          74.6,
+          42.85089932
+        ],
+        [
+          74.6,
+          42.85
+        ]
+      ],
+      "signedAreaM2": 10007.152084469795,
+      "areaM2": 10007.152084469795,
+      "perimeterM": 400.1433568070088
+    },
+    "irregular_100ha_chuy": {
+      "description": "irregular 7-vertex field ~100 ha, Chuy valley ~42.8N 74.6E (counter-clockwise)",
+      "coordinates": [
+        [
+          74.59,
+          42.8
+        ],
+        [
+          74.602,
+          42.7985
+        ],
+        [
+          74.6045,
+          42.804
+        ],
+        [
+          74.603,
+          42.8085
+        ],
+        [
+          74.5975,
+          42.8092
+        ],
+        [
+          74.5912,
+          42.807
+        ],
+        [
+          74.589,
+          42.803
+        ],
+        [
+          74.59,
+          42.8
+        ]
+      ],
+      "signedAreaM2": 1130921.8961920738,
+      "areaM2": 1130921.8961920738,
+      "perimeterM": 4004.1854612703064
+    },
+    "irregular_100ha_chuy_cw": {
+      "description": "same field as irregular_100ha_chuy, clockwise vertex order",
+      "coordinates": [
+        [
+          74.589,
+          42.803
+        ],
+        [
+          74.5912,
+          42.807
+        ],
+        [
+          74.5975,
+          42.8092
+        ],
+        [
+          74.603,
+          42.8085
+        ],
+        [
+          74.6045,
+          42.804
+        ],
+        [
+          74.602,
+          42.7985
+        ],
+        [
+          74.59,
+          42.8
+        ],
+        [
+          74.589,
+          42.803
+        ]
+      ],
+      "signedAreaM2": -1130921.8961920738,
+      "areaM2": 1130921.8961920738,
+      "perimeterM": 4004.1854612703064
+    },
+    "thin_strip": {
+      "description": "long thin strip ~2 km x 10 m near Tokmok",
+      "coordinates": [
+        [
+          75.3,
+          42.83
+        ],
+        [
+          75.3245,
+          42.83
+        ],
+        [
+          75.3245,
+          42.83009
+        ],
+        [
+          75.3,
+          42.83009
+        ],
+        [
+          75.3,
+          42.83
+        ]
+      ],
+      "signedAreaM2": 20028.600088119507,
+      "areaM2": 20028.600088119507,
+      "perimeterM": 4026.4980663183105
+    },
+    "l_shape_concave": {
+      "description": "concave L-shaped field, ~600 m arms, near Kant",
+      "coordinates": [
+        [
+          74.85,
+          42.89
+        ],
+        [
+          74.8574,
+          42.89
+        ],
+        [
+          74.8574,
+          42.8927
+        ],
+        [
+          74.8537,
+          42.8927
+        ],
+        [
+          74.8537,
+          42.8954
+        ],
+        [
+          74.85,
+          42.8954
+        ],
+        [
+          74.85,
+          42.89
+        ]
+      ],
+      "signedAreaM2": 271953.27979683876,
+      "areaM2": 271953.27979683876,
+      "perimeterM": 2408.6962962653774
+    },
+    "osh_10km2": {
+      "description": "~10 km2 hexagon near Osh ~40.5N 72.8E",
+      "coordinates": [
+        [
+          72.78,
+          40.485
+        ],
+        [
+          72.815,
+          40.482
+        ],
+        [
+          72.824,
+          40.499
+        ],
+        [
+          72.816,
+          40.514
+        ],
+        [
+          72.782,
+          40.516
+        ],
+        [
+          72.773,
+          40.5
+        ],
+        [
+          72.78,
+          40.485
+        ]
+      ],
+      "signedAreaM2": 12702929.605901241,
+      "areaM2": 12702929.605901241,
+      "perimeterM": 13412.52847196307
+    },
+    "high_latitude": {
+      "description": "~1 km2 field at 69.6N (northern Norway)",
+      "coordinates": [
+        [
+          18.9,
+          69.6
+        ],
+        [
+          18.926,
+          69.6
+        ],
+        [
+          18.926,
+          69.609
+        ],
+        [
+          18.9,
+          69.609
+        ],
+        [
+          18.9,
+          69.6
+        ]
+      ],
+      "signedAreaM2": 1015700.1969566345,
+      "areaM2": 1015700.1969566345,
+      "perimeterM": 4031.307006932564
+    },
+    "equator": {
+      "description": "~1.2 km2 field straddling the equator, Kenya 37E",
+      "coordinates": [
+        [
+          37.0,
+          -0.005
+        ],
+        [
+          37.01,
+          -0.005
+        ],
+        [
+          37.011,
+          0.0055
+        ],
+        [
+          36.9995,
+          0.005
+        ],
+        [
+          37.0,
+          -0.005
+        ]
+      ],
+      "signedAreaM2": 1355536.5650407025,
+      "areaM2": 1355536.5650407025,
+      "perimeterM": 4668.0594193003
+    },
+    "southern_western": {
+      "description": "field in the southern/western hemispheres (Pampas, Argentina)",
+      "coordinates": [
+        [
+          -60.5,
+          -34.6
+        ],
+        [
+          -60.488,
+          -34.601
+        ],
+        [
+          -60.487,
+          -34.591
+        ],
+        [
+          -60.4995,
+          -34.59
+        ],
+        [
+          -60.5,
+          -34.6
+        ]
+      ],
+      "signedAreaM2": 1254249.8601903617,
+      "areaM2": 1254249.8601903617,
+      "perimeterM": 4481.840272403356
+    },
+    "geodesic_square_100m": {
+      "description": "100 m x 100 m square built by the geodesic direct problem from 42.85N 74.6E",
+      "coordinates": [
+        [
+          74.6,
+          42.85
+        ],
+        [
+          74.60122341,
+          42.84999999
+        ],
+        [
+          74.60122341,
+          42.85090017
+        ],
+        [
+          74.6,
+          42.85090017
+        ],
+        [
+          74.6,
+          42.85
+        ]
+      ],
+      "signedAreaM2": 9999.99130988121,
+      "areaM2": 9999.99130988121,
+      "perimeterM": 399.9998262024211
+    }
+  },
+  "lines": {
+    "bishkek_osh": {
+      "coordinates": [
+        [
+          74.5698,
+          42.8746
+        ],
+        [
+          72.7985,
+          40.5283
+        ]
+      ],
+      "lengthM": 299395.9359008371
+    },
+    "field_edge_3pt": {
+      "coordinates": [
+        [
+          74.59,
+          42.8
+        ],
+        [
+          74.602,
+          42.7985
+        ],
+        [
+          74.6045,
+          42.804
+        ]
+      ],
+      "lengthM": 1640.019718293144
+    }
+  }
+}
