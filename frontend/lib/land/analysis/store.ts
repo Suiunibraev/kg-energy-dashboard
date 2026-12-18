@@ -1,0 +1,57 @@
+/**
+ * Local-only storage of analysis inputs, consent and results, separate from the field database
+ * ("dala-analysis", IndexedDB; in-memory fallback). Clearable per field or entirely. Nothing here
+ * is sent anywhere.
+ */
+import { openDB, type IDBPDatabase } from "idb";
+import type { AnalysisInputs, AnalysisResult } from "./types";
+
+export const ANALYSIS_DB = "dala-analysis";
+const STORE = "byField";
+
+export interface FieldAnalysisRecord {
+  fieldId: string;
+  inputs?: AnalysisInputs;
+  consentAt?: string;
+  result?: AnalysisResult;
+}
+
+export interface AnalysisStore {
+  get(fieldId: string): Promise<FieldAnalysisRecord | undefined>;
+  put(rec: FieldAnalysisRecord): Promise<void>;
+  remove(fieldId: string): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export function memoryAnalysisStore(): AnalysisStore {
+  const m = new Map<string, FieldAnalysisRecord>();
+  return {
+    async get(id) { const v = m.get(id); return v ? structuredClone(v) : undefined; },
+    async put(rec) { m.set(rec.fieldId, structuredClone(rec)); },
+    async remove(id) { m.delete(id); },
+    async clear() { m.clear(); },
+  };
+}
+
+export function indexedDbAnalysisStore(dbName = ANALYSIS_DB): AnalysisStore {
+  let dbp: Promise<IDBPDatabase> | null = null;
+  const db = () => (dbp ??= openDB(dbName, 1, { upgrade(d) { d.createObjectStore(STORE, { keyPath: "fieldId" }); } }));
+  return {
+    async get(id) { return (await db()).get(STORE, id); },
+    async put(rec) { await (await db()).put(STORE, rec); },
+    async remove(id) { await (await db()).delete(STORE, id); },
+    async clear() { await (await db()).clear(STORE); },
+  };
+}
+
+let singleton: AnalysisStore | null = null;
+export function getAnalysisStore(): AnalysisStore {
+  if (singleton) return singleton;
+  singleton = typeof indexedDB !== "undefined" ? indexedDbAnalysisStore() : memoryAnalysisStore();
+  return singleton;
+}
+
+/** A stored result is shown only if it was computed from the same inputs. */
+export function freshResult(rec: FieldAnalysisRecord | undefined, hash: string): AnalysisResult | undefined {
+  return rec?.result && rec.result.inputsHash === hash ? rec.result : undefined;
+}

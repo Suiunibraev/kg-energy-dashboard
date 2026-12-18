@@ -4,6 +4,10 @@ Every calculation in DALA, with formulas, assumptions, validation and the implem
 Sections 1–10 describe the existing water and electricity analytics (unchanged by My Land).
 Section 11 describes the agricultural area calculations added in Phase 1 (My Land).
 Sections 12–14 cover display formatting, coordinate parsing, and the validation procedure for future changes.
+Section 15 (added 2026-12-18, branch `claude/project-thread-1o3852`) covers field analysis, Phases 2–4:
+Sentinel-2 indices, zonal statistics, quality gates, history, weather, drought percentiles, FAO-56 and the
+root-zone water balance. Section 15 is IMPLEMENTED and TESTED against published examples and synthetic
+and recorded data; it is NOT field-validated.
 
 Status: everything in this document is IMPLEMENTED. Numbers quoted as "observed" come from test runs or
 from the specialist and review notes of 2026-12-18; none are estimates.
@@ -21,6 +25,7 @@ from the specialist and review notes of 2026-12-18; none are estimates.
 | Coordinate parsing | `frontend/lib/land/coords.ts` |
 | Reference fixtures for tests | `tools/land/make_geodesic_fixtures.py` → `frontend/lib/land/__tests__/fixtures/geodesic-reference.json` |
 | Tests | `tests/`, `backend/tests/test_api.py`, `frontend/lib/land/__tests__/*.test.ts` |
+| Field analysis (§15) | `backend/app/fieldanalysis/*.py`; tests `backend/tests/test_fa_*.py`; audits `scripts/fieldanalysis/` |
 
 ---
 
@@ -516,3 +521,152 @@ as (longitude, latitude) and a note explains this. Tests: `frontend/lib/land/__t
    green; the Holt-Winters regression pin depends on the statsmodels version.
 5. Any future server-side area (e.g. PostGIS `ST_Area(geography)`, PROPOSED) should be compared against
    the same fixtures before it is trusted; PostGIS geography area also uses GeographicLib on the ellipsoid.
+
+
+## 15. Field analysis (Phases 2–4)
+
+Status: IMPLEMENTED, TESTED (unit, known-answer, synthetic, recorded-fixture, live container read of
+real Sentinel-2 COGs). NOT field-validated: no measured soil moisture, flow or yield has been compared.
+Engine version `dala-fa-0.1.0` (`backend/app/fieldanalysis/__init__.py`); algorithm `s2-field-1`.
+
+### 15.1 Reflectance and indices (`indices.py`)
+
+Sentinel-2 L2A Collection 1 (Earth Search `sentinel-2-c1-l2a`) stores digital numbers (DN, uint16).
+Surface reflectance ρ = DN · scale + offset with scale and offset read from each asset's
+`raster:bands` (observed 0.0001 and −0.1 for baseline ≥ 04.00). DN = 0 is nodata and is masked
+**before** scaling. Scale/offset are applied exactly once; an asset with baseline ≥ 04 and no offset
+is rejected (`MetadataError missing_offset`) rather than guessed.
+
+- NDVI = (ρ_B08 − ρ_B04) / (ρ_B08 + ρ_B04), 10 m grid.
+- NDMI = (ρ_B8A − ρ_B11) / (ρ_B8A + ρ_B11), 20 m grid (B8A and B11 are both native 20 m; nothing is resampled).
+- A pixel is invalid if |denominator| < 0.02 (`DENOMINATOR_MIN`). Values < −0.05 or > 1.5 in either
+  reflectance are flagged as suspect and excluded.
+- Scene classification (SCL, 20 m): valid = {4 vegetation, 5 not vegetated}. Cloud/shadow
+  {3, 8, 9, 10} are excluded and dilated by one 20 m pixel (`scl_valid_mask(buffer=1)`); water (6) and
+  snow (11) are excluded and reported separately. For NDVI the SCL mask is upsampled to 10 m by nearest
+  neighbour (each 20 m cell covers exactly 2×2 10 m cells; grids co-registered, checked).
+
+Units: dimensionless. NDMI is a canopy-water index; it is never presented as soil moisture.
+
+### 15.2 Field–pixel overlap and zonal statistics (`zonal.py`)
+
+The field polygon is projected to the scene's UTM CRS (pyproj, always_xy). For each pixel *i* the
+weight w_i = area(pixel_i ∩ field) in m² is computed exactly with shapely; weights below
+10⁻⁶ of a pixel's area are zeroed (floating slivers). Over valid pixels *V*:
+
+- mean = Σ w_i x_i / Σ w_i; variance = Σ w_i (x_i − mean)² / Σ w_i; std = √variance.
+- Weighted quantile (median, P10, P90): lower weighted quantile, the smallest x with cumulative weight
+  ≥ q · Σw (no interpolation; matches the independent audit implementation exactly).
+- Effective sample size n_eff = (Σw)² / Σw² (Kish).
+- valid_area_fraction = Σ_{i∈V} w_i / field area. Interior pixels: pixel wholly inside the field
+  (w_i ≥ (1 − PIXEL_FULL_TOL) · pixel area); interior mean = plain mean of interior pixels (equal weights). interior_area_fraction = interior valid area / field area.
+- shift_spread: the weighted mean recomputed with the polygon moved by ± half a pixel in x and in y
+  (weights only, no new reads); spread = max − min over the five means (original included). A measure of how much the value depends on exact registration.
+
+### 15.3 Quality gates (blocking)
+
+An index is shown as a value only if **all** hold; otherwise status `unavailable` with every failing
+reason code:
+
+| Gate | Threshold | Reason code |
+| --- | --- | --- |
+| any valid pixel | > 0 | `no_valid_pixels` |
+| valid_area_fraction | ≥ 0.60 | `low_valid_area_fraction` |
+| pixel count | ≥ 8 (10 m) / ≥ 4 (20 m) | `too_few_pixels` |
+| interior pixels | ≥ 1 | `no_interior_pixels` |
+| interior_area_fraction | ≥ 0.30 | `mixed_edge_pixels` |
+| boundary-shift effect | \|interior mean − all mean\| ≤ 0.05 | `boundary_sensitive` |
+| shift_spread | ≤ 0.05 | `shift_sensitive` |
+
+Thresholds are engineering choices, not published standards. Evidence: `docs/reports/fieldanalysis/gate_sensitivity.json`
+(real scene window, 25 random squares per size): P90 shift spread 0.054 (15 m squares), 0.070 (20 m),
+0.064 (30 m), 0.054 (40 m), 0.037 (50 m), 0.022 (70 m), 0.019 (100 m), ≤ 0.012 (≥ 150 m). Fields
+smaller than about 50 × 50 m therefore often fail; this is intended.
+
+### 15.4 History (`history.py`, `stats.py`)
+
+Same calendar window (Feb 29 → Feb 28) in up to 6 earlier years. Per season: median of scene means
+and MAD over usable scenes. Change vs the current season: both representative scenes on the same tile
+and grid, then the weighted mean over pixels valid **in both** scenes (common mask); reported with
+common-area fraction. Trend: Theil–Sen slope of season medians, only with ≥ 5 seasons, else a reason.
+The comparison is "same land, same window", not "same crop" (prior crops unknown).
+
+### 15.5 Weather and ET₀ (`fao56.py`, `weather.py`)
+
+Daily FAO-56 Penman–Monteith (eq. 6), G = 0:
+
+ET₀ = [0.408 Δ (Rn − G) + γ (900 / (T + 273)) u₂ (es − ea)] / [Δ + γ (1 + 0.34 u₂)]   (mm/day)
+
+with P from elevation (eq. 7) or measured surface pressure (hPa ÷ 10 → kPa), γ (eq. 8), es from Tmax/Tmin
+(eq. 11, 12), Δ at Tmean (eq. 13), ea by preference RHmax & RHmin (eq. 17) → dew point (eq. 14) → RHmax
+(eq. 18), Ra (eq. 21–25), Rso (eq. 37), Rns = 0.77 Rs (eq. 38), Rnl (eq. 39, σT⁴ with K = °C + 273.16),
+u₂ = u_z · 4.87 / ln(67.8 z − 5.42) (eq. 47) with z = 10 m for Open-Meteo, clamped at ≥ 0.5 m/s (flag).
+Units: Open-Meteo shortwave sum is MJ/m²/day (checked from `daily_units`); wind requested in m/s.
+Range checks raise `wind_range`, `radiation_units`, `pressure_units` (40–110 kPa), `rh_range`, `tmax_lt_tmin`.
+
+Validation: FAO-56 Example 18 (Uccle, 6 July) ET₀ = 3.8803 vs published 3.88 (tolerance ±0.05;
+every intermediate matches to printed precision). Recorded ERA5 Jun–Aug 2025 at the demo point (92 days):
+DALA daily ET₀ minus Open-Meteo hourly-based ET₀: mean −0.11, MAE 0.14, max |Δ| 0.40 mm/day
+(expected: daily vs hourly aggregation).
+
+### 15.6 Dry-period percentile (`drought.py`)
+
+P7, P30 = rainfall sums ending yesterday (Asia/Bishkek), CWB30 = Σ(P − ET₀_provider) over 30 days.
+Any missing day ⇒ the sum is unknown (never a partial sum). Baseline: same 30-day window ending on the
+same calendar day in each year 1991..(Y−1), ERA5 via Open-Meteo archive. Empirical percentile =
+100 · #{baseline ≤ current} / n. A "drier than usual" notice is shown only if percentile ≤ 20 and n ≥ 20.
+Caveat: the current window comes from the forecast API's model past days, the baseline from ERA5.
+
+### 15.7 Crop water use (`crops.py`)
+
+Single crop coefficient, FAO-56 Table 11/12 lengths and Kc for maize (grain), potato, spring wheat.
+Kc curve: Kc_ini flat, linear to Kc_mid over development, flat mid, linear to Kc_end over late season.
+Kc_mid and Kc_end (if ≥ 0.45) climate-adjusted with eq. 62:
+Kc = Kc_tab + [0.04 (u₂ − 2) − 0.004 (RHmin − 45)] (h/3)^0.3, with window means of u₂ and RHmin clamped
+to 1–6 m/s and 20–80 %. Root depth grows linearly from 0.15 m at planting to Zr_max at the end of
+development (simplification of Annex 8), capped at the soil profile bottom (flag). Depletion fraction
+p = p_tab + 0.04 (5 − ETc), clamped 0.1–0.8 (Table 22 footnote). Winter wheat, rice, alfalfa, orchards,
+pasture and greenhouse crops are refused with a reason (`unsupported_crop`).
+
+### 15.8 Root-zone water balance (`waterbalance.py`, `planner.py`)
+
+Depletion D (mm below field capacity) for each day, in this order:
+
+1. Root growth: TAW grows with Zr; newly rooted soil enters at depletion fraction f_sub
+   (default 0 = at field capacity), D += 1000 (θFC − θWP) f_sub ΔZr; D ≤ TAW.
+2. Inputs: RO = runoff_fraction · P (default 0); D' = D − (P − RO) − I_net − CR.
+3. Drainage: DP = max(0, −D'); D' = max(D', 0).
+4. Stress: TAW = Σ 1000 (θFC,l − θWP,l) · thickness of layer *l* within Zr; RAW = p · TAW;
+   Ks = 1 if D' ≤ RAW else (TAW − D') / (TAW − RAW) (eq. 84).
+5. ETc = Kc · ET₀; ETa = Ks · ETc, capped at TAW − D' (flag).
+6. D_end = D' + ETa, i.e. D_end = D_start − (P − RO) − I − CR + ETa + DP.
+
+Every day the residual of step 6 is checked at 10⁻⁶ mm. A day with unknown ET₀ or rain stops the run
+(no invented states). Snow water equivalent is not counted as liquid input (flag). Validation: FAO-56
+Example 38 reproduced to ≤ 0.75 mm per day (table rounds to whole mm); 3000 seeded random sequences hold
+the residual < 10⁻⁶ mm and 0 ≤ D ≤ TAW (`test_fa_stress.py`).
+
+Initial state: if the user gives D on a date, one run. Otherwise three named scenarios (wet D=0,
+intermediate 0.5 TAW, dry 0.9 TAW at the start of the weather record) and **no single irrigation
+prescription** is shown.
+
+Irrigation arithmetic: gross depth = net / η; volume (m³) = gross (mm) · area (ha) · 10;
+hours = volume / (3.6 · flow L/s). Volumes are shown only when η is given; hours only when a field flow
+is given. Branches: no additional irrigation; the user's planned watering; refill to field capacity
+when D crosses RAW; refill on a fixed rotation.
+
+### 15.9 Uncertainty and sensitivity
+
+`scripts/fieldanalysis/uncertainty.py` (seed 20261218): 1000 and 4000 parameter draws (start D, root
+depth, θFC, ET₀/Kc scale, rain scale) on the recorded ERA5 July 2025 weather, fictional maize field.
+Day-7 depletion P10/P50/P90 = 82/130/194 mm (1000) vs 81/131/197 mm (4000); 97 % of draws cross RAW.
+These are scenario spreads, not calibrated probabilities. One-at-a-time sensitivity ranks starting soil
+water (spread 0.42 in D/RAW) > root depth (0.29) ≈ field capacity (0.29) ≈ ET₀/Kc (0.29) > rain (0.27);
+the panel names the top measurement (e.g. "measure soil moisture now").
+
+### 15.10 Soil prior (`soil.py`)
+
+ISRIC SoilGrids v2.0 at the ~1 km rounded point: wv0033 (FC proxy, 33 kPa), wv0010 (shown for
+comparison), wv1500 (WP), cfvo. Mapped values ÷ 1000 → m³/m³ (wv) and cm³/cm³ (cfvo). θ is reduced by
+(1 − cfvo) assuming retention refers to fine earth (ASSUMPTION, not verified against the product
+definition). Layers 0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm. The user can replace them with own values.

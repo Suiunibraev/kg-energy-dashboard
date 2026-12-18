@@ -6,6 +6,16 @@ and labelled as such.
 
 ---
 
+## 2026-12-18 · DALA Phases 2–4 field analysis (draft, branch `claude/project-thread-1o3852`)
+
+- **Status:** IMPLEMENTED and TESTED as a release candidate; draft PR; not merged; not deployed; not field-validated.
+- Added an **Analyze field** action in My Land with an explicit consent dialog. Saving and editing stay on the device.
+- Backend `backend/app/fieldanalysis/`: Sentinel-2 L2A NDVI/NDMI with SCL masking, exact pixel–polygon weights and blocking quality gates; same-window history with common-mask change and Theil–Sen trend; Open-Meteo weather with own FAO-56 ET₀; 30-day rainfall percentile vs ERA5; SoilGrids soil prior; 7-day FAO-56 root-zone balance with scenarios, irrigation comparison and sensitivity ranking.
+- API `POST /api/v1/fields/analysis/{observations,history,weather,soil,water-balance}`, `GET …/status`.
+- Frontend `frontend/lib/land/analysis/` and `frontend/features/my-land/analysis/`; analysis results stored per field in IndexedDB and removed with the field.
+- Tests: backend 21 → 81, frontend unit 178 → 191, new Chromium e2e (6 checks). Audits and reports in `docs/reports/fieldanalysis/`.
+- Docs: REVIEW_HANDOFF Entry 2, MATHEMATICS §15, KNOWN_ISSUES §4, DECISIONS D-FA-01..08, TESTING, ROADMAP, HANDOFF, API_REFERENCE §6.1, DATA_SOURCES.
+
 ## 2026-12-18 · My Land save and restore fixes (draft)
 
 - Keep a moved field safe when the list refresh fails. Retry the refresh without repeating the save.

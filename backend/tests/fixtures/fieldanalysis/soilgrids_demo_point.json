@@ -1,0 +1,325 @@
+{
+ "_fixture": {
+  "provider": "ISRIC SoilGrids v2.0 REST API (beta; docs say the service is paused but it answered)",
+  "request": "https://rest.isric.org/soilgrids/v2.0/properties/query?lon=74.6&lat=42.8&property=wv0033&property=wv1500&property=wv0010&property=cfvo&depth=0-5cm&depth=5-15cm&depth=15-30cm&depth=30-60cm&depth=60-100cm&value=mean&value=Q0.05&value=Q0.95",
+  "retrieved_at": "2026-12-18T14:38:30Z",
+  "note": "Fictional demo point. SoilGrids CC BY 4.0."
+ },
+ "type": "Feature",
+ "geometry": {
+  "type": "Point",
+  "coordinates": [
+   74.6,
+   42.8
+  ]
+ },
+ "properties": {
+  "layers": [
+   {
+    "name": "cfvo",
+    "unit_measure": {
+     "d_factor": 10,
+     "mapped_units": "cm³/dm³",
+     "target_units": "cm³/100cm³",
+     "uncertainty_unit": ""
+    },
+    "depths": [
+     {
+      "range": {
+       "top_depth": 0,
+       "bottom_depth": 5,
+       "unit_depth": "cm"
+      },
+      "label": "0-5cm",
+      "values": {
+       "Q0.05": 0,
+       "Q0.95": 521,
+       "mean": 150
+      }
+     },
+     {
+      "range": {
+       "top_depth": 5,
+       "bottom_depth": 15,
+       "unit_depth": "cm"
+      },
+      "label": "5-15cm",
+      "values": {
+       "Q0.05": 0,
+       "Q0.95": 550,
+       "mean": 170
+      }
+     },
+     {
+      "range": {
+       "top_depth": 15,
+       "bottom_depth": 30,
+       "unit_depth": "cm"
+      },
+      "label": "15-30cm",
+      "values": {
+       "Q0.05": 0,
+       "Q0.95": 531,
+       "mean": 166
+      }
+     },
+     {
+      "range": {
+       "top_depth": 30,
+       "bottom_depth": 60,
+       "unit_depth": "cm"
+      },
+      "label": "30-60cm",
+      "values": {
+       "Q0.05": 0,
+       "Q0.95": 661,
+       "mean": 201
+      }
+     },
+     {
+      "range": {
+       "top_depth": 60,
+       "bottom_depth": 100,
+       "unit_depth": "cm"
+      },
+      "label": "60-100cm",
+      "values": {
+       "Q0.05": 0,
+       "Q0.95": 681,
+       "mean": 203
+      }
+     }
+    ]
+   },
+   {
+    "name": "wv0010",
+    "unit_measure": {
+     "d_factor": 10,
+     "mapped_units": "(10-2 cm³/cm³)*10",
+     "target_units": "10-2 cm³/cm³",
+     "uncertainty_unit": ""
+    },
+    "depths": [
+     {
+      "range": {
+       "top_depth": 0,
+       "bottom_depth": 5,
+       "unit_depth": "cm"
+      },
+      "label": "0-5cm",
+      "values": {
+       "Q0.05": 182,
+       "Q0.95": 479,
+       "mean": 378
+      }
+     },
+     {
+      "range": {
+       "top_depth": 5,
+       "bottom_depth": 15,
+       "unit_depth": "cm"
+      },
+      "label": "5-15cm",
+      "values": {
+       "Q0.05": 182,
+       "Q0.95": 477,
+       "mean": 375
+      }
+     },
+     {
+      "range": {
+       "top_depth": 15,
+       "bottom_depth": 30,
+       "unit_depth": "cm"
+      },
+      "label": "15-30cm",
+      "values": {
+       "Q0.05": 167,
+       "Q0.95": 476,
+       "mean": 373
+      }
+     },
+     {
+      "range": {
+       "top_depth": 30,
+       "bottom_depth": 60,
+       "unit_depth": "cm"
+      },
+      "label": "30-60cm",
+      "values": {
+       "Q0.05": 169,
+       "Q0.95": 476,
+       "mean": 365
+      }
+     },
+     {
+      "range": {
+       "top_depth": 60,
+       "bottom_depth": 100,
+       "unit_depth": "cm"
+      },
+      "label": "60-100cm",
+      "values": {
+       "Q0.05": 161,
+       "Q0.95": 478,
+       "mean": 360
+      }
+     }
+    ]
+   },
+   {
+    "name": "wv0033",
+    "unit_measure": {
+     "d_factor": 10,
+     "mapped_units": "(10-2 cm³/cm³)*10",
+     "target_units": "10-2 cm³/cm³",
+     "uncertainty_unit": ""
+    },
+    "depths": [
+     {
+      "range": {
+       "top_depth": 0,
+       "bottom_depth": 5,
+       "unit_depth": "cm"
+      },
+      "label": "0-5cm",
+      "values": {
+       "Q0.05": 139,
+       "Q0.95": 431,
+       "mean": 330
+      }
+     },
+     {
+      "range": {
+       "top_depth": 5,
+       "bottom_depth": 15,
+       "unit_depth": "cm"
+      },
+      "label": "5-15cm",
+      "values": {
+       "Q0.05": 156,
+       "Q0.95": 432,
+       "mean": 334
+      }
+     },
+     {
+      "range": {
+       "top_depth": 15,
+       "bottom_depth": 30,
+       "unit_depth": "cm"
+      },
+      "label": "15-30cm",
+      "values": {
+       "Q0.05": 185,
+       "Q0.95": 430,
+       "mean": 335
+      }
+     },
+     {
+      "range": {
+       "top_depth": 30,
+       "bottom_depth": 60,
+       "unit_depth": "cm"
+      },
+      "label": "30-60cm",
+      "values": {
+       "Q0.05": 185,
+       "Q0.95": 424,
+       "mean": 333
+      }
+     },
+     {
+      "range": {
+       "top_depth": 60,
+       "bottom_depth": 100,
+       "unit_depth": "cm"
+      },
+      "label": "60-100cm",
+      "values": {
+       "Q0.05": 184,
+       "Q0.95": 428,
+       "mean": 328
+      }
+     }
+    ]
+   },
+   {
+    "name": "wv1500",
+    "unit_measure": {
+     "d_factor": 10,
+     "mapped_units": "(10-2 cm³/cm³)*10",
+     "target_units": "10-2 cm³/cm³",
+     "uncertainty_unit": ""
+    },
+    "depths": [
+     {
+      "range": {
+       "top_depth": 0,
+       "bottom_depth": 5,
+       "unit_depth": "cm"
+      },
+      "label": "0-5cm",
+      "values": {
+       "Q0.05": 50,
+       "Q0.95": 327,
+       "mean": 171
+      }
+     },
+     {
+      "range": {
+       "top_depth": 5,
+       "bottom_depth": 15,
+       "unit_depth": "cm"
+      },
+      "label": "5-15cm",
+      "values": {
+       "Q0.05": 53,
+       "Q0.95": 332,
+       "mean": 174
+      }
+     },
+     {
+      "range": {
+       "top_depth": 15,
+       "bottom_depth": 30,
+       "unit_depth": "cm"
+      },
+      "label": "15-30cm",
+      "values": {
+       "Q0.05": 56,
+       "Q0.95": 337,
+       "mean": 190
+      }
+     },
+     {
+      "range": {
+       "top_depth": 30,
+       "bottom_depth": 60,
+       "unit_depth": "cm"
+      },
+      "label": "30-60cm",
+      "values": {
+       "Q0.05": 54,
+       "Q0.95": 331,
+       "mean": 189
+      }
+     },
+     {
+      "range": {
+       "top_depth": 60,
+       "bottom_depth": 100,
+       "unit_depth": "cm"
+      },
+      "label": "60-100cm",
+      "values": {
+       "Q0.05": 42,
+       "Q0.95": 335,
+       "mean": 186
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "query_time_s": 3.4360764026641846
+}

@@ -7,11 +7,13 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.core.config import settings  # noqa: I001 - sets up sys.path for energy_dashboard first
-from app.api import electricity, meta, overview, water
+from app.api import electricity, fields, meta, overview, water
 from app.services import datasets
 
 log = logging.getLogger("kg-api")
@@ -45,12 +47,19 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_origin_regex=settings.cors_origin_regex or None,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
-for module in (overview, water, electricity, meta):
+for module in (overview, water, electricity, meta, fields):
     app.include_router(module.router, prefix=settings.api_prefix)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request, exc: RequestValidationError):
+    # Never echo request values (boundaries, coordinates) back in validation errors.
+    errors = [{"loc": list(e.get("loc", [])), "type": e.get("type"), "msg": e.get("msg")} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health")

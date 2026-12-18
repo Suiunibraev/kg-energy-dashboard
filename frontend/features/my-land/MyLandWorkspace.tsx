@@ -38,6 +38,8 @@ import { requestPersistentStorage } from "@/lib/land/storage";
 import { useApp } from "@/lib/store";
 import { CROP_LABEL, IRRIGATION_LABEL, LAND_CLASS_LABEL, type CropType, type Farm, type Field, type FieldMeasurement, type LngLat, type PolygonGeometry, type ValidationIssue } from "@/lib/land/types";
 import type { BasemapId, DrawMode, LandMapHandle, MapView } from "./map/LandMap";
+import { AnalysisPanel } from "./analysis/AnalysisPanel";
+import { getAnalysisStore } from "@/lib/land/analysis/store";
 import { DRAFT_FIELD_ID } from "./map/constants";
 import type { PlaceResult } from "./map/search";
 import { ActionButton, AreaHeadline, ConfirmDialog, DeviceNotice, Dialog, emptyForm, FieldForm, IconButton, IssueList, MeasureTable, NEW_FARM, PlaceSearch, totalArea, type FieldFormValues } from "./parts";
@@ -396,19 +398,23 @@ export function MyLandWorkspace() {
       label: "Delete field",
       run: async () => {
         await actions.deleteField(f.id);
+        await getAnalysisStore().remove(f.id).catch(() => undefined);
         setPanel({ kind: "none" });
         toast(`Deleted “${f.name}”`);
       },
     });
 
   const askDeleteFarm = (farm: Farm) => {
-    const n = fields.filter((f) => f.farmId === farm.id).length;
+    const ids = fields.filter((f) => f.farmId === farm.id).map((f) => f.id);
+    const n = ids.length;
     setConfirm({
       title: `Delete farm “${farm.name}”?`,
       body: <>This also deletes {n === 1 ? "its 1 field" : `its ${n} fields`} from this device. This cannot be undone.</>,
       label: "Delete farm",
       run: async () => {
         await actions.deleteFarm(farm.id);
+        const store = getAnalysisStore();
+        await Promise.all(ids.map((id) => store.remove(id).catch(() => undefined)));
         setPanel({ kind: "none" });
         toast(`Deleted farm “${farm.name}”`);
       },
@@ -1026,6 +1032,12 @@ function FieldDetails({ field, farm, m, editingBoundary, issues, onClose, onZoom
   onExport: () => void;
   onDelete: () => void;
 }) {
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [analysisFor, setAnalysisFor] = useState(field.id);
+  if (analysisFor !== field.id) {
+    setAnalysisFor(field.id);
+    setAnalysisOpen(false);
+  }
   const attrs: [string, string][] = [
     ["Farm", farm?.name ?? "—"],
     ["Land type", LAND_CLASS_LABEL[field.landClass]],
@@ -1074,13 +1086,15 @@ function FieldDetails({ field, farm, m, editingBoundary, issues, onClose, onZoom
             <ActionButton onClick={onZoom}><Scan size={13} />Zoom to field</ActionButton>
             <ActionButton onClick={onExport}><Download size={13} />GeoJSON</ActionButton>
           </div>
-          <div className="border border-dashed border-line-strong p-3">
+          <div className="grid gap-2 border border-line-strong p-3">
             <div className="flex items-center justify-between">
-              <Label>Vegetation analysis</Label>
-              <span className="chip">Not available yet</span>
+              <Label>Field analysis</Label>
+              <span className="chip">Sends boundary on request</span>
             </div>
-            <p className="mt-2 text-[12px] leading-relaxed text-faint">NDVI and NDMI from Sentinel-2 satellite measurements are planned for a later phase. No values are shown until real measurements exist.</p>
+            <p className="text-[12px] leading-relaxed text-faint">Satellite NDVI and NDMI, past seasons, weather and a 7-day soil-water estimate. Nothing is sent until you confirm.</p>
+            <ActionButton tone="primary" onClick={() => setAnalysisOpen(true)} disabled={!m}><Satellite size={13} />Analyze field</ActionButton>
           </div>
+          {analysisOpen && m && <AnalysisPanel key={field.id} field={field} m={m} onClose={() => setAnalysisOpen(false)} />}
           <ActionButton tone="danger" onClick={onDelete}><Trash2 size={13} />Delete field</ActionButton>
         </>
       )}

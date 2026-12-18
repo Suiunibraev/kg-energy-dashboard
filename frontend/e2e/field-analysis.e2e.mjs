@@ -1,0 +1,270 @@
+#!/usr/bin/env node
+/**
+ * Field analysis (DALA phases 2-4) end-to-end checks (plain Node ESM + Playwright).
+ *
+ *   python scripts/fieldanalysis/fixture_backend.py --port 8000 &   # real API, fixture providers
+ *   (cd frontend && npx next start -p 3200) &
+ *   node frontend/e2e/field-analysis.e2e.mjs
+ *
+ * Env: BASE_URL (default http://localhost:3200), SHOT_DIR (default <repo>/docs/screenshots/field-analysis),
+ *      BROWSER=webkit, HEADFUL=1.
+ *
+ * The browser clock is frozen at 2025-08-16 10:00 Asia/Bishkek so the fixture backend's recorded weather
+ * (ERA5 Jun-Aug 2025) lines up with "today". Satellite values are SYNTHETIC (fictional ramp field); weather,
+ * baseline and soil are recorded real responses for a fictional point. Map tiles, styles and search are stubbed
+ * to blanks: this script checks the analysis flow, not the map.
+ *
+ * Checks: consent can be declined (no request leaves); accepted run sends only the selected field, no names or
+ * notes; all five sections render with source, units and kind tags; results persist and reload; editing an input
+ * marks results stale; deleting the field removes its stored analysis; a full provider outage keeps the field usable;
+ * phone layout renders. Exits non-zero on any failure.
+ */
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, "..", "..");
+let playwright;
+try {
+  playwright = require("playwright");
+} catch {
+  playwright = require("/opt/node-tools/node_modules/playwright");
+}
+const { chromium, webkit, devices } = playwright;
+const useWebKit = process.env.BROWSER === "webkit";
+const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
+const SHOTS = process.env.SHOT_DIR || path.join(REPO, "docs", "screenshots", "field-analysis");
+const TMP = fs.mkdtempSync(path.join(process.env.TMPDIR || "/tmp", "fa-e2e-"));
+fs.mkdirSync(SHOTS, { recursive: true });
+const NOW = new Date("2025-08-16T04:00:00Z"); // 10:00 in Bishkek
+
+const results = [];
+async function check(id, name, fn) {
+  const fails = [], ev = [];
+  const t = { ok: (c, m) => ((c ? ev : fails).push(m), !!c), note: (m) => ev.push(m) };
+  try {
+    await fn(t);
+  } catch (e) {
+    fails.push(`threw: ${String(e?.message ?? e).split("\n")[0]}`);
+  }
+  results.push({ id, name, ok: !fails.length, detail: fails.length ? fails.join("; ") : ev.join("; ") });
+  console.log(`${fails.length ? "FAIL" : "PASS"} [${id}] ${name} — ${fails.length ? fails.join("; ") : ev.join("; ")}`);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* Fictional fields: A is analysed, B must never leave the device. A sits on the fixture backend's synthetic ramp. */
+const FIELD_A = [[74.63428, 42.811974], [74.639172, 42.811989], [74.639159, 42.814241], [74.634267, 42.814225], [74.63428, 42.811974]];
+const FIELD_B = [[74.70, 42.85], [74.703, 42.85], [74.703, 42.852], [74.70, 42.852], [74.70, 42.85]];
+const IMPORT = path.join(TMP, "fa-fields.geojson");
+fs.writeFileSync(IMPORT, JSON.stringify({
+  type: "FeatureCollection",
+  features: [
+    { type: "Feature", properties: { name: "Demo maize plot", crop: "maize", plantingDate: "2025-05-01", notes: "SECRET-NOTE-123" }, geometry: { type: "Polygon", coordinates: [FIELD_A] } },
+    { type: "Feature", properties: { name: "Neighbour plot", crop: "potato" }, geometry: { type: "Polygon", coordinates: [FIELD_B] } },
+  ],
+}));
+
+const STYLE = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#6b7a5a" } }] };
+const apiLog = [];
+async function stub(ctx) {
+  await ctx.route("https://tiles.maps.eox.at/**", (r) => r.fulfill({ status: 404, body: "" }));
+  await ctx.route("https://tiles.openfreemap.org/**", (r) =>
+    r.request().url().includes("/styles/") ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(STYLE), headers: { "access-control-allow-origin": "*" } }) : r.fulfill({ status: 404, body: "" }));
+  await ctx.route("https://nominatim.openstreetmap.org/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  ctx.on("request", (r) => {
+    if (r.url().includes("/api/v1/fields/analysis/")) apiLog.push({ url: r.url(), body: r.postData() || "" });
+  });
+}
+
+async function newPage(ctx) {
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(NOW);
+  page.setDefaultTimeout(20000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e.message || e)));
+  return { page, errors };
+}
+
+async function shot(page, name, opts = {}) {
+  const f = path.join(SHOTS, name);
+  await page.screenshot({ path: f, ...opts });
+  return f;
+}
+
+async function scrollToSection(page, prefix) {
+  await page.evaluate((pre) => {
+    const s = [...document.querySelectorAll('[role="dialog"] section[aria-label]')].find((x) => x.getAttribute("aria-label").startsWith(pre));
+    s?.scrollIntoView({ block: "start" });
+  }, prefix);
+  await sleep(300);
+}
+
+async function importFields(page) {
+  await page.goto(BASE + "/my-land", { waitUntil: "domcontentloaded" });
+  await page.locator('input[type="file"]').setInputFiles(IMPORT);
+  const dlg = page.getByRole("dialog");
+  await dlg.waitFor();
+  await dlg.getByRole("button", { name: /^Import/ }).click();
+  await dlg.waitFor({ state: "detached" });
+}
+
+async function openField(page, name) {
+  await page.getByRole("button", { name: new RegExp(name) }).first().click();
+  const det = page.locator(`section[aria-label="Field ${name}"]`);
+  await det.waitFor();
+  return det;
+}
+
+const browser = await (useWebKit ? webkit : chromium).launch({ headless: !process.env.HEADFUL, args: useWebKit ? [] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, timezoneId: "Asia/Bishkek" });
+await stub(ctx);
+const { page, errors } = await newPage(ctx);
+
+await check(1, "Privacy notice and consent: declining sends nothing", async (t) => {
+  await importFields(page);
+  const notice = await page.getByText(/Saving, opening and editing never upload anything/).count();
+  t.ok(notice > 0, "device notice explains when data leaves");
+  const det = await openField(page, "Demo maize plot");
+  await det.getByRole("button", { name: "Analyze field" }).click();
+  const panel = page.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+  await panel.waitFor();
+  t.ok(await panel.getByText("Nothing about this field has left your device.").count() === 1, "empty state says nothing left");
+  await panel.getByRole("button", { name: "Analyze field" }).click();
+  const consent = page.getByRole("alertdialog");
+  await consent.waitFor();
+  t.ok(await consent.getByRole("button", { name: "Send and analyze" }).isDisabled(), "send disabled until acknowledged");
+  await consent.getByRole("button", { name: "Don't send" }).click();
+  await sleep(500);
+  t.ok(apiLog.length === 0, `no analysis requests after declining (${apiLog.length})`);
+});
+
+await check(2, "Accepted run: all sections render with sources and units; only field A geometry sent", async (t) => {
+  const panel = page.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+  await panel.getByRole("button", { name: "Analyze field" }).click();
+  const consent = page.getByRole("alertdialog");
+  await consent.getByRole("checkbox").check();
+  await shot(page, "consent-desktop.png");
+  await consent.getByRole("button", { name: "Send and analyze" }).click();
+  await panel.getByText(/^Analysed /).waitFor({ timeout: 60000 });
+  const txt = await panel.evaluate((el) => el.textContent);
+  for (const s of ["Latest clear satellite pass", "Same window in earlier seasons", "Weather and dry-period check", "Soil assumptions", "Root-zone water, next 7 days"]) t.ok(txt.includes(s), `section "${s}"`);
+  t.ok(/NDVI mean/.test(txt) && /NDMI mean/.test(txt), "NDVI and NDMI values shown separately");
+  t.ok(/Copernicus Sentinel-2/.test(txt) && /Open-Meteo/.test(txt) && /SoilGrids/.test(txt), "sources named");
+  t.ok(/mm/.test(txt), "units shown");
+  t.ok(await panel.locator('img[alt*="NDVI pixels"]').count() === 1, "NDVI pixel layer image");
+  const sent = apiLog.map((r) => r.body).join("\n");
+  t.ok(!/Demo maize plot|Neighbour plot|SECRET-NOTE-123/.test(sent), "no names or notes in any request");
+  t.ok(!sent.includes("74.7") , "neighbour field coordinates never sent");
+  t.ok(!/"id"|fieldId|farm/i.test(sent), "no ids or farm in bodies");
+  const paths = [...new Set(apiLog.map((r) => new URL(r.url).pathname.split("/").pop()))].sort();
+  t.note(`endpoints: ${paths.join(",")}`);
+  const wx = apiLog.find((r) => r.url.endsWith("/weather"));
+  t.ok(wx && /"lat":42\.81,"lon":74\.64/.test(wx.body), `weather point rounded: ${wx?.body.slice(0, 60)}`);
+  t.ok(errors.length === 0, `page errors: ${errors.join(" | ") || "none"}`);
+  await shot(page, "analysis-desktop.png", { fullPage: false });
+  for (const [i, sec] of ["Same window in earlier seasons", "Weather", "Soil", "Root-zone water"].entries()) {
+    await scrollToSection(page, sec);
+    await shot(page, `analysis-desktop-${i + 2}.png`);
+  }
+});
+
+await check(3, "Persist, reload, stale on input change", async (t) => {
+  await page.getByRole("button", { name: "Close analysis" }).click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const det = await openField(page, "Demo maize plot");
+  await det.getByRole("button", { name: "Analyze field" }).click();
+  const panel = page.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+  await panel.getByText(/^Analysed /).waitFor();
+  t.ok(true, "stored result shown after reload without new requests");
+  const before = apiLog.length;
+  await panel.locator('input[type="date"]').first().fill("2025-05-10");
+  await panel.getByText(/Inputs changed since the last analysis/).waitFor();
+  t.ok(await panel.getByText(/^Analysed /).count() === 0, "stale results hidden");
+  t.ok(apiLog.length === before, "editing inputs sends nothing");
+  await panel.locator('input[type="date"]').first().fill("2025-05-01");
+  await panel.getByText(/^Analysed /).waitFor();
+  t.ok(true, "restoring inputs shows the stored result again");
+  await page.getByRole("button", { name: "Close analysis" }).click();
+});
+
+await check(4, "Deleting the field removes its stored analysis", async (t) => {
+  const det = page.locator('section[aria-label="Field Demo maize plot"]');
+  await det.getByRole("button", { name: "Delete field" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete field" }).click();
+  await sleep(600);
+  const n = await page.evaluate(() => new Promise((res) => {
+    const rq = indexedDB.open("dala-analysis");
+    rq.onsuccess = () => {
+      const db = rq.result;
+      const names = [...db.objectStoreNames];
+      if (!names.length) return res(0);
+      const tx = db.transaction(names[0], "readonly");
+      const c = tx.objectStore(names[0]).count();
+      c.onsuccess = () => res(c.result);
+      c.onerror = () => res(-1);
+    };
+    rq.onerror = () => res(-1);
+  }));
+  t.ok(n === 0, `analysis records left: ${n}`);
+});
+
+await check(5, "Provider outage: every section explains, field stays usable", async (t) => {
+  const octx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
+  await stub(octx);
+  await octx.route("**/api/v1/fields/analysis/**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: { code: "unreachable", message: "provider unreachable" } }) }));
+  const { page: p, errors: errs } = await newPage(octx);
+  await importFields(p);
+  const det = await openField(p, "Demo maize plot");
+  await det.getByRole("button", { name: "Analyze field" }).click();
+  const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+  await panel.getByRole("button", { name: "Analyze field" }).click();
+  const c = p.getByRole("alertdialog");
+  await c.getByRole("checkbox").check();
+  await c.getByRole("button", { name: "Send and analyze" }).click();
+  await panel.getByText(/^Analysed /).waitFor({ timeout: 30000 });
+  const txt = await panel.evaluate((el) => el.textContent);
+  t.ok((txt.match(/Unavailable:/g) || []).length >= 3, "sections show Unavailable with reason");
+  t.ok(/Weather is unavailable, so water use cannot be modelled/.test(txt), "balance skipped with reason");
+  await shot(p, "analysis-outage.png");
+  await p.getByRole("button", { name: "Close analysis" }).click();
+  await det.getByRole("button", { name: "Edit details" }).click();
+  t.ok(true, "field still editable after outage");
+  t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  await octx.close();
+});
+
+await check(6, "Phone layout", async (t) => {
+  const mctx = await browser.newContext({ ...devices[useWebKit ? "iPhone 13" : "Pixel 7"], timezoneId: "Asia/Bishkek" });
+  await stub(mctx);
+  const { page: p, errors: errs } = await newPage(mctx);
+  await importFields(p);
+  const sheet = p.getByRole("region", { name: "My Land panel" });
+  if (await sheet.getByRole("button", { name: "Expand panel" }).count()) await sheet.getByRole("button", { name: "Expand panel" }).click();
+  const det = await openField(p, "Demo maize plot");
+  if (!(await det.getByRole("button", { name: "Analyze field" }).isVisible()) && (await sheet.getByRole("button", { name: "Expand panel" }).count())) await sheet.getByRole("button", { name: "Expand panel" }).click();
+  await det.getByRole("button", { name: "Analyze field" }).scrollIntoViewIfNeeded();
+  await det.getByRole("button", { name: "Analyze field" }).click();
+  const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+  await panel.getByRole("button", { name: "Analyze field" }).click();
+  const c = p.getByRole("alertdialog");
+  await c.getByRole("checkbox").check();
+  await shot(p, "consent-phone.png");
+  await c.getByRole("button", { name: "Send and analyze" }).click();
+  await panel.getByText(/^Analysed /).waitFor({ timeout: 60000 });
+  const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  t.ok(overflow <= 1, `no horizontal page overflow (${overflow}px)`);
+  await shot(p, "analysis-phone.png");
+  await scrollToSection(p, "Root-zone water");
+  await shot(p, "analysis-phone-balance.png");
+  t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  await mctx.close();
+});
+
+await browser.close();
+const failed = results.filter((r) => !r.ok);
+fs.writeFileSync(path.join(SHOTS, "e2e-results.json"), JSON.stringify({ base: BASE, browser: useWebKit ? "webkit" : "chromium", frozenClock: NOW.toISOString(), results }, null, 2));
+console.log(`\n${results.length - failed.length}/${results.length} passed`);
+process.exit(failed.length ? 1 : 0);

@@ -3,6 +3,47 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Field analysis (Phases 2–4, branch `claude/project-thread-1o3852`, 2026-12-18)
+
+Results below are from runs in the development container (Linux, Python 3.11, Node 22, Chromium from
+Playwright). Nothing estimated. Full context: `docs/REVIEW_HANDOFF.md` Entry 2.
+
+| Suite | Command | Result | Network |
+| --- | --- | --- | --- |
+| Backend pytest (all) | `cd backend && python -m pytest -q` | 81 passed (21 before) | none (fixtures, synthetic scenes) |
+| Field-analysis subsets | `python -m pytest -q tests/test_fa_fao56.py` (13), `test_fa_indices.py` (9), `test_fa_service.py` (24), `test_fa_audit.py` (2), `test_fa_stress.py` (12; 3000 + 300 seeded cases) | all pass | none |
+| Repo pytest | `python -m pytest -q` at repo root | 110 passed | World Bank blocked → packaged fallback; needs `plotly` installed |
+| Frontend unit | `cd frontend && npm ci && npx vitest run` | 191 passed (178 before; 13 in `lib/land/analysis/__tests__/analysis.test.ts`) | none |
+| Typecheck / lint / build | `npx tsc --noEmit`, `npm run lint`, `npm run build` | clean / clean / success | none |
+| Analysis e2e | see below | 6/6 passed (Chromium desktop 1440×900 + Pixel 7 emulation) | none (fixture backend, stubbed map) |
+| Phase 1 e2e | `QA_NO_SHIM=1 node frontend/e2e/my-land.e2e.mjs` | 22/22 passed | stubbed providers |
+| WebKit | `BROWSER=webkit node frontend/e2e/field-analysis.e2e.mjs` | NOT RUN: WebKit download host blocked | — |
+| Spatial audit | `python scripts/fieldanalysis/spatial_audit.py` (`--fetch` to re-read live) | matches `docs/reports/fieldanalysis/spatial_audit.json` | none / S3 with `--fetch` |
+| Gate sensitivity | `python scripts/fieldanalysis/gate_sensitivity.py` | `gate_sensitivity.json/.svg` | none (stored windows) |
+| Uncertainty | `python scripts/fieldanalysis/uncertainty.py [N]` | `uncertainty.json` | none |
+
+Analysis e2e:
+
+```bash
+python scripts/fieldanalysis/fixture_backend.py --port 8000 &     # real API, recorded/synthetic providers
+cd frontend && npm run build && npx next start -p 3200 &
+node e2e/field-analysis.e2e.mjs                                    # screenshots → docs/screenshots/field-analysis/
+```
+
+The browser clock is frozen at 2025-08-16 (Asia/Bishkek) to line up with the recorded ERA5 weather.
+Satellite values in these runs are synthetic (scene ids start with `SYN`). Kill `next-server` before a
+rebuild (`pkill -f next-server`).
+
+What the e2e checks: declining consent sends nothing; an accepted run sends only the selected field
+(no names, notes, ids; neighbour coordinates absent; weather point rounded to 0.01°); all five sections
+render with sources and units; results persist across reload and are hidden when an input changes;
+deleting the field removes its stored analysis; a full API outage shows reasons and leaves the field
+editable; no horizontal overflow on a phone.
+
+Not verified by any automated test: live Open-Meteo/SoilGrids/STAC calls from the backend (blocked in
+the container; captured live in the owner's browser as fixtures), deployed timing on Vercel/Render,
+Safari/WebKit, physical phones, agreement with field measurements.
+
 ## Follow-up checks for `fix/my-land-safe-imports`
 
 Use [the verification prompt](MY_LAND_VERIFICATION.md) for the current acceptance cases. The suite counts and observed results below refer to the original feature branch. The follow-up adds repository tests for both storage implementations, duplicate preview and a fresh-profile multi-farm restore.

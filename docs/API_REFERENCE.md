@@ -248,24 +248,33 @@ network traffic goes from the browser directly to third parties:
 Field boundaries, names and notes are never sent anywhere. Import reads a local file; export is a local
 `Blob` download.
 
-## 6. PROPOSED endpoints (not implemented)
+## 6. Field analysis (6.1, implemented) and PROPOSED endpoints (6.2)
 
-Everything in this section is a proposal. Requirements common to all of them: authentication (none
+Section 6.2 is a proposal. Requirements common to all of them: authentication (none
 exists today), CORS changes (the API currently allows GET only), request size limits, and rate limits.
 
-### 6.1 Phase 2 — field analysis (PROPOSED)
+### 6.1 Phases 2–4 — field analysis (IMPLEMENTED on branch `claude/project-thread-1o3852`, not deployed)
 
-The boundary would be sent to the backend only when the user explicitly asks for an analysis. Response
-shapes follow the interfaces already in `frontend/lib/land/types.ts` (`SatelliteObservation`,
-`VegetationIndex`, `ObservationQuality`), consumed by a future `FieldAnalysisService`.
+Superseded proposal: the earlier `/latest` endpoint and the Phase 1 `SatelliteObservation` shape were
+replaced by the contracts below (`frontend/lib/land/analysis/types.ts`). Router:
+`backend/app/api/fields.py`; service: `backend/app/fieldanalysis/service.py`. CORS now allows GET and POST.
 
-| Method and path | Request | Response | Notes |
+Common rules: JSON bodies ≤ 256 KB; unknown fields are rejected (422) so names, notes or ids cannot be
+sent; errors are `{"detail": {"code", "message"}}` (422 input, 503 provider/busy) and never echo the
+input; every response has `Cache-Control: no-store`; boundaries are not stored, cached or logged.
+Boundary: GeoJSON Polygon (WGS 84, lon/lat), 100 m²–500 ha, ≤ 2000 vertices, inside 66–82 E, 36–46 N.
+
+| Method and path | Request | Response schema | Notes |
 | --- | --- | --- | --- |
-| `POST /api/v1/fields/analysis/observations` | `{ boundary: GeoJSON Polygon (WGS 84), from: "YYYY-MM-DD", to: "YYYY-MM-DD", indices?: ["NDVI","NDMI"], maxCloudFraction?: number }` | `{ meta, data: SatelliteObservation[] }` | STAC search for Sentinel-2 L2A scenes intersecting the boundary, SCL cloud masking, zonal statistics per scene. POST because the boundary can be large; the server must not store it unless Phase 5 accounts exist |
-| `POST /api/v1/fields/analysis/latest` | `{ boundary, indices? }` | `{ meta, data: SatelliteObservation | null }` | Most recent usable observation |
-| `GET /api/v1/fields/analysis/status` | — | provider reachability, cache state | Mirrors `/api/v1/status` |
+| `GET /api/v1/fields/analysis/status` | — | engine version, providers, limits | no network calls |
+| `POST …/observations` | `{boundary, from, to, maxScenes? (1–8, default 6), layers? (bool)}` | `dala.observations.v2`: `observations[]` (`dala.observation.v2`), `latestUsableSceneId`, `status` ok/no_clear_scene/no_scene, `search` | ≤ 120-day window, from 2017. Per index: `name`, `resolutionM`, `status` ok/unavailable, `reasons[]`, `stats` (mean, std, median, p10, p90, min, max) or null, `support` (pixelCount, validAreaFraction, effectiveCount, interiorAreaFraction, shiftSpread, interiorMinusAll), `layer` (PNG data URL + lon/lat corners + scale) |
+| `POST …/history` | `{boundary, from, to, yearsBack? (1–6, default 3), scenesPerSeason? (1–3)}` | `dala.history.v1`: `seasons[]` with status and summary, `changesVsCurrent[]` (common mask), `trend` | window ≤ 62 days |
+| `POST …/weather` | `{lat, lon, pastDays? (≤ 92), forecastDays? (≤ 16), fieldElevationM?}` | `dala.weather.v1`: days (kind reanalysis/model_past/today_partial/forecast, own and provider ET₀), indicators P7/P30/CWB30, baseline percentiles, notice, flags | point rounded to 0.01° on the server too |
+| `POST …/soil` | `{lat, lon}` | `dala.soil.v1`: SoilGrids rows, layers `fc33`/`fc10`, caveats | |
+| `POST …/water-balance` | `{crop, plantingDate, today, areaHa, weather[] (≤ 200 days), layers[] (1–10), initialKind depletion/theta/unknown, initialDate?, initialDepletionMm?, initialTheta?, efficiency?, flowLps?, rainFed?, runoffFraction?, capillaryRiseMm?, rootDepthMaxM?, stageOverride?, kcClimateAdjust?, userRain?, irrigationLog?, schedules? (≤ 5), refillTargetFractionOfRaw?, maxNetPerEventMm?, rotationDates?, sensitivity?}` | `dala.waterbalance.v1`: `initialStates` (recorded or wet/intermediate/dry) → `branches` (no_additional_irrigation, your_plan, refill_at_raw, refill_on_rotation_days) with daily rows and totals, `singlePrescriptionAllowed`, `sensitivity` | pure computation, no provider calls |
 
-Candidate providers, compute location and caching are open decisions (see `docs/ROADMAP.md`, Phase 2).
+Example and field-by-field detail: the pydantic models in `backend/app/api/fields.py` and
+`backend/tests/test_fa_service.py` (API tests).
 
 ### 6.2 Phase 5 — accounts and server storage (PROPOSED)
 

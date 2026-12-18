@@ -377,7 +377,7 @@ export function DeviceNotice({ persistent }: { persistent: boolean }) {
   return persistent ? (
     <p className="flex gap-2 text-[11.5px] leading-relaxed text-faint">
       <Info size={13} className="mt-0.5 shrink-0" />
-      <span>Field boundaries and details are saved only in this browser on this device and are never uploaded. Export GeoJSON to keep a copy. Map imagery and place search come from outside services, which see the area you view and the words you search.</span>
+      <span>Field boundaries and details are saved only in this browser on this device. Saving, opening and editing never upload anything. When you choose Analyze field and confirm, only that field&rsquo;s boundary, dates and crop inputs are sent to DALA for analysis; names and notes are never sent. Export GeoJSON to keep a copy. Map imagery and place search come from outside services, which see the area you view and the words you search.</span>
     </p>
   ) : (
     <p role="alert" className="flex gap-2 border border-warn/40 p-2 text-[11.5px] leading-relaxed text-warn">

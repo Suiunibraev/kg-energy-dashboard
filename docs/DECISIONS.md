@@ -208,3 +208,32 @@ Supersedes D-P1-17 on `fix/my-land-safe-imports`. A failed refresh after moving 
 Import checks the latest saved fields inside the write transaction. A matching local field ID from a recognised DALA backup or an identical ring, regardless of start corner or direction, skips the incoming field. Existing details win. Partial overlap and approximate boundaries are outside this rule. Foreign IDs serve as hints and are never assigned as storage keys. A boundary changed after a cross-device restore may import again if the original ID no longer matches.
 
 The default preserves distinct source farms. It first matches local IDs, then unambiguous names and otherwise creates new farms. An explicit destination can combine groups. This approach reads all saved boundaries per batch, which is a tradeoff for small browser-local collections. No schema change or automatic cleanup of existing duplicates is involved.
+
+
+## Phases 2–4 decisions (field analysis, 2026-12-18)
+
+### D-FA-01. Sentinel-2 source: Element 84 Earth Search `sentinel-2-c1-l2a`, read on the backend — Accepted
+- **Alternatives:** Copernicus Data Space (account, quotas), Microsoft Planetary Computer (SAS tokens), Sentinel Hub (paid), browser-side COG reads (CORS, exposes nothing but costs phone data and CPU).
+- **Choice:** Earth Search STAC search, S3 inventory listing as fallback, windowed HTTP range reads of public COGs with rasterio on the FastAPI backend. No account, no key, no cost.
+- **Limitations:** archive gaps in Collection 1 (KNOWN_ISSUES FA-05); free public service without an SLA.
+
+### D-FA-02. Separate NDVI and NDMI results at native resolution — Accepted
+- NDVI at 10 m, NDMI at 20 m, each with its own status, reasons and statistics; nothing resampled except the SCL mask to 10 m (2×2 replication). A 20 m mask replicated to 10 m adds no evidence, so pixel-count gates count native pixels.
+
+### D-FA-03. Blocking quality gates with reason codes — Accepted
+- Values are withheld, not shown with a warning, when coverage, pixel support, interior share or registration sensitivity fail (MATHEMATICS §15.3). Small fields under about 0.25 ha will usually be refused; this is preferred to a misleading number.
+
+### D-FA-04. Explicit consent per analysis; only geometry, dates and agronomic inputs leave — Accepted
+- Saving, opening and editing stay local (Phase 1 promise kept). Analysis sends one field's boundary to DALA; DALA forwards only a ~1 km rounded box/point to providers. Names, notes, farm and ids are never sent (API forbids extra fields). Results are stored only in the browser.
+
+### D-FA-05. FAO-56 single crop coefficient, daily balance, no single answer when soil water is unknown — Accepted
+- Dual Kc and AquaCrop-style models were considered; rejected for now because inputs (soil evaporation layer, canopy cover) are not available per field. When today's soil water is unknown the planner shows three named scenarios and no prescription.
+
+### D-FA-06. Weather from Open-Meteo, baseline from ERA5 via Open-Meteo archive — Accepted, revisit for commercial use
+- Free, keyless, daily variables needed for Penman–Monteith. DALA recomputes ET₀ and shows both. Non-commercial terms (FA-03).
+
+### D-FA-07. Soil prior from ISRIC SoilGrids with manual override — Accepted
+- Only free gridded retention data covering Kyrgyzstan found; 33 kPa default, 10 kPa shown. Manual values recommended whenever a texture test exists.
+
+### D-FA-08. Fixture backend for browser tests — Accepted
+- `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.

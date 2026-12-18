@@ -7,9 +7,9 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 | --- | --- | --- |
 | 0 | Existing infrastructure | IMPLEMENTED (on `main`; core analytics and API VERIFIED by tests) |
 | 1 | Interactive agricultural mapping | IMPLEMENTED, pending owner acceptance (branch `feature/my-land`, not merged, not deployed) |
-| 2 | Satellite imagery and vegetation analysis | NOT STARTED (interfaces only) |
-| 3 | Historical environmental intelligence | NOT STARTED |
-| 4 | Weather and drought monitoring | NOT STARTED |
+| 2 | Satellite imagery and vegetation analysis | IMPLEMENTED and TESTED as a release candidate (branch `claude/project-thread-1o3852`, draft PR, not merged, not deployed) |
+| 3 | Historical environmental intelligence | IMPLEMENTED (same-window history, common-mask change, Theil–Sen trend) in the same release candidate |
+| 4 | Weather and drought monitoring | IMPLEMENTED (weather, ET₀, dry-period percentile, soil prior, 7-day FAO-56 water balance) in the same release candidate; NOT field-validated |
 | 5 | Database and user accounts | NOT STARTED (schema PROPOSED) |
 | 6 | Multilingual accessibility and distribution | NOT STARTED |
 | 7 | Machine learning and forecasting | NOT STARTED |
@@ -43,9 +43,9 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Required features:** NDVI and NDMI time series per field; per-observation quality (cloud fraction, valid-pixel fraction, SCL classes); clear "not enough clear pixels" states; boundary sent to the backend only on explicit user action; an implementation of `FieldAnalysisService` in the frontend.
 - **Technical dependencies (candidates, unverified):** Sentinel-2 L2A via a STAC API (Copernicus Data Space Ecosystem, Microsoft Planetary Computer, or Element84 Earth Search) or openEO / a titiler route; backend Python libraries such as `pystac-client`, `rasterio`/`rioxarray`, `shapely`, `numpy`; the existing FastAPI service (PROPOSED endpoints in `docs/API_REFERENCE.md` §6.1).
 - **Completion criteria:** for test fields, index values reproduce an independent computation on the same scenes; SCL masking documented and tested; response time and memory within the hosting plan; privacy rule (no boundary stored server-side without accounts) enforced and tested.
-- **Current status:** NOT STARTED. `SatelliteObservation`, `VegetationIndex`, `ObservationQuality` and `FieldAnalysisService` exist as interfaces in `frontend/lib/land/types.ts`.
-- **Remaining work:** provider choice, compute location, caching, rate limits and costs (HANDOFF §M).
-- **Recommended next steps:** a backend spike that computes NDVI for one synthetic polygon from one L2A scene through one STAC provider, measuring time and memory on the Render plan.
+- **Current status (2026-12-18):** IMPLEMENTED and TESTED, release candidate on branch `claude/project-thread-1o3852` (draft PR; see `docs/REVIEW_HANDOFF.md` Entry 2). Provider: Element 84 Earth Search `sentinel-2-c1-l2a` (STAC, with an S3-inventory fallback), windowed COG reads on the FastAPI backend (rasterio). Independent spatial audit on a pinned real scene agrees to |Δmean| ≤ 2e-5. The Phase 1 interfaces in `frontend/lib/land/types.ts` are superseded by `frontend/lib/land/analysis/types.ts` (`dala.observation.v2`).
+- **Remaining work:** deployed timing on Render/Vercel; tile-seam mosaicking; WebKit check; comparison with ground observations (Phase 8).
+- **Recommended next steps:** owner review; deploy a preview and time `/observations` and `/history`.
 
 ## Phase 3 — Historical environmental intelligence
 
@@ -53,9 +53,9 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Required features (PLANNED):** multi-year per-field index history; season-to-season comparison; links to the existing Naryn flow and growing-season analysis.
 - **Technical dependencies:** Phase 2 pipeline; archive depth of the chosen provider; the existing GloFAS series (from 1997 for the current cell).
 - **Completion criteria:** each historical value traceable to a dated source scene or record.
-- **Current status:** NOT STARTED.
-- **Remaining work:** all.
-- **Recommended next steps:** define which historical questions farmers actually ask (Phase 8 interviews) before building.
+- **Current status (2026-12-18):** IMPLEMENTED in the release candidate: same calendar window in up to 6 earlier years, per-season medians and MAD, common-mask change vs each year, Theil–Sen trend only with ≥ 5 seasons. Archive gaps (e.g. tile 43TDH in 2017 and 2022) are reported, not hidden.
+- **Remaining work:** links to the Naryn flow analysis; land-cover context; farmer questions (Phase 8 interviews) to decide what to show first.
+- **Recommended next steps:** ask pilot farmers which comparison they trust (same field last year vs neighbours).
 
 ## Phase 4 — Weather and drought monitoring
 
@@ -63,9 +63,9 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Required features (PLANNED):** recent and forecast precipitation and temperature for a field; drought indicators; irrigation-season alerts.
 - **Technical dependencies:** candidate public sources such as Open-Meteo weather APIs or ERA5-Land (a "spring water outlook" combining ERA5-Land snow and GloFAS flow was proposed in an earlier site review in December 2026; not started); backend scheduling and caching.
 - **Completion criteria:** every alert cites its source and timestamp; thresholds documented in `docs/MATHEMATICS.md`.
-- **Current status:** NOT STARTED.
-- **Remaining work:** all.
-- **Recommended next steps:** pick one indicator that farmers confirm is useful and validate it against past seasons.
+- **Current status (2026-12-18):** IMPLEMENTED in the release candidate: Open-Meteo weather (60 past + 7 forecast days), own FAO-56 ET₀ (Example 18 reproduced), 30-day rainfall and climatic-water-balance percentiles vs ERA5 1991–(Y−1), SoilGrids soil prior, 7-day root-zone balance with scenarios and irrigation comparison, sensitivity ranking. No alerts or notifications (out of scope). NOT field-validated.
+- **Remaining work:** winter wheat and GDD staging; forecast ensembles; the spring water outlook; a field pilot (docs/reports/fieldanalysis/VALIDATION.md §8).
+- **Recommended next steps:** run the pilot protocol on 3–5 fields before showing irrigation numbers to farmers as advice.
 
 ## Phase 5 — Database and user accounts
 
