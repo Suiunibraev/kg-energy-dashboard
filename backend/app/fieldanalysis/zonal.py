@@ -72,6 +72,8 @@ class ZonalStats:
     valid_area_fraction: float
     effective_count: float | None
     interior_mean: float | None
+    interior_area_fraction: float = 0.0  # share of the field covered by pixels lying wholly inside it
+    shift_spread: float | None = None  # max - min of the mean under +-half-pixel boundary shifts
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -104,6 +106,7 @@ def zonal_stats(values: np.ndarray, weights: np.ndarray, field_area_m2: float, p
         valid_area_m2=W, field_area_m2=field_area_m2, valid_area_fraction=W / field_area_m2 if field_area_m2 > 0 else 0.0,
         effective_count=W * W / float(np.sum(w * w)),
         interior_mean=float(np.mean(xi)) if xi.size else None,
+        interior_area_fraction=float(interior.sum()) * pixel_area_m2 / field_area_m2 if field_area_m2 > 0 else 0.0,
     )
 
 
@@ -112,6 +115,24 @@ def zonal_stats(values: np.ndarray, weights: np.ndarray, field_area_m2: float, p
 GATE_MIN_VALID_AREA_FRACTION = 0.60
 GATE_MIN_PIXELS = {10: 8, 20: 4}  # native pixels with valid data and overlap
 GATE_MAX_BOUNDARY_SHIFT = 0.05  # |mean(all overlaps) - mean(interior only)| in index units
+GATE_MIN_INTERIOR_AREA_FRACTION = 0.30  # below this the value is mostly from mixed edge pixels
+GATE_MAX_SHIFT_SPREAD = 0.05  # spread of means when the boundary moves by half a pixel
+
+
+def shift_spread(poly, values: np.ndarray, transform, field_area_m2: float, pixel_area_m2: float) -> float | None:
+    """Recompute the weighted mean with the polygon moved +-half a pixel in x and y (weights only,
+    no new reads) and return max - min over the five means (original included)."""
+    from shapely import affinity
+
+    a = transform[0]
+    means = []
+    for dx, dy in ((0, 0), (a / 2, 0), (-a / 2, 0), (0, a / 2), (0, -a / 2)):
+        w = overlap_weights(affinity.translate(poly, dx, dy), transform, values.shape)
+        st = zonal_stats(values, w, field_area_m2, pixel_area_m2)
+        if st.mean is None:
+            return None
+        means.append(st.mean)
+    return max(means) - min(means)
 
 
 def quality_gate(stats: ZonalStats, resolution_m: int) -> tuple[bool, list[str]]:
@@ -124,8 +145,12 @@ def quality_gate(stats: ZonalStats, resolution_m: int) -> tuple[bool, list[str]]
         reasons.append("too_few_pixels")
     if stats.interior_mean is None:
         reasons.append("no_interior_pixels")
-    elif stats.mean is not None and abs(stats.mean - stats.interior_mean) > GATE_MAX_BOUNDARY_SHIFT:
+    elif stats.interior_area_fraction < GATE_MIN_INTERIOR_AREA_FRACTION:
+        reasons.append("mixed_edge_pixels")
+    if stats.interior_mean is not None and stats.mean is not None and abs(stats.mean - stats.interior_mean) > GATE_MAX_BOUNDARY_SHIFT:
         reasons.append("boundary_sensitive")
+    if stats.shift_spread is not None and stats.shift_spread > GATE_MAX_SHIFT_SPREAD:
+        reasons.append("shift_sensitive")
     usable = not reasons  # every listed reason is blocking; "no_interior_pixels" means mixed edge pixels only
     return usable, reasons
 

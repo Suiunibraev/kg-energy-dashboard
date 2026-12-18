@@ -21,7 +21,7 @@ from .indices import (
 from .png import colorize, data_url, encode_rgba, SCALES
 from .providers.raster import ReadError, Window, read_window, snap_bounds, window_for_bounds
 from .providers.sentinel import SceneRef
-from .zonal import overlap_weights, quality_gate, zonal_stats
+from .zonal import overlap_weights, quality_gate, shift_spread, zonal_stats
 
 ALGORITHM_VERSION = "s2-field-1"
 CLOUD_BUFFER_PX_20M = 1  # one 20 m pixel around cloud, cirrus and shadow
@@ -116,6 +116,8 @@ def analyze_arrays(scene: SceneRef, boundary: Boundary, sa: SceneArrays, poly, *
         suspect = int(np.sum((weights > 0) & valid & ~np.isfinite(nd)))
         vals = np.where(valid, nd, np.nan)
         st = zonal_stats(vals, weights, field_area, float(res * res))
+        if st.mean is not None:
+            st.shift_spread = shift_spread(poly, vals, t, field_area, float(res * res))
         ok, reasons = quality_gate(st, res)
         entry = {
             "name": name, "formula": FORMULAS[name], "resolutionM": res,
@@ -124,7 +126,9 @@ def analyze_arrays(scene: SceneRef, boundary: Boundary, sa: SceneArrays, poly, *
             "excludedSuspectOrZeroDenominatorPixels": suspect,
             "stats": st.to_dict() if ok else None,
             "support": {"pixelCount": st.pixel_count, "validAreaFraction": st.valid_area_fraction,
-                        "interiorPixelCount": st.interior_pixel_count},
+                        "interiorPixelCount": st.interior_pixel_count, "interiorAreaFraction": st.interior_area_fraction,
+                        "shiftSpread": st.shift_spread,
+                        "interiorMinusAll": None if st.interior_mean is None or st.mean is None else st.interior_mean - st.mean},
         }
         if ok and with_layers:
             show = valid & (weights > 0) & np.isfinite(nd)

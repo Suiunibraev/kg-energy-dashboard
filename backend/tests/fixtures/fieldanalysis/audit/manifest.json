@@ -1,0 +1,41 @@
+{
+ "scene": "S2A_T43TDH_20250705T055255_L2A",
+ "processingBaseline": "05.11",
+ "acquiredAt": "2025-07-05T05:57:31.508000Z",
+ "assetChecksums": {
+  "red": "1220d81c2b49c80ffad1ede60483e434b5f18d6bf8672099ab284377cec2218f17f5",
+  "nir": "1220d9c6a91e4de07e65e37376b150cf8122b98637bd3333e06599ad0663eff5b5bf",
+  "nir08": "1220cbecdf47b4d74e6e1ccbf43acd7ea441cbc8977a937391da640784cf67784f62",
+  "swir16": "12208af3f8934c768ffccb9246169badd39c4ba5f5c400425def18a9965cba27ef32",
+  "scl": "1220ad7b49ae0a3f7f2e2ed6d92c372d4fedb5ada4550f60ff5aed682b81f047ef2f"
+ },
+ "windows": {
+  "tiny_0p06ha": {
+   "scl": "454e09d892674efa",
+   "b04": "19373e22fd45e70a",
+   "b08": "3d2bf2ef51df7e81",
+   "b8a": "6c7299e533d57dae",
+   "b11": "d09f395c6d682916",
+   "t10": "ff417ad02594285b",
+   "t20": "528118edc0bd17dc"
+  },
+  "narrow_irregular_1p1ha": {
+   "scl": "7e8c76bb8ae992be",
+   "b04": "9f9690f2b3ddd0d9",
+   "b08": "a95f16d8dce2c5a1",
+   "b8a": "51d5fe499dddf756",
+   "b11": "f98d86a741d8468e",
+   "t10": "f44bd623ef0f3658",
+   "t20": "d2c877d8e9449f46"
+  },
+  "large_48ha": {
+   "scl": "2895dbc7408d2e28",
+   "b04": "6fd91a3455f9c714",
+   "b08": "992b5af4b6f39af6",
+   "b8a": "ba7dfd70b736e38f",
+   "b11": "8bbeb384ef2ed42a",
+   "t10": "b0c7ecee0de935fa",
+   "t20": "c64e2aa6e91a0d0b"
+  }
+ }
+}

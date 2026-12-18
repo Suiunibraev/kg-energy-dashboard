@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" font-family="sans-serif" font-size="11">
+<rect width="640" height="360" fill="white"/>
+<line x1="60" y1="195.0" x2="620" y2="195.0" stroke="#c0392b" stroke-dasharray="4 3"/>
+<text x="620" y="191.0" text-anchor="end" fill="#c0392b">gate 0.05</text>
+<polyline fill="none" stroke="#1f77b4" stroke-width="2" points="60.0,186.2 116.0,146.2 172.0,212.0 228.0,161.2 284.0,184.8 340.0,228.7 396.0,264.1 452.0,271.6 508.0,294.6 564.0,289.9 620.0,307.2"/>
+<text x="70" y="20" fill="#1f77b4">P90 half-pixel shift spread</text>
+<polyline fill="none" stroke="#2ca02c" stroke-width="2" points="60.0,295.6 116.0,201.2 172.0,264.5 228.0,217.6 284.0,271.7 340.0,275.4 396.0,286.0 452.0,290.0 508.0,299.6 564.0,299.7 620.0,310.6"/>
+<text x="70" y="34" fill="#2ca02c">P90 |interior - all|</text>
+<text x="60.0" y="335" text-anchor="middle">15</text>
+<text x="116.0" y="335" text-anchor="middle">20</text>
+<text x="172.0" y="335" text-anchor="middle">25</text>
+<text x="228.0" y="335" text-anchor="middle">30</text>
+<text x="284.0" y="335" text-anchor="middle">40</text>
+<text x="340.0" y="335" text-anchor="middle">50</text>
+<text x="396.0" y="335" text-anchor="middle">70</text>
+<text x="452.0" y="335" text-anchor="middle">100</text>
+<text x="508.0" y="335" text-anchor="middle">150</text>
+<text x="564.0" y="335" text-anchor="middle">200</text>
+<text x="620.0" y="335" text-anchor="middle">300</text>
+<text x="350.0" y="352" text-anchor="middle">square side (m), real 10 m NDVI window, 25 random offsets each</text>
+<text x="54" y="324.0" text-anchor="end">0.00</text>
+<text x="54" y="199.0" text-anchor="end">0.05</text>
+<text x="54" y="74.0" text-anchor="end">0.10</text>
+</svg>
