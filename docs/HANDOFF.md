@@ -1,5 +1,11 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Phase 5 accounts and sync (2026-12-18, branch `claude/phase5-accounts-*`, draft PR, based on the audit-2 branch)
+
+Opt-in, off by default. Backend `backend/app/land/` + `api/land.py`, browser `lib/land/storage/http.ts`,
+`lib/land/sync/`, `features/my-land/sync/CloudSync.tsx`. Start with `docs/REVIEW_HANDOFF.md` Entry 4.
+To try locally: `python scripts/land/dev_stack.py` (disposable DB + test identities, never production).
+
 ## Audit 2 fixes (2026-12-18, branch `claude/fa-audit-fixes-1797608817`, draft PR, not merged)
 
 PR #11 is merged into main (`aec9887`). This branch fixes the second independent review: time

@@ -3,6 +3,22 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Phase 5 accounts and sync (branch `claude/phase5-accounts-*`, 2026-12-18)
+
+Needs PostgreSQL 16 and PostGIS 3 binaries locally (`apt-get install postgresql-16 postgresql-16-postgis-3`;
+the PostgreSQL minor version must match the one PostGIS was built for). Tests skip with a reason when absent.
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| Real-database API + policy tests | `cd backend && pip install -r requirements-sync.txt && python -m pytest -q tests/test_land_sync.py` | 13 passed |
+| Browser library unit tests | `cd frontend && npx vitest run lib/land/sync` | 11 passed, 2 integration skipped |
+| Browser library against a live disposable stack | `python scripts/land/dev_stack.py --port 8010 &` then `LAND_IT_TOKENS=/tmp/dala-land-tokens.json npx vitest run lib/land/sync` | 13 passed |
+| Flag off | full vitest, build, both e2e suites | unchanged (223 vitest, 6/6, 22/22) |
+| Flag on, no provider | `NEXT_PUBLIC_LAND_SYNC=1 npm run build`, open Cloud sync | dialog says unavailable (screenshot `docs/screenshots/phase5/cloud-sync-fail-closed.png`) |
+
+Not tested: a real identity provider, a hosted database, connection pooling, concurrent writers beyond
+the 412 precondition, WebKit.
+
 ## Field analysis audit 2 (branch `claude/fa-audit-fixes-1797608817`, 2026-12-18)
 
 Container, Linux, Python 3.13.18, Node 22.23.5, Chromium from Playwright. Full commands in

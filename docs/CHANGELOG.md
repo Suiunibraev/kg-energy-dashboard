@@ -6,6 +6,12 @@ and labelled as such.
 
 ---
 
+## 2026-12-18 · Phase 5 accounts and optional sync (draft, development flag, branch `claude/phase5-accounts-*`)
+
+- **Status:** IMPLEMENTED and locally TESTED on a disposable database; off by default; not deployable (P5-01).
+- **Added:** `backend/app/land/` (migrations, runner, OIDC verifier, SQL store), `backend/app/api/land.py`, `backend/requirements-sync.txt`; `frontend/lib/land/storage/http.ts`, `frontend/lib/land/sync/{migration,oidc}.ts`, `frontend/features/my-land/sync/CloudSync.tsx`; `scripts/land/dev_stack.py`.
+- **Tests:** `backend/tests/test_land_sync.py` (13, real PostgreSQL 16 + PostGIS 3.4), `lib/land/sync/__tests__` (11 + 2 integration).
+
 ## 2026-12-18 · Field analysis audit 2 fixes (draft, branch `claude/fa-audit-fixes-1797608817`)
 
 - **Status:** IMPLEMENTED and locally TESTED; draft PR; not merged; not deployed; not field-validated.

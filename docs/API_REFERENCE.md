@@ -296,3 +296,25 @@ PROPOSED PostGIS schema in `docs/ARCHITECTURE.md` §8.
 
 PROPOSED error mapping to `LandStorageError` codes: 422 → `validation` (FastAPI detail → property/issues),
 404 → `not_found`, 401/403/network → `unavailable`, 413/507 → `quota`.
+
+#### 6.2a Implemented behind a development flag (Phase 5 branch, 2026-12-18)
+
+`backend/app/api/land.py`. Every route answers **503 `sync_unavailable`** unless the server sets
+`DALA_LAND_SYNC=1`, `DALA_LAND_DATABASE_URL`, `DALA_AUTH_ISSUER`, `DALA_AUTH_AUDIENCE` and
+`DALA_AUTH_JWKS_URL` (https) — or, only when `DALA_ENV` is `development`/`test`,
+`DALA_AUTH_TEST_JWKS`. Optional packages: `backend/requirements-sync.txt`; without them the API
+starts and sync reports unavailable. Requests need `Authorization: Bearer <OIDC token>`;
+401 codes `signed_out`, `session_expired`, `invalid_token`. Responses are `no-store, private`,
+`Vary: Authorization`.
+
+| Route | Notes |
+| --- | --- |
+| `GET /land/status` | `{available, reason}` (no auth) |
+| `GET/POST /land/farms`, `PATCH/DELETE /land/farms/{id}` | PATCH `{name, ifUpdatedAt?}` → 412 `conflict` when stale |
+| `GET /land/fields[?farmId]`, `GET/POST /land/fields/{id}` | server re-validates geometry (Polygon, one ring, closed, WGS 84 ranges, ≤ 5000 vertices, `ST_IsValid`, 1 m²–10 000 km²) and rounds positions to 8 decimals |
+| `PATCH /land/fields/{id}` | partial; `ifUpdatedAt` → 412; `newFarm {id,name}` creates a farm and moves the field in one transaction |
+| `DELETE /land/fields/{id}` | 204; 404 when not the caller's |
+| `GET /land/export` | `{schema: "dala.land.export.v1", farms, fields}` |
+| `POST /land/import` | `{farms, fields}` with ids, all-or-nothing; idempotent (`unchanged`), differing records reported as `conflicts` and not overwritten; an id owned by someone else → 409 `id_conflict` |
+| `POST /land/rollback` | `{farmIds, fieldIds}`: deletes exactly these (409 `farm_not_empty` if a farm has other fields) |
+| `DELETE /land` | delete my data (user row cascades) |

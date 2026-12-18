@@ -5,6 +5,62 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 4 — 2026-12-18, Phase 5 accounts and optional sync (development flag)
+
+| | |
+| --- | --- |
+| Branch | `claude/phase5-accounts-1797610894` |
+| Base | `claude/fa-audit-fixes-1797608817` at `38018e9` (PR #12). Retarget to `main` after #12 merges. |
+| Depends on | PR #12 only for history; no code dependency on its changes. |
+| Merged / deployed | **No.** Off by default; not deployable (KNOWN_ISSUES P5-01). |
+
+### 1. What exists now
+
+- **Database:** reversible migrations `0001_land_schema`, `0002_row_level_security` (runner
+  `python -m app.land.migrate`). Users keyed on verified (issuer, subject). Composite owner foreign
+  key so a field cannot reference another owner's farm. Non-owner role `dala_app` with policies on
+  farm/field (`FORCE ROW LEVEL SECURITY`) and no right to change `owner_id`.
+- **Auth:** OIDC JWT verification against a JWKS (RS256/ES256, issuer, audience, expiry, subject).
+  Test identities only via inline JWKS and only when `DALA_ENV` is development/test.
+- **API:** `/api/v1/land/*` (API_REFERENCE §6.2a): CRUD, move with a new farm in one transaction,
+  412 on stale edits, all-or-nothing idempotent import with conflict reporting, rollback by ids,
+  export, delete my data. 503 `sync_unavailable` whenever anything is missing; the API starts without
+  the optional packages.
+- **Browser:** `createHttpRepository` (same `LandRepository` interface), opt-in copy
+  (`lib/land/sync/migration.ts`: preview with counts/areas and exclusions, backup first, batches of
+  100, cancel between batches, safe retry, undo by receipt), OIDC PKCE sign-in adapter, and a
+  "Cloud sync" dialog rendered only with `NEXT_PUBLIC_LAND_SYNC=1`.
+
+### 2. Evidence
+
+| Requirement | Test |
+| --- | --- |
+| Two owners + signed out: list, create, read, update, move, export, import, delete | `test_land_sync.py::test_owner_b_cannot_see_or_touch_owner_a`, `test_crud_move_conflict_and_cascade`, `test_signed_out_expired_and_forged_tokens` |
+| Real DB policy tests as non-owner role | `test_database_policies_as_application_role` |
+| Expired sessions, forged/none-alg tokens, test identities refused in production | `test_signed_out_expired_and_forged_tokens`, `test_test_identities_refused_in_production` |
+| Interrupted writes leave nothing | `test_import_is_atomic_idempotent_and_reports_conflicts`, `test_move_into_new_farm_is_one_transaction` |
+| Stale edits / conflicts | 412 in `test_crud_move_conflict_and_cascade`; import conflicts not overwritten |
+| Reversible migrations | `test_migrations_are_reversible` |
+| Geometry revalidated on the server | `test_server_revalidates_geometry`, `test_coordinates_normalised_so_retry_is_unchanged` |
+| Preview, backup first, cancel, retry, rollback, local original kept, nothing sent before consent | `lib/land/sync/__tests__/migration.test.ts` |
+| Second empty profile gets the right fields (Kyrgyz letters, notes excluded), other owner sees none | integration block of the same file against `scripts/land/dev_stack.py` |
+| Sign-in adapter (PKCE S256, state, issuer mix-up, expiry, sign-out) | `lib/land/sync/__tests__/oidc.test.ts` |
+| Fail closed in the UI | `docs/screenshots/phase5/cloud-sync-fail-closed.png` |
+
+### 3. What is untested or missing
+
+A real identity provider and hosted database; RP-initiated logout; two-way sync; connection pooling;
+WebKit. Deletion was exercised only on fictional records in a disposable database.
+
+### 4. Checks for the reviewer
+
+1. Read `0002_row_level_security.up.sql`: can `dala_app` see or write another owner's rows by any path
+   (FK, function, column)? 2. Run `pytest backend/tests/test_land_sync.py` with PostGIS installed.
+3. Confirm `DALA_ENV` unset refuses `DALA_AUTH_TEST_JWKS`. 4. Confirm `app.main` imports without
+psycopg/PyJWT. 5. Run the integration block against `dev_stack.py`.
+
+---
+
 ## Entry 3 — 2026-12-18, audit 2 fixes (milestone 1 of the eight-hour assignment)
 
 | | |
