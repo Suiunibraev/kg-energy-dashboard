@@ -24,12 +24,26 @@ from energy_dashboard.policy import (
     year_over_year_summary,
 )
 from energy_dashboard.reporting import build_ministry_briefing_pdf
+from energy_dashboard.water import (
+    OPEN_METEO_FLOOD_DOCS,
+    SEASON_SOURCE,
+    SEASON_SOURCE_URL,
+    TOKTOGUL_RESTRICTION_URL,
+    add_flow_anomaly,
+    carryover_link,
+    irrigation_season_summary,
+    load_naryn_monthly,
+    load_toktogul_reports,
+)
 from energy_dashboard.ui import (
     apply_theme,
     balance_chart,
     energy_mix_share_chart,
+    carryover_chart,
     forecast_chart,
     generation_mix_chart,
+    irrigation_season_chart,
+    naryn_flow_chart,
     line_chart,
     regional_bar_chart,
     regional_reference_map,
@@ -102,6 +116,12 @@ def get_data() -> tuple[pd.DataFrame, pd.DataFrame, list]:
     return national, regional, statuses
 
 
+@st.cache_data(ttl=21600)
+def get_water_data() -> tuple[pd.DataFrame, object]:
+    monthly, status = load_naryn_monthly()
+    return add_flow_anomaly(monthly), status
+
+
 try:
     national_df, regional_df, source_statuses = get_data()
 except Exception as exc:  # noqa: BLE001 - user-facing dashboard should fail clearly.
@@ -118,6 +138,7 @@ dashboard_section = st.sidebar.radio(
         "National Monitoring",
         "Regional Planning",
         "Scenario Planning",
+        "Water & Agriculture",
         "Methodology",
         "Data & Handoff",
     ],
@@ -616,6 +637,99 @@ elif dashboard_section == "Scenario Planning":
     with st.expander("View forecast table"):
         st.dataframe(future, width="stretch", hide_index=True)
 
+elif dashboard_section == "Water & Agriculture":
+    st.subheader("Water, irrigation, and winter power")
+    st.markdown(
+        "The Naryn river fills the Toktogul reservoir. The same water is released in summer for irrigation "
+        "downstream and held back for hydropower in winter, so a dry summer can mean less water for both."
+    )
+    try:
+        water_df, water_status = get_water_data()
+        toktogul_reports = load_toktogul_reports()
+    except Exception as exc:  # noqa: BLE001 - keep the rest of the dashboard usable.
+        st.error(f"Water data could not be loaded: {exc}")
+        st.stop()
+
+    if water_status.status != "live":
+        st.warning(
+            "Live river-flow data was unavailable, so this page uses the packaged snapshot "
+            "(monthly values to November 2026)."
+        )
+    latest_flow = water_df.iloc[-1]
+    season_df = irrigation_season_summary(water_df)
+    latest_season = season_df.iloc[-1]
+    latest_report = toktogul_reports.iloc[-1]
+
+    flow_col, season_col, reservoir_col = st.columns(3)
+    flow_col.metric(
+        f"Naryn flow, {latest_flow['date']:%B %Y}",
+        f"{latest_flow['mean_discharge_m3s']:.0f} m³/s",
+        f"{latest_flow['anomaly_pct']:+.0f}% vs usual for {latest_flow['date']:%B}",
+        delta_color="normal",
+    )
+    season_col.metric(
+        f"{int(latest_season['year'])} irrigation season (Apr–Sep)",
+        f"{latest_season['irrigation_season_flow_m3s']:.0f} m³/s",
+        f"{latest_season['anomaly_pct']:+.0f}% vs 1997–2024 average",
+        delta_color="normal",
+    )
+    reservoir_col.metric(
+        f"Toktogul volume, {latest_report['date']:%d %b %Y}",
+        f"{latest_report['volume_bcm']:.2f} bn m³",
+        help="Latest publicly reported figure. Sources are listed in the table below.",
+    )
+
+    st.markdown("### Monthly river flow against the usual range")
+    st.plotly_chart(naryn_flow_chart(water_df), use_container_width=True)
+    st.caption(
+        "Green shading marks the April–September irrigation season. Flow is modelled by Copernicus GloFAS "
+        f"for the Naryn arm of the reservoir and served by the [Open-Meteo Flood API]({OPEN_METEO_FLOOD_DOCS}). "
+        "It is not a gauge measurement and runs below published reservoir inflow, so read it as wetter or drier "
+        "than usual rather than as an exact inflow."
+    )
+
+    st.markdown("### Irrigation-season flow by year")
+    st.plotly_chart(irrigation_season_chart(season_df), use_container_width=True)
+    st.caption(
+        "Red bars are more than 20% below the 1997–2024 average; teal bars are more than 20% above it. "
+        f"Season months follow the Syr Darya basin convention described in [{SEASON_SOURCE}]({SEASON_SOURCE_URL})."
+    )
+
+    st.markdown("### Does a dry summer show up in next year's hydropower?")
+    paired, correlation, paired_years = carryover_link(season_df, national_df)
+    if paired_years >= 3:
+        st.plotly_chart(carryover_chart(paired), use_container_width=True)
+        st.caption(
+            f"Across {paired_years} years ({int(paired['year'].min())}–{int(paired['year'].max())}), the correlation "
+            f"between the previous summer's modelled flow and annual hydropower output is r = {correlation:.2f}. "
+            "This is an early, descriptive signal from public data. It does not control for reservoir operating "
+            "decisions, imports, or demand, and modelled flow is not measured inflow."
+        )
+    else:
+        st.info("Not enough overlapping years of hydropower and river-flow data to compare.")
+
+    st.markdown("### Toktogul reservoir: published figures")
+    st.dataframe(
+        toktogul_reports.assign(date=toktogul_reports["date"].dt.date)[
+            ["date", "volume_bcm", "reported_by", "source_publication", "note"]
+        ].rename(
+            columns={
+                "date": "Date",
+                "volume_bcm": "Volume, bn m³",
+                "reported_by": "Reported by",
+                "source_publication": "Published in",
+                "note": "Note",
+            }
+        ),
+        hide_index=True,
+        use_container_width=True,
+    )
+    st.caption(
+        "Only figures with a public source are listed; see `data/toktogul_volume_reports.csv` for links. "
+        f"Since May 2025, regular reservoir figures are [no longer published]({TOKTOGUL_RESTRICTION_URL}), "
+        "which is one reason this page relies on modelled river flow."
+    )
+
 elif dashboard_section == "Methodology":
     st.subheader("Dashboard methodology and interpretation")
     st.markdown(
@@ -782,7 +896,8 @@ elif dashboard_section == "Data & Handoff":
 
 st.divider()
 st.caption(
-    "Data sources: Our World in Data, World Bank, National Statistical Committee, Kyrgyz Electricity Settlement Center. "
+    "Data sources: Our World in Data, World Bank, National Statistical Committee, Kyrgyz Electricity Settlement Center, "
+    "Copernicus GloFAS via Open-Meteo. "
     "Built with Streamlit, Plotly, Pandas, and Statsmodels. "
     "GitHub: https://github.com/Suiunibraev/kg-energy-dashboard"
 )

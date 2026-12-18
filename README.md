@@ -77,11 +77,13 @@ flowchart TD
 | `energy_dashboard/policy.py` | Energy Security Index, policy rules, year-over-year insights, scenario impacts, and recommended actions |
 | `energy_dashboard/reporting.py` | ReportLab generation of the Executive Energy Briefing PDF |
 | `energy_dashboard/ui.py` | Plotly charts, visual definitions, and Streamlit theme helpers |
+| `energy_dashboard/water.py` | Naryn river flow (GloFAS via Open-Meteo), irrigation seasons, Toktogul reports, and the flow–hydropower comparison |
 | `data/regional_useful_supply_2024.csv` | Official 2024 useful electricity supply by ПЭС service territory |
 | `docs/MINISTRY_ONE_PAGER.md` | Non-technical Ministry handoff document |
 | `tests/test_data_contract.py` | Data, forecast, policy, and regional contract checks |
 | `tests/test_forecasting.py` | Monthly disaggregation, forecast horizon, band ordering, and scenario direction |
 | `tests/test_reporting.py` | End-to-end smoke test for the Executive Energy Briefing PDF |
+| `tests/test_water.py` | River-flow aggregation, anomalies, seasons, fallback, and Toktogul source checks |
 
 ## Data Sources and Data Quality
 
@@ -190,6 +192,16 @@ The hydropower availability index is used in the scenario balance estimate, but 
 - Illustrative model ranges are uncalibrated sensitivity bands, not probabilistic confidence intervals.
 - The model does not currently include reservoir levels, inflows, snowpack, weather, plant availability, outages, fuel constraints, or network constraints.
 - Forecasts are planning aids and should not be treated as dispatch instructions.
+
+## Water and Agriculture Layer
+
+The **Water & Agriculture** section links river flow, irrigation timing, and winter hydropower. It is implemented in `energy_dashboard/water.py`.
+
+- **Naryn river flow:** monthly mean discharge for the GloFAS grid cell at 41.775 N, 73.025 E on the Naryn arm of the Toktogul reservoir, from the [Open-Meteo Flood API](https://open-meteo.com/en/docs/flood-api) (Copernicus GloFAS). GloFAS has no values for this cell before 1997. If the API is unavailable, the app uses the packaged snapshot `data/naryn_glofas_monthly.csv` (January 1997 to November 2026).
+- **Modelled, not measured:** in this cell GloFAS runs well below the reservoir's published average inflow, so the dashboard reports flow relative to the 1997–2024 average for each calendar month rather than as an exact inflow.
+- **Irrigation season:** April–September (vegetation season) and October–March (non-vegetation season, when Toktogul releases mainly serve power), following [Antipova et al. (2002), *Water International* 27(4)](http://caee.webhost.utexas.edu/prof/mckinney/papers/aral/28-Antipova-WI-02.pdf).
+- **Toktogul volume:** `data/toktogul_volume_reports.csv` lists only reservoir figures that have a public source link. Regular reservoir figures [stopped being published in May 2025](https://en.fergana.agency/news/138144/).
+- **Carry-over signal:** the section compares each year's hydropower output (Our World in Data) with the previous April–September modelled flow. With the data as of December 2026 the correlation is r = 0.59 over 26 years (2000–2025). This is descriptive only; it does not control for reservoir operation, imports, or demand.
 
 ## Regional Planning Layer and Limitations
 
