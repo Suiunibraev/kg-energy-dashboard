@@ -295,6 +295,8 @@ const en = {
     flow: "Flow to this field",
     flowHint: "Only if measured at the field",
     applied: "Irrigation already applied (net mm reaching the root zone)",
+    wateringDate: "Watering date",
+    plannedDate: "Planned watering date",
     netDepth: "Net depth in mm",
     remove: "Remove",
     addWatering: "+ Add a watering",

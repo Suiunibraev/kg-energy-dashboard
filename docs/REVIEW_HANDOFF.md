@@ -5,6 +5,29 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 5a — 2026-12-18, automated accessibility scan (added to the Phase 6 branch)
+
+**What:** `frontend/e2e/a11y.e2e.mjs` runs axe-core 4.14 (WCAG 2.0/2.1 A + AA tags) on 8 states (home, My
+Land empty, import dialog, field saved, field details, analysis panel, consent, analysis results) in
+en desktop, ky desktop and ru phone = 24 states. It was run on all five draft PRs merged together
+locally and then on this branch.
+
+**First run found (all fixed here):**
+- `label-content-name-mismatch` (serious) on the site header: brand link and the data-status button had
+  aria-labels that did not contain their visible text (pre-existing since v2). Fixed in `SiteNav.tsx`.
+- `color-contrast` (serious), 8–10 nodes per analysis state: hint text in `--color-faint` #64748b on
+  #0c1117–#18222c = 3.38–3.98 : 1 (< 4.5). The analysis panel now uses `text-muted` #94a3b8 (6.28–7.39 : 1).
+  The global token is unchanged, so other pages still use the faint colour (P6-07).
+- `label` (critical): two date inputs (applied watering rows, planned watering) had no accessible name.
+  Added translated labels `wateringDate` / `plannedDate` in en, ru (draft) and ky (draft).
+
+**After:** 24 states, 0 violations of any impact. e2e on this branch after the change: a11y 24 states clean,
+i18n 11/11, field-analysis 6/6, my-land 22/22; vitest 241; tsc and eslint clean.
+
+**Limits:** automated rules find only part of the problems; no screen reader or real phone (P6-06).
+
+---
+
 ## Entry 5 — 2026-12-18, Phase 6 interface languages (milestone 3 of the eight-hour assignment)
 
 | | |

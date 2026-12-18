@@ -13,7 +13,7 @@ export function LineChart({ lines, xs, threshold, thresholdLabel, yLabel, height
   const { t } = useI18n();
   const W = 640, H = height, L = 40, R = 10, T = 10, B = 22;
   const all = lines.flatMap((l) => l.points.map((p) => p.y)).concat(threshold?.map((p) => p.y) ?? []);
-  if (!xs.length || !all.length) return <p className="text-[12px] text-faint">{t.charts.noData}</p>;
+  if (!xs.length || !all.length) return <p className="text-[12px] text-muted">{t.charts.noData}</p>;
   const ymax = Math.max(1, ...all) * 1.08;
   const ymin = Math.min(0, ...all);
   const xi = (x: string) => L + (xs.indexOf(x) / Math.max(1, xs.length - 1)) * (W - L - R);
@@ -36,10 +36,10 @@ export function LineChart({ lines, xs, threshold, thresholdLabel, yLabel, height
         <text x={W - R} y={H - 6} fontSize="9" textAnchor="end" fill="currentColor" fillOpacity={0.6}>{xs[xs.length - 1]}</text>
       </svg>
       <figcaption className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
-        <span className="text-faint">{yLabel}</span>
+        <span className="text-muted">{yLabel}</span>
         {lines.map((l) => <span key={l.label} className="inline-flex items-center gap-1"><i className="inline-block h-[2px] w-3" style={{ background: l.color }} />{l.label}</span>)}
         {threshold && <span className="inline-flex items-center gap-1"><i className="inline-block h-[2px] w-3 bg-warn" />{thresholdLabel}</span>}
-        {todayX && <span className="text-faint">{t.charts.todayLine}</span>}
+        {todayX && <span className="text-muted">{t.charts.todayLine}</span>}
       </figcaption>
     </figure>
   );
@@ -67,7 +67,7 @@ export function Legend({ scale, name }: { scale: [number, number]; name: "NDVI" 
   const { t } = useI18n();
   const g = name === "NDVI" ? "linear-gradient(90deg,#8c510a,#d8b365,#f6e8c3,#5aae61,#1b7837)" : "linear-gradient(90deg,#a6611a,#dfc27d,#f5f5f5,#80cdc1,#018571)";
   return (
-    <div className="grid gap-1 text-[10.5px] text-faint">
+    <div className="grid gap-1 text-[10.5px] text-muted">
       <div className="h-2 w-full" style={{ background: g }} />
       <div className="flex justify-between"><span>{scale[0]}</span><span>{t.charts.sameScale(name)}</span><span>{scale[1]}</span></div>
     </div>

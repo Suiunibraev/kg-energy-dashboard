@@ -6,6 +6,12 @@ and labelled as such.
 
 ---
 
+## 2026-12-18 · Accessibility scan fixes (draft, branch `claude/phase6-i18n-1797612127`)
+
+- **Status:** IMPLEMENTED and locally TESTED (Chromium, axe-core); not merged; not deployed.
+- Added `frontend/e2e/a11y.e2e.mjs` (24 states, en/ky desktop, ru phone).
+- Fixed: header accessible names that did not match visible text; low-contrast hint text in the analysis panel; two unlabelled date inputs.
+
 ## 2026-12-18 · Phase 6 interface languages: English, Russian, Kyrgyz (draft, branch `claude/phase6-i18n-1797612127`)
 
 - **Status:** IMPLEMENTED and locally TESTED (Chromium); draft PR on top of PR #12; not merged; not deployed. Russian and Kyrgyz texts are drafts not reviewed by native speakers.

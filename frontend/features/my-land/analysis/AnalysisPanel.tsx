@@ -32,7 +32,7 @@ function Block({ title, kind, children, source }: { title: string; kind: Kind; c
         <Tag kind={kind} />
       </div>
       {children}
-      {source && <p className="text-[10.5px] leading-relaxed text-faint">{source}</p>}
+      {source && <p className="text-[10.5px] leading-relaxed text-muted">{source}</p>}
     </section>
   );
 }
@@ -45,7 +45,7 @@ function SectionError({ s }: { s: Section<unknown> }) {
     const detail = L.locale === "en" && s.message && s.message !== text ? `(${s.message})` : "";
     return <p role="status" className="text-[12px] text-warn">{L.t.analysis.unavailable} {text} {detail}</p>;
   }
-  if (s.status === "skipped") return <p className="text-[12px] text-faint">{knownText(s.reason, L)}</p>;
+  if (s.status === "skipped") return <p className="text-[12px] text-muted">{knownText(s.reason, L)}</p>;
   return null;
 }
 
@@ -163,8 +163,8 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
           <div className="min-w-0">
             <Label className="text-agri">{t.analysis.kicker}</Label>
             <h2 className="mt-1 truncate text-[20px]">{field.name}</h2>
-            <p className="text-[11.5px] text-faint">{t.analysis.header(fmtN(m.areaHa, 2))}</p>
-            {locale !== "en" && <p className="text-[10.5px] text-faint">{t.analysis.translatedNote}</p>}
+            <p className="text-[11.5px] text-muted">{t.analysis.header(fmtN(m.areaHa, 2))}</p>
+            {locale !== "en" && <p className="text-[10.5px] text-muted">{t.analysis.translatedNote}</p>}
           </div>
           <div className="flex shrink-0 items-start gap-1">
             <LanguageSwitcher compact />
@@ -189,7 +189,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
           {running && Object.keys(live).length > 0 && <Results r={provisional(field.id, hash, live, t.analysis.stillWorking)} inputs={inputs} partial />}
 
           {!running && result && !stale && <Results r={result} inputs={inputs} />}
-          {!result && !running && <p className="text-[12.5px] text-faint">{t.analysis.nothingYet}</p>}
+          {!result && !running && <p className="text-[12.5px] text-muted">{t.analysis.nothingYet}</p>}
         </div>
       </div>
 
@@ -282,7 +282,7 @@ function NumberInput({ label, value, onChange, min, max, unit, hint }: { label: 
       <DecimalInput value={value} onChange={onChange} invalidId={`${id}-bad`} data-min={min} data-max={max}
         className="w-full min-w-0 border border-line bg-transparent px-2 py-1.5 text-[13px] text-fg" />
       <span id={`${id}-bad`} className="sr-only">{t.inputs.invalidNumber}</span>
-      {hint && <span className="text-[10.5px] text-faint">{hint}</span>}
+      {hint && <span className="text-[10.5px] text-muted">{hint}</span>}
     </label>
   );
 }
@@ -299,7 +299,7 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
             <option value="">{T.notModelled}</option>
             {MODEL_CROPS.map((c) => <option key={c} value={c}>{t.labels.modelCrop[c]}</option>)}
           </select>
-          {!inputs.modelCrop && cropReason && <span className="text-[10.5px] text-faint">{knownText(cropReason, { t, locale })}</span>}
+          {!inputs.modelCrop && cropReason && <span className="text-[10.5px] text-muted">{knownText(cropReason, { t, locale })}</span>}
         </label>
         <label className="grid min-w-0 gap-1 text-[11.5px] text-muted">
           <span>{T.plantingDate}</span>
@@ -347,7 +347,7 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
         )}
         <label className="grid gap-0.5 text-[11.5px] text-muted sm:col-span-2">
           <span className="flex items-center gap-2"><input type="checkbox" checked={!!inputs.dataSaver} onChange={(e) => update({ dataSaver: e.target.checked || undefined })} />{T.dataSaver}</span>
-          <span className="text-[10.5px] text-faint">{T.dataSaverHint}</span>
+          <span className="text-[10.5px] text-muted">{T.dataSaverHint}</span>
         </label>
         <label className="flex items-center gap-2 text-[11.5px] text-muted"><input type="checkbox" checked={inputs.rainFed} onChange={(e) => update(e.target.checked ? { rainFed: true, candidate: null } : { rainFed: false })} />{T.rainFed}</label>
         {!inputs.rainFed && (
@@ -362,18 +362,18 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
           <span className="text-[11.5px] text-muted">{T.applied}</span>
           {inputs.irrigationLog.map((r, k) => (
             <div key={k} className="flex items-center gap-2 text-[12px]">
-              <input type="date" value={r.date} onChange={(e) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, date: e.target.value } : x)) })} className="border border-line bg-transparent px-2 py-1" />
+              <input type="date" aria-label={`${T.wateringDate} ${k + 1}`} value={r.date} onChange={(e) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, date: e.target.value } : x)) })} className="border border-line bg-transparent px-2 py-1" />
               <DecimalInput value={r.netMm} onChange={(v) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, netMm: v ?? 0 } : x)) })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.netDepth} />
-              <span className="text-faint">{t.units.mm}</span>
-              <button type="button" className="text-faint hover:text-fg" onClick={() => update({ irrigationLog: inputs.irrigationLog.filter((_, j) => j !== k) })} aria-label={T.remove}>×</button>
+              <span className="text-muted">{t.units.mm}</span>
+              <button type="button" className="text-muted hover:text-fg" onClick={() => update({ irrigationLog: inputs.irrigationLog.filter((_, j) => j !== k) })} aria-label={T.remove}>×</button>
             </div>
           ))}
           <button type="button" className="w-fit text-[12px] text-agri" onClick={() => update({ irrigationLog: [...inputs.irrigationLog, { date: bishkekDate(new Date()), netMm: 30 }] })}>{T.addWatering}</button>
           <span className="text-[11.5px] text-muted">{T.planned}</span>
           <div className="flex items-center gap-2 text-[12px]">
-            <input type="date" value={inputs.candidate?.date ?? ""} onChange={(e) => update({ candidate: e.target.value ? { date: e.target.value, netMm: inputs.candidate?.netMm ?? 30 } : null })} className="border border-line bg-transparent px-2 py-1" />
+            <input type="date" aria-label={T.plannedDate} value={inputs.candidate?.date ?? ""} onChange={(e) => update({ candidate: e.target.value ? { date: e.target.value, netMm: inputs.candidate?.netMm ?? 30 } : null })} className="border border-line bg-transparent px-2 py-1" />
             <DecimalInput value={inputs.candidate?.netMm ?? null} onChange={(v) => update({ candidate: inputs.candidate ? { ...inputs.candidate, netMm: v ?? 0 } : null })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.plannedDepth} disabled={!inputs.candidate} />
-            <span className="text-faint">{T.mmNet}</span>
+            <span className="text-muted">{T.mmNet}</span>
           </div>
         </div>
       )}
@@ -385,7 +385,7 @@ function Results({ r, inputs, partial }: { r: AnalysisResult; inputs: AnalysisIn
   const { t, locale } = useI18n();
   return (
     <div className="grid gap-3" aria-busy={partial || undefined}>
-      <p className="text-[11px] text-faint">{partial ? t.analysis.partial : t.analysis.analysed(formatDate(locale, r.createdAt, { dateStyle: "medium", timeStyle: "short" }))}</p>
+      <p className="text-[11px] text-muted">{partial ? t.analysis.partial : t.analysis.analysed(formatDate(locale, r.createdAt, { dateStyle: "medium", timeStyle: "short" }))}</p>
       <SatelliteBlock r={r} />
       <HistoryBlock r={r} />
       <WeatherBlock r={r} />
@@ -417,22 +417,22 @@ function SatelliteBlock({ r }: { r: AnalysisResult }) {
           <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
             {latest.indices.map((i) => (
               <div key={i.name} className="border border-line p-2">
-                <div className="text-faint">{t.results.indexMean(i.name)}</div>
+                <div className="text-muted">{t.results.indexMean(i.name)}</div>
                 <div className="text-[18px]">{fmt(i.stats?.mean)}</div>
-                <div className="text-faint">P10–P90 {fmt(i.stats?.p10)}–{fmt(i.stats?.p90)}</div>
-                <div className="text-faint">{t.results.visible(i.support.pixelCount, Math.round(i.support.validAreaFraction * 100))}</div>
+                <div className="text-muted">P10–P90 {fmt(i.stats?.p10)}–{fmt(i.stats?.p90)}</div>
+                <div className="text-muted">{t.results.visible(i.support.pixelCount, Math.round(i.support.validAreaFraction * 100))}</div>
               </div>
             ))}
           </div>
           {shown?.layer && (
             <div className="grid gap-1">
               <div className="flex gap-2 text-[11.5px]">
-                {(["NDVI", "NDMI"] as const).map((n) => <button key={n} type="button" onClick={() => setIdx(n)} className={idx === n ? "text-agri" : "text-faint"} aria-pressed={idx === n}>{t.results.indexMap(n)}</button>)}
+                {(["NDVI", "NDMI"] as const).map((n) => <button key={n} type="button" onClick={() => setIdx(n)} className={idx === n ? "text-agri" : "text-muted"} aria-pressed={idx === n}>{t.results.indexMap(n)}</button>)}
               </div>
               {/* eslint-disable-next-line @next/next/no-img-element -- inline data URL of native pixels */}
               <img src={shown.layer.png} alt={t.results.pixelAlt(idx, latest.acquiredAt.slice(0, 10))} className="max-h-[220px] w-auto self-start border border-line" style={{ imageRendering: "pixelated", minWidth: 160 }} />
               <Legend scale={shown.layer.scale} name={idx} />
-              <p className="text-[10.5px] text-faint">{t.results.pixelNote(shown.layer.pixelSizeM)}</p>
+              <p className="text-[10.5px] text-muted">{t.results.pixelNote(shown.layer.pixelSizeM)}</p>
             </div>
           )}
         </>
@@ -452,12 +452,12 @@ function HistoryBlock({ r }: { r: AnalysisResult }) {
   return (
     <Block title={t.results.historyTitle} kind="observation" source={d.comparisonNote}>
       <table className="w-full text-[12px]">
-        <thead><tr className="text-left text-faint"><th scope="col">{t.results.season}</th><th scope="col">{t.results.ndviMedian}</th><th scope="col">{t.results.ndmiMedian}</th><th scope="col">{t.results.scenes}</th><th scope="col">{t.results.note}</th></tr></thead>
+        <thead><tr className="text-left text-muted"><th scope="col">{t.results.season}</th><th scope="col">{t.results.ndviMedian}</th><th scope="col">{t.results.ndmiMedian}</th><th scope="col">{t.results.scenes}</th><th scope="col">{t.results.note}</th></tr></thead>
         <tbody>
           {d.seasons.map((x) => (
             <tr key={x.year} className="border-t border-line">
               <td>{x.year}</td><td>{fmt(x.summary?.NDVI?.median)}</td><td>{fmt(x.summary?.NDMI?.median)}</td>
-              <td>{x.summary?.NDVI?.n ?? 0}</td><td className="text-faint">{x.status !== "ok" ? reasonText(x.status, L) : x.summary.NDVI.n < 2 ? t.results.oneScene : `MAD ${fmt(x.summary.NDVI.mad, 3)}`}</td>
+              <td>{x.summary?.NDVI?.n ?? 0}</td><td className="text-muted">{x.status !== "ok" ? reasonText(x.status, L) : x.summary.NDVI.n < 2 ? t.results.oneScene : `MAD ${fmt(x.summary.NDVI.mad, 3)}`}</td>
             </tr>
           ))}
         </tbody>
@@ -468,7 +468,7 @@ function HistoryBlock({ r }: { r: AnalysisResult }) {
             : t.results.versusChange(String(c.against), signed(c.NDVI?.change), signed(c.NDMI?.change))}
         </p>
       ))}
-      <p className="text-[11.5px] text-faint">{d.trend.NDVI.slopePerYear == null ? t.results.trendNone(reasonText(String(d.trend.NDVI.reason ?? ""), L)) : t.results.trendSlope(fmtN(d.trend.NDVI.slopePerYear, 3))}</p>
+      <p className="text-[11.5px] text-muted">{d.trend.NDVI.slopePerYear == null ? t.results.trendNone(reasonText(String(d.trend.NDVI.reason ?? ""), L)) : t.results.trendSlope(fmtN(d.trend.NDVI.slopePerYear, 3))}</p>
     </Block>
   );
 }
@@ -488,7 +488,7 @@ function WeatherBlock({ r }: { r: AnalysisResult }) {
       <LineChart xs={days.map((d) => d.date)} todayX={w.today} yLabel={t.results.et0Axis}
         lines={[{ label: t.results.et0Dala, color: "#a3c98b", points: days.flatMap((d) => (d.et0_mm == null ? [] : [{ x: d.date, y: d.et0_mm }])) },
                 { label: t.results.et0Provider, color: "#7fb3d5", dashed: true, points: days.flatMap((d) => (d.et0_provider_mm == null ? [] : [{ x: d.date, y: d.et0_provider_mm }])) }]} />
-      <p className="text-[11px] text-faint">{t.results.weatherNote(w.et0Comparison.n, fmt(w.et0Comparison.meanDifferenceMm))}</p>
+      <p className="text-[11px] text-muted">{t.results.weatherNote(w.et0Comparison.n, fmt(w.et0Comparison.meanDifferenceMm))}</p>
     </Block>
   );
 }
@@ -504,10 +504,10 @@ function SoilBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs })
   const layers = Array.isArray(s.data.layers.fc33) ? s.data.layers.fc33 : [];
   return (
     <Block title={t.results.soilTitle} kind="estimate" source={`${s.data.source.name}, ~${s.data.source.resolutionM} m, ${s.data.source.licence}.`}>
-      <table className="w-full text-[12px]"><thead><tr className="text-left text-faint"><th scope="col">{t.results.depth}</th><th scope="col">{t.results.fieldCapacity}</th><th scope="col">{t.results.wiltingPoint}</th><th scope="col">{t.results.available}</th></tr></thead>
+      <table className="w-full text-[12px]"><thead><tr className="text-left text-muted"><th scope="col">{t.results.depth}</th><th scope="col">{t.results.fieldCapacity}</th><th scope="col">{t.results.wiltingPoint}</th><th scope="col">{t.results.available}</th></tr></thead>
         <tbody>{layers.map((l) => <tr key={l.topM} className="border-t border-line"><td>{Math.round(l.topM * 100)}–{Math.round(l.bottomM * 100)} cm</td><td>{fmtN(l.thetaFc, 3)}</td><td>{fmtN(l.thetaWp, 3)}</td><td>{fmtN((l.thetaFc - l.thetaWp) * 1000, 0)} {t.units.mm}/{t.units.m}</td></tr>)}</tbody>
       </table>
-      <ul className="list-disc pl-5 text-[11.5px] text-faint">{s.data.caveats.map((c) => <li key={c}>{c}</li>)}</ul>
+      <ul className="list-disc pl-5 text-[11.5px] text-muted">{s.data.caveats.map((c) => <li key={c}>{c}</li>)}</ul>
     </Block>
   );
 }
@@ -531,7 +531,7 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
     return (
       <Block title={BALANCE_TITLE} kind="estimate">
         {describeBalance(b, L).map((line, k) => <p key={k} role={k === 0 ? "status" : undefined} className={`text-[12.5px] ${k === 0 ? "text-warn" : ""}`}>{line}</p>)}
-        {q && q.missingHistoryDates.length > 0 && <p className="text-[11px] text-faint">{t.results.missingDays(q.missingHistoryDates.slice(0, 10).join(", "), q.missingHistoryCount - 10)}</p>}
+        {q && q.missingHistoryDates.length > 0 && <p className="text-[11px] text-muted">{t.results.missingDays(q.missingHistoryDates.slice(0, 10).join(", "), q.missingHistoryCount - 10)}</p>}
       </Block>
     );
   }
@@ -550,13 +550,13 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
         summary={t.results.chartSummary(xs[0], xs[xs.length - 1], fmtN(Math.max(...lines.flatMap((l) => l.points.map((p) => p.y))), 0), keyState.branches.no_additional_irrigation.firstRawCrossing ?? null)} />
       {states.recorded
         ? <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} label={branchLabel} />
-        : <p className="text-[12px] text-faint">{t.results.noAmountUnknown}</p>}
+        : <p className="text-[12px] text-muted">{t.results.noAmountUnknown}</p>}
       {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{t.results.comparisonOnly}</p>}
       {sens && sens.status !== "unavailable" && sens.ranked.length > 0 && (
         <div className="grid gap-1">
           <Label>{t.results.improveMost}</Label>
-          <ol className="list-decimal pl-5 text-[12px] text-muted">{sens.ranked.slice(0, 3).map((x) => <li key={x.input}>{x.measurement} <span className="text-faint">({x.input})</span></li>)}</ol>
-          {sens.skipped.length > 0 && <p className="text-[10.5px] text-faint">{t.results.notTested} {sens.skipped.map((x) => `${x.input} ${x.side} (${reasonText(x.reason, L)})`).join("; ")}.</p>}
+          <ol className="list-decimal pl-5 text-[12px] text-muted">{sens.ranked.slice(0, 3).map((x) => <li key={x.input}>{x.measurement} <span className="text-muted">({x.input})</span></li>)}</ol>
+          {sens.skipped.length > 0 && <p className="text-[10.5px] text-muted">{t.results.notTested} {sens.skipped.map((x) => `${x.input} ${x.side} (${reasonText(x.reason, L)})`).join("; ")}.</p>}
         </div>
       )}
     </Block>
@@ -570,7 +570,7 @@ function BranchTable({ branches, rainFed, label }: { branches: Record<string, Br
   const rainFail = branches.refill_at_raw_rain_aware?.ifForecastRainFails;
   return (
     <table className="w-full text-[12px]">
-      <thead><tr className="text-left text-faint"><th scope="col">{R.scenario}</th><th scope="col">{R.shortageFrom}</th><th scope="col">{R.netWater}</th>{!rainFed && <><th scope="col">{R.gross}</th><th scope="col">{R.volume}</th><th scope="col">{R.hours}</th><th scope="col">{R.deliverable}</th></>}<th scope="col">{R.stressDays}</th></tr></thead>
+      <thead><tr className="text-left text-muted"><th scope="col">{R.scenario}</th><th scope="col">{R.shortageFrom}</th><th scope="col">{R.netWater}</th>{!rainFed && <><th scope="col">{R.gross}</th><th scope="col">{R.volume}</th><th scope="col">{R.hours}</th><th scope="col">{R.deliverable}</th></>}<th scope="col">{R.stressDays}</th></tr></thead>
       <tbody>
         {Object.entries(branches).map(([k, br]) => (
           <tr key={k} className="border-t border-line">
@@ -583,7 +583,7 @@ function BranchTable({ branches, rainFed, label }: { branches: Record<string, Br
           </tr>
         ))}
       </tbody>
-      <caption className="caption-bottom pt-1 text-left text-[10.5px] text-faint">
+      <caption className="caption-bottom pt-1 text-left text-[10.5px] text-muted">
         {R.tableCaption}
         {rainFail ? R.rainFails(rainFail.stressDays, rainFail.endDepletionMm == null ? "—" : fmtN(rainFail.endDepletionMm, 0)) : ""}
       </caption>

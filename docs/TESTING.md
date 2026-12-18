@@ -220,6 +220,15 @@ rewritten (review finding 3), so it should be re-checked in the re-run. Full rep
 - WebGL context loss and restore.
 - Performance with many fields.
 
+## 8a. Accessibility scan (2026-12-18, branch `claude/phase6-i18n-1797612127`)
+
+`node frontend/e2e/a11y.e2e.mjs` with the fixture backend on :8000 and `next start -p 3200`. axe-core 4.14,
+tags wcag2a/wcag2aa/wcag21a/wcag21aa; 24 states (8 states × en desktop, ky desktop, ru phone 390 px).
+First run: 2 header label mismatches, 8–10 contrast failures per analysis state, 1 unlabelled input per
+analysis state. After fixes: 0 violations. Exits non-zero on any serious or critical violation.
+Also run against the five draft PRs merged together locally (not pushed): backend 234 passed, vitest 252
+passed (2 skipped), tsc/eslint clean, e2e my-land 22/22, field-analysis 6/6, i18n 11/11.
+
 ## 8. Phase 6 language checks (2026-12-18, branch `claude/phase6-i18n-1797612127`)
 
 | Check | Result |
