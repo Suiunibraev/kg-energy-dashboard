@@ -1,0 +1,9 @@
+gppd_idnr,name,capacity_mw,latitude,longitude,primary_fuel,source,url,geolocation_source,display_name,on_naryn_cascade
+GEODB0041761,Al-Bashy Hydroelectric Power Plant Kyrgyzstan,40.0,41.163,75.803,Hydro,GEODB,http://globalenergyobservatory.org,GEODB,At-Bashy HPP (listed as Al-Bashy),False
+GEODB0041762,Bishkek CHP Power Plant Kyrgyzstan,674.0,42.873,74.6541,Coal,GEODB,http://globalenergyobservatory.org,GEODB,Bishkek CHP,False
+GEODB0041757,Kurpsay Hydroelectric Power Plant Kyrgyzstan,800.0,41.4986,72.3641,Hydro,GEODB,http://globalenergyobservatory.org,GEODB,Kurpsay HPP,True
+GEODB0041763,Osh CHP Power Plant Kyrgyzstan,50.0,40.5718,72.804,Oil,GEODB,http://globalenergyobservatory.org,GEODB,Osh CHP,False
+GEODB0041759,Shamaldy-Say Hydroelectric Power Plant Kyrgyzstan,240.0,41.3121,72.1917,Hydro,GEODB,http://globalenergyobservatory.org,GEODB,Shamaldy-Say HPP,True
+GEODB0041758,Tash-Kumyr Hydroelectric Power Project Kyrgyzstan,450.0,41.4033,72.2322,Hydro,GEODB,http://globalenergyobservatory.org,GEODB,Tash-Kumyr HPP,True
+GEODB0005740,Toktogul Hydroelectric Power Plant Kyrgyzstan,1200.0,41.6568,72.6359,Hydro,GEODB,http://globalenergyobservatory.org,GEODB,Toktogul HPP,True
+GEODB0041760,Uch-Kurgan Hydroelectric Power Plant Kyrgyzstan,180.0,41.1877,72.1604,Hydro,GEODB,http://globalenergyobservatory.org,GEODB,Uch-Kurgan HPP,True
