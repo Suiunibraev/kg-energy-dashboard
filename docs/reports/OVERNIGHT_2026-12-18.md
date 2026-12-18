@@ -52,7 +52,7 @@ Heads tested together: #12 `8b7f5c1`, #13 `f9fa0e1`, #14 `ea8c59b`, #15 `3b256d8
 | 1. Math wrong | units, target, metrics, quantiles, splits | Irrigation depth had no gross/net label; flow × time is gross but the balance takes net (error up to 1/efficiency). Quantile checked against numpy on 500 random cases (equal to 1e-12). Synthetic recovery of an injected bias within sampling noise. | `depth_basis` required (#15, D-P8-06) |
 | 2. User failure | field team CLI, grower UI, screen-reader users | Two date inputs without names; hint text below 4.5 : 1; header names not matching visible text. Decimal parsing refuses ambiguous "1.234,5" and ",5" (safe refusal; minor friction). | fixed on #14; ",5" noted |
 | 3. Regression | all five branches merged together | No test failures; main untouched; no Streamlit files changed. Phase 6 screenshots predate the contrast change (hint text slightly lighter now). | none needed |
-| Extra: mutation check | 27 one-line bugs in a disposable copy | 4 real test gaps (percentile ties, Theil–Sen outlier, cloud buffer classes, five-season request, bias sign); 2 equivalent mutants | tests added (#12, #16); `docs/reports/fieldanalysis/audit2/MUTATION.md` |
+| Extra: mutation check | 27 one-line bugs in a disposable copy | 5 real test gaps (percentile ties, Theil–Sen outlier, cloud buffer classes, five-season request, bias sign); 2 equivalent mutants | tests added (#12, #16); `docs/reports/fieldanalysis/audit2/MUTATION.md` |
 | Extra: boundary matrix | 8 factors, all level pairs + 300 random | A profile with θFC − θWP ≈ 0.001 (typing error) gave status ok and daily refill amounts | flagged, single amount withheld (FA-17, #12; translated on #14) |
 
 ## 5. Not verified
