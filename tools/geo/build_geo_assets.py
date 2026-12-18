@@ -322,7 +322,9 @@ def main() -> None:
         buf = buf | b[:-2, 1:-1] | b[2:, 1:-1] | b[1:-1, :-2] | b[1:-1, 2:]
     cell_km2 = (0.01 * 111.32 * math.cos(math.radians(41.25))) * (0.01 * 110.57)
     threshold_cells = 120 / cell_km2  # streams draining at least ~120 km²
-    lines = trace_streams(acc, direction, buf, threshold_cells, 0.01, W, N)
+    # no channels drawn across lakes and reservoirs
+    lakes_small = (toktogul | other_lakes).reshape(GH // 2, 2, GW // 2, 2).max(axis=(1, 3))
+    lines = trace_streams(acc, direction, buf & ~lakes_small, threshold_cells, 0.01, W, N)
     streams = []
     for pts, accs in lines:
         simp = simplify_line(pts, 0.006)
