@@ -1,4 +1,33 @@
 import type { Farm, Field, FieldDraft } from "./types";
+import type { ImportCandidate } from "./geojson";
+
+export type NewFarmEdit =
+  | { kind: "create"; draft: Omit<FieldDraft, "farmId"> }
+  | { kind: "move"; id: string; patch: Omit<Partial<FieldDraft>, "farmId"> };
+
+export type ImportTarget =
+  | { kind: "preserve" }
+  | { kind: "new"; name: string }
+  | { kind: "existing"; id: string };
+
+export interface ImportBatch {
+  farms: Farm[];
+  fields: Field[];
+  skipped: number;
+}
+
+/** Failure to read the latest lists must never masquerade as failure to commit. */
+export async function commitAndRefresh<T>(
+  write: () => Promise<T>, refresh: () => Promise<void>, markStale: () => void,
+): Promise<T> {
+  const value = await write();
+  try {
+    await refresh();
+  } catch {
+    markStale();
+  }
+  return value;
+}
 
 /**
  * Storage abstraction for farms and fields.
@@ -13,6 +42,11 @@ export interface LandRepository {
   renameFarm(id: string, name: string): Promise<Farm>;
   /** Deletes the farm and all of its fields. */
   deleteFarm(id: string): Promise<void>;
+
+  /** Commit the parent and child together, without compensating deletes. */
+  saveWithNewFarm(name: string, edit: NewFarmEdit): Promise<Field>;
+  /** Recheck duplicates against the current store inside the write transaction. */
+  importFields(rows: ImportCandidate[], target: ImportTarget): Promise<ImportBatch>;
 
   listFields(farmId?: string): Promise<Field[]>;
   getField(id: string): Promise<Field | undefined>;

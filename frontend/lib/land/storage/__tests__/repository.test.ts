@@ -1,7 +1,8 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
-import type { LandRepository } from "../../repository";
+import { fieldsToFeatureCollection, parseGeoJsonImport, type ImportCandidate } from "../../geojson";
+import { commitAndRefresh, type LandRepository } from "../../repository";
 import type { FieldDraft, PolygonGeometry, ValidationResult } from "../../types";
 import { LandStorageError } from "../errors";
 import { createIndexedDbRepository, LAND_DB_VERSION } from "../indexeddb";
@@ -62,6 +63,100 @@ async function expectStorageError(p: Promise<unknown>, code: string, property?: 
 }
 
 describe.each(implementations)("LandRepository (%s)", (_label, make) => {
+  const row = (group: string, shift: number): ImportCandidate => ({
+    geometry: {
+      type: "Polygon",
+      coordinates: [SQUARE_CW.coordinates[0].map(([x, y]) => [x + shift, y] as [number, number])],
+    },
+    name: "Plot " + shift, properties: { farm: group, crop: "wheat" }, raw: {},
+  });
+
+  it("moves a field with its identity intact and rejects an invalid move atomically", async () => {
+    const repo = make({});
+    const original = await repo.createFarm("Old");
+    const f = await repo.createField(draft(original.id));
+    await expect(repo.saveWithNewFarm("Bad", { kind: "move", id: f.id, patch: { name: "" } })).rejects.toThrow();
+    expect(await repo.listFarms()).toEqual([original]);
+    expect(await repo.getField(f.id)).toEqual(f);
+    const saved = await repo.saveWithNewFarm("New", { kind: "move", id: f.id, patch: { name: "Moved" } });
+    expect(saved.farmId).not.toBe(original.id);
+    expect(await repo.getField(f.id)).toMatchObject({ farmId: saved.farmId, name: "Moved", createdAt: f.createdAt });
+    expect(await repo.listFields()).toHaveLength(1);
+  });
+
+  it("keeps a moved field after a failed refresh and warns without trying the write again", async () => {
+    const repo = make({});
+    const old = await repo.createFarm("Old");
+    const f = await repo.createField(draft(old.id));
+    const write = vi.fn(() => repo.saveWithNewFarm("New", { kind: "move", id: f.id, patch: {} }));
+    const stale = vi.fn();
+    const saved = await commitAndRefresh(write, async () => { throw new Error("read failed"); }, stale);
+    expect(stale).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(saved.farmId).not.toBe(old.id);
+    expect(await repo.getField(f.id)).toEqual(saved);
+    expect(await repo.listFarms()).toHaveLength(2);
+  });
+
+  it("commits a new farm and its first field together", async () => {
+    const repo = make({});
+    const data = draft("unused");
+    await expect(repo.saveWithNewFarm("Bad", { kind: "create", draft: { ...data, name: " " } })).rejects.toThrow();
+    expect(await repo.listFarms()).toHaveLength(0);
+    const saved = await repo.saveWithNewFarm("Farm", { kind: "create", draft: data });
+    expect((await repo.listFarms())[0].id).toBe(saved.farmId);
+    expect(await repo.getField(saved.id)).toEqual(saved);
+  });
+
+  it("skips rotated and reversed rings within and across imports without creating empty farms", async () => {
+    const repo = make({});
+    const r = row("Farm", 0);
+    const other = row("Farm", 0);
+    const [a, b, c, d] = other.geometry.coordinates[0];
+    other.geometry.coordinates = [[c, b, a, d, c]];
+    const first = await repo.importFields([r, other, row("Farm", 1)], { kind: "preserve" });
+    expect(first.skipped).toBe(1);
+    expect(first.fields).toHaveLength(2);
+    const second = await repo.importFields([other], { kind: "new", name: "No empty farm" });
+    expect(second.skipped).toBe(1);
+    expect(await repo.listFarms()).toHaveLength(1);
+    expect(await repo.listFields()).toHaveLength(2);
+  });
+
+  it("restores separate farms, even with equal names, and skips reimports after an edit", async () => {
+    const source = make({});
+    for (const shift of [0, 1]) await source.importFields([row("Same", shift)], { kind: "new", name: "Same" });
+    const fields = await source.listFields();
+    const fc = fieldsToFeatureCollection(fields, await source.listFarms());
+    const { candidates } = parseGeoJsonImport(JSON.stringify(fc), { validate: fakeValidator });
+    const repo = make({});
+    const restored = await repo.importFields(candidates, { kind: "preserve" });
+    expect(new Set(restored.fields.map((f) => f.farmId)).size).toBe(2);
+    expect(restored.farms.map((f) => f.name)).toEqual(["Same", "Same"]);
+    await source.updateField(fields[0].id, { boundary: { ...fields[0].boundary, geometry: row("Same", 3).geometry } });
+    expect((await source.importFields(candidates, { kind: "preserve" })).skipped).toBe(2);
+    expect(await source.listFields()).toHaveLength(2);
+  });
+
+  it("supports an explicit single destination and never commits a partial invalid batch", async () => {
+    const repo = make({});
+    const dest = await repo.createFarm("Chosen");
+    const rows = [row("A", 0), row("B", 1)];
+    await expect(repo.importFields([...rows, { ...row("C", 2), name: "x".repeat(121) }], { kind: "preserve" })).rejects.toThrow();
+    expect(await repo.listFarms()).toEqual([dest]);
+    expect(await repo.listFields()).toHaveLength(0);
+    const result = await repo.importFields(rows, { kind: "existing", id: dest.id });
+    expect(result.fields.map((f) => f.farmId)).toEqual([dest.id, dest.id]);
+    expect(result.farms).toHaveLength(0);
+  });
+
+  it("prevents two concurrent imports of the same polygon from creating duplicates", async () => {
+    const repo = make({});
+    await Promise.all([1, 2].map(() => repo.importFields([row("Farm", 0)], { kind: "preserve" })));
+    expect(await repo.listFields()).toHaveLength(1);
+    expect(await repo.listFarms()).toHaveLength(1);
+  });
+
   it("creates, lists (sorted by name) and renames farms", async () => {
     const repo = make({ now: fakeClock() });
     const b = await repo.createFarm("  Beta farm ");
@@ -315,5 +410,32 @@ describe("IndexedDB specifics", () => {
     const e = toLandStorageError(new DOMException("full", "QuotaExceededError"));
     expect(e.code).toBe("quota");
     expect(e.message).toMatch(/storage space/);
+  });
+
+  it("rolls back an import whose write throws immediately, without stray rejections", async () => {
+    const factory = new IDBFactory();
+    const repo = createIndexedDbRepository({ idbFactory: factory, dbName: "throwing-import" });
+    const strays: unknown[] = [];
+    const onStray = (e: unknown) => strays.push(e);
+    process.on("unhandledRejection", onStray);
+    const rows = [0, 0.01].map((dx): ImportCandidate => ({
+      geometry: { type: "Polygon", coordinates: [SQUARE_CW.coordinates[0].map(([x, y]) => [x + dx, y] as [number, number])] },
+      name: "Plot", properties: { farm: "Farm" }, raw: {},
+    }));
+    const add = IDBObjectStore.prototype.add;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "add").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === "fields") throw new DOMException("forced", "DataError");
+      return add.apply(this, args);
+    });
+    try {
+      await expect(repo.importFields(rows, { kind: "preserve" })).rejects.toThrow();
+      await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      spy.mockRestore();
+      process.off("unhandledRejection", onStray);
+    }
+    expect(strays).toEqual([]);
+    expect(await repo.listFarms()).toEqual([]);
+    expect(await repo.listFields()).toEqual([]);
   });
 });

@@ -6,6 +6,13 @@ and labelled as such.
 
 ---
 
+## 2026-12-18 · My Land save and restore fixes (draft)
+
+- Keep a moved field safe when the list refresh fails. Retry the refresh without repeating the save.
+- Commit a farm and its field together. Check for duplicates inside each import transaction.
+- Preview skipped duplicates and preserve farms by default for multi-farm backups. Users can still choose one destination.
+- Add regression tests, a WebKit browser option and a Vitest step in frontend CI. See [verification instructions](MY_LAND_VERIFICATION.md).
+
 ## 2026-12-18 — Phase 1 "My Land" (branch `feature/my-land`, not merged)
 
 - **Commit:** `8f72ee4` "Add My Land: draw, measure and save farm fields on a satellite map".

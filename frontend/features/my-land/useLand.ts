@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { measurePolygon, validateBoundary } from "@/lib/land/geometry";
-import type { LandRepository } from "@/lib/land/repository";
+import type { ImportCandidate } from "@/lib/land/geojson";
+import { commitAndRefresh, type ImportTarget, type LandRepository, type NewFarmEdit } from "@/lib/land/repository";
 import { getLandRepository, isLandStorageError } from "@/lib/land/storage";
 import type { Farm, Field, FieldDraft, FieldMeasurement } from "@/lib/land/types";
 
@@ -13,6 +14,7 @@ export interface LandState {
   farms: Farm[];
   fields: Field[];
   error?: string;
+  refreshFailed?: boolean;
 }
 
 /** User-readable message for any storage or validation error. */
@@ -34,7 +36,7 @@ export function useLand() {
     const repo = repoRef.current;
     if (!repo) return;
     const [farms, fields] = await Promise.all([repo.listFarms(), repo.listFields()]);
-    setState((s) => ({ ...s, status: "ready", farms, fields }));
+    setState((s) => ({ ...s, status: "ready", farms, fields, refreshFailed: false, error: undefined }));
   }, []);
 
   useEffect(() => {
@@ -56,15 +58,15 @@ export function useLand() {
     async <T,>(fn: (repo: LandRepository) => Promise<T>): Promise<T> => {
       const repo = repoRef.current;
       if (!repo) throw new Error("Storage is still opening. Try again in a moment.");
-      const out = await fn(repo);
-      await reload();
-      return out;
+      return commitAndRefresh(() => fn(repo), reload, () => setState((s) => ({ ...s, refreshFailed: true })));
     },
     [reload],
   );
 
   const actions = useMemo(
     () => ({
+      saveWithNewFarm: (name: string, edit: NewFarmEdit) => run((r) => r.saveWithNewFarm(name, edit)),
+      importFields: (rows: ImportCandidate[], target: ImportTarget) => run((r) => r.importFields(rows, target)),
       createFarm: (name: string) => run((r) => r.createFarm(name)),
       renameFarm: (id: string, name: string) => run((r) => r.renameFarm(id, name)),
       deleteFarm: (id: string) => run((r) => r.deleteFarm(id)),
@@ -88,5 +90,5 @@ export function useLand() {
     return m;
   }, [state.fields]);
 
-  return { ...state, measurements, actions };
+  return { ...state, measurements, actions, retryRefresh: () => reload().catch(() => setState((s) => ({ ...s, refreshFailed: true }))) };
 }

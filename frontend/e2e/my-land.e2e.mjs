@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * My Land end-to-end QA script (plain Node ESM + Playwright, Chromium).
+ * My Land end-to-end QA script (plain Node ESM + Playwright, Chromium or WebKit).
  *
  *   node frontend/e2e/my-land.e2e.mjs
  *
  * Env:
  *   BASE_URL     default http://localhost:3200 (Next production server; backend on :8000 behind it)
  *   SHOT_DIR     default <repo>/docs/screenshots
+ *   BROWSER=webkit  exercise the same editing checks in Playwright WebKit (requires its browser binary)
  *   HEADFUL=1    show the browser
  *   ONLY=1,5,7   run only some checks (later checks depend on state created by earlier ones)
  *
@@ -37,7 +38,8 @@ try {
 } catch {
   playwright = require("/opt/node-tools/node_modules/playwright");
 }
-const { chromium, devices } = playwright;
+const { chromium, webkit, devices } = playwright;
+const useWebKit = process.env.BROWSER === "webkit";
 const sharp = require("sharp");
 const turfArea = require("@turf/area").default ?? require("@turf/area");
 const { Geodesic } = require("geographiclib-geodesic");
@@ -166,10 +168,10 @@ const NOMINATIM_SOKULUK = [
  * normal flow. Without a shim the drawing toolbar is outside the viewport and the remaining
  * functional checks cannot run. The shim restores the intended positioning; check 20 asserts the
  * as-shipped layout WITHOUT it, and every required screenshot is taken with the shim switched off
- * (as shipped). Disable entirely with QA_NO_SHIM=1.
+ * (as shipped). Only enable the workaround for historical builds with QA_USE_LEGACY_SHIM=1.
  */
 const SHIM_CSS = ".land-panel.absolute{position:absolute}";
-const USE_SHIM = !process.env.QA_NO_SHIM;
+const USE_SHIM = process.env.QA_USE_LEGACY_SHIM === "1" && !process.env.QA_NO_SHIM;
 async function setShim(page, on) {
   if (!USE_SHIM) return;
   await page.evaluate((on) => {
@@ -453,7 +455,9 @@ fs.writeFileSync(BAD_FILE, '{ "type": "FeatureCollection", "features": [ { oops 
 
 /* ───────────────────────── run ───────────────────────── */
 
-const browser = await chromium.launch({ headless: !process.env.HEADFUL, args: GL_ARGS });
+const browser = await (useWebKit ? webkit : chromium).launch({
+  headless: !process.env.HEADFUL, args: useWebKit ? [] : GL_ARGS,
+});
 const ctx = await browser.newContext(DESKTOP);
 await installStubs(ctx);
 const page = await ctx.newPage();
@@ -1006,6 +1010,15 @@ await check(12, "Export: selected field + Export all are valid GeoJSON", async (
   t.ok(/^dala-fields-\d{4}-\d{2}-\d{2}\.geojson$/.test(all.name), `file ${all.name}`);
   assertFc(t, all.json, "all", 1);
   state.exportAllFile = all.file;
+  const prior = await totalRegistered(page);
+  await page.locator('input[type="file"]').setInputFiles(all.file);
+  const dup = page.getByRole("dialog");
+  await dup.waitFor();
+  t.ok(/1 duplicate field skipped/.test(await dup.innerText()), "duplicate warning");
+  t.ok((await dup.getByRole("button", { name: /^Import/ }).count()) === 0, "cannot submit a duplicate-only file");
+  await dup.getByRole("button", { name: "Cancel" }).click();
+  await dup.waitFor({ state: "detached" });
+  t.ok((await totalRegistered(page)) === prior, "registered area unchanged after duplicate preview");
 });
 
 /* 13 ─ import */
@@ -1043,6 +1056,32 @@ await check(13, "Import: 2 valid + 1 skipped into a new farm; invalid JSON → e
   t.ok(inView && s.zoom > 13, `map fitted to imports: zoom ${s.zoom}, imported vertices span x ${minX.toFixed(0)}–${maxX.toFixed(0)}, y ${minY.toFixed(0)}–${maxY.toFixed(0)} (unobstructed map x ${(lp.x + lp.width).toFixed(0)}–${(cv.x + cv.width - 60).toFixed(0)})`);
   const total = (await totalRegistered(page)).replace(/\s+/g, " ");
   t.ok(/3 fields/.test(total), `total: ${total}`);
+  // Restore the multi-farm backup into an empty browser without changing the original.
+  const backup = await captureDownload(page, () => left.getByRole("button", { name: "Export all" }).click());
+  const clean = await browser.newContext(DESKTOP);
+  try {
+    await installStubs(clean);
+    const restored = await clean.newPage();
+    await restored.goto(BASE + "/my-land", { waitUntil: "domcontentloaded" });
+    await waitMapReady(restored);
+    await restored.locator('input[type="file"]').setInputFiles(backup.file);
+    const preview = restored.getByRole("dialog");
+    await preview.waitFor();
+    t.ok(await preview.getByLabel("Add to farm").inputValue() === "__keep_farms__", "preserves groups by default");
+    await preview.getByRole("button", { name: "Import 3 fields" }).click();
+    await preview.waitFor({ state: "detached" });
+    await restored.reload({ waitUntil: "domcontentloaded" });
+    await waitMapReady(restored);
+    await restored.getByRole("button", { name: /South orchard/ }).waitFor();
+    for (const [farm, count] of [["Test farm A", 1], ["Test farm B", 2]]) {
+      const group = restored.locator('aside[aria-label="My Land: farms and fields"] li').filter({
+        has: restored.getByRole("button", { name: "Rename " + farm, exact: true }),
+      });
+      t.ok((await group.innerText()).replace(/\s+/g, " ").includes(count + " field"), farm + " restored with its own fields");
+    }
+  } finally {
+    await clean.close();
+  }
   // zoom out a notch to show both farms, then screenshot
   await page.getByRole("button", { name: "Zoom out" }).click();
   await settle(page);
@@ -1400,7 +1439,7 @@ await check(19, "Performance sanity: map-ready time, JS transferred", async (t) 
   perf.myLand = ml;
   perf.home = home;
   const kb = (b) => `${(b / 1024).toFixed(0)} KB`;
-  t.ok(ml.readyMs != null && ml.readyMs < 15000, `/my-land map ready in ${ml.readyMs} ms (swiftshader, local server)`);
+  t.ok(ml.readyMs != null && ml.readyMs < 15000, `/my-land map ready in ${ml.readyMs} ms (${useWebKit ? "WebKit" : "Chromium"}, local server)`);
   t.note(`/my-land JS: ${ml.n} scripts, ${kb(ml.enc)} transferred (${kb(ml.dec)} decoded)`);
   t.note(`/ JS: ${home.n} scripts, ${kb(home.enc)} transferred (${kb(home.dec)} decoded)`);
 });
@@ -1412,6 +1451,7 @@ await browser.close();
 const failed = results.filter((r) => !r.ok);
 const summary = {
   base: BASE,
+  engine: useWebKit ? "webkit" : "chromium",
   at: new Date().toISOString(),
   results,
   notes,
