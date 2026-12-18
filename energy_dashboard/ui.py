@@ -115,6 +115,7 @@ def apply_theme() -> None:
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 14px;
         }
+        .briefing-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .briefing-item {
             border-left: 3px solid #2563eb;
             padding-left: 10px;
@@ -207,7 +208,7 @@ def balance_chart(national: pd.DataFrame) -> go.Figure:
         height=320,
         yaxis_title="TWh",
         xaxis_title="Year",
-        title="Domestic production gap before imports",
+        title="Shortfall before imports (production minus use)",
         showlegend=False,
     )
     return fig
@@ -326,7 +327,7 @@ def trade_chart(national: pd.DataFrame) -> go.Figure:
         height=340,
         yaxis_title="TWh",
         xaxis_title="Year",
-        title="Electricity trade and independence trend",
+        title="Electricity bought from and sold to neighbours",
         legend_title_text="",
         hovermode="x unified",
     )
@@ -424,7 +425,8 @@ def security_gauge(score: float, label: str) -> go.Figure:
             },
         )
     )
-    fig.update_layout(margin=dict(l=20, r=20, t=30, b=20), height=260)
+    # Wide side margins keep the "0" and "100" axis labels from being clipped.
+    fig.update_layout(margin=dict(l=40, r=40, t=40, b=10), height=260)
     return fig
 
 
@@ -438,13 +440,13 @@ def regional_bar_chart(regional: pd.DataFrame) -> go.Figure:
             orientation="h",
             name="Useful supply",
             marker_color=PALETTE["blue"],
-            hovertemplate="<b>ПЭС territory:</b> %{y}<br><b>Useful supply:</b> %{x:.1f} GWh<extra>Official annual useful electricity supply through ПЭС networks.</extra>",
+            hovertemplate="<b>%{y}</b><br>Electricity delivered: %{x:,.0f} GWh<extra>Official 2024 useful supply through this distribution area (ПЭС).</extra>",
         )
     )
     fig.update_layout(
         margin=dict(l=20, r=20, t=30, b=20),
         height=430,
-        xaxis_title="Official useful supply (GWh)",
+        xaxis_title="Electricity delivered in 2024, GWh",
         yaxis_title="",
         legend_title_text="",
     )
@@ -534,9 +536,9 @@ def forecast_chart(forecast: pd.DataFrame) -> go.Figure:
         go.Scatter(
             x=estimated_history["date"],
             y=estimated_history["forecast_twh"],
-            name="Estimated monthly history",
+            name="Estimated past months (yearly totals spread by month)",
             line=dict(color=PALETTE["ink"], width=2),
-            hovertemplate="<b>Month:</b> %{x|%b %Y}<br><b>Estimated monthly history:</b> %{y:.2f} TWh<extra>Monthly values allocated from annual data using fixed seasonal weights; not observed monthly data.</extra>",
+            hovertemplate="<b>Month:</b> %{x|%b %Y}<br><b>Estimated:</b> %{y:.2f} TWh<extra>Annual total spread across months with fixed seasonal weights; not measured monthly data.</extra>",
         )
     )
     fig.add_trace(
@@ -566,7 +568,7 @@ def forecast_chart(forecast: pd.DataFrame) -> go.Figure:
         go.Scatter(
             x=future["date"],
             y=future["forecast_twh"],
-            name="Forecast demand",
+            name="Model forecast",
             line=dict(color=PALETTE["blue"], width=3),
             hovertemplate="<b>Month:</b> %{x|%b %Y}<br><b>Forecast demand:</b> %{y:.2f} TWh<extra>Scenario-adjusted demand forecast for planning, not dispatch.</extra>",
         )

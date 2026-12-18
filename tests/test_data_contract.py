@@ -126,7 +126,7 @@ def test_forecast_credibility_labels_preserve_numeric_output():
 
     figure = forecast_chart(forecast)
     trace_names = [trace.name for trace in figure.data]
-    assert "Estimated monthly history" in trace_names
+    assert any((name or "").startswith("Estimated past months") for name in trace_names)
     assert "Illustrative upper model range" in trace_names
     assert "Illustrative lower model range" in trace_names
     assert not any("confidence" in (trace.name or "").lower() for trace in figure.data)
