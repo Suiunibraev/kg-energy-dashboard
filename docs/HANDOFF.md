@@ -1,0 +1,421 @@
+# DALA — Phase 1 "My Land" handoff
+
+- **Date:** 2026-12-18
+- **Repository:** `Suiunibraev/kg-energy-dashboard` (owner: Suiun, GitHub `Suiunibraev`)
+- **Branch:** `feature/my-land`; commit `8f72ee4` plus uncommitted fixes in the working tree (the lead
+  commits them; the commit id is added at push). Base: `main` at `1c04758`.
+- **Written by:** the documentation agent, from the specialist, QA and review notes, the code, and git.
+
+This handoff is self-contained. Supporting detail lives in the other files of `docs/` (see §C and the
+table in `docs/PROJECT_CONTEXT.md`).
+
+---
+
+## A. EXECUTIVE SUMMARY
+
+DALA (formerly "Kyrgyzstan Water & Energy Intelligence") now has a field-mapping workspace at
+`/my-land`. A farmer can search for a village or type coordinates, see Sentinel-2 cloudless imagery or
+a standard map, draw a field boundary with a mouse or a finger, and get its area on the WGS 84
+ellipsoid in m², hectares, km² and acres. Fields can be grouped into farms, given crop, land class,
+irrigation, planting date and notes, edited, deleted, and exported or imported as GeoJSON. Everything
+is stored in the browser's IndexedDB; nothing is uploaded. No satellite analysis exists yet; the
+interfaces for Phase 2 are defined.
+
+Quality: 163 unit tests pass (area agrees with an independent PROJ implementation to about 1e-11
+relative), typecheck, lint and production build pass, backend tests pass (21 + 29). The first
+browser QA run on `8f72ee4` passed 20 of 22 checks; the two failures (panel positioning, "Show all"
+framing) and all eight "must fix" review findings are fixed in the working tree. The end-to-end re-run
+on the fixed tree is recorded in §I by the lead.
+
+Phase 1 status: **IMPLEMENTED, pending owner acceptance. Not merged. Not deployed.**
+
+The main open owner decision: the satellite basemap (EOX) is licensed **non-commercial only**
+(CC BY-NC-SA 4.0) and is about 10 m resolution. Commercial use needs a different or licensed provider
+(§N).
+
+## B. CURRENT PROJECT STATE
+
+| Area | State |
+| --- | --- |
+| `main` | Version 2 (Next.js + FastAPI + legacy Streamlit). Production `https://kg-energy-dashboard.vercel.app` serves `main` (per the lead) |
+| `feature/my-land` | 1 commit (`8f72ee4`) + working-tree fixes. Tracked changes vs `main` including the working tree: 36 files, +10,146 / −947 (incl. the lockfile); at `8f72ee4` alone the reviewer counted +9,948 / −946. Untracked: `frontend/e2e/`, `docs/screenshots/`, and this documentation set |
+| Phase 0 | IMPLEMENTED; analytics and API VERIFIED by 21 + 29 passing tests |
+| Phase 1 | IMPLEMENTED, pending acceptance; 8 library features VERIFIED by unit tests; UI features IMPLEMENTED with e2e evidence from `8f72ee4` (details in `docs/DEVELOPMENT_STATUS.md`) |
+| Phases 2–8 | NOT STARTED (Phase 2 interfaces exist) |
+| Backend | Unchanged by Phase 1; My Land adds no endpoint |
+| CI | Runs backend tests and frontend lint/typecheck/build; does **not** run vitest or the e2e script |
+| Deployment | Not deployed; a draft PR will be opened by the lead |
+
+Working-tree changes on top of `8f72ee4` (from `git status`): `components/nav/SiteNav.tsx`,
+`features/my-land/MyLandWorkspace.tsx`, `features/my-land/map/LandMap.tsx`,
+`features/my-land/map/basemaps.ts`, `features/my-land/my-land.css`, `features/my-land/parts.tsx`,
+`lib/land/__tests__/geometry.test.ts`, `lib/land/geojson.ts`, `lib/land/geometry.ts`, and the rename
+`vitest.config.ts` → `vitest.config.mts`.
+
+Observation: `README.md` starts with a line reading `PAUSED` (also on `main`); its intent is not
+recorded. The README header still describes branch `v2-redesign`.
+
+## C. TECHNICAL ARCHITECTURE
+
+Full detail: `docs/ARCHITECTURE.md` (diagrams in §13).
+
+- **Frontend:** Next.js 16.5.3 App Router, React 19.3.1, Tailwind 4.3.3. `/my-land` renders
+  `MyLandWorkspace`, which loads `LandMap` with `next/dynamic({ ssr: false })`. MapLibre GL 6.22.0 and
+  Terra Draw 1.41.0 live in a lazy chunk loaded only by `/my-land`.
+- **Map:** a `LandMapController` class owns MapLibre and Terra Draw; one owned style; basemaps are
+  layer groups switched by visibility (`setStyle` is never called); saved fields are plain MapLibre
+  layers; drawing uses Terra Draw polygon mode; editing uses select mode with a snapshot undo stack.
+- **Geometry:** `lib/land/geometry.ts` with GeographicLib (geodesic area/perimeter), an ellipsoidal
+  LAEA centroid, and an own self-intersection test.
+- **Storage:** `LandRepository` interface; IndexedDB implementation (`dala-my-land` v1, stores `farms`
+  and `fields`, index `byFarm`) with an in-memory fallback; PROPOSED PostGIS schema for Phase 5.
+- **State:** stored data in `useLand` (re-read after each write, measurements derived); workspace
+  state machine in `MyLandWorkspace` (`mode` × `panel`); high-frequency pointer/view in an external
+  store; map state in the controller.
+- **Backend:** FastAPI, unchanged; My Land makes no request to it.
+- **External services (browser direct, no keys):** EOX tiles, OpenFreeMap, Nominatim.
+- **Deployment:** Vercel (Root Directory `frontend`, env `BACKEND_URL`), Render Blueprint for the API,
+  Streamlit Cloud for the legacy app.
+
+## D. CHANGES MADE THIS SESSION
+
+1. **Commit `8f72ee4`** "Add My Land: draw, measure and save farm fields on a satellite map":
+   new `frontend/app/my-land/`, `frontend/features/my-land/` (workspace, parts, hook, CSS, map
+   folder), `frontend/lib/land/` (contracts, geometry, formatting, coordinates, GeoJSON, storage,
+   tests and fixtures), `tools/land/make_geodesic_fixtures.py`, `frontend/vitest.config.ts`,
+   dependencies in `frontend/package.json` and the lockfile, a "My Land" nav item, an "Analyze a field"
+   entry on the Water page, `.gitignore` entry for `exports/`.
+2. **Browser QA** on `8f72ee4`: `frontend/e2e/my-land.e2e.mjs` and screenshots in `docs/screenshots/`
+   (both untracked at the time of writing). Result 20/22.
+3. **Independent code review** of `8f72ee4` (read-only). 8 "must fix" and 30 follow-up findings.
+4. **Fixes in the working tree** (uncommitted): QA-1, QA-2, QA-4, QA-5; review 1–8; follow-ups F1,
+   F5 (part), F10 (part), F12, F14, F15, F17 (part), F21 (part), F22, F24 (licence link), F25 (URL
+   verified), F26, F28 (part); `@turf/kinks` removed; `vitest.config.mts`. List with files:
+   `docs/KNOWN_ISSUES.md` §2.
+5. **Documentation:** new `docs/HANDOFF.md`, `PROJECT_CONTEXT.md`, `DEVELOPMENT_STATUS.md`,
+   `ROADMAP.md`, `CHANGELOG.md`, `DECISIONS.md`, `API_REFERENCE.md`, `DATA_SOURCES.md`,
+   `MATHEMATICS.md`, `TESTING.md`, `KNOWN_ISSUES.md`, `docs/reports/2026-12-18-phase1-review.md`,
+   `docs/reports/2026-12-18-phase1-qa.md`; `docs/ARCHITECTURE.md` rewritten with the v2 content kept in
+   §14; new `scripts/export_project_context.py`.
+
+## E. MULTI-AGENT CONTRIBUTIONS
+
+| Contributor | Work | Files owned |
+| --- | --- | --- |
+| **Lead engineer** (the coordinating session) | Audit of the existing system; wrote the shared contracts `lib/land/types.ts` and `lib/land/repository.ts` and the `LandMap` prop/handle contract; installed dependencies; integrated the UI (`MyLandWorkspace`, `parts`, `useLand`, page, nav, Water entry, CSS); applied all post-review/QA fixes; verified provider endpoints from a real browser; ran tsc/lint/build/backend tests | `types.ts`, `repository.ts`, `package.json`/lockfile, `features/my-land/*.tsx/.ts/.css`, `app/my-land/page.tsx`, `SiteNav.tsx`, `WaterPage.tsx` |
+| **Geometry specialist** | Geodesic measurement, validation, self-intersection, LAEA centroid, formatting, coordinate parser, pyproj fixtures, 104 tests at hand-off; draft of the maths section | `lib/land/geometry.ts`, `format.ts`, `coords.ts`, their tests, `fixtures/geodesic-reference.json`, `tools/land/make_geodesic_fixtures.py` |
+| **Storage specialist** | IndexedDB and memory repositories, validation, error mapping, SSR-safe entry point, persistence helpers, GeoJSON export/import, 57 tests at hand-off; PROPOSED PostGIS schema and REST mapping | `lib/land/storage/*`, `lib/land/geojson.ts`, their tests |
+| **Geospatial engineer** | `LandMap` and `LandMapController`, basemap registry, Terra Draw configuration, touch handling, search client, draw styles, map CSS; harness tests with stubbed providers; basemap decision record | `features/my-land/map/*` |
+| **QA agent** | End-to-end Playwright script with provider stubs, 22 checks, screenshots, bug reports QA-1…QA-5 | `frontend/e2e/my-land.e2e.mjs`, `docs/screenshots/` |
+| **Independent reviewer** | Read-only review of the diff, numeric spot-check with PROJ, build inspection, dependency-resolution check | none (notes only) |
+| **Existing-system docs agent** | Audit notes of the pre-existing architecture, API, data sources, mathematics and known issues | none (notes, merged into `docs/`) |
+| **Docs agent** | This documentation set and the export script | `docs/*.md` (except the four unchanged v2 docs), `docs/reports/`, `scripts/export_project_context.py` |
+
+**How the work was integrated**
+
+- **File ownership boundaries:** each specialist wrote only its own files (table above); nobody but
+  the lead edited `types.ts`, `repository.ts` or `package.json`. QA and the reviewer did not modify
+  application source.
+- **Shared contracts first:** the lead fixed `types.ts` (data model, validation types, Phase 2
+  interfaces), `repository.ts` and the `LandMapHandle`/`LandMapProps` interface before parallel work.
+  Specialists reported proposed contract changes instead of making them (none were required; the map
+  added backwards-compatible extensions: `DRAFT_FIELD_ID`, `finishDrawing`, `deleteActiveVertex`,
+  `DraftInfo`, `className`).
+- **Dependency injection across boundaries:** storage accepts a `GeometryValidator` and
+  `parseGeoJsonImport` accepts `validate`, so both use the geometry specialist's `validateBoundary`
+  without importing it directly; the UI passes it in.
+- **Consolidations:** a single coordinate parser (`lib/land/coords.ts`; `search.ts parseCoordinates`
+  delegates to it); `@turf/kinks` dropped in favour of the own intersection test; `DRAFT_FIELD_ID` moved
+  to `map/constants.ts` so the page does not pull MapLibre into its bundle; `@turf/area`/`length` kept
+  as dev-only test references.
+- **Contract deviation accepted:** `parseGeoJsonImport` throws `GeoJsonImportError` for whole-file
+  problems (the result type has no slot for them); the UI catches it.
+
+## F. IMPORTANT IMPLEMENTATION DETAILS
+
+Paths are relative to `frontend/`.
+
+**`lib/land/types.ts`** — `LngLat = [number, number]` (lon, lat); `LinearRing`; `PolygonGeometry
+{ type: "Polygon"; coordinates: LinearRing[] }`; `FieldBoundary { geometry; crs: "EPSG:4326"; source:
+"drawn" | "imported" }`; `FieldMeasurement { areaM2, areaHa, areaKm2, areaAcres, perimeterM, centroid,
+bbox: [w,s,e,n], vertexCount }`; `LAND_CLASSES`, `CROP_TYPES`, `IRRIGATION_METHODS` with label maps;
+`Farm { id, name, createdAt, updatedAt }`; `Field { id, farmId, name, landClass, crop, plantingDate:
+string | null, irrigation, notes, boundary, createdAt, updatedAt, schemaVersion: 1 }`; `FieldDraft =
+Omit<Field, "id" | "createdAt" | "updatedAt" | "schemaVersion">`; `ValidationCode` (`empty`,
+`not_polygon`, `invalid_coordinate`, `out_of_range`, `not_closed` (never emitted), `too_few_vertices`,
+`duplicate_points`, `self_intersection`, `holes_not_supported`, `zero_area`, `too_large`);
+`ValidationIssue { code, message }`; `ValidationResult { ok, issues, geometry? }`; Phase 2:
+`ObservationQuality`, `VegetationIndexName = "NDVI" | "NDMI"`, `VegetationIndex`,
+`SatelliteObservation`, `FieldAnalysisService.listObservations(field, range)`.
+
+**`lib/land/repository.ts`** — `interface LandRepository { listFarms; createFarm(name); renameFarm(id,
+name); deleteFarm(id) /* cascades */; listFields(farmId?); getField(id); createField(draft);
+updateField(id, patch); deleteField(id); clear() }`.
+
+**`lib/land/storage/index.ts`** — `getLandRepository({ validateGeometry? }): Promise<{ repo,
+persistent }>` (never rejects; browser singleton; IndexedDB or memory fallback; SSR returns a fresh
+memory repo); `requestPersistentStorage()`; `isStoragePersisted()`. **`indexeddb.ts`** —
+`createIndexedDbRepository({ dbName?, idbFactory?, validateGeometry?, now? }):
+IndexedDbLandRepository` (adds `ready()`, `close()`), `LAND_DB_NAME = "dala-my-land"`,
+`LAND_DB_VERSION = 1`, `MIGRATIONS`. **`memory.ts`** — `createMemoryRepository()`. **`errors.ts`** —
+`LandStorageError { code: "validation" | "not_found" | "unavailable" | "blocked" | "quota" |
+"unknown"; property?; issues }`, `isLandStorageError`, `toLandStorageError`. **`validate.ts`** —
+`NAME_MAX_LENGTH = 120`, `NOTES_MAX_LENGTH = 2000`, `validateFieldDraft`, `validateFieldPatch`,
+`mergeField`, `nextTimestamp`.
+
+**`lib/land/geometry.ts`** — `validateBoundary(input: unknown): ValidationResult` (normalises: drops
+altitude, rounds to 8 dp, removes consecutive duplicates, closes ring, CCW exterior);
+`measurePolygon(g): FieldMeasurement`; `measureLine(coords): number`; `hasSelfIntersection(openRing)`;
+`lambertAzimuthalEqualArea(lon0, lat0)`; `laeaRingArea`; constants `SQUARE_METRES_PER_ACRE =
+4046.8564224`, `MIN_FIELD_AREA_M2 = 1`, `MAX_FIELD_AREA_M2 = 1e10`, `COORDINATE_DECIMALS = 8`,
+`MAX_FIELD_VERTICES = 5000`, `AUTHALIC_RADIUS_M`.
+
+**`lib/land/format.ts`** — `formatArea(m2, "ha" | "m2" | "km2" | "acres")`, `formatAreaAuto`,
+`formatLength`, `formatLngLat(lngLat, "decimal" | "dms")`. **`lib/land/coords.ts`** —
+`parseCoordinateQuery(text): { lngLat, note? } | null`.
+
+**`lib/land/geojson.ts`** — `fieldsToFeatureCollection(fields, farms, { measure?, exportedAt? })`;
+`exportFileName(prefix?, date?)`; `downloadText(filename, text, mime?)` (URL revoked after 10 s);
+`parseGeoJsonImport(text, { validate, maxBytes? }): { candidates, rejected, warnings }` (throws
+`GeoJsonImportError` with `code` `too_large | invalid_json | not_geojson | unsupported_crs |
+too_many_features`); `EXPORT_SCHEMA = "dala.fields.v1"`, `IMPORT_MAX_BYTES` = 5 MiB,
+`IMPORT_MAX_FEATURES = 500`.
+
+**`features/my-land/map/LandMap.tsx`** — `LandMap` (`forwardRef<LandMapHandle, LandMapProps>`), load
+with `next/dynamic` and `ssr: false`. Props: `fields: MapField[]` (`{ id, name, geometry, landClass }`),
+`selectedId`, `editingId`, `basemap: "satellite" | "standard"`, `showBoundaries`, `showLabels?`,
+`padding?`, callbacks `onSelect`, `onModeChange(mode: "idle" | "drawing" | "editing")`,
+`onDraftChange(g, info: DraftInfo)`, `onDrawFinish(g)`, `onHistoryChange({ canUndo, canRedo })`,
+`onPointer`, `onView(MapView)`, `onStatus`, `onTileError?`, `className?`. Handle: `startDrawing`,
+`finishDrawing`, `startEditing(fieldId | DRAFT_FIELD_ID)`, `finishEditing(): PolygonGeometry | null`,
+`cancel`, `undo`, `redo`, `deleteDraft`, `deleteActiveVertex(): boolean`, `flyTo(lngLat, zoom?)`,
+`fitGeometry(g, { padding? })`, `fitBbox(bbox)`, `resetView`, `resetNorth`, `zoomIn`, `zoomOut`,
+`locateUser(): Promise<LngLat | null>`, `setMarker(lngLat | null, label?)`. `DRAFT_FIELD_ID =
+"__draft__"` (in `map/constants.ts`). Geometry from the map is closed, 9 dp, orientation not
+normalised: always pass it through `validateBoundary` before saving.
+
+**`features/my-land/map/basemaps.ts`** — `getBasemap(id)`, `EOX_S2_CLOUDLESS`, `OPENFREEMAP_LIBERTY`,
+`GLYPHS_URL`, `LABEL_FONT`, `ADMIN_BOUNDARIES`, `KG_BBOX = [69.2, 39.1, 80.3, 43.3]`, env hook
+`NEXT_PUBLIC_LAND_HIRES_TILES` / `_ATTRIBUTION` / `_MAXZOOM`.
+
+**`features/my-land/map/search.ts`** — `searchPlaces(query, { signal?, countryCodes? = "kg", limit?
+}): Promise<PlaceResult[]>` (throws `SearchError` with `code` `aborted | rate_limited | http | network |
+bad_response`); `parseCoordinates(input)` (delegates to `coords.ts`); `NOMINATIM_ATTRIBUTION_TEXT`.
+
+**`features/my-land/MyLandWorkspace.tsx`** — panel state machine `Panel = none | register |
+details(id) | edit-details(id) | edit-boundary(id)` combined with the map `mode`. Key functions:
+`startDraw`, `onDrawFinish` (validates → `register`), `saveNew` (creates farm if needed, rolls back on
+failure), `saveDetails`, `editBoundary` (+ 1.5 s start watchdog), `saveBoundary` (write first, then
+`finishEditing`), `editDraftBoundary` / `finishDraftEdit`, `askDeleteField`, `askDeleteFarm`,
+`onImportFile` (size check before reading), `runImport` (rollback on failure), `exportFields`,
+`pickPlace`, `askPersistence`. `createLiveStore()` + `InfoStrip`/`LiveCompass` for pointer/view.
+Wrapped in `MotionConfig reducedMotion={reducedMotion ? "always" : "user"}`.
+
+**`features/my-land/useLand.ts`** — `useLand(): { status, persistent, farms, fields, error?,
+measurements: Map<id, FieldMeasurement>, actions: { createFarm, renameFarm, deleteFarm, createField,
+updateField, deleteField } }`; every action re-reads both lists; `errorMessage(e)`.
+
+## G. MATHEMATICAL AND SCIENTIFIC IMPLEMENTATION
+
+Full text with formulas: `docs/MATHEMATICS.md` §11–§14.
+
+- **Area and perimeter:** geodesic polygon on WGS 84 (a = 6 378 137 m, f = 1/298.257223563) with
+  GeographicLib (Karney 2013), `Polygon(false).Compute(false, true)`, absolute value; perimeter = sum of
+  geodesic edge lengths. Units: ha = m²/10⁴, km² = m²/10⁶, acre = 4046.8564224 m² (exact).
+- **Centroid:** area-weighted planar centroid in an ellipsoidal Lambert azimuthal equal-area projection
+  centred on the bbox centre, projected back (Snyder 1987).
+- **Validation:** ordered structural checks, then duplicates, collinearity, self-intersection (relative
+  collinearity tolerance 1e-10), area 1 m² … 10 000 km², ≤ 5,000 vertices; output CCW and closed.
+- **References and tolerances (observed):** vs pyproj/PROJ ≤ 1.3e-11 relative (tolerance 1e-9); vs the
+  closed-form authalic quadrangle ≤ 5e-12; total ellipsoid area vs 4πR_q² < 1e-10; LAEA planar vs geodesic
+  ≤ 2.7e-8; Turf sphere differs by −0.17 % at 42.8° N, +0.45 % at the equator, −0.73 % at 69.6° N
+  (matching the predicted R²/(MN) − 1).
+- **Worked example:** 7-vertex Chuy-valley test field: 1 130 921.8962 m² = 113.09 ha = 279.46 acres,
+  perimeter 4004.1855 m, centroid 42.80379° N, 74.59712° E. A 100 m geodesic "square" at 42.85° N:
+  9 999.9913 m².
+- **In the browser (QA):** 115,682 m² in the UI vs 115,681.8 m² from GeographicLib in the test script.
+- **Limits:** area is on the ellipsoid, not sloped terrain (+1.5 % at 10° slope); accuracy is bounded by
+  the drawn boundary (1 m along a 4 km perimeter ≈ ±0.4 ha), not by the arithmetic; basemap imagery is
+  about 10 m.
+- **Existing analytics** (unchanged): national balance, Holt-Winters forecast, Security Index, river-flow
+  anomalies, seasons, carry-over (`docs/MATHEMATICS.md` §1–§10).
+
+## H. DEPENDENCIES AND EXTERNAL SERVICES
+
+New runtime dependencies (installed versions): maplibre-gl 6.22.0, terra-draw 1.41.0,
+terra-draw-maplibre-gl-adapter 1.5.0, geographiclib-geodesic 2.2.0, idb 8.0.4. New dev dependencies:
+vitest 4.1.12, fake-indexeddb 6.2.9, @turf/area 7.5.1, @turf/length 7.5.1. Unchanged: next 16.5.3,
+react 19.3.1, motion 15.0.3, three 0.187.0. Offline tool: pyproj 3.8.0 (PROJ 9.8.1). E2E only:
+Playwright 1.63.0 and `sharp` (not declared in `package.json`).
+
+Install with `npm ci` (not `npm install` without the lockfile; KNOWN_ISSUES K-12). vitest was added
+with `--legacy-peer-deps`.
+
+| Service | Use | Key | Licence / policy | Verified |
+| --- | --- | --- | --- | --- |
+| EOX Sentinel-2 cloudless 2025 | satellite basemap | none | CC BY-NC-SA 4.0, **non-commercial** | endpoint/CORS/format in a real browser 2026-12-18 |
+| EOX overlay_bright | optional labels | none | OSM ODbL | layer and PNG format 2026-12-18 |
+| OpenFreeMap liberty | standard map, glyphs | none | OpenMapTiles CC BY 4.0, OSM ODbL | style URL 2026-12-18 |
+| Nominatim (OSMF) | place search | none | ODbL; 1 request/s per application, no autocomplete | endpoint 2026-12-18 |
+| Natural Earth (shipped) | oblast outlines | — | public domain | in repo |
+
+Environment variables (names only): existing `BACKEND_URL`, `NEXT_PUBLIC_API_URL`, `CORS_ORIGINS`,
+`CORS_ORIGIN_REGEX`, `NATIONAL_CACHE_TTL`, `WATER_CACHE_TTL`, `WARM_CACHE_ON_STARTUP`, `PORT`; new and
+optional `NEXT_PUBLIC_LAND_HIRES_TILES`, `NEXT_PUBLIC_LAND_HIRES_ATTRIBUTION`,
+`NEXT_PUBLIC_LAND_HIRES_MAXZOOM`. No secrets are needed.
+
+## I. TEST RESULTS
+
+| Check | Tree | Result |
+| --- | --- | --- |
+| `cd frontend && npx vitest run` | `8f72ee4` | 161 passed (reviewer) |
+| `cd frontend && npx vitest run` | working tree | **163 passed**, 6 files (lead; re-confirmed by the docs agent) |
+| `npm run typecheck` | working tree | 0 errors |
+| `npm run lint` | working tree | clean |
+| `npm run build` | working tree | OK; `/my-land` static |
+| `cd backend && python -m pytest -q` | working tree | 21 passed |
+| `python -m pytest -q tests` | working tree | 29 passed (World Bank blocked in the container; fallback) |
+| E2E first run | `8f72ee4` | 20/22 PASS; failed: 20 (QA-1 layout), 16.2 (QA-2 Show all after search) |
+
+**E2E re-run on the fixed tree: 22/22 PASS** (final run, 2026-12-18, no CSS workaround; details in `docs/TESTING.md` §6).
+(Command: `QA_NO_SHIM=1 node frontend/e2e/my-land.e2e.mjs` against `npx next start -p 3200` and the
+backend on :8000.)
+
+Export script (`python3 scripts/export_project_context.py`) was run by the docs agent on 2026-12-18;
+the secret scan over all exported files reported no findings (details in the generated
+`MANIFEST.md`).
+
+Not verified automatically: real providers, Safari/Firefox, real GPUs and touch devices, geolocation,
+private mode, screen readers, reduced motion, large imports (full list: `docs/TESTING.md` §7).
+
+## J. VISUAL IMPLEMENTATION
+
+Design: dark "ink" interface consistent with the rest of the site; the agricultural accent is agri
+green `#a3c98b`; fields are coloured by land class within the green family (agricultural field
+`#a3c98b`, pasture `#c8d48a`, orchard `#7fc79a`, greenhouse `#dbe7ef`, other `#94a3b8`); the selected
+field gets a thicker light outline with a dark casing; active vertex is an amber ring. Desktop: left
+farm panel (336 px), right context panel (360 px), drawing toolbar centred between them, info strip
+with coordinates, zoom and scale. Mobile (< 1024 px): bottom sheet with a summary, hidden while drawing
+or editing; larger vertex handles for touch.
+
+Screenshots in `docs/screenshots/` were produced by the e2e script with **synthetic stub tiles** (a
+patchwork labelled "SYNTHETIC TEST TILE"), not real imagery. The first-run set was taken on `8f72ee4`
+with the layout bug visible ("as shipped"); the e2e re-run may regenerate them on the fixed tree.
+
+| File | Shows |
+| --- | --- |
+| `01-homepage.png` | Homepage, Explore view (regression) |
+| `02-overview.png` | Overview view (regression) |
+| `03-my-land-initial.png` | My Land initial state (Kyrgyzstan extent, empty list) |
+| `04-satellite-map.png` | Satellite basemap at zoom 15 (stub tiles) |
+| `05-polygon-drawing.png` | Drawing a pentagon with live area |
+| `06-completed-field.png` | Registration panel after finishing the polygon |
+| `07-field-info-panel.png` | Field details panel |
+| `08-saved-farm-management.png` | Three fields across two farms |
+| `09-mobile.png` | Mobile (iPhone 13) layout; also `09b`–`09d` for drawing, register, saved |
+| `10-empty-state.png` | Empty state after deleting all farms |
+| `11-validation-error.png` | Crossing point refused while drawing |
+| `12-water-entry-point.png` | "Analyze a field" entry on the Water page |
+
+Also included: `09b`–`09d` (phone drawing, registration, saved), `10-edit-boundary-dragged.png`,
+`11b-validation-two-points.png`, `15a-layers-satellite.png`, `15b-layers-standard-map.png`. All were
+taken in the final 22/22 run on the fixed build; the first-run bug screenshots were removed because
+the bugs they showed are fixed.
+
+## K. DEPLOYMENT STATUS
+
+- **Branch:** `feature/my-land`. **Commits:** `8f72ee4`; working-tree fixes to be committed by the lead
+  (commit id added at push).
+- **Deployed:** **NO.** Production `https://kg-energy-dashboard.vercel.app` serves `main` (per the
+  lead), which does not contain My Land.
+- **Pull request:** draft PR from `feature/my-land` into `main` (link in the PR list of the repository; opened 2026-12-18).
+- **Preview:** Vercel may build a preview deployment for the PR if the Vercel GitHub integration is
+  enabled for the repository; whether it is enabled is unknown.
+- **Requirements to deploy:** none beyond merging; My Land needs no new environment variable, secret or
+  backend change. Optional `NEXT_PUBLIC_LAND_HIRES_*` must be set before the build if a keyed imagery
+  provider is adopted.
+- **Legacy Streamlit app:** unaffected.
+
+## L. KNOWN ISSUES
+
+Summary (full list with repro, files, cause and fix: `docs/KNOWN_ISSUES.md`):
+
+- **High (product/legal):** EOX imagery is non-commercial and about 10 m (K-01).
+- **Medium:** local-only data can be evicted (K-02); real providers not covered by automated tests (K-03);
+  global 3D stage still runs on `/my-land` (K-04); `npm install` without lockfile crashes (K-12); not
+  deployed and CI does not run vitest (K-19).
+- **Medium-Low / Low:** map camera ignores reduced motion (K-05); Nominatim limit per browser (K-06);
+  no map focus outline / keyboard drawing (K-07); faint text contrast (K-08); silent refusal of crossing
+  points (K-09); import reload per field (K-10); reload error reported as save error (K-11); schema
+  version stamping (K-13); edited imported boundary keeps `imported` (K-14); label font (K-15); mobile
+  attribution (K-16); draft contrast on light map (K-17); large files (K-18); non-atomic rollback (K-20);
+  tabs not synced (K-21); and minor UX items (K-22 to K-26).
+- **Resolved this session (pending re-test):** QA-1 … QA-5, review 1–8 and several follow-ups (§2 of
+  KNOWN_ISSUES).
+- **Pre-existing:** synthetic fallback national series, modelled single-cell river flow, synthetic
+  monthly history, sparse Toktogul data, forecast and cache issues (§3 of KNOWN_ISSUES).
+
+## M. NEXT DEVELOPMENT PHASE
+
+**Phase 2 — Sentinel-2 L2A NDVI/NDMI for a saved field, through the existing FastAPI backend.**
+
+- **Scope:** for a field the user explicitly chooses to analyse, find Sentinel-2 L2A scenes over a date
+  range (STAC search), mask clouds, shadows and cirrus with the SCL band, compute NDVI
+  ((B08 − B04)/(B08 + B04)) and NDMI ((B8A − B11)/(B8A + B11), band choice to confirm) over the field
+  polygon (zonal statistics: mean, median, min, max, standard deviation, pixel count), and return a
+  time series.
+- **Contracts already in place:** `SatelliteObservation`, `VegetationIndex`, `ObservationQuality` and
+  `FieldAnalysisService` in `frontend/lib/land/types.ts`. A frontend `FieldAnalysisService`
+  implementation would call PROPOSED backend endpoints (`docs/API_REFERENCE.md` §6.1).
+- **Candidate new dependencies:** backend `pystac-client`, `rasterio` and/or `rioxarray`, `shapely`,
+  `numpy`; or delegate raster work to a titiler or openEO route.
+- **Outstanding decisions:** data provider (Copernicus Data Space Ecosystem, Microsoft Planetary
+  Computer, Element84 Earth Search); compute location (Render backend vs a hosted processing API);
+  caching of results (per field hash and scene id); sending boundaries to the backend only on explicit
+  user action and never storing them without accounts; rate limits and costs.
+- **Risks:** cloud cover (few usable scenes in some seasons); 10 m / 20 m pixels vs small fields (a 1 ha
+  field is about 100 pixels at 10 m and 25 at 20 m; edge pixels mix neighbouring land); Render free
+  tier memory and request timeouts for raster reads; provider rate limits; misinterpretation of index
+  values by users.
+- **Acceptance criteria:** (1) for at least three synthetic test polygons and fixed scenes, index
+  statistics match an independent computation (e.g. a notebook on the same COGs) within a documented
+  tolerance; (2) SCL masking rules documented and unit-tested; (3) observations with too few valid
+  pixels are shown as unusable, not as values; (4) no boundary leaves the device without an explicit
+  action, and the backend does not persist it; (5) response time and memory measured on the chosen
+  hosting plan; (6) every value displays scene id, date and resolution.
+
+## N. INFORMATION NEEDED FROM THE PROJECT OWNER
+
+1. **Commercial or non-commercial use?** This determines whether the EOX Sentinel-2 cloudless basemap
+   (CC BY-NC-SA 4.0) can stay. Any paid tier or contract that counts as commercial requires another
+   provider or a licence.
+2. **High-resolution imagery:** do you want to create an Esri (ArcGIS Location Platform) or MapTiler
+   account and key? It plugs in through `NEXT_PUBLIC_LAND_HIRES_*` without code changes, but the key is
+   visible in the browser and the provider's terms apply.
+3. **Sentinel-2 provider for Phase 2:** if Copernicus Data Space Ecosystem is chosen, an account is
+   needed for some of its APIs; alternatively Planetary Computer or Earth Search.
+4. **Merge and deploy:** do you accept Phase 1 for merge to `main` (which deploys it to production)?
+5. **Render plan:** is the API staying on the free plan? Its memory and timeouts limit Phase 2
+   processing on the backend.
+6. **Search volume:** do you expect enough users that Nominatim needs a caching proxy or another
+   geocoder?
+7. **Farmer testing:** can My Land be tried with the 2–3 farmers in your interview plan, to compare
+   DALA areas with areas they know?
+
+## O. REVIEWER CONTEXT
+
+Brief for an external planning assistant:
+
+- DALA is a sourced, honest water/energy/agriculture site for Kyrgyzstan (Next.js 16 + FastAPI; legacy
+  Streamlit). Rule: never invent data, results or quotes.
+- Phase 1 "My Land" (branch `feature/my-land`, not merged): farmers draw or import field polygons on
+  keyless imagery (EOX Sentinel-2 cloudless, 10 m, **non-commercial licence**), get geodesic WGS 84
+  areas (GeographicLib, verified against PROJ to ~1e-11), and store everything locally in IndexedDB
+  behind a `LandRepository` interface. GeoJSON import/export. No backend change; no analysis yet.
+- Quality: 163 unit tests; first browser QA 20/22 on `8f72ee4`; both failures and all review
+  "must fix" items fixed in the working tree; e2e re-run result in `docs/TESTING.md` §6.
+- Main risks: imagery licence and resolution; local-only data (eviction, no multi-device); third-party
+  rate limits (Nominatim); a second WebGL context from the global 3D stage on `/my-land`.
+- Next: Phase 2 Sentinel-2 L2A NDVI/NDMI via the backend (provider, compute and privacy decisions
+  open), then accounts (PostGIS schema proposed), multilingual UI, and validation with real farmers.
+- Read first: `docs/HANDOFF.md`, `docs/DECISIONS.md`, `docs/KNOWN_ISSUES.md`, `docs/ROADMAP.md`.

@@ -25,14 +25,16 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Label } from "@/components/ui";
 import { formatAreaAuto, formatLngLat } from "@/lib/land/format";
 import { measureLine, measurePolygon, validateBoundary } from "@/lib/land/geometry";
-import { downloadText, exportFileName, fieldsToFeatureCollection, GeoJsonImportError, parseGeoJsonImport, type ImportResult } from "@/lib/land/geojson";
-import { CROP_LABEL, IRRIGATION_LABEL, LAND_CLASS_LABEL, type Farm, type Field, type FieldMeasurement, type LngLat, type PolygonGeometry, type ValidationIssue } from "@/lib/land/types";
+import { downloadText, exportFileName, fieldsToFeatureCollection, GeoJsonImportError, IMPORT_MAX_BYTES, parseGeoJsonImport, type ImportResult } from "@/lib/land/geojson";
+import { requestPersistentStorage } from "@/lib/land/storage";
+import { useApp } from "@/lib/store";
+import { CROP_LABEL, IRRIGATION_LABEL, LAND_CLASS_LABEL, type CropType, type Farm, type Field, type FieldMeasurement, type LngLat, type PolygonGeometry, type ValidationIssue } from "@/lib/land/types";
 import type { BasemapId, DrawMode, LandMapHandle, MapView } from "./map/LandMap";
 import { DRAFT_FIELD_ID } from "./map/constants";
 import type { PlaceResult } from "./map/search";
@@ -102,6 +104,43 @@ function measureDraft(g: PolygonGeometry | null, coords: LngLat[]): { m: FieldMe
   return { m: null, lineM: coords.length >= 2 ? measureLine(coords) : null };
 }
 
+/**
+ * Pointer and camera change on every mouse move. They live in a tiny external store so only the
+ * info strip and the compass re-render, not the whole workspace.
+ */
+function createLiveStore() {
+  let pointer: LngLat | null = null;
+  let view: MapView | null = null;
+  const listeners = new Set<() => void>();
+  const emit = () => listeners.forEach((l) => l());
+  return {
+    setPointer: (p: LngLat | null) => {
+      pointer = p;
+      emit();
+    },
+    setView: (v: MapView) => {
+      view = v;
+      emit();
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => {
+        listeners.delete(l);
+      };
+    },
+    pointer: () => pointer,
+    view: () => view,
+  };
+}
+type LiveStore = ReturnType<typeof createLiveStore>;
+const useLivePointer = (s: LiveStore) => useSyncExternalStore(s.subscribe, s.pointer, () => null);
+const useLiveView = (s: LiveStore) => useSyncExternalStore(s.subscribe, s.view, () => null);
+
+function exportSlug(name: string, id: string) {
+  const slug = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `dala-field-${slug || id.slice(0, 8)}`;
+}
+
 /* ───────────────────────── workspace ───────────────────────── */
 
 export function MyLandWorkspace() {
@@ -123,15 +162,25 @@ export function MyLandWorkspace() {
   const [layersOpen, setLayersOpen] = useState(false);
   const [leftOpen, setLeftOpen] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [pointer, setPointer] = useState<LngLat | null>(null);
-  const [view, setView] = useState<MapView | null>(null);
-  const [mapStatus, setMapStatus] = useState<{ state: "loading" | "ready" | "error"; message?: string }>({ state: "loading" });
+  const [live$] = useState(createLiveStore);
+  // Map errors (no WebGL) are shown by LandMap itself, on the map.
+  const [, setMapStatus] = useState<{ state: "loading" | "ready" | "error"; message?: string }>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [confirm, setConfirm] = useState<null | { title: string; body: React.ReactNode; label: string; run: () => Promise<void> }>(null);
   const [importState, setImportState] = useState<null | { result: ImportResult; fileName: string }>(null);
   const [isFullscreen, setFullscreen] = useState(false);
+  const reducedMotion = useApp((s) => s.reducedMotion);
+  const persistAsked = useRef(false);
+
+  // Mirrors of state for callbacks fired by the map (it reads callbacks through a ref, but the
+  // values they compare against must be current at call time).
+  const panelRef = useRef(panel);
+  const savingBoundary = useRef(false);
+  useEffect(() => {
+    panelRef.current = panel;
+  }, [panel]);
 
   const selectedId = panel.kind === "details" || panel.kind === "edit-details" || panel.kind === "edit-boundary" ? panel.id : null;
   const editingId = panel.kind === "edit-boundary" ? panel.id : null;
@@ -161,6 +210,14 @@ export function MyLandWorkspace() {
   const mapFields = useMemo(() => fields.map((f) => ({ id: f.id, name: f.name, geometry: f.boundary.geometry, landClass: f.landClass })), [fields]);
 
   /* ── map callbacks ── */
+  const onModeChange = useCallback((m: DrawMode) => {
+    setMode(m);
+    // The map can leave edit mode on its own (Escape, or editing failed to start). Bring the
+    // panel back to the field instead of leaving it stuck in "editing".
+    const p = panelRef.current;
+    if (m === "idle" && p.kind === "edit-boundary" && !savingBoundary.current) setPanel({ kind: "details", id: p.id });
+  }, []);
+
   const onDrawFinish = useCallback((g: PolygonGeometry) => {
     const v = validateBoundary(g);
     setDraft({ geometry: v.ok && v.geometry ? v.geometry : g, issues: v.issues });
@@ -184,6 +241,7 @@ export function MyLandWorkspace() {
 
   /* ── actions ── */
   const startDraw = () => {
+    map.current?.setMarker(null);
     setPanel({ kind: "none" });
     setDraft(null);
     setSheetOpen(false);
@@ -204,13 +262,23 @@ export function MyLandWorkspace() {
     if (mode !== "idle") return;
     setPanel({ kind: "details", id: f.id });
     setSheetOpen(true);
-    focusField(f);
+    // Fit after the right panel has opened and its padding reached the map, so the field is
+    // framed inside the visible area.
+    requestAnimationFrame(() => requestAnimationFrame(() => focusField(f)));
   };
 
-  const ensureFarm = async (v: FieldFormValues): Promise<string> => {
-    if (v.farmId !== NEW_FARM) return v.farmId;
+  /** Returns the farm id, and whether the farm was created now (so a failed save can remove it). */
+  const ensureFarm = async (v: FieldFormValues): Promise<{ farmId: string; created: boolean }> => {
+    if (v.farmId !== NEW_FARM) return { farmId: v.farmId, created: false };
     const farm = await actions.createFarm(v.newFarmName || "My farm");
-    return farm.id;
+    return { farmId: farm.id, created: true };
+  };
+
+  /** Ask the browser once, after the first save (a user action), not to evict local data. */
+  const askPersistence = () => {
+    if (persistAsked.current || !land.persistent) return;
+    persistAsked.current = true;
+    void requestPersistentStorage();
   };
 
   const saveNew = async (v: FieldFormValues) => {
@@ -218,17 +286,25 @@ export function MyLandWorkspace() {
     setBusy(true);
     setFormError(null);
     try {
-      const farmId = await ensureFarm(v);
-      const field = await actions.createField({
-        farmId,
-        name: v.name,
-        landClass: v.landClass,
-        crop: v.crop,
-        plantingDate: v.plantingDate || null,
-        irrigation: v.irrigation,
-        notes: v.notes,
-        boundary: { geometry: draft.geometry, crs: "EPSG:4326", source: "drawn" },
-      });
+      const { farmId, created } = await ensureFarm(v);
+      let field: Field;
+      try {
+        field = await actions.createField({
+          farmId,
+          name: v.name,
+          landClass: v.landClass,
+          crop: v.crop as CropType,
+          plantingDate: v.plantingDate || null,
+          irrigation: v.irrigation,
+          notes: v.notes,
+          boundary: { geometry: draft.geometry, crs: "EPSG:4326", source: "drawn" },
+        });
+      } catch (e) {
+        // Don't leave an empty farm behind (a retry would create another one).
+        if (created) await actions.deleteFarm(farmId).catch(() => undefined);
+        throw e;
+      }
+      askPersistence();
       map.current?.deleteDraft();
       setDraft(null);
       setPanel({ kind: "details", id: field.id });
@@ -244,8 +320,13 @@ export function MyLandWorkspace() {
     setBusy(true);
     setFormError(null);
     try {
-      const farmId = await ensureFarm(v);
-      await actions.updateField(id, { farmId, name: v.name, landClass: v.landClass, crop: v.crop, plantingDate: v.plantingDate || null, irrigation: v.irrigation, notes: v.notes });
+      const { farmId, created } = await ensureFarm(v);
+      try {
+        await actions.updateField(id, { farmId, name: v.name, landClass: v.landClass, crop: v.crop as CropType, plantingDate: v.plantingDate || null, irrigation: v.irrigation, notes: v.notes });
+      } catch (e) {
+        if (created) await actions.deleteFarm(farmId).catch(() => undefined);
+        throw e;
+      }
       setPanel({ kind: "details", id });
       toast("Changes saved");
     } catch (e) {
@@ -263,35 +344,51 @@ export function MyLandWorkspace() {
     requestAnimationFrame(() => map.current?.startEditing(f.id));
   };
 
+  // Editing could not start (e.g. map not ready): don't leave the panel stuck in "editing".
+  useEffect(() => {
+    if (panel.kind !== "edit-boundary" || mode === "editing") return;
+    const t = setTimeout(() => {
+      const p = panelRef.current;
+      if (p.kind === "edit-boundary" && !savingBoundary.current) {
+        setPanel({ kind: "details", id: p.id });
+        toast("Boundary editing could not start. Try again once the map has loaded.", "warn");
+      }
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [panel.kind, mode, toast]);
+
   const liveIssues = useMemo(() => (live.g && (mode === "editing") ? validateBoundary(live.g).issues : []), [live.g, mode]);
 
   const saveBoundary = async () => {
     if (panel.kind !== "edit-boundary") return;
-    if (live.g) {
-      const v = validateBoundary(live.g);
-      if (!v.ok) {
-        toast(v.issues[0]?.message ?? "This boundary is not valid.", "warn");
-        return;
-      }
-    }
-    const g = map.current?.finishEditing() ?? null;
-    if (!g) {
-      setPanel({ kind: "details", id: panel.id });
+    const id = panel.id;
+    const field = fields.find((f) => f.id === id);
+    // No change yet: just leave edit mode.
+    if (!live.g || !field) {
+      map.current?.cancel();
+      setPanel({ kind: "details", id });
       return;
     }
-    const v = validateBoundary(g);
+    const v = validateBoundary(live.g);
     if (!v.ok || !v.geometry) {
-      toast(v.issues[0]?.message ?? "This boundary is not valid. The saved boundary was kept.", "warn");
-      setPanel({ kind: "details", id: panel.id });
+      toast(v.issues[0]?.message ?? "This boundary is not valid.", "warn");
       return;
     }
+    // Save first; only leave edit mode once the new boundary is stored, so a failed save keeps
+    // the user's edits on the map.
+    savingBoundary.current = true;
+    setBusy(true);
     try {
-      await actions.updateField(panel.id, { boundary: { geometry: v.geometry, crs: "EPSG:4326", source: fields.find((f) => f.id === panel.id)?.boundary.source ?? "drawn" } });
+      await actions.updateField(id, { boundary: { geometry: v.geometry, crs: "EPSG:4326", source: field.boundary.source } });
+      map.current?.finishEditing();
+      setPanel({ kind: "details", id });
       toast("Boundary updated");
     } catch (e) {
-      toast(errorMessage(e), "error");
+      toast(`${errorMessage(e)} Your edits are still on the map.`, "error");
+    } finally {
+      savingBoundary.current = false;
+      setBusy(false);
     }
-    setPanel({ kind: "details", id: panel.id });
   };
 
   const editDraftBoundary = () => {
@@ -361,6 +458,10 @@ export function MyLandWorkspace() {
   };
 
   const onImportFile = async (file: File) => {
+    if (file.size > IMPORT_MAX_BYTES) {
+      toast(`${file.name} is ${(file.size / 1048576).toFixed(1)} MB. The limit is ${IMPORT_MAX_BYTES / 1048576} MB.`, "error");
+      return;
+    }
     try {
       const text = await file.text();
       const result = parseGeoJsonImport(text, { validate: validateBoundary });
@@ -373,13 +474,15 @@ export function MyLandWorkspace() {
   const runImport = async (farmChoice: string, newFarmName: string) => {
     if (!importState) return;
     setBusy(true);
+    const createdIds: string[] = [];
+    let newFarmId: string | null = null;
     try {
-      const farmId = farmChoice === NEW_FARM ? (await actions.createFarm(newFarmName || "Imported fields")).id : farmChoice;
-      let n = 0;
+      if (farmChoice === NEW_FARM) newFarmId = (await actions.createFarm(newFarmName || "Imported fields")).id;
+      const farmId = newFarmId ?? farmChoice;
       const bbox: [number, number, number, number] = [180, 90, -180, -90];
       for (const [i, c] of importState.result.candidates.entries()) {
         const p = c.properties;
-        await actions.createField({
+        const field = await actions.createField({
           farmId,
           name: c.name?.trim() || `Imported field ${i + 1}`,
           landClass: p.landClass ?? "agricultural_field",
@@ -389,18 +492,24 @@ export function MyLandWorkspace() {
           notes: p.notes ?? "",
           boundary: { geometry: c.geometry, crs: "EPSG:4326", source: "imported" },
         });
+        createdIds.push(field.id);
         const m = measurePolygon(c.geometry);
         bbox[0] = Math.min(bbox[0], m.bbox[0]);
         bbox[1] = Math.min(bbox[1], m.bbox[1]);
         bbox[2] = Math.max(bbox[2], m.bbox[2]);
         bbox[3] = Math.max(bbox[3], m.bbox[3]);
-        n++;
       }
+      const n = createdIds.length;
       setImportState(null);
+      askPersistence();
       if (n) map.current?.fitBbox(bbox);
       toast(`Imported ${n === 1 ? "1 field" : `${n} fields`}`);
     } catch (e) {
-      toast(errorMessage(e), "error");
+      // All or nothing: remove what this import already wrote, so pressing Import again
+      // cannot create duplicates.
+      if (newFarmId) await actions.deleteFarm(newFarmId).catch(() => undefined);
+      else for (const id of createdIds) await actions.deleteField(id).catch(() => undefined);
+      toast(`Import failed, nothing was added. ${errorMessage(e)}`, "error");
     } finally {
       setBusy(false);
     }
@@ -465,6 +574,7 @@ export function MyLandWorkspace() {
             <Label className="text-agri">Drawing a field</Label>
             <p className="t-body mt-2 text-[13px]">{desktop ? "Click on the map to place each corner of the field. Click the first point, double-click, or press Enter to finish." : "Tap each corner of the field. Tap the first point or press Finish."}</p>
           </div>
+          <p className="text-[11.5px] leading-relaxed text-faint">A point that would make the edges cross is ignored. Undo removes the last point.</p>
           <AreaHeadline m={liveMeasure.m} label="Live area" pending={liveMeasure.lineM !== null ? `Edge length so far: ${Math.round(liveMeasure.lineM).toLocaleString("en-US")} m` : "Place at least three points."} />
           {liveMeasure.m && <MeasureTable m={liveMeasure.m} coords={false} />}
         </section>
@@ -492,7 +602,8 @@ export function MyLandWorkspace() {
               </>
             )}
           </div>
-          {!editingDraft && (
+          {/* kept mounted while the boundary is adjusted, so typed details are not lost */}
+          <div hidden={editingDraft}>
             <FieldForm
               key="register"
               initial={emptyForm(farms, fields.length)}
@@ -501,10 +612,10 @@ export function MyLandWorkspace() {
               onCancel={cancelAll}
               submitLabel="Save field"
               busy={busy}
-              disabled={!!draft.issues.length}
+              disabled={!!draft.issues.length || editingDraft}
               error={formError}
             />
-          )}
+          </div>
         </section>
       );
     }
@@ -519,11 +630,12 @@ export function MyLandWorkspace() {
           issues={panel.kind === "edit-boundary" ? liveIssues : []}
           onClose={() => setPanel({ kind: "none" })}
           onZoom={() => focusField(selected)}
-          onEditDetails={() => { setFormError(null); setPanel({ kind: "edit-details", id: selected.id }); }}
+          onEditDetails={() => { setFormError(null); setSheetOpen(true); setPanel({ kind: "edit-details", id: selected.id }); }}
           onEditBoundary={() => editBoundary(selected)}
           onSaveBoundary={saveBoundary}
+          busy={busy}
           onCancelBoundary={cancelAll}
-          onExport={() => exportFields([selected], `dala-field-${selected.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "field"}`)}
+          onExport={() => exportFields([selected], exportSlug(selected.name, selected.id))}
           onDelete={() => askDeleteField(selected)}
         />
       );
@@ -550,6 +662,7 @@ export function MyLandWorkspace() {
 
   const toolbar = (mode === "drawing" || mode === "editing") && (
     <DrawToolbar
+      centerLeft={desktop ? `calc(${padding.left}px + (100% - ${padding.left + padding.right}px) / 2)` : "50%"}
       mode={mode}
       desktop={desktop}
       vertices={live.vertices}
@@ -570,208 +683,209 @@ export function MyLandWorkspace() {
   );
 
   return (
-    <div ref={root} className="land-root fixed inset-x-0 bottom-0 top-[var(--nav-h)] flex flex-col bg-ink">
-      <input
-        ref={fileInput}
-        type="file"
-        accept=".geojson,.json,application/geo+json,application/json"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void onImportFile(f);
-          e.target.value = "";
-        }}
-      />
-      <div className="relative min-h-0 flex-1">
-        <div className="absolute inset-0">
-          <LandMap
-            ref={map}
-            fields={mapFields}
-            selectedId={selectedId}
-            editingId={editingId}
-            basemap={basemap}
-            showBoundaries={showBoundaries}
-            showLabels={basemap === "satellite" ? showLabels : true}
-            padding={padding}
-            onSelect={onSelect}
-            onModeChange={setMode}
-            onDraftChange={onDraftChange}
-            onDrawFinish={onDrawFinish}
-            onHistoryChange={setHistory}
-            onPointer={setPointer}
-            onView={setView}
-            onStatus={setMapStatus}
-            onTileError={(b) => toast(b === "satellite" ? "Satellite imagery is not loading. Try the Map layer or check your connection." : "The standard map could not load. Showing satellite instead.", "warn")}
-          />
-        </div>
-
-        {mapStatus.state === "error" && (
-          <div className="absolute inset-x-0 top-1/3 z-10 mx-auto max-w-sm panel ticks bg-surface p-4 text-center text-[13px] text-muted" role="alert">
-            {mapStatus.message ?? "The map could not start."}
-          </div>
-        )}
-
-        {/* desktop: left management panel */}
-        {desktop && (
-          <AnimatePresence initial={false}>
-            {leftOpen ? (
-              <motion.aside
-                key="left"
-                initial={{ x: -24, opacity: 0 }}
-                animate={{ x: 0, opacity: 1 }}
-                exit={{ x: -24, opacity: 0 }}
-                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                className="land-panel absolute bottom-3 left-3 top-3 z-10 flex flex-col"
-                style={{ width: LEFT_W }}
-                aria-label="My Land: farms and fields"
-              >
-                <button type="button" onClick={() => setLeftOpen(false)} className="absolute -right-px top-4 z-10 flex h-8 w-5 translate-x-full items-center justify-center border border-line bg-surface/90 text-muted hover:text-fg" aria-label="Collapse panel">
-                  <ChevronLeft size={13} />
-                </button>
-                {left}
-              </motion.aside>
-            ) : (
-              <motion.button
-                key="left-tab"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                type="button"
-                onClick={() => setLeftOpen(true)}
-                className="land-panel absolute left-3 top-3 z-10 flex h-10 items-center gap-2 px-3 text-[13px]"
-                aria-label="Open My Land panel"
-              >
-                <Sprout size={14} className="text-agri" />My Land<ChevronRight size={13} className="text-muted" />
-              </motion.button>
-            )}
-          </AnimatePresence>
-        )}
-
-        {/* desktop: right contextual panel */}
-        {desktop && (
-          <AnimatePresence>
-            {rightOpen && right && (
-              <motion.aside
-                key="right"
-                initial={{ x: 24, opacity: 0 }}
-                animate={{ x: 0, opacity: 1 }}
-                exit={{ x: 24, opacity: 0 }}
-                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                className="land-panel scroll-y absolute bottom-3 right-3 top-3 z-10 p-4"
-                style={{ width: RIGHT_W }}
-              >
-                {right}
-              </motion.aside>
-            )}
-          </AnimatePresence>
-        )}
-
-        {/* map controls */}
-        <div className="absolute z-10 flex flex-col gap-2 transition-[right] duration-300" style={{ right: desktop && rightOpen && right ? RIGHT_W + GAP * 2 : GAP, top: desktop ? GAP : 64 }}>
-          <div className="land-panel flex flex-col">
-            <IconButton label="Zoom in" onClick={() => map.current?.zoomIn()}><Plus size={15} /></IconButton>
-            <IconButton label="Zoom out" onClick={() => map.current?.zoomOut()}><Minus size={15} /></IconButton>
-            <IconButton label="Reset north" onClick={() => map.current?.resetNorth()}>
-              <Compass size={15} style={{ transform: `rotate(${-(view?.bearing ?? 0) - 45}deg)` }} className="transition-transform" />
-            </IconButton>
-            <IconButton label="Show all of Kyrgyzstan" onClick={() => map.current?.resetView()}><Scan size={15} /></IconButton>
-          </div>
-          <div className="land-panel flex flex-col">
-            <IconButton label="Map layers" onClick={() => setLayersOpen((o) => !o)} active={layersOpen}><Layers size={15} /></IconButton>
-            <IconButton label="Show my location" onClick={locate}><LocateFixed size={15} /></IconButton>
-            <IconButton label={isFullscreen ? "Exit full screen" : "Full screen"} onClick={toggleFullscreen}>{isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconButton>
-          </div>
-          <AnimatePresence>
-            {layersOpen && (
-              <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="land-panel absolute right-[calc(100%+8px)] top-[calc(4*36px+8px)] w-[220px] p-3">
-                <Label>Base map</Label>
-                <div className="seg mt-2 w-full" role="group" aria-label="Base map">
-                  <button type="button" className="flex flex-1 items-center justify-center gap-1.5" aria-pressed={basemap === "satellite"} onClick={() => setBasemap("satellite")}><Satellite size={12} />Satellite</button>
-                  <button type="button" className="flex-1" aria-pressed={basemap === "standard"} onClick={() => setBasemap("standard")}>Map</button>
-                </div>
-                <label className="mt-3 flex items-center justify-between gap-3 text-[12.5px] text-muted">
-                  Oblast boundaries
-                  <input type="checkbox" className="land-check" checked={showBoundaries} onChange={(e) => setShowBoundaries(e.target.checked)} />
-                </label>
-                {basemap === "satellite" && (
-                  <label className="mt-2 flex items-center justify-between gap-3 text-[12.5px] text-muted">
-                    Place labels
-                    <input type="checkbox" className="land-check" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} />
-                  </label>
-                )}
-                <p className="mt-3 border-t border-line pt-2 text-[11px] leading-relaxed text-faint">
-                  Satellite: Sentinel-2 cloudless 2025 mosaic, 10 m pixels. A cloud-free background picture, not today&apos;s image and not a measurement.
-                </p>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {toolbar}
-
-        {/* mobile: bottom sheet */}
-        {!desktop && mode !== "drawing" && (
-          <MobileSheet
-            open={sheetOpen || panel.kind === "register" || panel.kind === "edit-details"}
-            onToggle={() => setSheetOpen((o) => !o)}
-            summary={
-              panel.kind === "none" || !right ? (
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <span className="block text-[15px]">My Land</span>
-                    <span className="t-num block text-[11.5px] text-muted">{fields.length} {fields.length === 1 ? "field" : "fields"} · {formatAreaAuto(total)}</span>
-                  </div>
-                  <ActionButton tone="primary" onClick={startDraw} className="h-11"><Plus size={15} />Add field</ActionButton>
-                </div>
-              ) : (
-                <span className="text-[14px]">{panel.kind === "register" ? "New field" : selected?.name ?? "Field"}</span>
-              )
-            }
-          >
-            {panel.kind === "none" || !right ? left : (
-              <div className="p-4">
-                {right}
-              </div>
-            )}
-          </MobileSheet>
-        )}
-
-        <div className="pointer-events-none absolute bottom-12 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
-          <AnimatePresence>
-            {toasts.map((t) => (
-              <motion.div key={t.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={`land-panel px-3 py-2 text-[12.5px] ${t.tone === "error" ? "text-crit" : t.tone === "warn" ? "text-warn" : "text-fg"}`}>
-                {t.text}
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </div>
-      </div>
-
-      <InfoStrip pointer={pointer} view={view} basemap={basemap} />
-
-      {confirm && (
-        <ConfirmDialog
-          title={confirm.title}
-          body={confirm.body}
-          confirmLabel={confirm.label}
-          busy={busy}
-          onClose={() => setConfirm(null)}
-          onConfirm={async () => {
-            setBusy(true);
-            try {
-              await confirm.run();
-            } catch (e) {
-              toast(errorMessage(e), "error");
-            } finally {
-              setBusy(false);
-              setConfirm(null);
-            }
+    <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
+      <div ref={root} className="land-root fixed inset-x-0 bottom-0 top-[var(--nav-h)] flex flex-col bg-ink">
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".geojson,.json,application/geo+json,application/json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void onImportFile(f);
+            e.target.value = "";
           }}
         />
-      )}
-      {importState && <ImportDialog state={importState} farms={farms} busy={busy} onClose={() => setImportState(null)} onImport={runImport} />}
-    </div>
+        <div className="relative min-h-0 flex-1">
+          <div className="absolute inset-0">
+            <LandMap
+              ref={map}
+              fields={mapFields}
+              selectedId={selectedId}
+              editingId={editingId}
+              basemap={basemap}
+              showBoundaries={showBoundaries}
+              showLabels={basemap === "satellite" ? showLabels : true}
+              padding={padding}
+              onSelect={onSelect}
+              onModeChange={onModeChange}
+              onDraftChange={onDraftChange}
+              onDrawFinish={onDrawFinish}
+              onHistoryChange={setHistory}
+              onPointer={live$.setPointer}
+              onView={live$.setView}
+              onStatus={setMapStatus}
+              onTileError={(b) => toast(b === "satellite" ? "Satellite imagery is not loading. Try the Map layer or check your connection." : "The standard map could not load. Showing satellite instead.", "warn")}
+            />
+          </div>
+
+          {/* desktop: left management panel */}
+          {desktop && (
+            <AnimatePresence initial={false}>
+              {leftOpen ? (
+                <motion.aside
+                  key="left"
+                  initial={{ x: -24, opacity: 0 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={{ x: -24, opacity: 0 }}
+                  transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                  className="land-panel absolute bottom-3 left-3 top-3 z-10 flex flex-col"
+                  style={{ width: LEFT_W }}
+                  aria-label="My Land: farms and fields"
+                >
+                  <button type="button" onClick={() => setLeftOpen(false)} className="absolute -right-px top-4 z-10 flex h-8 w-5 translate-x-full items-center justify-center border border-line bg-surface/90 text-muted hover:text-fg" aria-label="Collapse panel">
+                    <ChevronLeft size={13} />
+                  </button>
+                  {left}
+                </motion.aside>
+              ) : (
+                <motion.button
+                  key="left-tab"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  type="button"
+                  onClick={() => setLeftOpen(true)}
+                  className="land-panel absolute left-3 top-3 z-10 flex h-10 items-center gap-2 px-3 text-[13px]"
+                  aria-label="Open My Land panel"
+                >
+                  <Sprout size={14} className="text-agri" />My Land<ChevronRight size={13} className="text-muted" />
+                </motion.button>
+              )}
+            </AnimatePresence>
+          )}
+
+          {/* desktop: right contextual panel */}
+          {desktop && (
+            <AnimatePresence>
+              {rightOpen && right && (
+                <motion.aside
+                  key="right"
+                  initial={{ x: 24, opacity: 0 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={{ x: 24, opacity: 0 }}
+                  transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                  className="land-panel scroll-y absolute bottom-3 right-3 top-3 z-10 p-4"
+                  style={{ width: RIGHT_W }}
+                >
+                  {right}
+                </motion.aside>
+              )}
+            </AnimatePresence>
+          )}
+
+          {/* map controls */}
+          <div className="absolute z-10 flex flex-col gap-2 transition-[right] duration-300" style={{ right: desktop && rightOpen && right ? RIGHT_W + GAP * 2 : GAP, top: desktop ? GAP : 64 }}>
+            <div className="land-panel flex flex-col">
+              <IconButton label="Zoom in" onClick={() => map.current?.zoomIn()}><Plus size={15} /></IconButton>
+              <IconButton label="Zoom out" onClick={() => map.current?.zoomOut()}><Minus size={15} /></IconButton>
+              <IconButton label="Reset north" onClick={() => map.current?.resetNorth()}>
+                <LiveCompass store={live$} />
+              </IconButton>
+              <IconButton label="Show all of Kyrgyzstan" onClick={() => map.current?.resetView()}><Scan size={15} /></IconButton>
+            </div>
+            <div className="land-panel flex flex-col">
+              <IconButton label="Map layers" onClick={() => setLayersOpen((o) => !o)} expanded={layersOpen}><Layers size={15} /></IconButton>
+              <IconButton label="Show my location" onClick={locate}><LocateFixed size={15} /></IconButton>
+              <IconButton label={isFullscreen ? "Exit full screen" : "Full screen"} onClick={toggleFullscreen}>{isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconButton>
+            </div>
+            <AnimatePresence>
+              {layersOpen && (
+                <motion.div role="group" aria-label="Map layers" onKeyDown={(e) => e.key === "Escape" && setLayersOpen(false)} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="land-panel absolute right-[calc(100%+8px)] top-[calc(4*36px+8px)] w-[220px] p-3">
+                  <Label>Base map</Label>
+                  <div className="seg mt-2 w-full" role="group" aria-label="Base map">
+                    <button type="button" className="flex flex-1 items-center justify-center gap-1.5" aria-pressed={basemap === "satellite"} onClick={() => setBasemap("satellite")}><Satellite size={12} />Satellite</button>
+                    <button type="button" className="flex-1" aria-pressed={basemap === "standard"} onClick={() => setBasemap("standard")}>Map</button>
+                  </div>
+                  <label className="mt-3 flex items-center justify-between gap-3 text-[12.5px] text-muted">
+                    Oblast boundaries
+                    <input type="checkbox" className="land-check" checked={showBoundaries} onChange={(e) => setShowBoundaries(e.target.checked)} />
+                  </label>
+                  {basemap === "satellite" && (
+                    <label className="mt-2 flex items-center justify-between gap-3 text-[12.5px] text-muted">
+                      Place labels
+                      <input type="checkbox" className="land-check" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} />
+                    </label>
+                  )}
+                  <p className="mt-3 border-t border-line pt-2 text-[11px] leading-relaxed text-faint">
+                    Satellite: Sentinel-2 cloudless 2025 mosaic, 10 m pixels. A cloud-free background picture, not today&apos;s image and not a measurement.
+                  </p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {toolbar}
+
+          {/* mobile: bottom sheet */}
+          {!desktop && mode === "idle" && panel.kind !== "edit-boundary" && (
+            <MobileSheet
+              open={sheetOpen}
+              onToggle={() => setSheetOpen((o) => !o)}
+              summary={
+                panel.kind === "none" || !right ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <span className="block text-[15px]">My Land</span>
+                      <span className="t-num block text-[11.5px] text-muted">{fields.length} {fields.length === 1 ? "field" : "fields"} · {formatAreaAuto(total)}</span>
+                    </div>
+                    <ActionButton tone="primary" onClick={startDraw} className="h-11"><Plus size={15} />Add field</ActionButton>
+                  </div>
+                ) : (
+                  <span className="text-[14px]">{panel.kind === "register" ? "New field" : selected?.name ?? "Field"}</span>
+                )
+              }
+            >
+              {panel.kind === "none" || !right ? left : (
+                <div className="p-4">
+                  {right}
+                </div>
+              )}
+            </MobileSheet>
+          )}
+
+          <div className="pointer-events-none absolute bottom-12 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
+            <AnimatePresence>
+              {toasts.map((t) => (
+                <motion.div key={t.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={`land-panel px-3 py-2 text-[12.5px] ${t.tone === "error" ? "text-crit" : t.tone === "warn" ? "text-warn" : "text-fg"}`}>
+                  {t.text}
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        </div>
+
+        <InfoStrip store={live$} basemap={basemap} />
+
+        {confirm && (
+          <ConfirmDialog
+            title={confirm.title}
+            body={confirm.body}
+            confirmLabel={confirm.label}
+            busy={busy}
+            onClose={() => setConfirm(null)}
+            onConfirm={async () => {
+              setBusy(true);
+              try {
+                await confirm.run();
+              } catch (e) {
+                toast(errorMessage(e), "error");
+              } finally {
+                setBusy(false);
+                setConfirm(null);
+              }
+            }}
+          />
+        )}
+        {importState && <ImportDialog state={importState} farms={farms} busy={busy} onClose={() => setImportState(null)} onImport={runImport} />}
+      </div>
+    </MotionConfig>
   );
+}
+
+function LiveCompass({ store }: { store: LiveStore }) {
+  const view = useLiveView(store);
+  return <Compass size={15} style={{ transform: `rotate(${-(view?.bearing ?? 0) - 45}deg)` }} className="transition-transform" />;
 }
 
 /* ───────────────────────── left panel ───────────────────────── */
@@ -915,7 +1029,7 @@ function FarmGroup({ farm, fields, measurements, selectedId, disabled, onOpen, o
 
 /* ───────────────────────── right panel: field details ───────────────────────── */
 
-function FieldDetails({ field, farm, m, editingBoundary, issues, onClose, onZoom, onEditDetails, onEditBoundary, onSaveBoundary, onCancelBoundary, onExport, onDelete }: {
+function FieldDetails({ field, farm, m, editingBoundary, issues, onClose, onZoom, onEditDetails, onEditBoundary, onSaveBoundary, busy, onCancelBoundary, onExport, onDelete }: {
   field: Field;
   farm?: Farm;
   m: FieldMeasurement | null;
@@ -926,6 +1040,7 @@ function FieldDetails({ field, farm, m, editingBoundary, issues, onClose, onZoom
   onEditDetails: () => void;
   onEditBoundary: () => void;
   onSaveBoundary: () => void;
+  busy?: boolean;
   onCancelBoundary: () => void;
   onExport: () => void;
   onDelete: () => void;
@@ -957,7 +1072,7 @@ function FieldDetails({ field, farm, m, editingBoundary, issues, onClose, onZoom
           <p className="t-body text-[12.5px]">Drag a corner to move it. Drag a small midpoint to add a corner. Right-click a corner, or select it and press Delete, to remove it.</p>
           <IssueList issues={issues} />
           <div className="flex gap-2">
-            <ActionButton tone="primary" onClick={onSaveBoundary} disabled={!!issues.length} className="flex-1"><Check size={14} />Save boundary</ActionButton>
+            <ActionButton tone="primary" onClick={onSaveBoundary} disabled={!!issues.length || busy} className="flex-1">{busy ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />}Save boundary</ActionButton>
             <ActionButton tone="ghost" onClick={onCancelBoundary}>Cancel</ActionButton>
           </div>
         </>
@@ -994,7 +1109,8 @@ function FieldDetails({ field, farm, m, editingBoundary, issues, onClose, onZoom
 
 /* ───────────────────────── drawing toolbar ───────────────────────── */
 
-function DrawToolbar({ mode, desktop, vertices, area, canUndo, canRedo, onUndo, onRedo, onFinish, onCancel, onDeleteVertex }: {
+function DrawToolbar({ centerLeft, mode, desktop, vertices, area, canUndo, canRedo, onUndo, onRedo, onFinish, onCancel, onDeleteVertex }: {
+  centerLeft: string;
   mode: DrawMode;
   desktop: boolean;
   vertices: number;
@@ -1014,9 +1130,10 @@ function DrawToolbar({ mode, desktop, vertices, area, canUndo, canRedo, onUndo, 
       animate={{ opacity: 1, y: 0 }}
       role="toolbar"
       aria-label={mode === "drawing" ? "Drawing tools" : "Boundary editing tools"}
-      className={`land-panel absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 p-1 ${desktop ? "top-3" : "bottom-4"}`}
+      style={{ left: centerLeft }}
+      className={`land-panel absolute z-20 flex -translate-x-1/2 items-center gap-1 p-1 ${desktop ? "top-3" : "bottom-14"}`}
     >
-      <span className="hidden px-2 sm:block">
+      <span className="block px-2">
         <span className="t-label block !text-[9.5px] text-agri">{mode === "drawing" ? "Drawing" : "Editing"}</span>
         <span className="t-num block text-[12px]">{area ? formatAreaAuto(area.areaM2) : `${vertices} ${vertices === 1 ? "point" : "points"}`}</span>
       </span>
@@ -1036,6 +1153,17 @@ function DrawToolbar({ mode, desktop, vertices, area, canUndo, canRedo, onUndo, 
 /* ───────────────────────── mobile sheet ───────────────────────── */
 
 function MobileSheet({ open, onToggle, summary, children }: { open: boolean; onToggle: () => void; summary: React.ReactNode; children: React.ReactNode }) {
+  // A tap that finishes a drawing is followed by the browser's compatibility "click" at the same
+  // spot. The sheet opens under the finger at that moment, so that click would land on the handle
+  // and close it again. Ignore handle clicks right after the sheet appears or changes state.
+  const changedAt = useRef(0);
+  useEffect(() => {
+    changedAt.current = performance.now();
+  }, [open]);
+  const toggle = () => {
+    if (performance.now() - changedAt.current < 450) return;
+    onToggle();
+  };
   return (
     <motion.div
       className="land-panel absolute inset-x-0 bottom-0 z-20 flex max-h-[72%] flex-col !border-x-0 !border-b-0"
@@ -1045,7 +1173,7 @@ function MobileSheet({ open, onToggle, summary, children }: { open: boolean; onT
       aria-label="My Land panel"
       role="region"
     >
-      <button type="button" onClick={onToggle} className="flex w-full flex-col items-center pt-2" aria-expanded={open} aria-label={open ? "Collapse panel" : "Expand panel"}>
+      <button type="button" onClick={toggle} className="flex w-full flex-col items-center pt-2" aria-expanded={open} aria-label={open ? "Collapse panel" : "Expand panel"}>
         <span className="h-1 w-10 bg-line-strong" />
         <ChevronUp size={14} className={`mt-1 text-faint transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
@@ -1057,7 +1185,9 @@ function MobileSheet({ open, onToggle, summary, children }: { open: boolean; onT
 
 /* ───────────────────────── bottom strip ───────────────────────── */
 
-function InfoStrip({ pointer, view, basemap }: { pointer: LngLat | null; view: MapView | null; basemap: BasemapId }) {
+function InfoStrip({ store, basemap }: { store: LiveStore; basemap: BasemapId }) {
+  const pointer = useLivePointer(store);
+  const view = useLiveView(store);
   return (
     <div className="flex h-8 shrink-0 items-center gap-4 overflow-hidden border-t border-line bg-ink px-3 font-mono text-[10.5px] tracking-[0.04em] text-faint lg:px-4">
       <span className="t-num min-w-[210px] text-muted" aria-live="off">{pointer ? formatLngLat(pointer, "decimal") : view ? formatLngLat(view.center, "decimal") : "—"}</span>

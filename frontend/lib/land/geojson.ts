@@ -137,7 +137,8 @@ export function downloadText(filename: string, text: string, mime = "application
     a.click();
   } finally {
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    // Revoke later: some browsers cancel a download whose URL is revoked immediately.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 }
 

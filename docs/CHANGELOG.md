@@ -1,0 +1,92 @@
+# Changelog
+
+Append-only. Add new entries at the top; do not rewrite earlier entries (correct them with a new entry).
+Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
+and labelled as such.
+
+---
+
+## 2026-12-18 — Phase 1 "My Land" (branch `feature/my-land`, not merged)
+
+- **Commit:** `8f72ee4` "Add My Land: draw, measure and save farm fields on a satellite map".
+- **Follow-up fixes:** second commit on the branch, "Fix review and QA findings in My Land; add the DALA docs set and export script" (see `git log feature/my-land`). Final e2e run 22/22 PASS.
+- **Status:** IMPLEMENTED, pending owner acceptance. Not deployed.
+
+### Added
+- `/my-land`: a full-screen field-mapping workspace (`frontend/app/my-land/page.tsx`,
+  `frontend/features/my-land/`), a "My Land" item in the main navigation, and an "Analyze a field"
+  entry point on the Water & Agriculture page.
+- Map: MapLibre GL 6 with Terra Draw; EOX Sentinel-2 cloudless 2025 satellite basemap; OpenFreeMap
+  liberty standard map; Natural Earth oblast outlines; optional EOX place-label overlay; optional keyed
+  high-resolution imagery through `NEXT_PUBLIC_LAND_HIRES_*`.
+- Drawing and editing of field boundaries on mouse and touch, with undo/redo and vertex delete.
+- Geodesic measurement on WGS 84 (GeographicLib): area in m², ha, km², acres; perimeter; centroid in an
+  ellipsoidal equal-area projection (`frontend/lib/land/geometry.ts`).
+- Boundary validation (structure, ranges, duplicates, self-intersection, area bounds, vertex limit).
+- Browser-local storage in IndexedDB (`dala-my-land` v1) behind a `LandRepository` interface, with an
+  in-memory fallback (`frontend/lib/land/storage/`).
+- Farm and field management: register, list, details, edit details, edit boundary, delete.
+- GeoJSON (RFC 7946) export (`dala.fields.v1`) and import with per-feature rejection reasons.
+- Place search (Nominatim, on submit, throttled) and local coordinate parsing.
+- Phase 2 interfaces only: `SatelliteObservation`, `VegetationIndex`, `ObservationQuality`,
+  `FieldAnalysisService`.
+- Tests: vitest suites (161 at `8f72ee4`, 163 after fixes), pyproj fixture generator
+  (`tools/land/make_geodesic_fixtures.py`), Playwright end-to-end script `frontend/e2e/my-land.e2e.mjs`.
+- Dependencies: maplibre-gl 6.22.0, terra-draw 1.41.0, terra-draw-maplibre-gl-adapter 1.5.0,
+  geographiclib-geodesic 2.2.0, idb 8.0.4; dev: vitest 4.1.12, fake-indexeddb 6.2.9, @turf/area and
+  @turf/length 7.5.1.
+- Documentation: `docs/HANDOFF.md`, `PROJECT_CONTEXT.md`, `DEVELOPMENT_STATUS.md`, `ROADMAP.md`,
+  `DECISIONS.md`, `API_REFERENCE.md`, `DATA_SOURCES.md`, `MATHEMATICS.md`, `TESTING.md`,
+  `KNOWN_ISSUES.md`, this changelog, `docs/reports/`; `docs/ARCHITECTURE.md` rewritten (v2 content
+  preserved in its §14); `scripts/export_project_context.py`; `.gitignore` ignores `exports/`.
+
+### Fixed (working tree, after QA and independent review)
+- QA-1: overlay panels, toolbar and mobile sheet were not positioned (CSS layer order).
+- QA-2: "Show all of Kyrgyzstan" after a search was mis-framed (panel padding now set once on the MapLibre transform; camera calls add only their own margin).
+- Dialog focus trap and stable focus; mobile nav `aria-current`; layers button `aria-expanded`.
+- Mobile sheet no longer covers the editing toolbar.
+- Panel returns to details if editing ends on the map side or does not start.
+- Boundary save writes before ending the edit; edits survive a failed save.
+- Compensating rollback for new-farm saves and imports.
+- Registration form kept while adjusting the draft boundary.
+- Import size check before reading; 5,000-vertex limit.
+- Pointer/view updates no longer re-render the whole workspace.
+- Persistent-storage request after the first save; Motion follows the reduced-motion setting.
+- Privacy copy, required crop choice, EOX licence link, verified labels overlay URL, centred toolbar,
+  single WebGL error message, delayed object-URL revoke, filename fallback for non-Latin names,
+  crossing-point explanation, single coordinate parser, removal of `@turf/kinks`,
+  `vitest.config.mts`.
+
+### Known open issues
+See `docs/KNOWN_ISSUES.md` §1.
+
+---
+
+## Earlier milestones (reconstructed from `git log main`)
+
+### 2026-12-18 — Version 2: Next.js + FastAPI (PR #7, merge `1c04758`)
+- `d11a443` Add FastAPI backend that serves the existing analysis with source metadata.
+- `31d264b` Rebuild the interface as a Next.js app with a 3D terrain story and animated dashboard views.
+
+### 2026-12-18 — Visual refresh (PR #6, merge `ae0e9f8`)
+- `1d1f5ba` Calmer, more consistent visual design.
+- `32c0bdd` Scroll effects and a reading-progress bar.
+- `7509243` Home page opens with a scroll-driven valley scene.
+
+### 2026-12-18 — Restructure (PR #5, merge `3d383d4`)
+- `9b85a65` Reorganise the dashboard into four pages with plain-language copy.
+- `67db5cf` Start forecasts from the current month instead of the last data year.
+- `4f4ccb0` Reword the year-over-year summary.
+
+### 2026-12-18 — Water & Agriculture section (PR #4, merge `f519367`)
+- `01cf75f` Naryn river flow and irrigation seasons.
+
+### 2026-11-24 — Maintenance pass (PR #3, merge `84c8d67`) and cleanup
+- Validation of regional CSV columns, PDF metadata and smoke test, unit tests for monthly
+  disaggregation and forecasting, shared Security Index component maths, policy-threshold-driven gauge
+  bands, fixed source URLs; `3b519a8` removed internal working notes.
+
+### 2026-06-21 to 2026-06-23 — Original Streamlit dashboard
+- `57de0e5` Initial commit (2026-06-21); uploads of the app, data and `docs/MINISTRY_ONE_PAGER.md`;
+  `e8d1891` ministry decision-support layer; `e1a3401` dashboard definitions and policy tests;
+  PDF download and summary; `b502479` "energy dashboard"; `284c316` real data; README updates.

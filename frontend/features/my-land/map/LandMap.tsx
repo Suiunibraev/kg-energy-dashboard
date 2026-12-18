@@ -3,7 +3,7 @@
 /**
  * LandMap — the My Land field-boundary map (MapLibre GL + Terra Draw).
  *
- * Architecture (details in /tmp/agent-notes/geospatial.md):
+ * Architecture (details in docs/ARCHITECTURE.md, "My Land"):
  *  - One style that we own. Basemaps are swappable groups of sources/layers inside it
  *    (EOX Sentinel-2 raster, or the OpenFreeMap "liberty" style merged in on first use with
  *    `std-` prefixed ids). `map.setStyle()` is never called, so Terra Draw and field layers persist.
@@ -324,8 +324,6 @@ class LandMapController {
       this.map = new MlMap({
         container,
         style: this.baseStyle(),
-        bounds: KG_BBOX,
-        fitBoundsOptions: { padding: this.paddingPlus(24) },
         minZoom: 2,
         maxZoom: 19,
         maxPitch: 0,
@@ -343,6 +341,14 @@ class LandMapController {
     }
 
     const map = this.map;
+    map.setPadding(this.props().padding ?? DEFAULT_PADDING);
+    map.fitBounds(
+      [
+        [KG_BBOX[0], KG_BBOX[1]],
+        [KG_BBOX[2], KG_BBOX[3]],
+      ],
+      { padding: this.extraPadding(24), animate: false },
+    );
     map.touchZoomRotate.enableRotation();
     map.addControl(new AttributionControl({}), "bottom-right");
     map.addControl(new ScaleControl({ unit: "metric", maxWidth: 110 }), "bottom-left");
@@ -399,10 +405,32 @@ class LandMapController {
     this.props().onStatus({ state: "error", message });
   }
 
-  private paddingPlus(extra: number | Padding = 0): Padding {
-    const base = this.props().padding ?? DEFAULT_PADDING;
-    const e = typeof extra === "number" ? { top: extra, bottom: extra, left: extra, right: extra } : extra;
-    return { top: base.top + e.top, bottom: base.bottom + e.bottom, left: base.left + e.left, right: base.right + e.right };
+  /**
+   * Panel padding (props.padding) lives on the MapLibre transform via setPadding, so getCenter()
+   * is the centre of the visible area and every camera call frames inside it. Camera methods
+   * only pass their own extra margin; MapLibre adds the two (cameraForBoxAndBearing).
+   */
+  private extraPadding(extra: number | Padding = 0): Padding {
+    return typeof extra === "number" ? { top: extra, bottom: extra, left: extra, right: extra } : extra;
+  }
+
+  /** Apply props.padding to the transform (called when panels open or close). */
+  syncPadding() {
+    const map = this.map;
+    if (!map) return;
+    const p = this.props().padding ?? DEFAULT_PADDING;
+    const cur = map.getPadding();
+    if (cur.top === p.top && cur.bottom === p.bottom && cur.left === p.left && cur.right === p.right) return;
+    // Don't interrupt a camera animation (e.g. a fit to a field); apply once it ends.
+    if (map.isMoving()) {
+      map.once("moveend", () => this.syncPadding());
+      return;
+    }
+    // Change the padding without moving the picture: the new padded centre is whatever is
+    // currently drawn at that screen point.
+    const { clientWidth: w, clientHeight: h } = map.getContainer();
+    const center = map.unproject([(w + p.left - p.right) / 2, (h + p.top - p.bottom) / 2]);
+    map.jumpTo({ padding: p, center });
   }
 
   /* ── style ── */
@@ -1197,10 +1225,11 @@ class LandMapController {
   /* ── camera ── */
 
   flyTo(lngLat: LngLat, zoom?: number) {
+    // No padding here: the panel padding is already on the transform (see extraPadding). Passing
+    // it again made later fitBounds calls double it (QA-2: "Show all" after a search).
     this.map?.flyTo({
       center: lngLat,
       zoom: zoom ?? Math.max(this.map.getZoom(), 14),
-      padding: this.paddingPlus(0),
       essential: true,
     });
   }
@@ -1215,7 +1244,7 @@ class LandMapController {
         [w === e ? w - pad : w, s === n ? s - pad : s],
         [w === e ? e + pad : e, s === n ? n + pad : n],
       ],
-      { padding: this.paddingPlus(extra), maxZoom: 18, essential: true },
+      { padding: this.extraPadding(extra), maxZoom: 18, essential: true },
     );
   }
 
@@ -1231,7 +1260,7 @@ class LandMapController {
         [KG_BBOX[0], KG_BBOX[1]],
         [KG_BBOX[2], KG_BBOX[3]],
       ],
-      { padding: this.paddingPlus(24), bearing: 0, essential: true },
+      { padding: this.extraPadding(24), bearing: 0, essential: true },
     );
   }
 
@@ -1319,6 +1348,10 @@ export const LandMap = forwardRef<LandMapHandle, LandMapProps>(function LandMap(
   useEffect(() => {
     ctrlRef.current?.setBoundaries(showBoundaries);
   }, [showBoundaries]);
+  const padKey = props.padding ? `${props.padding.top},${props.padding.right},${props.padding.bottom},${props.padding.left}` : "";
+  useEffect(() => {
+    ctrlRef.current?.syncPadding();
+  }, [padKey]);
 
   useImperativeHandle(
     ref,

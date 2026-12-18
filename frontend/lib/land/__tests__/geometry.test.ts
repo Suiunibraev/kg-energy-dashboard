@@ -431,3 +431,37 @@ describe("validateBoundary", () => {
     }
   });
 });
+
+describe("vertex cap", () => {
+  it("rejects boundaries with more than MAX_FIELD_VERTICES points quickly", async () => {
+    const { MAX_FIELD_VERTICES } = await import("@/lib/land/geometry");
+    const n = MAX_FIELD_VERTICES + 1;
+    const ring: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      const t = (2 * Math.PI * i) / n;
+      ring.push([74.4 + 0.01 * Math.cos(t), 42.8 + 0.01 * Math.sin(t)]);
+    }
+    ring.push(ring[0]);
+    const t0 = performance.now();
+    const r = validateBoundary({ type: "Polygon", coordinates: [ring] });
+    expect(r.ok).toBe(false);
+    expect(r.issues[0].code).toBe("too_large");
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+
+  it("accepts a 5,000-point circle and finishes in reasonable time", async () => {
+    const { MAX_FIELD_VERTICES } = await import("@/lib/land/geometry");
+    const n = MAX_FIELD_VERTICES;
+    const ring: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      const t = (2 * Math.PI * i) / n;
+      ring.push([74.4 + 0.01 * Math.cos(t), 42.8 + 0.01 * Math.sin(t)]);
+    }
+    ring.push(ring[0]);
+    const t0 = performance.now();
+    const r = validateBoundary({ type: "Polygon", coordinates: [ring] });
+    const ms = performance.now() - t0;
+    expect(r.ok).toBe(true);
+    console.info(`validateBoundary on ${n} vertices: ${ms.toFixed(0)} ms`);
+  });
+});

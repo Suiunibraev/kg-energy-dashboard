@@ -22,7 +22,7 @@ import { NOMINATIM_ATTRIBUTION_TEXT, searchPlaces, SearchError, type PlaceResult
 
 /* ───────────────────────── small building blocks ───────────────────────── */
 
-export function IconButton({ label, onClick, children, disabled, active, className = "", size = "md" }: { label: string; onClick?: () => void; children: React.ReactNode; disabled?: boolean; active?: boolean; className?: string; size?: "md" | "lg" }) {
+export function IconButton({ label, onClick, children, disabled, active, expanded, className = "", size = "md" }: { label: string; onClick?: () => void; children: React.ReactNode; disabled?: boolean; active?: boolean; expanded?: boolean; className?: string; size?: "md" | "lg" }) {
   return (
     <button
       type="button"
@@ -31,7 +31,8 @@ export function IconButton({ label, onClick, children, disabled, active, classNa
       aria-label={label}
       title={label}
       aria-pressed={active}
-      className={`land-ctl ${size === "lg" ? "h-11 w-11" : "h-9 w-9"} flex items-center justify-center ${active ? "text-agri" : "text-muted hover:text-fg"} disabled:cursor-not-allowed disabled:opacity-35 ${className}`}
+      aria-expanded={expanded}
+      className={`land-ctl ${size === "lg" ? "h-11 w-11" : "h-9 w-9"} flex items-center justify-center ${active || expanded ? "text-agri" : "text-muted hover:text-fg"} disabled:cursor-not-allowed disabled:opacity-35 ${className}`}
     >
       {children}
     </button>
@@ -52,19 +53,38 @@ export function ActionButton({ children, onClick, tone = "default", disabled, ty
   );
 }
 
-/** Accessible modal dialog: focus moves inside, Escape closes, focus returns afterwards. */
+/** Accessible modal dialog: focus moves inside once, Tab stays inside, Escape closes, focus returns. */
 export function Dialog({ title, children, onClose, labelledBy }: { title: string; children: React.ReactNode; onClose: () => void; labelledBy?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const autoId = useId();
   const id = labelledBy ?? autoId;
+  // Parents pass a new onClose on every render; keep the latest in a ref so the effect below
+  // runs once per opening (otherwise focus would jump back to the first control on re-render).
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    const first = ref.current?.querySelector<HTMLElement>("[data-autofocus], button, input, select, textarea");
-    first?.focus();
+    const focusables = () =>
+      Array.from(ref.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]") ?? []);
+    (ref.current?.querySelector<HTMLElement>("[data-autofocus]") ?? focusables()[0])?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
+      } else if (e.key === "Tab") {
+        const els = focusables();
+        if (!els.length) return;
+        const first = els[0];
+        const last = els[els.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     document.addEventListener("keydown", onKey, true);
@@ -72,7 +92,7 @@ export function Dialog({ title, children, onClose, labelledBy }: { title: string
       document.removeEventListener("keydown", onKey, true);
       prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/70 backdrop-blur-sm sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} className="panel ticks w-full max-w-[460px] bg-surface p-5 land-pop">
@@ -160,7 +180,8 @@ export interface FieldFormValues {
   newFarmName: string;
   name: string;
   landClass: LandClass;
-  crop: CropType;
+  /** "" until the user picks one: no crop is assumed. */
+  crop: CropType | "";
   plantingDate: string;
   irrigation: IrrigationMethod;
   notes: string;
@@ -172,7 +193,7 @@ export function emptyForm(farms: Farm[], fieldCount: number): FieldFormValues {
     newFarmName: farms.length ? "" : "My farm",
     name: `Field ${fieldCount + 1}`,
     landClass: "agricultural_field",
-    crop: "wheat",
+    crop: "",
     plantingDate: "",
     irrigation: "unknown",
     notes: "",
@@ -226,7 +247,7 @@ export function FieldForm({ initial, farms, onSubmit, onCancel, submitLabel, bus
           <Select id={`${id}-class`} value={v.landClass} onChange={(x) => set("landClass", x as LandClass)} options={LAND_CLASSES.map((c) => [c, LAND_CLASS_LABEL[c]])} />
         </Row>
         <Row label="Crop" htmlFor={`${id}-crop`}>
-          <Select id={`${id}-crop`} value={v.crop} onChange={(x) => set("crop", x as CropType)} options={CROP_TYPES.map((c) => [c, CROP_LABEL[c]])} />
+          <Select id={`${id}-crop`} value={v.crop} required placeholder="Choose crop" onChange={(x) => set("crop", x as CropType)} options={CROP_TYPES.map((c) => [c, CROP_LABEL[c]])} />
         </Row>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -249,10 +270,15 @@ export function FieldForm({ initial, farms, onSubmit, onCancel, submitLabel, bus
   );
 }
 
-function Select({ id, value, onChange, options }: { id: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
+function Select({ id, value, onChange, options, required, placeholder }: { id: string; value: string; onChange: (v: string) => void; options: [string, string][]; required?: boolean; placeholder?: string }) {
   return (
     <div className="relative">
-      <select id={id} className="land-input appearance-none pr-8" value={value} onChange={(e) => onChange(e.target.value)}>
+      <select id={id} className="land-input appearance-none pr-8" value={value} required={required} onChange={(e) => onChange(e.target.value)}>
+        {placeholder && (
+          <option value="" disabled>
+            {placeholder}
+          </option>
+        )}
         {options.map(([k, l]) => (
           <option key={k} value={k}>{l}</option>
         ))}
@@ -351,7 +377,7 @@ export function DeviceNotice({ persistent }: { persistent: boolean }) {
   return persistent ? (
     <p className="flex gap-2 text-[11.5px] leading-relaxed text-faint">
       <Info size={13} className="mt-0.5 shrink-0" />
-      <span>Fields are saved only in this browser on this device. Nothing is uploaded. Export GeoJSON to keep a copy.</span>
+      <span>Field boundaries and details are saved only in this browser on this device and are never uploaded. Export GeoJSON to keep a copy. Map imagery and place search come from outside services, which see the area you view and the words you search.</span>
     </p>
   ) : (
     <p role="alert" className="flex gap-2 border border-warn/40 p-2 text-[11.5px] leading-relaxed text-warn">

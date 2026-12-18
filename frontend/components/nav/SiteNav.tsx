@@ -94,7 +94,7 @@ export function SiteNav() {
       {menu && (
         <nav className="border-b border-line bg-ink/95 px-4 pb-4 backdrop-blur-md lg:hidden" aria-label="Main mobile">
           {ITEMS.map((item) => (
-            <Link key={item.id} href={item.href} onClick={go(item)} className={`block border-b border-line py-3 text-[15px] ${active === item.id ? "text-fg" : "text-muted"}`}>
+            <Link key={item.id} href={item.href} onClick={go(item)} className={`block border-b border-line py-3 text-[15px] ${active === item.id ? "text-fg" : "text-muted"}`} aria-current={active === item.id ? "page" : undefined}>
               {item.label}
             </Link>
           ))}

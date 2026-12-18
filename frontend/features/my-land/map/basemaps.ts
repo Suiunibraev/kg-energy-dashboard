@@ -48,7 +48,7 @@ export type Basemap = RasterBasemap | StyleBasemap;
 /* ───────────────────────────── providers ───────────────────────────── */
 
 /**
- * EOX Sentinel-2 cloudless 2025 (Web Mercator). VERIFIED in a real browser (team lead, 2026-12-18):
+ * EOX Sentinel-2 cloudless 2025 (Web Mercator). checked in a real browser on 2026-12-18 (WMTS capabilities + tile fetch):
  * XYZ jpg, 256 px, CORS *, native ~10 m → real data to z14, upsampled above.
  * Licence CC BY-NC-SA 4.0 — NON-COMMERCIAL use only.
  */
@@ -63,11 +63,12 @@ export const EOX_S2_CLOUDLESS: RasterBasemap = {
   attribution:
     '<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless – https://s2maps.eu</a> by ' +
     '<a href="https://eox.at" target="_blank" rel="noopener">EOX IT Services GmbH</a> ' +
-    "(Contains modified Copernicus Sentinel data 2025)",
+    "(Contains modified Copernicus Sentinel data 2025), " +
+    '<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>',
   licence: "CC BY-NC-SA 4.0 (non-commercial)",
   labels: {
-    // UNVERIFIED: layer name `overlay_bright_3857` and the `.png` extension are assumed from the EOX
-    // WMTS naming scheme; not checked from a browser. Off by default (showLabels=false on satellite).
+    // Layer `overlay_bright_3857`, image/png, checked against the EOX WMTS capabilities and a real tile
+    // fetch on 2026-12-18. Off by default (showLabels=false on satellite).
     tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/overlay_bright_3857/default/g/{z}/{y}/{x}.png"],
     tileSize: 256,
     minzoom: 0,
@@ -80,7 +81,7 @@ export const EOX_S2_CLOUDLESS: RasterBasemap = {
 };
 
 /**
- * OpenFreeMap "liberty" vector style. Keyless. URL VERIFIED reachable from a browser by the lead;
+ * OpenFreeMap "liberty" vector style. Keyless. URL checked reachable from a real browser on 2026-12-18;
  * internal source/sprite/glyph URLs are read from the style at runtime.
  */
 export const OPENFREEMAP_LIBERTY: StyleBasemap = {

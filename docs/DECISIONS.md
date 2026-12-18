@@ -1,0 +1,202 @@
+# Decisions
+
+Architecture and product decisions, newest phase last. Each entry records the problem, the
+alternatives, the choice, why, its limits and trade-offs, and how to migrate away from it later.
+
+- Entries V2-xx were made during the version 2 rebuild (PR #7, merged 2026-12-18). They are
+  reconstructed from the earlier `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md` and `docs/GEO_DATA.md`.
+- Entries D-P1-xx were made for Phase 1 "My Land" on branch `feature/my-land` (2026-12-18). Phase 1
+  is IMPLEMENTED and awaiting owner acceptance; it is not merged or deployed.
+
+Decision status values: **Accepted** (in effect), **Accepted, revisit** (in effect with a known
+trigger for review), **Superseded**.
+
+---
+
+## Version 2 decisions (earlier)
+
+### V2-01. One shared analytical core for the API and the legacy app — Accepted
+
+- **Problem:** v2 replaced the Streamlit interface; numbers had to stay identical.
+- **Alternatives:** port the analysis into the backend; keep two copies.
+- **Choice:** both `backend/` (through `backend/app/calculations/`) and `app.py` import `energy_dashboard/`.
+- **Rationale:** one implementation, so API and legacy app cannot drift; parity tests in `backend/tests/test_api.py` check it.
+- **Limitations:** `backend/app/core/config.py` must add the repo root to `sys.path`; the Docker image copies `energy_dashboard/` and `data/`.
+- **Migration:** when the Streamlit app is retired, `energy_dashboard/` can move under `backend/`.
+
+### V2-02. Keep the Streamlit app at the repository root — Accepted, revisit
+
+- **Problem:** the v2 brief suggested moving the legacy app to `/legacy`.
+- **Alternatives:** move it now; delete it.
+- **Choice:** keep `app.py` at the root.
+- **Rationale:** Streamlit Community Cloud runs `app.py` from the root; moving it would break that deployment on merge.
+- **Trade-off:** two user interfaces are maintained in parallel.
+- **Migration:** move or delete once the Next.js deployment is verified and the Streamlit app is retired.
+
+### V2-03. Next.js frontend on Vercel, FastAPI on Render, same-origin rewrite — Accepted
+
+- **Problem:** host a static-heavy frontend and a Python API without CORS complexity.
+- **Choice:** Vercel project with Root Directory `frontend` and `BACKEND_URL`; Render Blueprint (`render.yaml`, free plan); Next.js rewrites `/api/v1/*` to the backend.
+- **Rationale:** the browser stays same-origin; no keys or paid services needed.
+- **Limitations:** Render free instances sleep (first request after idle takes about 30–60 s, per `docs/DEPLOYMENT.md`).
+
+### V2-04. One persistent WebGL canvas that follows page slots — Accepted
+
+- **Problem:** the 3D model should travel between pages and layouts without reloading.
+- **Choice:** `components/stage/StageHost.tsx` renders one fixed canvas for the session; pages place `<StageSlot>` elements.
+- **Limitations:** the host is mounted on every route, including `/my-land` (see D-P1-13 and KNOWN_ISSUES K-04).
+
+### V2-05. Every analytical response carries a `meta` envelope — Accepted
+
+- **Choice:** `sources, units, reporting_period, retrieved_at, method, kind, availability` on every analytical payload; the UI labels every visual (measured, modelled, reported, derived, forecast, illustrative).
+- **Rationale:** the project rule that every number is sourced and labelled.
+
+### V2-06. Geodata preprocessed offline into small static files — Accepted
+
+- **Choice:** `tools/geo/build_geo_assets.py` converts DEM, WorldCover and Natural Earth into about 1.7 MB in `frontend/public/geo/`.
+- **Rationale:** the browser never downloads raw datasets. My Land reuses `vectors.json` for oblast outlines (D-P1-01 context).
+
+---
+
+## Phase 1 decisions (My Land)
+
+### D-P1-01. Satellite basemap: EOX Sentinel-2 cloudless 2025, with an optional keyed high-resolution hook — Accepted, revisit
+
+- **Problem:** farmers find and trace their fields by eye on imagery. Phase 1 must ship without accounts, keys or billing, and drawing on top of the imagery must be allowed.
+- **Alternatives considered:**
+  - **Esri World Imagery** through an ArcGIS Location Platform API key. Sub-metre imagery in many places and a free allowance of about 2 million basemap tiles per month (figure from the geospatial engineer's review of Esri's offer; re-check current terms). Needs an Esri account, a key in the client, and acceptance of Esri terms.
+  - **Mapbox Satellite / MapTiler Satellite.** Good resolution, free tiers, but keys and accounts; MapTiler also requires its logo.
+  - **Google Maps satellite.** Direct tile access is not permitted; the Map Tiles API needs a key and session tokens and its terms restrict overlays and derived data. Rejected.
+  - **EOX Sentinel-2 cloudless.** Keyless, CORS-open, and the same Sentinel-2 source planned for Phase 2 analysis.
+- **Choice:** EOX Sentinel-2 cloudless 2025 as the default "Satellite" basemap. `basemaps.ts` reads `NEXT_PUBLIC_LAND_HIRES_TILES` and `NEXT_PUBLIC_LAND_HIRES_ATTRIBUTION` (optional `NEXT_PUBLIC_LAND_HIRES_MAXZOOM`); when both are set at build time, that XYZ provider replaces EOX. Nothing keyed ships.
+- **Rationale:** no key, no account, no cost; what users trace matches what Phase 2 would analyse.
+- **Limitations:** about 10 m resolution (fields under about 1 ha are hard to see; upsampled above zoom 14); a yearly mosaic, not current imagery; **licence CC BY-NC-SA 4.0 is non-commercial only**.
+- **Trade-offs:** zero cost and zero setup against resolution and commercial freedom.
+- **Migration:** set the `NEXT_PUBLIC_LAND_HIRES_*` variables in Vercel and rebuild (no code change), after accepting the provider's terms. A key in a `NEXT_PUBLIC_` variable is visible to every browser, so use the provider's referrer restrictions. **Revisit before any commercial use** (owner decision, HANDOFF §N).
+
+### D-P1-02. Standard map: OpenFreeMap "liberty" — Accepted
+
+- **Problem:** a street/terrain map is needed for orientation (villages, roads) next to imagery.
+- **Alternatives:** MapTiler/Mapbox/Stadia vector styles (keys); self-hosted OpenMapTiles (infrastructure).
+- **Choice:** OpenFreeMap liberty style, keyless.
+- **Rationale:** no key, no published rate limit, OSM data with proper attribution.
+- **Limitations:** a free community service without an SLA; field labels depend on its glyph endpoint.
+- **Migration:** any MapLibre style URL can replace it in `OPENFREEMAP_LIBERTY` (`basemaps.ts`).
+
+### D-P1-03. One owned MapLibre style with swappable basemap groups — Accepted
+
+- **Problem:** `map.setStyle()` removes Terra Draw's layers and loses in-progress drawings.
+- **Alternatives:** `setStyle` with `transformStyle` carry-over; two map instances.
+- **Choice:** the map keeps one style it owns. Basemaps are groups of sources/layers switched by `visibility`; the liberty style is fetched once and merged in with `std-` prefixed ids below an anchor layer.
+- **Rationale:** drafts, edits and fields survive basemap switches unchanged (tested); later switches need no network request.
+- **Trade-offs:** merging a third-party style is more code than `setStyle`; the merge depends on liberty's structure (sprite, glyphs).
+- **Migration:** a new basemap is a new registry entry in `basemaps.ts`.
+
+### D-P1-04. Terra Draw for drawing and editing — Accepted
+
+- **Problem:** polygon drawing and vertex editing on MapLibre 6, on mouse and touch.
+- **Alternatives:** `@mapbox/mapbox-gl-draw` (built for Mapbox GL JS; used with MapLibre through compatibility workarounds); a custom drawing layer.
+- **Choice:** `terra-draw` 1.41.0 with `terra-draw-maplibre-gl-adapter` 1.5.0.
+- **Rationale:** an adapter made for MapLibre; built-in polygon and select modes, validation hooks (`ValidateNotSelfIntersecting`), mode-level undo/redo, and pointer/touch handling with configurable handle sizes.
+- **Limitations:** Terra Draw's session-level undo deselects on replay, so editing undo/redo is a snapshot stack in `LandMapController`; the drawing-time crossing check can refuse a point in some concave shapes (KNOWN_ISSUES K-09).
+
+### D-P1-05. Geodesic area on the WGS 84 ellipsoid with GeographicLib — Accepted
+
+- **Problem:** field area must be correct to well below the uncertainty of the drawn boundary.
+- **Alternatives:** Turf `@turf/area` (sphere of radius 6 371 008.8 m); planar area in a projected CRS (UTM zone or Web Mercator); planar shoelace on raw degrees (meaningless).
+- **Choice:** `geographiclib-geodesic` 2.2.0, `Geodesic.WGS84.Polygon(false)`, absolute value of the signed area; perimeter as the sum of geodesic distances.
+- **Rationale:** Karney's algorithm is accurate to machine precision on the ellipsoid; Turf differs by −0.17 % at 42.8° N (measured), which is 0.19 ha on a 113 ha field; Web Mercator areas are wrong by a factor of about 1.8 at Kyrgyz latitudes; UTM needs zone handling.
+- **Limitations:** area is on the ellipsoid, not the sloping ground surface (a 10° slope adds about 1.5 %).
+- **Migration:** PostGIS `ST_Area(geography)` (PROPOSED for Phase 5) uses the same algorithm; compare against the same fixtures.
+
+### D-P1-06. Centroid in an ellipsoidal Lambert azimuthal equal-area projection — Accepted
+
+- **Problem:** a centroid on a curved surface is not uniquely defined; it is used for the details panel and label placement.
+- **Alternatives:** arithmetic mean of vertices (biased by vertex density); centroid in lon/lat degrees (distorted); spherical LAEA (not exactly equal-area on the ellipsoid).
+- **Choice:** area-weighted planar centroid in an ellipsoidal LAEA centred on the bounding-box centre (Snyder 1987), projected back.
+- **Rationale:** equal-area, so each part of the field keeps its true weight; matches PROJ to 5e-9° (review).
+- **Limitations:** the centroid of a concave field can lie outside it (map labels then use the middle of the widest chord).
+
+### D-P1-07. Own self-intersection test instead of `@turf/kinks` — Accepted
+
+- **Problem:** invalid (crossing) boundaries must be rejected before saving.
+- **Alternatives:** `@turf/kinks`.
+- **Choice:** `hasSelfIntersection` in `geometry.ts`: proper crossings, a vertex touching a non-adjacent edge, collinear overlaps and fold-back spikes; sweep over edges sorted by minimum longitude.
+- **Rationale:** `@turf/kinks` returns "no intersection" for collinear overlaps (zero denominator) and skips adjacent edges, so it misses spikes. The dependency was removed.
+- **Limitations:** O(n²) worst case; capped by `MAX_FIELD_VERTICES = 5000` (validation of a 5,000-point circle took 14 ms). It runs on raw lon/lat, which is valid at field scale; antimeridian-crossing rings are rejected.
+
+### D-P1-08. Browser-local IndexedDB behind a `LandRepository` interface — Accepted, revisit at Phase 5
+
+- **Problem:** fields must persist across visits, but there are no accounts, and farm boundaries are personal data.
+- **Alternatives:** PostgreSQL/PostGIS behind the FastAPI backend now; `localStorage`; files only (export/import).
+- **Choice:** IndexedDB database `dala-my-land` (via `idb` 8.0.4) behind `LandRepository`; in-memory fallback when IndexedDB is unavailable.
+- **Rationale:** privacy (boundaries never leave the device), no infrastructure, no authentication needed, works offline once loaded; `localStorage` is synchronous and small.
+- **Limitations:** data is per browser and device, with no sync or backup except GeoJSON export; browsers can evict it (Safari after 7 days without a visit); `requestPersistentStorage()` reduces but does not remove that risk.
+- **Trade-offs:** no infrastructure and strong privacy against durability and multi-device use.
+- **Migration:** implement `createHttpRepository()` against the PROPOSED PostGIS schema and REST routes (`docs/ARCHITECTURE.md` §8, `docs/API_REFERENCE.md` §6.2); client-generated UUIDs make a one-time upload idempotent.
+
+### D-P1-09. GeoJSON (RFC 7946) as the interchange format — Accepted
+
+- **Choice:** export a FeatureCollection `dala.fields.v1` (lon/lat WGS 84, no `crs` member, CCW exteriors, derived `area_ha`/`perimeter_m` flagged in a foreign member); import FeatureCollection, Feature, Polygon, MultiPolygon (split) and GeometryCollection, up to 5 MB and 500 features.
+- **Alternatives:** Shapefile, KML, GeoPackage (heavier parsers; possible later).
+- **Rationale:** readable by QGIS and most GIS tools, no dependency needed, matches the internal model.
+- **Limitations:** other CRSs are rejected with an explanation (no reprojection); holes are rejected.
+
+### D-P1-10. Place search: Nominatim on submit, coordinates parsed locally — Accepted, revisit at scale
+
+- **Choice:** `searchPlaces` calls Nominatim only when the user submits, at most 1 request/s per browser, cached and abortable, limited to Kyrgyzstan; anything that parses as a coordinate (`lib/land/coords.ts`, the single parser) is handled locally with no request.
+- **Alternatives:** commercial geocoders (keys); Photon; autocomplete (forbidden by the Nominatim usage policy).
+- **Rationale:** keyless and policy-compliant per user.
+- **Limitations:** the OSMF limit applies to the whole application; at scale a caching proxy or a self-hosted/commercial geocoder is needed (KNOWN_ISSUES K-06).
+
+### D-P1-11. No satellite analysis in Phase 1; interfaces only — Accepted
+
+- **Choice:** `types.ts` defines `SatelliteObservation`, `VegetationIndex`, `ObservationQuality` and `FieldAnalysisService`; nothing implements them. The UI says vegetation analysis is "not available yet" and shows no values.
+- **Rationale:** the project rule against invented or unverified numbers; analysis needs a provider decision and backend compute (Phase 2).
+
+### D-P1-12. `/my-land` as a separate full-screen workspace — Accepted
+
+- **Alternatives:** embed the map in the Water page; a modal.
+- **Choice:** its own route with a full-screen map, side panels on desktop and a bottom sheet on mobile; the Water page links to it ("Analyze a field"); the main nav has a "My Land" item.
+- **Rationale:** drawing needs the whole screen, especially on phones; it keeps MapLibre out of other routes' bundles.
+- **Note:** the review suggested the button label "Map your field" would describe Phase 1 more accurately than "Analyze a field" (not changed).
+
+### D-P1-13. Leave `StageHost` untouched — Accepted, revisit
+
+- **Choice:** the global 3D stage keeps running on `/my-land`.
+- **Rationale:** changing the pre-existing architecture was outside Phase 1 scope and risked regressions on every other page.
+- **Trade-off:** a second WebGL context, three.js download and a rAF loop on `/my-land` (KNOWN_ISSUES K-04).
+- **Migration:** mount the 3D `Scene` only after a slot has existed, or skip `StageHost` on `/my-land`.
+
+### D-P1-14. Vitest for unit tests and a Playwright script for end-to-end checks — Accepted
+
+- **Choice:** `vitest` 4.1.12 (`frontend/vitest.config.mts`, Node environment, `fake-indexeddb` for storage); a plain Node ESM Playwright script `frontend/e2e/my-land.e2e.mjs` that stubs external providers.
+- **Rationale:** fast, ESM-native tests for pure modules; the e2e script runs against a production build without network access.
+- **Limitations:** vitest 4 was installed with `--legacy-peer-deps`, and `npm install` without the lockfile crashes npm 10 (KNOWN_ISSUES K-12); CI does not run vitest or the e2e script yet; the e2e script depends on a Playwright install outside `package.json`.
+
+### D-P1-15. MapLibre worker URL via `new URL(..., import.meta.url)` — Accepted
+
+- **Problem:** MapLibre 6 is ESM-only and loads its worker relative to its own module, which fails under Turbopack ("Worker failed to load").
+- **Choice:** `setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href)` at the top of `LandMap.tsx`.
+- **Rationale:** Turbopack treats it as an asset reference and emits a same-origin, self-contained worker file (verified in the production build by the reviewer).
+- **Limitations:** if an `assetPrefix` or CDN on another origin is added, module-worker CORS must be rechecked.
+
+### D-P1-16. Branch name `feature/my-land` — Accepted
+
+- **Choice:** the owner asked for branch names without "claude"; the Phase 1 branch is `feature/my-land`.
+
+### D-P1-17. Compensating rollback instead of one IndexedDB transaction for multi-step writes — Accepted, revisit
+
+- **Problem (review finding 4):** saving a field with a new farm, and importing many fields, are several writes; a failure part-way left orphans and caused duplicates on retry.
+- **Alternatives:** a repository method that writes a farm and its fields in one `readwrite` transaction.
+- **Choice:** the workspace deletes what it already wrote when a later step fails (a new farm, or the fields created by this import).
+- **Rationale:** no change to the `LandRepository` contract late in the phase.
+- **Limitations:** not atomic: a crash between the write and the rollback can still leave an orphan; each imported field triggers a list reload.
+- **Migration:** add `createFields(farm, drafts[])` to `LandRepository` with a single transaction (and one reload).
+
+### D-P1-18. Limit boundary complexity to 5,000 vertices and imports to 5 MB / 500 features — Accepted
+
+- **Problem (review finding 6):** a valid 20,002-vertex polygon took 29.7 s to validate on the main thread; the file was read before the size check.
+- **Choice:** `MAX_FIELD_VERTICES = 5000` (`too_large`), `IMPORT_MAX_BYTES` = 5 MB checked on `file.size` before reading, `IMPORT_MAX_FEATURES = 500`.
+- **Rationale:** real field outlines have tens to a few thousand corners.
+- **Migration:** move import parsing to a Web Worker if larger files are needed.

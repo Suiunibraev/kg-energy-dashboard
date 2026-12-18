@@ -28,6 +28,8 @@ export const MIN_FIELD_AREA_M2 = 1;
 export const MAX_FIELD_AREA_M2 = 10_000 * 1e6;
 /** Coordinates are rounded to this many decimal places (1e-8° ≈ 1.1 mm of latitude). */
 export const COORDINATE_DECIMALS = 8;
+/** Most corners accepted for one field boundary (keeps the O(n²) intersection test fast). */
+export const MAX_FIELD_VERTICES = 5000;
 
 /* ─────────────────────────────── helpers ─────────────────────────────── */
 
@@ -390,6 +392,15 @@ export function validateBoundary(input: unknown): ValidationResult {
     return fail({
       code: "too_few_vertices",
       message: `A field boundary needs at least 3 distinct points; this one has ${distinct.size}.`,
+    });
+  }
+
+  // Cap complexity: the self-intersection test is O(n²). Real field outlines have tens to a few
+  // hundred corners; GPS-traced ones can have a few thousand.
+  if (pts.length > MAX_FIELD_VERTICES) {
+    return fail({
+      code: "too_large",
+      message: `The boundary has ${pts.length.toLocaleString("en-US")} points; at most ${MAX_FIELD_VERTICES.toLocaleString("en-US")} are supported. Simplify the outline and try again.`,
     });
   }
 
