@@ -480,7 +480,7 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
       {states.recorded
         ? <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} />
         : <p className="text-[12px] text-faint">No irrigation amount is suggested while today&apos;s soil water is unknown. Measure soil moisture or enter the date of the last full watering to get one.</p>}
-      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">Amounts above are for comparison only: the weather record or forecast is incomplete, so DALA does not suggest a single amount.</p>}
+      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{b.quality?.reasons?.includes("soil_capacity_implausible") ? "Amounts above are for comparison only: the soil values look wrong (almost no plant-available water), so DALA does not suggest a single amount." : "Amounts above are for comparison only: the weather record or forecast is incomplete, so DALA does not suggest a single amount."}</p>}
       {sens && sens.status !== "unavailable" && sens.ranked.length > 0 && (
         <div className="grid gap-1">
           <Label>What would improve this estimate most</Label>

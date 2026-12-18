@@ -299,6 +299,9 @@ def _delivery(events: dict[str, float], req: PlanRequest) -> tuple[bool | None, 
 
 # --------------------------------------------------------------------------- plan
 
+MIN_AWC_M3M3 = 0.02
+
+
 def plan(req: PlanRequest) -> dict:
     crop = crops.get_crop(req.crop)
     params = BalanceParams(req.layers, req.runoff_fraction, req.capillary_rise_mm)
@@ -314,6 +317,14 @@ def plan(req: PlanRequest) -> dict:
         raise InputError("root_depth_max_too_small", f"maximum root depth must be at least the starting depth {crop.zr_min_m} m")
     horizon_end = today + dt.timedelta(days=req.horizon_days)
     flags: set[str] = set()
+    # Plant-available water below MIN_AWC_M3M3 (20 mm per metre) in a rooted layer is far below real
+    # soils (FAO-56 Table 19: sand θFC − θWP 0.05–0.11; very stony layers after the gravel reduction
+    # can approach 0.03) and is usually a typing error such as 0.150 / 0.149. The balance still runs,
+    # but no single prescription is offered from such a profile.
+    zr_cap = req.zr_max_m if req.zr_max_m is not None else crop.zr_max_m
+    low_awc = any(l.theta_fc - l.theta_wp < MIN_AWC_M3M3 for l in ordered if l.top_m < zr_cap)
+    if low_awc:
+        flags.add("implausibly_low_water_holding_capacity")
 
     # --- inputs that are not weather
     if req.rain_fed and (req.schedules or any(v > 0 for v in req.irrigation_log.values())):
@@ -516,7 +527,9 @@ def plan(req: PlanRequest) -> dict:
         reasons.append("missing_history")
     if not horizon_complete:
         reasons.append("incomplete_projection")
-    single = recorded and not req.rain_fed and history_complete and horizon_complete
+    if low_awc:
+        reasons.append("soil_capacity_implausible")
+    single = recorded and not req.rain_fed and history_complete and horizon_complete and not low_awc
     quality = {
         "historyComplete": history_complete, "missingHistoryDates": missing_history[:31], "missingHistoryCount": len(missing_history),
         "firstMissingHistoryDate": missing_history[0] if missing_history else None,

@@ -682,6 +682,12 @@ explained by round-and-carry (correction to the paragraph above). The 0.75 mm da
 the table's full-refill irrigation (27.46 mm applied, printed 27); with it every day is within
 0.505 mm (FA-13, resolved).
 
+Plausibility guard (added 2026-12-18 after the boundary-case matrix): if any layer starting above the
+maximum root depth has θFC − θWP < 0.02 m³/m³ (20 mm of available water per metre), the balance still
+runs but the response carries `implausibly_low_water_holding_capacity` and no single prescription. FAO-56
+Table 19 gives 0.05–0.11 m³/m³ for sand; 0.02 leaves room for very stony layers after the gravel
+reduction (§15.10). The threshold is a judgement, not a published value.
+
 ### 15.9 Uncertainty and sensitivity
 
 `scripts/fieldanalysis/uncertainty.py` (seed 20261218): 1000 and 4000 parameter draws (start D, root

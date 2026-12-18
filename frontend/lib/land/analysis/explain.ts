@@ -84,6 +84,9 @@ export function describeBalance(b: WaterBalanceResponse): string[] {
     if (st?.lastReliableStateDate) out.push(`The model is reliable up to the end of ${st.lastReliableStateDate}.`);
     return out;
   }
+  if (b.flags?.includes("implausibly_low_water_holding_capacity")) {
+    out.push("The soil values leave almost no water for the crop (field capacity minus wilting point is below 0.02 m³/m³ in a rooted layer). This is usually a typing error: check the soil numbers. No single watering amount is suggested.");
+  }
   if (b.status === "partial_projection" && q) {
     out.push(`The forecast covers only ${q.projectionDaysCovered} of ${q.projectionDaysExpected} projected days. The projection stops early and no watering amount is recommended.`);
   }

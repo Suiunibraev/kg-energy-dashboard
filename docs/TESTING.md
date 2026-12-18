@@ -3,6 +3,11 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Boundary-case matrix (2026-12-18)
+
+`python scripts/fieldanalysis/audit/boundary_matrix.py` → 343 cases, 0 invariant failures (exits 1 on any).
+With the FA-17 fix stashed it reports I6 failures, so the check detects the bug it was added for.
+
 ## Mutation check (2026-12-18)
 
 See `docs/reports/fieldanalysis/audit2/MUTATION.md`. New tests on this branch: `backend/tests/test_fa_mutation_gaps.py`
