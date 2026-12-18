@@ -323,3 +323,14 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 | P8-05 | Medium | Open | No sensor chosen; calibration guidance is generic. Uncalibrated readings are accepted with a warning and should be used for timing/trend only. |
 | P8-06 | Low | Open | The late-snapshot rule checks soil-moisture outcomes only and allows a 1 h grace period. |
 | P8-07 | Low | Open | Free-text contact detection is a regex (phone/e-mail); it will not catch a name. Field teams must not write names. |
+
+## 8. Evaluation pipeline (Phase 7, branch `claude/phase7-evaluation-1797630000`, added 2026-12-18)
+
+| ID | Severity | Status | Issue |
+| --- | --- | --- | --- |
+| P7-01 | High | Open | No ground truth. All results so far are synthetic and say nothing about DALA's accuracy. |
+| P7-02 | Medium | Open | Target treats one sensor depth as representative of the whole root zone and reuses the snapshot's soil values; layered or shallow-sensor setups will be biased. |
+| P7-03 | Medium | Open | With 2–3 fields, metrics have wide uncertainty; no confidence intervals on the metrics themselves yet (bootstrap by field is the next step). |
+| P7-04 | Low | Open | Public in-situ soil-moisture data (e.g. ISMN) not searched; a labelled hindcast could use it. |
+| P7-05 | Low | By design | The synthetic test's forecaster sits in the "dala_fao56" slot but is a generator with an injected error, not DALA. |
+

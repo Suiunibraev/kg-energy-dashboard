@@ -1,0 +1,217 @@
+"""Phase 7 evaluation pipeline: target, leakage rules, splits, baselines, metrics, synthetic recovery."""
+from __future__ import annotations
+
+import math
+import tempfile
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from statistics import mean
+
+import pytest
+
+from app.evaluation import synthetic
+from app.evaluation.dataset import TZ, Pair, audit_dataset, build_pairs, compare_date_for, fractional_depletion, layer_at
+from app.evaluation.metrics import evaluate_models, scores
+from app.evaluation.models import Climatology, FaoSnapshot, Persistence, ResidualInterval, quantile
+from app.evaluation.pipeline import evaluate
+from app.evaluation.splits import check_integrity, location_splits, open_final_once, temporal_split
+
+LAYERS = [{"topM": 0, "bottomM": 0.3, "thetaFc": 0.32, "thetaWp": 0.15}, {"topM": 0.3, "bottomM": 1.5, "thetaFc": 0.30, "thetaWp": 0.14}]
+
+
+def t(d: int, h: int = 9) -> datetime:
+    return datetime(2026, 6, 1, h, tzinfo=TZ) + timedelta(days=d)
+
+
+def snap(sid="S-1", fid="F-1", issued=None, days=range(0, 8), d0=t(0)):
+    issued = issued or d0
+    pred = {(issued.date() + timedelta(days=k)).isoformat(): 30.0 + 5 * k for k in days}
+    return {"snapshot_id": sid, "field_id": fid, "issued_at": issued, "inputs": {"layers": LAYERS}, "synthetic": False,
+            "predicted_depletion_mm": pred, "predicted_taw_mm": {k: 160.0 for k in pred}}
+
+
+def obs(oid, at, theta, fid="F-1", entered=None, cal="gravimetric_site", depth=40):
+    return {"observation_id": oid, "field_id": fid, "obs_kind": "soil_moisture", "observed_at": at.isoformat(),
+            "entered_at": (entered or at + timedelta(hours=1)).isoformat(), "value": theta, "depth_cm": depth,
+            "calibration": {"method": cal}, "synthetic": False, "corrected": False}
+
+
+def test_target_equals_theta_times_root_depth_for_uniform_profile():
+    lay = {"topM": 0, "bottomM": 2, "thetaFc": 0.30, "thetaWp": 0.14}
+    zr, theta = 0.8, 0.25
+    taw = (0.30 - 0.14) * zr * 1000
+    assert fractional_depletion(theta, lay) * taw == pytest.approx((0.30 - theta) * zr * 1000)
+    assert layer_at(LAYERS, 0.4)["thetaFc"] == 0.30 and layer_at(LAYERS, 0.1)["thetaFc"] == 0.32
+    with pytest.raises(ValueError):
+        layer_at(LAYERS, 1.6)
+
+
+def test_compare_date_morning_reading_is_previous_day():
+    assert compare_date_for(datetime(2026, 6, 5, 11, 59, tzinfo=TZ)) == date(2026, 6, 4)
+    assert compare_date_for(datetime(2026, 6, 5, 12, 0, tzinfo=TZ)) == date(2026, 6, 5)
+    # an observation written in UTC is converted to Bishkek time first (05:00 UTC = 11:00 +06)
+    assert compare_date_for(datetime.fromisoformat("2026-06-05T05:00:00+00:00")) == date(2026, 6, 4)
+
+
+def test_pairs_only_after_issue_and_leads_1_to_7():
+    s = snap()
+    o = [obs("O-A", t(0, 8), 0.25), obs("O-B", t(0, 15), 0.25), obs("O-C", t(1, 8), 0.25), obs("O-D", t(3, 15), 0.24), obs("O-E", t(8, 8), 0.2), obs("O-F", t(9, 15), 0.2)]
+    pairs, skipped = build_pairs([s], o)
+    got = {p.observation_id: p.lead_days for p in pairs}
+    assert got == {"O-D": 3, "O-E": 7}  # O-A before issue; O-B and O-C compare with today (lead 0); O-F lead 9
+    assert skipped == {"lead_0_same_day": 2}
+    d = next(p for p in pairs if p.observation_id == "O-D")
+    assert d.obs_mm == pytest.approx((0.30 - 0.24) / 0.16 * 160) and d.fao_mm == 45.0
+
+
+def test_persistence_uses_only_readings_known_at_issue():
+    s = snap()
+    late_entered = obs("O-X", t(-1, 8), 0.20, entered=t(0, 10))  # observed before issue, written after
+    known = obs("O-K", t(-2, 8), 0.28)
+    out = obs("O-Z", t(2, 15), 0.26)
+    pairs, _ = build_pairs([s], [late_entered, known, out])
+    (p,) = [p for p in pairs if p.observation_id == "O-Z"]
+    assert p.persistence_mm == pytest.approx((0.30 - 0.28) / 0.16 * 160)  # O-K, not the late-entered O-X
+
+
+def test_uncalibrated_excluded_unless_asked():
+    s = snap()
+    o = [obs("O-U", t(2, 15), 0.26, cal="none")]
+    assert build_pairs([s], o)[0] == []
+    assert len(build_pairs([s], o, include_uncalibrated=True)[0]) == 1
+
+
+def _pairs(n_days=40, fields=("F-1", "F-2", "F-3")):
+    snaps, observations = [], []
+    for f in fields:
+        for d in range(0, n_days, 3):
+            snaps.append(snap(sid=f"S-{f}-{d}", fid=f, d0=t(d)))
+        for d in range(0, n_days + 8, 2):
+            observations.append(obs(f"O-{f}-{d}", t(d, 15), 0.30 - 0.002 * (d % 10), fid=f))
+    return build_pairs(snaps, observations)[0]
+
+
+def test_temporal_split_purges_straddlers_and_seals_final():
+    pairs = _pairs()
+    te, fs = t(15, 0), t(30, 0)
+    s = temporal_split(pairs, te, fs)
+    assert s.final is None and "sealed" in s.notes[0]
+    assert s.purged > 0
+    assert check_integrity(s) == []
+    assert all(p.outcome_at < te for p in s.train)
+    assert all(te <= p.issued_at and p.outcome_at < fs for p in s.test)
+    opened = temporal_split(pairs, te, fs, open_final=True)
+    assert opened.final and all(p.issued_at >= fs for p in opened.final)
+    assert len(opened.train) + len(opened.test) + len(opened.final) + opened.purged == len(pairs)
+
+
+def test_location_splits_hold_out_whole_field():
+    pairs = _pairs()
+    for s in location_splits(pairs, t(15, 0), t(30, 0)):
+        assert check_integrity(s) == []
+        assert s.test and {p.field_id for p in s.test} == {s.held_out_field}
+        assert s.held_out_field not in {p.field_id for p in s.train}
+
+
+def test_integrity_check_catches_leaks():
+    pairs = _pairs()
+    s = temporal_split(pairs, t(15, 0), t(30, 0))
+    leak = replace(s, train=s.train + [s.test[0]])
+    assert any("both train and test" in m or "not before" in m for m in check_integrity(leak))
+    mixed = replace(s, test=[replace(s.test[0], kind="hindcast")] + s.test[1:])
+    assert "forecasts and hindcasts mixed" in check_integrity(mixed)
+    syn = replace(s, test=[replace(s.test[0], synthetic=True)] + s.test[1:])
+    assert "synthetic and real pairs mixed" in check_integrity(syn)
+    loc = location_splits(pairs, t(15, 0), t(30, 0))[0]
+    bad = replace(loc, train=loc.train + [replace(loc.test[0], outcome_at=t(1), snapshot_id="S-new", observation_id="O-new")])
+    assert "held-out field appears in training" in check_integrity(bad)
+
+
+def test_climatology_is_fitted_on_training_only():
+    pairs = _pairs()
+    s = temporal_split(pairs, t(15, 0), t(30, 0))
+    c1 = Climatology().fit(s.train)
+    before = [c1.predict(p) for p in s.test]
+    s.test[:] = [replace(p, obs_mm=p.obs_mm + 50) for p in s.test]  # change test outcomes
+    c2 = Climatology().fit(s.train)
+    assert [c2.predict(p) for p in s.test] == before
+    assert Climatology().fit([]).predict(s.test[0]) is None
+
+
+def test_quantile_matches_type7():
+    xs = [3.0, 1.0, 4.0, 1.0, 5.0, 9.0, 2.0, 6.0]
+    assert quantile(xs, 0.0) == 1.0 and quantile(xs, 1.0) == 9.0
+    assert quantile(xs, 0.5) == pytest.approx(3.5)
+    assert quantile(xs, 0.1) == pytest.approx(1.0 + 0.7 * 0.0)  # h = 0.7 between 1 and 1
+    assert quantile(xs, 0.9) == pytest.approx(6.0 + 0.3 * 3.0)  # h = 6.3 between 6 and 9
+
+
+def test_scores_by_hand():
+    s = scores([1.0, -3.0, 2.0])
+    assert s["bias_mm"] == pytest.approx(0.0) and s["mae_mm"] == pytest.approx(2.0)
+    assert s["rmse_mm"] == pytest.approx(math.sqrt(14 / 3))
+    assert scores([])["n"] == 0
+
+
+def test_models_scored_on_common_pairs():
+    pairs = _pairs()
+    s = temporal_split(pairs, t(15, 0), t(30, 0))
+    test = [replace(p, persistence_mm=None) if i % 2 else p for i, p in enumerate(s.test)]
+    models = {m.name: m.fit(s.train) for m in (Persistence(), Climatology(), FaoSnapshot())}
+    res = evaluate_models(models, {}, test)
+    assert res["pairs_scored_common"] == sum(p.persistence_mm is not None for p in test) < len(test)
+    assert all(m["overall"]["n"] == res["pairs_scored_common"] for m in res["models"].values())
+    assert res["models"]["persistence"]["mae_skill_vs_persistence"] == pytest.approx(0.0)
+
+
+def test_interval_coverage_reported():
+    pairs = _pairs()
+    s = temporal_split(pairs, t(15, 0), t(30, 0))
+    m = FaoSnapshot()
+    iv = ResidualInterval(0.8, min_n=5).fit(m, s.train)
+    res = evaluate_models({"dala_fao56": m}, {"dala_fao56": iv}, s.test)
+    cov = res["models"]["dala_fao56"]["coverage"]
+    assert cov["nominal"] == 0.8 and cov["n"] > 0 and 0 <= cov["observed"] <= 1
+
+
+def test_final_period_opens_once_per_configuration(tmp_path):
+    seal = tmp_path / "seal.json"
+    open_final_once(seal, {"a": 1})
+    open_final_once(seal, {"a": 1})  # same configuration may be re-run
+    with pytest.raises(PermissionError):
+        open_final_once(seal, {"a": 2})
+
+
+def test_audit_without_data_says_not_ready():
+    a = audit_dataset([], [], [], {})
+    assert not a["evidence_ready"] and not a["ground_truth_available"]
+    assert "no prediction snapshots" in a["not_ready_because"] and "no soil-moisture observations" in a["not_ready_because"]
+    rep = evaluate([], [], train_end=t(10), final_start=t(20))
+    assert rep["result"].startswith("no matched pairs")
+
+
+def test_hindcast_is_labelled_and_never_called_forecast():
+    pairs = _pairs()
+    rep = evaluate([snap(sid=f"S-{d}", d0=t(d)) for d in range(0, 30, 3)], [obs(f"O-{d}", t(d, 15), 0.27) for d in range(0, 36, 2)],
+                   train_end=t(12, 0), final_start=t(24, 0), kind="hindcast")
+    assert rep["label"] == "HINDCAST" and rep["kind"] == "hindcast"
+    with pytest.raises(ValueError):
+        build_pairs([], [], kind="replay")
+    assert pairs  # sanity
+
+
+@pytest.mark.parametrize("seed", [7, 8])
+def test_synthetic_pipeline_recovers_known_error(seed):
+    store = synthetic.generate(Path(tempfile.mkdtemp()), seed=seed)
+    snaps = [r for r in store.records() if r.kind == "snapshot"]
+    pairs, _ = build_pairs(snaps, store.effective_observations())
+    assert len(pairs) > 400
+    excess = mean(p.fao_mm - p.obs_mm - (synthetic.MODEL_BIAS_MM + synthetic.MODEL_BIAS_PER_LEAD_MM * p.lead_days) for p in pairs)
+    assert abs(excess) < 1.0  # se ≈ 0.25 mm for ~520 pairs with σ ≈ 5.7 mm
+    rep = evaluate(snaps, store.effective_observations(), train_end=datetime(2026, 1, 1, tzinfo=TZ), final_start=datetime(2026, 8, 1, tzinfo=TZ))
+    assert rep["label"] == "SYNTHETIC — NOT EVIDENCE" and not rep["audit"]["evidence_ready"]
+    tmp = rep["splits"][0]
+    fao = tmp["test"]["models"]["dala_fao56"]
+    assert 0.65 <= fao["coverage"]["observed"] <= 0.95
+    assert fao["overall"]["mae_mm"] < tmp["test"]["models"]["persistence"]["overall"]["mae_mm"]

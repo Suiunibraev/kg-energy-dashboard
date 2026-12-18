@@ -275,3 +275,20 @@ forecasts.
 The English consent is the master draft. Kyrgyz and Russian versions need a native speaker; until then the
 form is used only with an in-person translator.
 
+## Phase 7 decisions (evaluation, 2026-12-18)
+
+### D-P7-01 Score depletion, not a learned model — Accepted
+The brief allows no farmer-facing ML and there is no ground truth. The pipeline scores the existing
+FAO-56 forecast against simple baselines first; a learned correction is only considered after real
+baselines exist.
+
+### D-P7-02 Fractional depletion × TAW as the target — Accepted, revisit
+Uses the snapshot's own soil values so the comparison tests dynamics, not the soil prior. Revisit when
+multi-depth profiles or site-measured FC/WP exist.
+
+### D-P7-03 Purge, don't reassign, straddling pairs; seal the final period — Accepted
+Prevents test outcomes leaking into training; the open-once seal prevents tuning on the final period.
+
+### D-P7-04 Forecasts and hindcasts never pooled — Accepted
+A replay knows the outcome period's weather; it is labelled HINDCAST and reported separately.
+

@@ -1,5 +1,13 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Phase 7 evaluation pipeline (2026-12-18, branch `claude/phase7-evaluation-1797630000`, draft PR, not merged)
+
+Offline scoring of frozen forecasts against pilot moisture readings. No real data yet, so only the
+synthetic pipeline test has been run. Start with `docs/evaluation/METHOD.md` and REVIEW_HANDOFF Entry 7.
+- Run `scripts/evaluation/evaluate.py audit --store DIR` first; it says whether anything is scoreable.
+- Open the final period only once (`--open-final --seal FILE`); do not re-tune after.
+- Hindcasts (replays) must use `--hindcast` and are reported separately.
+
 ## Phase 8 pilot capture (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR, not merged)
 
 Tools and documents to run a 2–3 grower pilot later; nothing has been run with real people. Start with

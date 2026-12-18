@@ -5,6 +5,56 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 7 — 2026-12-18, Phase 7 offline evaluation pipeline (no ground truth yet)
+
+**Branch:** `claude/phase7-evaluation-1797630000`, cut from the Phase 8 branch (draft PR #15), which is cut from #12.
+
+**Status:** IMPLEMENTED and TESTED on synthetic data only. **There is no real ground truth, so there is
+no accuracy result for DALA.** No model is trained; nothing is farmer-facing.
+
+### 1. What was built
+
+| Item | Where | State |
+| --- | --- | --- |
+| Pair builder: target D_obs = f_obs × TAW, comparison-date rule, leads 1–7, persistence from information at issue time | `backend/app/evaluation/dataset.py` | implemented, tested |
+| Dataset audit with an explicit "evidence ready" verdict (≥ 30 pairs, ≥ 2 real fields) | `dataset.py` | implemented, tested |
+| Splits: temporal with purging, leave-one-field-out, sealed final period, integrity check, open-once seal | `splits.py` | implemented, tested |
+| Baselines: persistence, climatology (training-only), frozen FAO-56 snapshot; 80 % residual intervals | `models.py` | implemented, tested |
+| Metrics on common pairs: bias, MAE, RMSE by lead, coverage, MAE skill vs persistence | `metrics.py` | implemented, tested |
+| Pipeline and CLI (audit, run, synthetic) | `pipeline.py`, `scripts/evaluation/evaluate.py` | implemented, smoke-tested |
+| SYNTHETIC — NOT EVIDENCE pipeline test with a known injected error | `synthetic.py`, `docs/reports/evaluation/` | run |
+
+### 2. Reproduce
+
+```bash
+cd backend && python -m pytest -q tests/test_evaluation.py    # 18 passed
+cd backend && python -m pytest -q                             # 221 passed
+python scripts/evaluation/evaluate.py synthetic --out docs/reports/evaluation/synthetic_pipeline_test.json
+python scripts/evaluation/evaluate.py audit --store /path/to/pilot/store
+```
+
+### 3. Synthetic result (pipeline check only)
+
+Injected forecaster bias 3 + 0.5·lead mm. Test-period bias 5.83 mm against 4.98 expected (≈1.9 SE, n = 156);
+all-pairs excess +0.48 / −0.45 / +0.09 mm for seeds 7 / 8 / 9; coverage 0.73–0.81 vs 0.80 nominal.
+Full table: `docs/reports/evaluation/README.md`.
+
+### 4. What to check
+
+1. Target definition (METHOD §2): is fractional depletion at one sensor depth × TAW a fair target, or
+   should a multi-depth profile be required before scoring?
+2. Comparison-date rule (12:00 local cut-off).
+3. Purging and the open-once seal: any remaining path for test information into training?
+4. Climatology from 2–3 fields will be weak; is it still a useful baseline?
+5. The `evidence_ready` thresholds (30 pairs, 2 fields) are judgement calls, not derived.
+
+### 5. Limits
+
+P7-01 no ground truth; P7-02 point sensor vs root zone; P7-03 small-sample metrics; P7-04 public in-situ
+data not searched; P7-05 the synthetic forecaster is not DALA.
+
+---
+
 ## Entry 6 — 2026-12-18, Phase 8 pilot data capture (preparation only)
 
 **Branch:** `claude/phase8-pilot-1797620000`, cut from the audit-2 fix branch `claude/fa-audit-fixes-1797608817` (draft PR #12).

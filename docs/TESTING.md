@@ -3,6 +3,21 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Phase 7 evaluation pipeline (branch `claude/phase7-evaluation-1797630000`, 2026-12-18)
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| Evaluation unit tests (18) | `cd backend && python -m pytest -q tests/test_evaluation.py` | 18 passed |
+| Full backend | `cd backend && python -m pytest -q` | 221 passed |
+| Quantile vs numpy (500 random cases) | ad-hoc check | all equal to 1e-12 |
+| Synthetic pipeline test | `python scripts/evaluation/evaluate.py synthetic` | injected bias recovered within sampling noise (README in `docs/reports/evaluation/`) |
+| Audit on the Phase 8 dry-run store | `evaluate.py audit --store …` | 2 synthetic pairs; not evidence ready (3 reasons listed) |
+
+Covered: target formula, comparison-date rule incl. UTC input, lead window, persistence information
+cut-off, uncalibrated exclusion, purging, sealed final, leave-one-field-out, integrity check catching
+4 kinds of leak, training-only climatology, common-pair scoring, coverage, open-once seal, empty data,
+hindcast labelling, synthetic recovery for two seeds.
+
 ## Phase 8 pilot capture (branch `claude/phase8-pilot-1797620000`, 2026-12-18)
 
 | Suite | Command | Result |

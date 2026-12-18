@@ -94,9 +94,9 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Required features (PLANNED):** e.g. crop-condition or water-availability forecasts with backtests and uncertainty.
 - **Technical dependencies:** Phases 2–4 data; labelled ground truth from Phase 8.
 - **Completion criteria:** out-of-sample backtests published with skill scores; limitations stated in the UI.
-- **Current status:** NOT STARTED.
-- **Remaining work:** all.
-- **Recommended next steps:** do not start before Phase 8 provides ground truth.
+- **Current status:** EVALUATION PIPELINE IMPLEMENTED (2026-12-18, branch `claude/phase7-evaluation-1797630000`, draft PR): data audit, leakage-safe splits, baselines, metrics, synthetic pipeline test. **No ground truth, no trained model, no accuracy result.** (Earlier status: NOT STARTED.)
+- **Remaining work:** collect pilot data (Phase 8); score real forecasts; consider any learned correction only after the baselines are reported on real data; optional hindcast with public in-situ data.
+- **Recommended next steps:** run the pilot; then `evaluate.py audit`, then one sealed final evaluation.
 
 ## Phase 8 — Real-world agricultural validation
 

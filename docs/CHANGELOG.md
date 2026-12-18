@@ -6,6 +6,12 @@ and labelled as such.
 
 ---
 
+## 2026-12-18 · Phase 7 offline evaluation pipeline (draft, branch `claude/phase7-evaluation-1797630000`)
+
+- **Status:** IMPLEMENTED and TESTED on synthetic data; draft PR; not merged; not deployed. **No ground truth exists; no accuracy result for DALA.** No farmer-facing ML.
+- Added `backend/app/evaluation/` (pairs, audit, leakage-safe splits with a sealed final period, persistence/climatology/FAO baselines, bias/MAE/RMSE/coverage), CLI `scripts/evaluation/evaluate.py`, synthetic pipeline test, `docs/evaluation/METHOD.md`, `docs/reports/evaluation/`.
+- Tests: backend 203 → 221 (18 new in `tests/test_evaluation.py`).
+
 ## 2026-12-18 · Phase 8 pilot data capture (draft, branch `claude/phase8-pilot-1797620000`)
 
 - **Status:** IMPLEMENTED and TESTED with fictional data only; draft PR; not merged; not deployed. **Preparation, not field validation.** No grower contacted.

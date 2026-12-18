@@ -722,3 +722,13 @@ ILLUSTRATIVE error of ±0.03 m³/m³ (not a measured figure for any sensor; conf
 would give 0.03 × 0.6 × 1000 = ±18 mm at Z_r = 0.6 m, so calibration uncertainty must be carried into
 any comparison.
 
+## 18. Forecast evaluation (Phase 7, `backend/app/evaluation/`)
+
+IMPLEMENTED and tested on synthetic data; no real data.
+
+- Observed depletion: f_obs = (θ_FC − θ_obs)/(θ_FC − θ_WP) at the sensor layer; D_obs = f_obs·TAW(date) [mm].
+- Lead L = comparison date − issue date (Asia/Bishkek), L ∈ {1,…,7}; readings before 12:00 compare with the previous day's end-of-day state.
+- Errors e = pred − obs. bias = Σe/n; MAE = Σ|e|/n; RMSE = √(Σe²/n). Skill = 1 − MAE/MAE_persistence.
+- Interval: [pred + q_{0.1}, pred + q_{0.9}] of training residuals r = obs − pred (Hyndman–Fan type 7 quantile: h = (n−1)q, x_⌊h⌋ + (h−⌊h⌋)(x_⌊h⌋+1 − x_⌊h⌋)); coverage = share of test outcomes inside.
+- Synthetic check: with e = b₀ + b₁L + ε_m − ε_s, E[bias | L] = b₀ + b₁L and E[RMSE² | L] = (b₀ + b₁L)² + σ_m² + σ_s².
+
