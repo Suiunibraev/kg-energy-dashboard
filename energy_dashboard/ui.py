@@ -198,6 +198,46 @@ div[data-testid="stMetric"] [data-testid="stMetricValue"] {
 /* ---------- footer ---------- */
 .kg-footer { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid #e2ddd2; color: #7a838e; font-size: 0.82rem; line-height: 1.55; }
 
+/* ---------- scroll effects ----------
+   Pure CSS scroll-driven animations: no JavaScript, so they work inside Streamlit.
+   Browsers without support (or visitors who ask for reduced motion) just see the page as normal. */
+.kg-progress { display: none; }
+@supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+        @keyframes kg-rise {
+            from { opacity: 0; transform: translateY(28px) scale(0.985); }
+            to { opacity: 1; transform: none; }
+        }
+        @keyframes kg-fade-left {
+            from { opacity: 0; transform: translateX(-18px); }
+            to { opacity: 1; transform: none; }
+        }
+        @keyframes kg-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+        [data-testid="stMain"] [data-testid="stPlotlyChart"],
+        [data-testid="stMain"] div[data-testid="stMetric"],
+        [data-testid="stMain"] [data-testid="stDataFrame"],
+        [data-testid="stMain"] .kg-callout,
+        [data-testid="stMain"] .briefing-panel,
+        [class*="st-key-nextcard"] {
+            animation: kg-rise linear both;
+            animation-timeline: view();
+            animation-range: entry 0% entry 70%;
+        }
+        [data-testid="stMain"] h3, [data-testid="stMain"] .kg-kicker {
+            animation: kg-fade-left linear both;
+            animation-timeline: view();
+            animation-range: entry 0% entry 90%;
+        }
+        .kg-progress {
+            display: block; position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 999990;
+            background: linear-gradient(90deg, #0e7c86, #1d4e89 60%, #c27c0e);
+            transform-origin: 0 50%;
+            animation: kg-grow linear both;
+            animation-timeline: scroll(nearest block);
+        }
+    }
+}
+
 @media (max-width: 900px) {
     .briefing-grid { grid-template-columns: 1fr; }
     .block-container { padding-top: 1.6rem; }
@@ -220,6 +260,8 @@ def apply_theme() -> None:
     import streamlit as st
 
     st.markdown(THEME_CSS, unsafe_allow_html=True)
+    # Thin reading-progress bar along the top, driven by the page's scroll position.
+    st.markdown('<div class="kg-progress"></div>', unsafe_allow_html=True)
 
 
 def sidebar_brand(title: str, subtitle: str) -> str:
