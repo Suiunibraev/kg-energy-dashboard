@@ -60,8 +60,9 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
 - **Prediction first.** Each time DALA is run for the field, freeze the response with
   `pilot.py snapshot` IMMEDIATELY (issue time, model version, request hash). A snapshot written after
   outcomes exist is refused by the store.
-- **Observations.** Rain (gauge, mm), irrigation (amount AND start/end time; from flow × time when no
-  meter: `units.flow_time_to_mm`), soil moisture (depth, sensor model, calibration method), crop stage.
+- **Observations.** Rain (gauge, mm), irrigation (amount, whether it is gross delivered water or net
+  water reaching the roots, AND start/end time; from flow × time when no meter: `units.flow_time_to_mm`,
+  which gives gross depth), soil moisture (depth, sensor model, calibration method), crop stage.
   Write `observed_at` (when it happened) and `entered_at` (when written down) separately.
 - **Mistakes are corrected, never overwritten** (`Correction`, with a reason).
 - **Missing readings stay missing.** Do not fill gaps from memory days later; a late entry is accepted

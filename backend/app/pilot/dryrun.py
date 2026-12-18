@@ -106,7 +106,7 @@ def run(root: Path | None = None, contacts_path: Path | None = None) -> dict:
                                                                                   value=moisture_to_m3m3(24, "vol%"), unit="m3/m3", depth_cm=20, sensor_model="fictional TDR", calibration=cal), now=_t(3, 10)))
     step("rain day 4 written as 0.3 in → 7.62 mm", lambda: store.add(obs(2, obs_kind="rain", observed_at=_t(4, 18), entered_at=_t(4, 19), value=depth_to_mm(0.3, "in"), unit="mm", method="fictional gauge"), now=_t(4, 19)))
     step("irrigation day 6 from flow 25 L/s × 90 min on 1.512 ha", lambda: store.add(obs(3, obs_kind="irrigation", observed_at=_t(6, 6), irrigation_end_at=_t(6, 7, ) + timedelta(minutes=30),
-                                                                                         entered_at=_t(6, 9), value=round(flow_time_to_mm(25, 90, 1.512), 1), unit="mm", method="flow × time (gross)"), now=_t(6, 9)))
+                                                                                         entered_at=_t(6, 9), value=round(flow_time_to_mm(25, 90, 1.512), 1), unit="mm", depth_basis="gross", method="flow × time"), now=_t(6, 9)))
     step("moisture day 7", lambda: store.add(obs(4, obs_kind="soil_moisture", observed_at=_t(7), entered_at=_t(7, 10), value=0.27, unit="m3/m3", depth_cm=20, sensor_model="fictional TDR", calibration=cal), now=_t(7, 10)))
 
     # 5. Mistakes the field team will make.

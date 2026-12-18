@@ -8,7 +8,7 @@ How to test DALA, what the tests cover, and the results observed on 2026-12-18 f
 | Suite | Command | Result |
 | --- | --- | --- |
 | Evaluation unit tests (18) | `cd backend && python -m pytest -q tests/test_evaluation.py` | 18 passed |
-| Full backend | `cd backend && python -m pytest -q` | 221 passed |
+| Full backend | `cd backend && python -m pytest -q` | 222 passed (after merging the Phase 8 gross/net fix) |
 | Quantile vs numpy (500 random cases) | ad-hoc check | all equal to 1e-12 |
 | Synthetic pipeline test | `python scripts/evaluation/evaluate.py synthetic` | injected bias recovered within sampling noise (README in `docs/reports/evaluation/`) |
 | Audit on the Phase 8 dry-run store | `evaluate.py audit --store …` | 2 synthetic pairs; not evidence ready (3 reasons listed) |
@@ -22,8 +22,8 @@ hindcast labelling, synthetic recovery for two seeds.
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Pilot unit tests (31) | `cd backend && python -m pytest -q tests/test_pilot.py` | 31 passed |
-| Full backend | `cd backend && python -m pytest -q` | 203 passed |
+| Pilot unit tests (32) | `cd backend && python -m pytest -q tests/test_pilot.py` | 32 passed |
+| Full backend | `cd backend && python -m pytest -q` | 204 passed |
 | Synthetic dry run | `python scripts/pilot/dry_run.py` | 28 steps, 14 added, 13 refused as intended, 1 repeat |
 | CLI smoke | `python scripts/pilot/pilot.py audit --store /tmp/emptystore` | empty audit JSON |
 

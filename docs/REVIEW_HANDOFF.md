@@ -98,6 +98,12 @@ python scripts/pilot/pilot.py audit --store /tmp/emptystore
    branch only. Phase 7 needs the same choice when scoring.
 5. Consent text and protocol for ethics and clarity (owner and native-speaker review required).
 
+### 3a. Self-review fix (math pass)
+
+Irrigation depth now needs `depth_basis` (`gross` or `net`). Flow × time gives gross water, while the
+water balance takes net depth; without the label a furrow field's irrigation could be overstated by
+1/efficiency in any comparison. Test `test_irrigation_needs_gross_or_net_basis`; pilot tests 31 → 32.
+
 ### 4. Limits
 
 - Consent is English only; Kyrgyz and Russian versions deliberately not drafted by machine (P8-02).
