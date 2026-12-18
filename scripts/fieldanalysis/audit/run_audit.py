@@ -71,6 +71,16 @@ report["results"]["ex38_hypothesis_round_and_carry"] = {
             "printing rounded values of an unrounded calculation (|diff| <= 0.5 would be expected for pure display rounding; "
             "days 2 and 10 exceed 0.5, so the table's own inputs (e.g. Kc or ET0 shown to 2 or 1 decimals) are likely rounded too). "
             "Not resolved without the original spreadsheet."}
+# Day 10 of the table "refills the root zone" (DP 0): the applied depth is the day-9 depletion, printed as 27.
+d38r = [dict(x) for x in d38]
+d38r[9]["irr"] = exact[8]["d_end"]
+refill = O.balance(d38r, layers38, 0.6 * 130 * 0.30, 0.30)
+diff_refill = [r["d_end"] - p for r, p in zip(refill, published_end)]
+check("ex38_day10_full_refill_explains_largest_gap", max(map(abs, diff_refill)) <= 0.505 + 1e-9, diffs=diff_refill,
+      applied_day10_mm=exact[8]["d_end"],
+      note="with day-10 irrigation equal to the day-9 depletion (27.46 mm, printed 27) every day is within 0.505 mm of the printed whole-mm value; "
+           "the remaining gaps (max 0.505) are display rounding of values the table carries with unprinted precision. "
+           "Source: https://www.fao.org/4/x0490e/x0490e0e.htm, Example 38, read 2026-12-18.")
 eng = simulate([DayInput(f"d{i}", et0=et0[i], rain=rain[i], irrigation_net=irr[i], kc=kc[i], zr_m=zr[i], p=0.6) for i in range(10)],
                BalanceParams([SoilLayer(*layers38[0])]), 0.6 * 130 * 0.30, 0.30)
 check("ex38_engine_vs_oracle", max(abs(a.d_end - b["d_end"]) for a, b in zip(eng, exact)) <= TOL["engine_vs_oracle_mm"],

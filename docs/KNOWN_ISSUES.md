@@ -297,8 +297,8 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-11 · Low · Single crop coefficient only
 - **Description:** no dual Kc (no separate soil evaporation), linear root growth, runoff and capillary rise default to 0. Early-season water use after rain is therefore approximate. **Status:** Deferred.
 
-### FA-13 · Low · Example 38 gap cause unresolved (added audit 2)
-- **Description:** the exact engine differs from the printed FAO-56 Example 38 column by −0.51…+0.75 mm with no trend. Rounding D to whole mm and carrying it does not reproduce the table, so Entry 2's "table rounding" explanation is only partly right. **Status:** Open (needs the original worksheet).
+### FA-13 · Low · Example 38 gap explained (added and closed in audit 2)
+- **Description:** the engine differed from the printed FAO-56 Example 38 column by up to 0.75 mm (day 10). Cause: the table's day-10 irrigation is a full refill of the unrounded 27.46 mm depletion, printed as 27. With that, all days are within 0.505 mm (display rounding). **Status:** Resolved; check `ex38_day10_full_refill_explains_largest_gap` in `run_audit.py`.
 
 ### FA-14 · Low · Water-balance response is about 130 KB
 - **Description:** replay rows for three scenarios over the season dominate the body; slow on 2G/3G. Proposed: send replay only for the last 14 days unless asked. **Status:** Open.

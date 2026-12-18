@@ -108,7 +108,7 @@ physical iPhone were **not** tested (container cannot download WebKit).
 
 1. `python scripts/fieldanalysis/reviewer_cases.py` and compare with `reviewer_cases_before_aec9887.json`.
 2. `python scripts/fieldanalysis/audit/run_audit.py`: oracle imports nothing from `backend/`; confirm
-   by reading `oracle.py`. Expect 0 failures and the Example 38 hypothesis marked unsupported.
+   by reading `oracle.py`. Expect 0 failures, the round-and-carry hypothesis marked unsupported and the day-10 full-refill check passing.
 3. `pytest backend/tests/test_fa_scheduler.py -k brute` — scheduler equals brute force on 30 instances.
 4. Strategy table in `audit2/README.md` §3: check the wheat case (15 mm vs 60 mm, 4 vs 2 stress days if rain fails).
 5. In the browser (fixture stack), set a weather gap (edit the fixture) and confirm the water section
@@ -116,7 +116,7 @@ physical iPhone were **not** tested (container cannot download WebKit).
 
 ### 6. Known issues added
 
-FA-13 (Example 38 gap cause unresolved), FA-14 (130 KB water-balance body), FA-15 (scheduler trusts
+FA-13 (Example 38 day-10 gap explained by full-refill irrigation; closed), FA-14 (130 KB water-balance body), FA-15 (scheduler trusts
 forecast rain), FA-16 (live providers not re-verified with the 8-day request). See KNOWN_ISSUES §4.
 
 ---

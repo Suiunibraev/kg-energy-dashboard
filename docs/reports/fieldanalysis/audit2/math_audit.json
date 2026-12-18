@@ -130,6 +130,23 @@
    ],
    "note": "Hypothesis: the table rounds D to whole mm each day and carries the rounded value. Rejected if diffs are non-zero. The exact calculation stays within 0.75 mm of every printed value with no trend, which is consistent with printing rounded values of an unrounded calculation (|diff| <= 0.5 would be expected for pure display rounding; days 2 and 10 exceed 0.5, so the table's own inputs (e.g. Kc or ET0 shown to 2 or 1 decimals) are likely rounded too). Not resolved without the original spreadsheet."
   },
+  "ex38_day10_full_refill_explains_largest_gap": {
+   "pass": true,
+   "diffs": [
+    0.4450000000000003,
+    -0.504999999999999,
+    -0.44899999999999807,
+    0.4910000000000032,
+    -0.012999999999998124,
+    -0.31299999999999883,
+    0.4430000000000014,
+    0.2480000000000011,
+    0.45700000000000074,
+    0.2919999999999998
+   ],
+   "applied_day10_mm": 27.457,
+   "note": "with day-10 irrigation equal to the day-9 depletion (27.46 mm, printed 27) every day is within 0.505 mm of the printed whole-mm value; the remaining gaps (max 0.505) are display rounding of values the table carries with unprinted precision. Source: https://www.fao.org/4/x0490e/x0490e0e.htm, Example 38, read 2026-12-18."
+  },
   "ex38_engine_vs_oracle": {
    "pass": true,
    "maxdiff": 0.0

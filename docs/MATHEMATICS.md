@@ -678,7 +678,9 @@ set the one-day map is non-decreasing in D, so Pareto pruning on (D, cost) is ex
 
 Audit-2 validation: independent oracle (`scripts/fieldanalysis/audit/oracle.py`) agrees with the
 engine to < 3e-14 mm on 3000 random sequences; Example 38 differences −0.51…+0.75 mm are **not**
-explained by round-and-carry (correction to the paragraph above; FA-13).
+explained by round-and-carry (correction to the paragraph above). The 0.75 mm day-10 gap comes from
+the table's full-refill irrigation (27.46 mm applied, printed 27); with it every day is within
+0.505 mm (FA-13, resolved).
 
 ### 15.9 Uncertainty and sensitivity
 

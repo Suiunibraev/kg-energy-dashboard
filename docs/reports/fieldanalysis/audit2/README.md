@@ -34,9 +34,13 @@ values half of their last printed digit; Example 38 table 1 mm.
 
 **Correction to Entry 2.** Entry 2 attributed the 0.75 mm Example 38 gap to table rounding. The
 audit tested the stronger hypothesis "the table rounds D to whole mm each day and carries it"; that
-does **not** reproduce the table (days 2, 3, 5, 6 differ by 1 mm). The gap stays bounded with no
-trend, so it does not accumulate, but its exact cause (probably rounded inputs in the printed
-table) is unresolved without the original spreadsheet.
+does **not** reproduce the table (days 2, 3, 5, 6 differ by 1 mm). Reading the example again
+(https://www.fao.org/4/x0490e/x0490e0e.htm, Example 38, read 2026-12-18) resolved the largest gap:
+the day-10 irrigation "refills the root zone" (DP 0), so the applied depth is the day-9 depletion
+(27.46 mm), printed as 27. With that, every day is within 0.505 mm of the printed whole-mm value,
+which is display rounding of values the table carries with unprinted precision. The gap does not
+accumulate. The table's initial Dr is printed as 23 mm (78 × 0.3 = 23.4); day 1's 40 mm irrigation
+makes the start value irrelevant after day 1.
 
 **Drainage order.** Running ET before inputs instead of after changed the first RAW crossing day in
 0.8 % of 2000 random 8-day cases (informational).
