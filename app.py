@@ -24,6 +24,7 @@ from energy_dashboard.policy import (
     year_over_year_summary,
 )
 from energy_dashboard.reporting import build_ministry_briefing_pdf
+from energy_dashboard.story import Chapter, scene_html
 from energy_dashboard.water import (
     OPEN_METEO_FLOOD_DOCS,
     SEASON_SOURCE,
@@ -36,6 +37,7 @@ from energy_dashboard.water import (
     load_toktogul_reports,
 )
 from energy_dashboard.ui import (
+    PALETTE,
     apply_theme,
     balance_chart,
     carryover_chart,
@@ -43,20 +45,24 @@ from energy_dashboard.ui import (
     forecast_chart,
     generation_mix_chart,
     irrigation_season_chart,
+    kicker,
     line_chart,
     naryn_flow_chart,
+    page_header,
     regional_bar_chart,
     regional_reference_map,
     security_gauge,
+    sidebar_brand,
+    sidebar_status,
     trade_chart,
 )
 
 
 st.set_page_config(
     page_title="Kyrgyzstan Water & Energy Dashboard",
-    page_icon="KG",
+    page_icon="💧",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 apply_theme()
 
@@ -161,19 +167,23 @@ except Exception as exc:  # noqa: BLE001 - the electricity pages still work with
 
 PAGES = ["Home", "Water & farming", "Electricity", "About the data"]
 
-st.sidebar.title("Kyrgyzstan Water & Energy")
-st.sidebar.subheader("Pages")
-page = st.sidebar.radio("Choose a page", PAGES, label_visibility="collapsed")
+
+def go_to(target: str) -> None:
+    st.session_state["page"] = target
+
+
+st.sidebar.markdown(sidebar_brand("Kyrgyzstan Water & Energy", "Rivers, farms and the power grid"), unsafe_allow_html=True)
+st.sidebar.markdown('<div class="kg-side-label">Pages</div>', unsafe_allow_html=True)
+page = st.sidebar.radio("Choose a page", PAGES, key="page", label_visibility="collapsed")
 st.sidebar.divider()
-st.sidebar.caption("Data status")
-for status in source_statuses:
-    label = "Live" if status.status == "live" else "Backup copy"
-    st.sidebar.write(f"{status.name}: {label}")
+st.sidebar.markdown('<div class="kg-side-label">Data status</div>', unsafe_allow_html=True)
+status_rows = [(status.name, status.status == "live") for status in source_statuses]
 if water_status is not None:
-    st.sidebar.write(f"River flow: {'Live' if water_status.status == 'live' else 'Backup copy'}")
+    status_rows.append(("River flow", water_status.status == "live"))
+st.sidebar.markdown(sidebar_status(status_rows), unsafe_allow_html=True)
 loaded_times = [status.last_updated for status in source_statuses if status.last_updated]
 if loaded_times:
-    st.sidebar.caption(f"Loaded {loaded_times[0]}")
+    st.sidebar.markdown(f'<div class="kg-side-note">Loaded {loaded_times[0]}</div>', unsafe_allow_html=True)
 
 latest = national_df.sort_values("year").iloc[-1]
 latest_year = int(latest["year"])
@@ -196,17 +206,58 @@ if fallback_mode:
 # Home
 # --------------------------------------------------------------------------------------------
 if page == "Home":
-    st.title("Will Kyrgyzstan have enough water and power this year?")
+    scene_stats: list[tuple[str, str]] = []
+    if season_df is not None and not season_df.empty:
+        opening_season = season_df.iloc[-1]
+        scene_stats.append(
+            (
+                f"{signed(opening_season['anomaly_pct'], 0)}%",
+                f"river water in the {int(opening_season['year'])} growing season vs usual",
+            )
+        )
+        opening_streak = dry_season_streak(season_df)
+        if opening_streak >= 2:
+            scene_stats.append((str(opening_streak), "below-average growing seasons in a row"))
+    scene_stats.append((f"{production_coverage:.0f}%", f"of electricity used in {latest_year} was made at home"))
     st.markdown(
-        "Almost all of Kyrgyzstan's electricity comes from rivers, most of it from the Naryn and the Toktogul "
-        "reservoir. The same water irrigates farms downstream in summer and turns the turbines in winter. "
-        "This site follows how much water is coming, how much power the country makes and uses, and what that "
-        "could mean for the next growing season and the next winter."
+        scene_html(
+            [
+                Chapter(
+                    "Kyrgyzstan · water and power",
+                    "Will Kyrgyzstan have enough water and power this year?",
+                    "Almost all of Kyrgyzstan's electricity comes from rivers, most of it from the Naryn and "
+                    "the Toktogul reservoir.",
+                ),
+                Chapter(
+                    "Spring",
+                    "Snow melts and the Naryn rises",
+                    "Meltwater from the mountains runs down the Naryn river and fills the Toktogul reservoir.",
+                ),
+                Chapter(
+                    "Summer",
+                    "The water goes to the fields",
+                    "The same water is released in summer for irrigation on farms downstream.",
+                ),
+                Chapter(
+                    "Winter",
+                    "Then it turns the turbines",
+                    "In winter the water is held back for hydropower, so a dry summer can mean less water "
+                    "for both.",
+                ),
+                Chapter(
+                    "This year",
+                    "So how does this year look?",
+                    "From the latest data on this site. The details are below.",
+                ),
+            ],
+            scene_stats,
+        ),
+        unsafe_allow_html=True,
     )
 
-    water_col, power_col = st.columns(2)
+    water_col, power_col = st.columns(2, gap="large")
     with water_col:
-        st.markdown("### Water")
+        st.markdown(kicker("Water", PALETTE["teal"]), unsafe_allow_html=True)
         if season_df is not None and not season_df.empty:
             last_season = season_df.iloc[-1]
             latest_flow = water_df.iloc[-1]
@@ -222,13 +273,15 @@ if page == "Home":
             )
             if streak >= 2:
                 st.markdown(
-                    f"The last **{streak} growing seasons in a row** brought less river water than the 1997–2024 average."
+                    f'<div class="kg-callout water">The last <strong>{streak} growing seasons in a row</strong> '
+                    "brought less river water than the 1997–2024 average.</div>",
+                    unsafe_allow_html=True,
                 )
         else:
             st.info("River-flow data could not be loaded right now.")
 
     with power_col:
-        st.markdown("### Power")
+        st.markdown(kicker("Power", PALETTE["amber"]), unsafe_allow_html=True)
         st.metric(
             f"Share of electricity used in {latest_year} that was made at home",
             f"{production_coverage:.0f}%",
@@ -240,13 +293,15 @@ if page == "Home":
             help="Imports minus exports.",
         )
         st.markdown(
-            f"The risk score for the next 12 months is **{baseline_security['score']:.0f} out of 100 "
-            f"({baseline_security['label'].lower()})**. See the Electricity page for what drives it."
+            f'<div class="kg-callout power">The risk score for the next 12 months is '
+            f"<strong>{baseline_security['score']:.0f} out of 100 ({baseline_security['label'].lower()})</strong>. "
+            "See the Electricity page for what drives it.</div>",
+            unsafe_allow_html=True,
         )
 
     if season_df is not None and not season_df.empty:
         st.markdown("### How much water did each growing season bring?")
-        st.plotly_chart(irrigation_season_chart(season_df), width="stretch")
+        st.plotly_chart(irrigation_season_chart(season_df), width="stretch", theme=None)
         st.caption(
             "April–September river flow in each year compared with the 1997–2024 average. Red bars are more than "
             "20% below average, teal bars more than 20% above. Flow is modelled by Copernicus GloFAS, not measured "
@@ -254,21 +309,29 @@ if page == "Home":
         )
 
     st.markdown("### Where to look next")
-    st.markdown(
-        "- **Water & farming:** river flow month by month, dry and wet seasons, and the Toktogul reservoir.\n"
-        "- **Electricity:** production and use, the 12-month risk score, monthly demand, and use by region.\n"
-        "- **About the data:** where every number comes from and what this site should not be used for."
-    )
+    next_pages = [
+        ("Water & farming", "River flow month by month, dry and wet seasons, and the Toktogul reservoir."),
+        ("Electricity", "Production and use, the 12-month risk score, monthly demand, and use by region."),
+        ("About the data", "Where every number comes from and what this site should not be used for."),
+    ]
+    for column, (target, blurb) in zip(st.columns(3), next_pages):
+        with column.container(border=True, key=f"nextcard-{target.split()[0].lower()}"):
+            st.markdown(
+                f'<div class="kg-card-title">{target}</div><div class="kg-card-body">{blurb}</div>',
+                unsafe_allow_html=True,
+            )
+            st.button(f"Open {target} →", key=f"go-{target}", on_click=go_to, args=(target,), type="tertiary")
 
 
 # --------------------------------------------------------------------------------------------
 # Water & farming
 # --------------------------------------------------------------------------------------------
 elif page == "Water & farming":
-    st.title("Water & farming")
-    st.markdown(
+    page_header(
+        "Naryn river · Toktogul reservoir",
+        "Water & farming",
         "The Naryn river fills the Toktogul reservoir. The same water is released in summer for irrigation "
-        "downstream and held back for hydropower in winter, so a dry summer can mean less water for both."
+        "downstream and held back for hydropower in winter, so a dry summer can mean less water for both.",
     )
     if water_df is None:
         st.error(f"Water data could not be loaded: {water_error}")
@@ -305,7 +368,7 @@ elif page == "Water & farming":
     )
 
     st.markdown("### Is the Naryn running higher or lower than usual?")
-    st.plotly_chart(naryn_flow_chart(water_df), width="stretch")
+    st.plotly_chart(naryn_flow_chart(water_df), width="stretch", theme=None)
     st.caption(
         "Green shading marks the April–September growing season. Flow is modelled by Copernicus GloFAS "
         f"for the Naryn arm of the reservoir and served by the [Open-Meteo Flood API]({OPEN_METEO_FLOOD_DOCS}). "
@@ -314,7 +377,7 @@ elif page == "Water & farming":
     )
 
     st.markdown("### Which growing seasons were dry?")
-    st.plotly_chart(irrigation_season_chart(season_df), width="stretch")
+    st.plotly_chart(irrigation_season_chart(season_df), width="stretch", theme=None)
     st.caption(
         "Red bars are more than 20% below the 1997–2024 average; teal bars are more than 20% above it. "
         f"Season months follow the Syr Darya basin convention described in [{SEASON_SOURCE}]({SEASON_SOURCE_URL})."
@@ -323,7 +386,7 @@ elif page == "Water & farming":
     st.markdown("### Does a dry summer show up in next year's hydropower?")
     paired, correlation, paired_years = carryover_link(season_df, national_df)
     if paired_years >= 3:
-        st.plotly_chart(carryover_chart(paired), width="stretch")
+        st.plotly_chart(carryover_chart(paired), width="stretch", theme=None)
         st.caption(
             f"Across {paired_years} years ({int(paired['year'].min())}–{int(paired['year'].max())}), the correlation "
             f"between the previous summer's modelled flow and annual hydropower output is r = {correlation:.2f}. "
@@ -360,7 +423,7 @@ elif page == "Water & farming":
 # Electricity
 # --------------------------------------------------------------------------------------------
 elif page == "Electricity":
-    st.title("Electricity")
+    page_header("National grid", "Electricity")
     use_tab, risk_tab, monthly_tab, region_tab = st.tabs(
         ["Production and use", "Risk for the next 12 months", "Monthly demand", "By region"]
     )
@@ -398,12 +461,12 @@ elif page == "Electricity":
         )
         filtered = national_df[national_df["year"].between(selected_years[0], selected_years[1])].copy()
         left, right = st.columns([1.35, 1])
-        left.plotly_chart(line_chart(filtered), width="stretch")
-        right.plotly_chart(balance_chart(filtered), width="stretch")
+        left.plotly_chart(line_chart(filtered), width="stretch", theme=None)
+        right.plotly_chart(balance_chart(filtered), width="stretch", theme=None)
         mix_left, mix_right = st.columns(2)
-        mix_left.plotly_chart(generation_mix_chart(filtered), width="stretch")
-        mix_right.plotly_chart(energy_mix_share_chart(filtered), width="stretch")
-        st.plotly_chart(trade_chart(filtered), width="stretch")
+        mix_left.plotly_chart(generation_mix_chart(filtered), width="stretch", theme=None)
+        mix_right.plotly_chart(energy_mix_share_chart(filtered), width="stretch", theme=None)
+        st.plotly_chart(trade_chart(filtered), width="stretch", theme=None)
 
         with st.expander("Show the numbers"):
             national_table = filtered[
@@ -452,7 +515,7 @@ elif page == "Electricity":
             "forecast for those months."
         )
         gauge_col, briefing_col = st.columns([0.9, 1.4])
-        gauge_col.plotly_chart(security_gauge(security["score"], security["label"]), width="stretch")
+        gauge_col.plotly_chart(security_gauge(security["score"], security["label"]), width="stretch", theme=None)
         briefing_col.markdown(
             f"""
             <div class="briefing-panel">
@@ -538,7 +601,7 @@ elif page == "Electricity":
         peak_cols[0].metric("Busiest winter month", f"{chart_peaks['winter_peak_twh']:.2f} TWh")
         peak_cols[1].metric("Busiest summer month", f"{chart_peaks['summer_peak_twh']:.2f} TWh")
         peak_cols[2].metric("Demand over the next 12 months", f"{next_year['forecast_twh'].sum():.1f} TWh")
-        st.plotly_chart(forecast_chart(chart_forecast), width="stretch")
+        st.plotly_chart(forecast_chart(chart_forecast), width="stretch", theme=None)
         st.caption(
             f"Forecast for {forecast_period(chart_forecast)}. Public electricity data is yearly, so the past months "
             f"shown here are each year's total spread across the months with fixed seasonal weights, not measured "
@@ -570,7 +633,7 @@ elif page == "Electricity":
             "Kyrgyzstan's grid is split into eight regional power distribution areas (ПЭС). These are network areas, not exact oblast borders, and the official source "
             "reports Osh city and Osh oblast together."
         )
-        st.plotly_chart(regional_bar_chart(regional_df), width="stretch")
+        st.plotly_chart(regional_bar_chart(regional_df), width="stretch", theme=None)
         regional_table = (
             regional_df[["region", "useful_supply_gwh", "demand_share_pct", "demand_per_capita_kwh", "population"]]
             .sort_values("useful_supply_gwh", ascending=False)
@@ -627,17 +690,18 @@ elif page == "Electricity":
             )
         with st.expander("Map"):
             st.caption("Reference points only, not area boundaries.")
-            st.plotly_chart(regional_reference_map(regional_df), width="stretch")
+            st.plotly_chart(regional_reference_map(regional_df), width="stretch", theme=None)
 
 
 # --------------------------------------------------------------------------------------------
 # About the data
 # --------------------------------------------------------------------------------------------
 elif page == "About the data":
-    st.title("About the data")
-    st.markdown(
+    page_header(
+        "Sources and methods",
+        "About the data",
         "Every number on this site comes from a public source. Where something is modelled, estimated, or derived "
-        "rather than published, the page says so next to it."
+        "rather than published, the page says so next to it.",
     )
 
     st.markdown("### Where the numbers come from")
@@ -743,8 +807,8 @@ elif page == "About the data":
         "Built with Streamlit, Plotly, pandas and statsmodels."
     )
 
-st.divider()
-st.caption(
-    "Sources: Our World in Data, World Bank, National Statistical Committee, Kyrgyz Electricity Settlement Center, "
-    "Copernicus GloFAS via Open-Meteo. Details on the About the data page."
+st.markdown(
+    '<div class="kg-footer">Sources: Our World in Data, World Bank, National Statistical Committee, Kyrgyz Electricity '
+    "Settlement Center, Copernicus GloFAS via Open-Meteo. Details on the About the data page.</div>",
+    unsafe_allow_html=True,
 )
