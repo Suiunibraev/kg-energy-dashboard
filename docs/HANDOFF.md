@@ -1,5 +1,22 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Audit 2 fixes (2026-12-18, branch `claude/fa-audit-fixes-1797608817`, draft PR, not merged)
+
+PR #11 is merged into main (`aec9887`). This branch fixes the second independent review: time
+convention v2 (start of today, today + 7 future days), explicit `incomplete_history` /
+`partial_projection` statuses, strict soil/schedule/date validation, delivery feasibility, rain-aware
+refill benchmark, robust sensitivity, 500 ha refusal, cancellation and response-shape checks, storage
+error handling, and an experimental constrained scheduler that stays off. Start with
+`docs/REVIEW_HANDOFF.md` Entry 3 and `docs/reports/fieldanalysis/audit2/README.md`.
+
+Continuity notes:
+- Water-balance schema is now `dala.waterbalance.v2`; the engine version `dala-fa-0.2.0` is part of
+  the stored-result hash, so old stored analyses show as stale and are recomputed.
+- Independent oracle: `scripts/fieldanalysis/audit/oracle.py` (imports nothing from `backend/`).
+- Scheduler: `backend/app/fieldanalysis/scheduler.py`; needs `DALA_EXPERIMENTAL_OPTIMIZER=1` on the
+  server and `experimentalOptimizer: true` in the request. Do not expose it to growers (FA-15).
+- Not done: live provider re-check with the 8-day forecast request (FA-16), WebKit, field validation.
+
 ## Phases 2–4 field analysis (2026-12-18, branch `claude/project-thread-1o3852`, draft PR, not merged)
 
 Release candidate for satellite indices, history, weather, drought, soil and a 7-day FAO-56 water

@@ -235,5 +235,16 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-FA-07. Soil prior from ISRIC SoilGrids with manual override — Accepted
 - Only free gridded retention data covering Kyrgyzstan found; 33 kPa default, 10 kPa shown. Manual values recommended whenever a texture test exists.
 
+### D-FA-09. Time convention v2 for the water balance — Accepted (audit 2)
+- **Problem:** v1 mixed "end of yesterday" and "now", let future rows change past states through the Kc climate mean, and silently bridged weather gaps.
+- **Choice:** Bishkek local days; current depletion = start of today; today is a partial projected day; projection = today + 7 future days; the initial observation describes the start of its date and may not be after today; history start..yesterday must be complete (`incomplete_history` otherwise, no current state); projection gaps give `partial_projection` and no single amount; Kc climate means are trailing (≤ 30 days).
+- **Alternatives:** fill gaps with climatology (rejected: invents states); treat today as observed (rejected: tonight's estimate is not a morning measurement).
+
+### D-FA-10. Refuse instead of clamp or repair — Accepted (audit 2)
+- Areas > 500 ha, overlapping or gapped soil layers, theta below WP, schedules outside the horizon, reserved names, contradictory rain readings and rain-fed fields with irrigation are refused with a code and a plain message. Same-date irrigation entries are summed (two applications); rain readings are replacements, so two different values for one day are refused.
+
+### D-FA-11. Constrained scheduler is experimental and off — Accepted (audit 2)
+- Exact on a 5 mm grid (Pareto DP, brute-force verified) with a terminal requirement. Off unless the server sets `DALA_EXPERIMENTAL_OPTIMIZER=1` and the request asks. Not shown to growers because it trusts forecast rain (FA-15). Never called "optimal" without "on the grid".
+
 ### D-FA-08. Fixture backend for browser tests — Accepted
 - `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.

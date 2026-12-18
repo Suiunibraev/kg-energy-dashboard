@@ -3,6 +3,22 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Field analysis audit 2 (branch `claude/fa-audit-fixes-1797608817`, 2026-12-18)
+
+Container, Linux, Python 3.13.18, Node 22.23.5, Chromium from Playwright. Full commands in
+`docs/REVIEW_HANDOFF.md` Entry 3 §3.
+
+| Suite | Result |
+| --- | --- |
+| Repo pytest (`python -m pytest -q`, includes backend) | 201 passed |
+| Backend pytest | 172 passed (new: `test_fa_audit2.py` 52 cases incl. parametrised, `test_fa_scheduler.py` 39) |
+| Frontend vitest | 212 passed (new: `lib/land/analysis/__tests__/audit2.test.ts` 21) |
+| Typecheck, lint, build | clean, clean, success |
+| Analysis e2e (fixtures) | 6/6; now also checks forecastDays = 8, u₂ in the request and the time-convention text |
+| Phase 1 e2e | 22/22 |
+| Reviewer cases, oracle audit, Monte Carlo, strategies, perf | scripts in `scripts/fieldanalysis/`, outputs in `docs/reports/fieldanalysis/audit2/` |
+| WebKit / Safari / physical iPhone | NOT RUN |
+
 ## Field analysis (Phases 2–4, branch `claude/project-thread-1o3852`, 2026-12-18)
 
 Results below are from runs in the development container (Linux, Python 3.11, Node 22, Chromium from

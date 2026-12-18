@@ -1,0 +1,727 @@
+{
+ "settings": {
+  "efficiency": 0.7,
+  "areaHa": 2.0,
+  "flowLps": 15.0,
+  "maxNetPerEventMm": 60.0,
+  "stepMm": 5.0
+ },
+ "cases": {
+  "maize_mid_dry/start_half_raw": {
+   "startDepletionMm": 46.77750000000001,
+   "terminalMaxMm": 46.77750000000001,
+   "strategies": {
+    "no_irrigation": {
+     "netMm": 0,
+     "grossMm": 0.0,
+     "events": {},
+     "stressDays": 1,
+     "unmetMm": 0.492305,
+     "drainageMm": 0.0,
+     "endDepletionMm": 102.2851954442092,
+     "storageDrawdownMm": 55.50769544420918,
+     "meetsTerminal": false,
+     "maxEventMm": 0.0,
+     "ifForecastRainFails": {
+      "stressDays": 2,
+      "endDepletionMm": 105.9134638895514
+     }
+    },
+    "greedy_refill": {
+     "netMm": 60.0,
+     "grossMm": 85.71428571428572,
+     "events": {
+      "2025-07-27": 60.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 42.77749999999999,
+     "storageDrawdownMm": -4.000000000000021,
+     "meetsTerminal": true,
+     "maxEventMm": 60.0,
+     "ifForecastRainFails": {
+      "stressDays": 1,
+      "endDepletionMm": 46.67468752492621
+     }
+    },
+    "rain_aware_refill": {
+     "netMm": 60.0,
+     "grossMm": 85.71428571428572,
+     "events": {
+      "2025-07-27": 60.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 42.77749999999999,
+     "storageDrawdownMm": -4.000000000000021,
+     "meetsTerminal": true,
+     "maxEventMm": 60.0,
+     "ifForecastRainFails": {
+      "stressDays": 1,
+      "endDepletionMm": 46.67468752492621
+     }
+    },
+    "rotation_only": {
+     "netMm": 0,
+     "grossMm": 0.0,
+     "events": {},
+     "stressDays": 1,
+     "unmetMm": 0.492305,
+     "drainageMm": 0.0,
+     "endDepletionMm": 102.2851954442092,
+     "storageDrawdownMm": 55.50769544420918,
+     "meetsTerminal": false,
+     "maxEventMm": 0.0,
+     "ifForecastRainFails": {
+      "stressDays": 2,
+      "endDepletionMm": 105.9134638895514
+     }
+    },
+    "grower_plan_40mm_day3": {
+     "netMm": 40.0,
+     "grossMm": 57.142857142857146,
+     "events": {
+      "2025-07-22": 40.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 62.777499999999996,
+     "storageDrawdownMm": 15.999999999999986,
+     "meetsTerminal": false,
+     "maxEventMm": 40.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 66.77749999999999
+     }
+    },
+    "constrained_scheduler": {
+     "netMm": 60.0,
+     "grossMm": 85.71428571428572,
+     "events": {
+      "2025-07-22": 30.0,
+      "2025-07-27": 30.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 42.77749999999999,
+     "storageDrawdownMm": -4.000000000000021,
+     "meetsTerminal": true,
+     "maxEventMm": 30.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 46.77749999999999
+     },
+     "solver": {
+      "status": "optimal_on_grid",
+      "stepMm": 5.0,
+      "gridGapBoundMm": 10.0,
+      "explored": 1040,
+      "seconds": 0.007044776000157071
+     }
+    }
+   }
+  },
+  "maize_mid_dry/start_at_raw": {
+   "startDepletionMm": 93.55500000000002,
+   "terminalMaxMm": 87.72300000000001,
+   "strategies": {
+    "no_irrigation": {
+     "netMm": 0,
+     "grossMm": 0.0,
+     "events": {},
+     "stressDays": 7,
+     "unmetMm": 12.293456,
+     "drainageMm": 0.0,
+     "endDepletionMm": 137.261543648388,
+     "storageDrawdownMm": 43.70654364838798,
+     "meetsTerminal": false,
+     "maxEventMm": 0.0,
+     "ifForecastRainFails": {
+      "stressDays": 7,
+      "endDepletionMm": 140.09350214251677
+     }
+    },
+    "greedy_refill": {
+     "netMm": 60.0,
+     "grossMm": 85.71428571428572,
+     "events": {
+      "2025-07-21": 60.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 89.55500000000002,
+     "storageDrawdownMm": -4.0,
+     "meetsTerminal": false,
+     "maxEventMm": 60.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 93.55500000000002
+     }
+    },
+    "rain_aware_refill": {
+     "netMm": 60.0,
+     "grossMm": 85.71428571428572,
+     "events": {
+      "2025-07-21": 60.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 89.55500000000002,
+     "storageDrawdownMm": -4.0,
+     "meetsTerminal": false,
+     "maxEventMm": 60.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 93.55500000000002
+     }
+    },
+    "rotation_only": {
+     "netMm": 60.0,
+     "grossMm": 85.71428571428572,
+     "events": {
+      "2025-07-21": 60.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 89.55500000000002,
+     "storageDrawdownMm": -4.0,
+     "meetsTerminal": false,
+     "maxEventMm": 60.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 93.55500000000002
+     }
+    },
+    "grower_plan_40mm_day3": {
+     "netMm": 40.0,
+     "grossMm": 57.142857142857146,
+     "events": {
+      "2025-07-22": 40.0
+     },
+     "stressDays": 3,
+     "unmetMm": 1.948856,
+     "drainageMm": 0.0,
+     "endDepletionMm": 107.60614416692158,
+     "storageDrawdownMm": 14.05114416692156,
+     "meetsTerminal": false,
+     "maxEventMm": 40.0,
+     "ifForecastRainFails": {
+      "stressDays": 3,
+      "endDepletionMm": 111.07665681658176
+     }
+    },
+    "constrained_scheduler": {
+     "netMm": 65.0,
+     "grossMm": 92.85714285714286,
+     "events": {
+      "2025-07-20": 45.0,
+      "2025-07-21": 20.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 84.55500000000002,
+     "storageDrawdownMm": -9.0,
+     "meetsTerminal": true,
+     "maxEventMm": 45.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 88.55500000000002
+     },
+     "solver": {
+      "status": "optimal_on_grid",
+      "stepMm": 5.0,
+      "gridGapBoundMm": 10.0,
+      "explored": 1220,
+      "seconds": 0.008179902999927435
+     }
+    }
+   }
+  },
+  "potato_shallow/start_half_raw": {
+   "startDepletionMm": 11.999999999999998,
+   "terminalMaxMm": 11.999999999999998,
+   "strategies": {
+    "no_irrigation": {
+     "netMm": 0,
+     "grossMm": 0.0,
+     "events": {},
+     "stressDays": 5,
+     "unmetMm": 9.026216,
+     "drainageMm": 0.0,
+     "endDepletionMm": 49.733783765312204,
+     "storageDrawdownMm": 37.733783765312204,
+     "meetsTerminal": false,
+     "maxEventMm": 0.0,
+     "ifForecastRainFails": {
+      "stressDays": 5,
+      "endDepletionMm": 50.79205460236719
+     }
+    },
+    "greedy_refill": {
+     "netMm": 53.125,
+     "grossMm": 75.89285714285715,
+     "events": {
+      "2025-07-23": 27.25,
+      "2025-07-27": 25.874999999999996
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 5.635,
+     "storageDrawdownMm": -6.364999999999998,
+     "meetsTerminal": true,
+     "maxEventMm": 27.25,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 7.635
+     }
+    },
+    "rain_aware_refill": {
+     "netMm": 53.125,
+     "grossMm": 75.89285714285715,
+     "events": {
+      "2025-07-23": 27.25,
+      "2025-07-27": 25.874999999999996
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 5.635,
+     "storageDrawdownMm": -6.364999999999998,
+     "meetsTerminal": true,
+     "maxEventMm": 27.25,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 7.635
+     }
+    },
+    "rotation_only": {
+     "netMm": 38.2479048146245,
+     "grossMm": 54.63986402089214,
+     "events": {
+      "2025-07-25": 38.2479048146245
+     },
+     "stressDays": 2,
+     "unmetMm": 2.112095,
+     "drainageMm": 0.0,
+     "endDepletionMm": 18.4,
+     "storageDrawdownMm": 6.4,
+     "meetsTerminal": false,
+     "maxEventMm": 38.2479048146245,
+     "ifForecastRainFails": {
+      "stressDays": 2,
+      "endDepletionMm": 19.939354772162325
+     }
+    },
+    "grower_plan_40mm_day3": {
+     "netMm": 40.0,
+     "grossMm": 57.142857142857146,
+     "events": {
+      "2025-07-22": 40.0
+     },
+     "stressDays": 2,
+     "unmetMm": 0.974612,
+     "drainageMm": 18.27,
+     "endDepletionMm": 36.055388198992844,
+     "storageDrawdownMm": 24.055388198992844,
+     "meetsTerminal": false,
+     "maxEventMm": 40.0,
+     "ifForecastRainFails": {
+      "stressDays": 2,
+      "endDepletionMm": 36.055388198992844
+     }
+    },
+    "constrained_scheduler": {
+     "netMm": 50.0,
+     "grossMm": 71.42857142857143,
+     "events": {
+      "2025-07-20": 10.0,
+      "2025-07-24": 20.0,
+      "2025-07-27": 20.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 8.759999999999993,
+     "storageDrawdownMm": -3.2400000000000055,
+     "meetsTerminal": true,
+     "maxEventMm": 20.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 10.759999999999993
+     },
+     "solver": {
+      "status": "optimal_on_grid",
+      "stepMm": 5.0,
+      "gridGapBoundMm": 15.0,
+      "explored": 390,
+      "seconds": 0.004174433999878602
+     }
+    }
+   }
+  },
+  "potato_shallow/start_at_raw": {
+   "startDepletionMm": 23.999999999999996,
+   "terminalMaxMm": 23.999999999999996,
+   "strategies": {
+    "no_irrigation": {
+     "netMm": 0,
+     "grossMm": 0.0,
+     "events": {},
+     "stressDays": 7,
+     "unmetMm": 15.443398,
+     "drainageMm": 0.0,
+     "endDepletionMm": 55.31660173936083,
+     "storageDrawdownMm": 31.31660173936083,
+     "meetsTerminal": false,
+     "maxEventMm": 0.0,
+     "ifForecastRainFails": {
+      "stressDays": 7,
+      "endDepletionMm": 56.149761454096875
+     }
+    },
+    "greedy_refill": {
+     "netMm": 54.36,
+     "grossMm": 77.65714285714286,
+     "events": {
+      "2025-07-21": 29.749999999999996,
+      "2025-07-25": 24.61
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 2.0,
+     "endDepletionMm": 18.4,
+     "storageDrawdownMm": -5.599999999999998,
+     "meetsTerminal": true,
+     "maxEventMm": 29.749999999999996,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 18.4
+     }
+    },
+    "rain_aware_refill": {
+     "netMm": 52.36,
+     "grossMm": 74.8,
+     "events": {
+      "2025-07-21": 27.749999999999996,
+      "2025-07-25": 24.61
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 18.4,
+     "storageDrawdownMm": -5.599999999999998,
+     "meetsTerminal": true,
+     "maxEventMm": 27.749999999999996,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 20.4
+     }
+    },
+    "rotation_only": {
+     "netMm": 54.36,
+     "grossMm": 77.65714285714286,
+     "events": {
+      "2025-07-21": 29.749999999999996,
+      "2025-07-25": 24.61
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 2.0,
+     "endDepletionMm": 18.4,
+     "storageDrawdownMm": -5.599999999999998,
+     "meetsTerminal": true,
+     "maxEventMm": 29.749999999999996,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 18.4
+     }
+    },
+    "grower_plan_40mm_day3": {
+     "netMm": 40.0,
+     "grossMm": 57.142857142857146,
+     "events": {
+      "2025-07-22": 40.0
+     },
+     "stressDays": 3,
+     "unmetMm": 1.488274,
+     "drainageMm": 6.783662,
+     "endDepletionMm": 36.055388198992844,
+     "storageDrawdownMm": 12.055388198992848,
+     "meetsTerminal": false,
+     "maxEventMm": 40.0,
+     "ifForecastRainFails": {
+      "stressDays": 3,
+      "endDepletionMm": 36.055388198992844
+     }
+    },
+    "constrained_scheduler": {
+     "netMm": 50.0,
+     "grossMm": 71.42857142857143,
+     "events": {
+      "2025-07-21": 25.0,
+      "2025-07-25": 25.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 20.75999999999999,
+     "storageDrawdownMm": -3.2400000000000055,
+     "meetsTerminal": true,
+     "maxEventMm": 25.0,
+     "ifForecastRainFails": {
+      "stressDays": 1,
+      "endDepletionMm": 22.549320765178813
+     },
+     "solver": {
+      "status": "optimal_on_grid",
+      "stepMm": 5.0,
+      "gridGapBoundMm": 10.0,
+      "explored": 400,
+      "seconds": 0.0034375519999230164
+     }
+    }
+   }
+  },
+  "wheat_forecast_rain/start_half_raw": {
+   "startDepletionMm": 50.90625000000001,
+   "terminalMaxMm": 50.90625000000001,
+   "strategies": {
+    "no_irrigation": {
+     "netMm": 0,
+     "grossMm": 0.0,
+     "events": {},
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 60.35125000000001,
+     "storageDrawdownMm": 9.445,
+     "meetsTerminal": false,
+     "maxEventMm": 0.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 90.35125000000001
+     }
+    },
+    "greedy_refill": {
+     "netMm": 0,
+     "grossMm": 0.0,
+     "events": {},
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 60.35125000000001,
+     "storageDrawdownMm": 9.445,
+     "meetsTerminal": false,
+     "maxEventMm": 0.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 90.35125000000001
+     }
+    },
+    "rain_aware_refill": {
+     "netMm": 0,
+     "grossMm": 0.0,
+     "events": {},
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 60.35125000000001,
+     "storageDrawdownMm": 9.445,
+     "meetsTerminal": false,
+     "maxEventMm": 0.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 90.35125000000001
+     }
+    },
+    "rotation_only": {
+     "netMm": 0,
+     "grossMm": 0.0,
+     "events": {},
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 60.35125000000001,
+     "storageDrawdownMm": 9.445,
+     "meetsTerminal": false,
+     "maxEventMm": 0.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 90.35125000000001
+     }
+    },
+    "grower_plan_40mm_day3": {
+     "netMm": 40.0,
+     "grossMm": 57.142857142857146,
+     "events": {
+      "2025-07-22": 40.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 10.46875,
+     "endDepletionMm": 30.819999999999997,
+     "storageDrawdownMm": -20.08625000000001,
+     "meetsTerminal": true,
+     "maxEventMm": 40.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 50.35125000000001
+     }
+    },
+    "constrained_scheduler": {
+     "netMm": 10.0,
+     "grossMm": 14.285714285714286,
+     "events": {
+      "2025-07-20": 10.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 50.35125000000001,
+     "storageDrawdownMm": -0.5549999999999997,
+     "meetsTerminal": true,
+     "maxEventMm": 10.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 80.35125000000001
+     },
+     "solver": {
+      "status": "optimal_on_grid",
+      "stepMm": 5.0,
+      "gridGapBoundMm": 5.0,
+      "explored": 660,
+      "seconds": 0.005524706999949558
+     }
+    }
+   }
+  },
+  "wheat_forecast_rain/start_at_raw": {
+   "startDepletionMm": 101.81250000000001,
+   "terminalMaxMm": 99.22500000000002,
+   "strategies": {
+    "no_irrigation": {
+     "netMm": 0,
+     "grossMm": 0.0,
+     "events": {},
+     "stressDays": 3,
+     "unmetMm": 0.58418,
+     "drainageMm": 0.0,
+     "endDepletionMm": 110.67331983662315,
+     "storageDrawdownMm": 8.860819836623136,
+     "meetsTerminal": false,
+     "maxEventMm": 0.0,
+     "ifForecastRainFails": {
+      "stressDays": 5,
+      "endDepletionMm": 133.85582162761023
+     }
+    },
+    "greedy_refill": {
+     "netMm": 60.0,
+     "grossMm": 85.71428571428572,
+     "events": {
+      "2025-07-25": 60.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 51.25750000000001,
+     "storageDrawdownMm": -50.55500000000001,
+     "meetsTerminal": true,
+     "maxEventMm": 60.0,
+     "ifForecastRainFails": {
+      "stressDays": 2,
+      "endDepletionMm": 79.57302798045743
+     }
+    },
+    "rain_aware_refill": {
+     "netMm": 60.0,
+     "grossMm": 85.71428571428572,
+     "events": {
+      "2025-07-25": 60.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 51.25750000000001,
+     "storageDrawdownMm": -50.55500000000001,
+     "meetsTerminal": true,
+     "maxEventMm": 60.0,
+     "ifForecastRainFails": {
+      "stressDays": 2,
+      "endDepletionMm": 79.57302798045743
+     }
+    },
+    "rotation_only": {
+     "netMm": 60.0,
+     "grossMm": 85.71428571428572,
+     "events": {
+      "2025-07-25": 60.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 51.25750000000001,
+     "storageDrawdownMm": -50.55500000000001,
+     "meetsTerminal": true,
+     "maxEventMm": 60.0,
+     "ifForecastRainFails": {
+      "stressDays": 2,
+      "endDepletionMm": 79.57302798045743
+     }
+    },
+    "grower_plan_40mm_day3": {
+     "netMm": 40.0,
+     "grossMm": 57.142857142857146,
+     "events": {
+      "2025-07-22": 40.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 71.25750000000001,
+     "storageDrawdownMm": -30.555000000000007,
+     "meetsTerminal": true,
+     "maxEventMm": 40.0,
+     "ifForecastRainFails": {
+      "stressDays": 0,
+      "endDepletionMm": 101.25750000000001
+     }
+    },
+    "constrained_scheduler": {
+     "netMm": 15.0,
+     "grossMm": 21.42857142857143,
+     "events": {
+      "2025-07-20": 15.0
+     },
+     "stressDays": 0,
+     "unmetMm": 0.0,
+     "drainageMm": 0.0,
+     "endDepletionMm": 96.25750000000001,
+     "storageDrawdownMm": -5.555000000000007,
+     "meetsTerminal": true,
+     "maxEventMm": 15.0,
+     "ifForecastRainFails": {
+      "stressDays": 4,
+      "endDepletionMm": 122.67101418220865
+     },
+     "solver": {
+      "status": "optimal_on_grid",
+      "stepMm": 5.0,
+      "gridGapBoundMm": 5.0,
+      "explored": 1240,
+      "seconds": 0.010314041000128782
+     }
+    }
+   }
+  }
+ }
+}

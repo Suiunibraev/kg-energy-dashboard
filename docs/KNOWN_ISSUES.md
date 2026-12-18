@@ -297,5 +297,17 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-11 · Low · Single crop coefficient only
 - **Description:** no dual Kc (no separate soil evaporation), linear root growth, runoff and capillary rise default to 0. Early-season water use after rain is therefore approximate. **Status:** Deferred.
 
+### FA-13 · Low · Example 38 gap cause unresolved (added audit 2)
+- **Description:** the exact engine differs from the printed FAO-56 Example 38 column by −0.51…+0.75 mm with no trend. Rounding D to whole mm and carrying it does not reproduce the table, so Entry 2's "table rounding" explanation is only partly right. **Status:** Open (needs the original worksheet).
+
+### FA-14 · Low · Water-balance response is about 130 KB
+- **Description:** replay rows for three scenarios over the season dominate the body; slow on 2G/3G. Proposed: send replay only for the last 14 days unless asked. **Status:** Open.
+
+### FA-15 · Medium · Constrained scheduler trusts forecast rain
+- **Description:** the experimental scheduler minimises water using forecast rain; when the rain fails its plan can be worse than greedy refill (4 vs 2 stress days in the wheat case). It is disabled and not in the UI. **Status:** By design until a risk-aware version exists.
+
+### FA-16 · Medium · Live providers not re-verified with the new request
+- **Description:** the frontend now asks for 8 forecast days (today + 7). Fixture and unit tests pass; the live Open-Meteo call was not repeated because the container blocks it. **Status:** Open (check in the owner's browser or after deploy).
+
 ### FA-12 · Low · Container cannot reach several providers
 - **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.

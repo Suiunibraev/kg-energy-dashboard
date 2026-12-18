@@ -32,7 +32,7 @@ import datetime as dt
 import math
 from dataclasses import dataclass, field
 
-from . import crops
+from . import crops, scheduler
 from .fao56 import InputError
 from .waterbalance import (
     BalanceParams, DayInput, DayResult, SoilLayer, depletion_from_theta, first_raw_crossing, irrigation_amount, net_refill,
@@ -87,6 +87,8 @@ class PlanRequest:
     max_net_per_event_mm: float | None = None
     rotation_dates: list[str] = field(default_factory=list)
     horizon_days: int = HORIZON_DAYS
+    experimental_optimizer: bool = False  # constrained scheduler (scheduler.py); off by default, not validated on farms
+    optimizer_step_mm: float = 5.0
 
 
 # --------------------------------------------------------------------------- validation helpers
@@ -464,6 +466,18 @@ def plan(req: PlanRequest) -> dict:
                                "note": "Same events, with every projected rain day set to zero (forecast rain fails)."}
             if rotation:
                 branches["refill_on_rotation_days"] = _refill_rule(proj_days, params, d_now, zr_now, tgt, req.max_net_per_event_mm, set(rotation), False)
+        opt_info = None
+        if req.experimental_optimizer:
+            if req.rain_fed or not horizon_complete or not proj_days:
+                opt_info = {"status": "not_run", "reason": "rain_fed" if req.rain_fed else "incomplete_projection"}
+            else:
+                cfg = scheduler.SchedulerConfig(
+                    step_mm=req.optimizer_step_mm, max_net_per_event_mm=req.max_net_per_event_mm,
+                    allowed_dates=set(rotation) if rotation else None, efficiency=req.efficiency, flow_l_s=req.flow_l_s, area_ha=req.area_ha)
+                res = scheduler.optimise(proj_days, params, d_now, zr_now, cfg)
+                opt_info = {k: v for k, v in res.items() if k != "rows"}
+                if res["status"] == "optimal_on_grid":
+                    branches["optimized"] = (res["rows"], res["events"])
         out_br = {}
         recorded_today = log.get(today.isoformat(), 0.0)
         for name, (rows, events) in branches.items():
@@ -483,15 +497,18 @@ def plan(req: PlanRequest) -> dict:
                 "feasibleWithoutStress": (tot["stressDays"] == 0) if (rows and horizon_complete) else None,
                 "deliveryFeasible": deliv,
                 "deliveryIssues": issues,
-                "kind": "benchmark_rule" if name.startswith("refill") else ("baseline" if name == "no_additional_irrigation" else "user_schedule"),
+                "kind": "benchmark_rule" if name.startswith("refill") else ("baseline" if name == "no_additional_irrigation" else ("experimental_optimizer" if name == "optimized" else "user_schedule")),
             }
             if name == "refill_at_raw_rain_aware":
                 out_br[name]["ifForecastRainFails"] = rain_aware_fail
+            out_br[name]["totals"]["storageDrawdownMm"] = (rows[-1].d_end - d_now) if rows else None
         state.update(
             currentDepletionMm=d_now, currentTawMm=taw_mm(ordered, zr_now),
             currentRawMm=(replay[-1].raw if replay else raw_mm(crop.p_table, taw_start)),
             lastReliableStateDate=today.isoformat(), branches=out_br,
         )
+        if opt_info is not None:
+            state["optimizer"] = opt_info
         results[init_name] = state
 
     reasons = []

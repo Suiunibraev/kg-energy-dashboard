@@ -6,6 +6,15 @@ and labelled as such.
 
 ---
 
+## 2026-12-18 · Field analysis audit 2 fixes (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and locally TESTED; draft PR; not merged; not deployed; not field-validated.
+- **Changed:** water-balance time convention (start of today; today + 7 future days); schema `dala.waterbalance.v2`; engine `dala-fa-0.2.0`.
+- **Fixed:** every planner and frontend case in the second review (REVIEW_HANDOFF Entry 3 §2): history/projection gaps, future weather rewriting the past, layer overlap/order, root growth across layers, theta below WP, old initialisation, contradictory schedules and caps, refill + rain, sensitivity breaking the base result, lost same-date waterings, 600 ha clamp, missing u₂, rain-fed candidate, hash gaps, calendar bugs, cancellation, malformed responses, storage failures, blocking async endpoints.
+- **Added:** delivery feasibility, rain-aware refill benchmark, partial results while running, experimental constrained scheduler (off), independent oracle, 10k Monte Carlo, strategy comparison, performance script.
+- **Correction to the Phases 2–4 entry:** the Example 38 gap was attributed to table rounding; a round-and-carry test does not reproduce the table, so the cause is open (KNOWN_ISSUES FA-13).
+- Tests: backend 133 → 172, frontend unit 191 → 212, e2e 6/6 and 22/22.
+
 ## 2026-12-18 · DALA Phases 2–4 field analysis (draft, branch `claude/project-thread-1o3852`)
 
 - **Status:** IMPLEMENTED and TESTED as a release candidate; draft PR; not merged; not deployed; not field-validated.

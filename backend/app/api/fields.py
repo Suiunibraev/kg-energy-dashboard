@@ -7,6 +7,7 @@ validated and never logged or stored. Responses carry ``Cache-Control: no-store`
 from __future__ import annotations
 
 import logging
+import os
 from typing import Literal
 
 from fastapi import APIRouter, Request
@@ -111,6 +112,8 @@ class WaterBalanceRequest(BaseModel):
     maxNetPerEventMm: float | None = Field(None, gt=0, le=300)
     rotationDates: list[str] = Field(default_factory=list, max_length=60)
     sensitivity: bool = True
+    experimentalOptimizer: bool = False
+    optimizerStepMm: float = Field(5.0, ge=1, le=50)
 
 
 def _err(status: int, code: str, message: str, **extra) -> JSONResponse:
@@ -176,13 +179,22 @@ def to_plan_request(b: WaterBalanceRequest) -> planner.PlanRequest:
         stage_override=b.stageOverride, kc_climate_adjust=b.kcClimateAdjust, user_rain=b.userRain,
         irrigation_log=b.irrigationLog, schedules=b.schedules, refill_target_fraction_of_raw=b.refillTargetFractionOfRaw,
         max_net_per_event_mm=b.maxNetPerEventMm, rotation_dates=b.rotationDates,
+        experimental_optimizer=b.experimentalOptimizer, optimizer_step_mm=b.optimizerStepMm,
     )
+
+
+def optimizer_enabled() -> bool:
+    """The constrained scheduler is experimental: a request may ask for it only when the server
+    operator has switched it on (DALA_EXPERIMENTAL_OPTIMIZER=1). Off in every deployment by default."""
+    return os.environ.get("DALA_EXPERIMENTAL_OPTIMIZER", "") == "1"
 
 
 @router.post("/water-balance")
 async def water_balance(body: WaterBalanceRequest, request: Request):
     if (g := await _guard(request)) is not None:
         return g
+    if body.experimentalOptimizer and not optimizer_enabled():
+        return _err(422, "feature_disabled", "the experimental scheduler is not enabled on this server")
 
     def go():
         req = to_plan_request(body)
@@ -214,6 +226,7 @@ def status():
             ],
             "limits": {"maxAreaHa": 500, "maxScenes": service.MAX_SCENES, "maxDateRangeDays": service.MAX_DATE_RANGE_DAYS,
                        "maxHistoryYears": service.MAX_HISTORY_YEARS, "maxBodyBytes": MAX_BODY_BYTES},
+            "experimentalOptimizer": optimizer_enabled(),
             "privacy": "Boundaries are processed in memory for one request and not stored or logged.",
         },
         headers=NO_STORE,

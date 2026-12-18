@@ -655,12 +655,41 @@ hours = volume / (3.6 · flow L/s). Volumes are shown only when η is given; hou
 is given. Branches: no additional irrigation; the user's planned watering; refill to field capacity
 when D crosses RAW; refill on a fixed rotation.
 
+#### 15.8a Time convention v2 and completeness (audit 2, D-FA-09)
+
+Days are Asia/Bishkek local dates. With *t* = today: the replay runs over complete days
+start … t−1 and gives D at the **start** of *t*; the projection runs over *t* (partial, projected) …
+*t*+7. Missing history → status `incomplete_history`, no current D, no branches. Missing projection
+day → `partial_projection`, rows stop at the first gap, no single amount. Kc climate adjustment
+(eq. 62/65) uses the mean u₂ and RHmin of days from the start up to the day itself (at most 30), so
+later rows never change earlier states. Root growth integrates each layer's slice:
+ΔD = f_sub · Σ_l 1000 (θFC,l − θWP,l) · |[Zr_prev, Zr_new] ∩ layer l|. Initial D must satisfy
+0 ≤ D ≤ TAW(Zr at its date); theta readings are paired with their layers and checked against WP.
+
+Delivery feasibility per event: net ≤ cap; date is a rotation day (when given);
+hours = net/η · A · 10 / (3.6 · Q) ≤ 24.
+
+Rain-aware refill: on a day starting above RAW, apply max(0, D − ((P − RO) + I_rec + CR) − target)
+instead of max(0, D − target); "if forecast rain fails" replays the same events with projected rain 0.
+
+Constrained scheduler (experimental): min Σ a_t/η over a_t ∈ {0, s, 2s, …} subject to Ks_t = 1,
+access, cap, pump hours and D_end ≤ min(max(D₀, Kc·ET₀ on the last day), RAW_last). On the feasible
+set the one-day map is non-decreasing in D, so Pareto pruning on (D, cost) is exact on the grid.
+
+Audit-2 validation: independent oracle (`scripts/fieldanalysis/audit/oracle.py`) agrees with the
+engine to < 3e-14 mm on 3000 random sequences; Example 38 differences −0.51…+0.75 mm are **not**
+explained by round-and-carry (correction to the paragraph above; FA-13).
+
 ### 15.9 Uncertainty and sensitivity
 
 `scripts/fieldanalysis/uncertainty.py` (seed 20261218): 1000 and 4000 parameter draws (start D, root
 depth, θFC, ET₀/Kc scale, rain scale) on the recorded ERA5 July 2025 weather, fictional maize field.
 Day-7 depletion P10/P50/P90 = 82/130/194 mm (1000) vs 81/131/197 mm (4000); 97 % of draws cross RAW.
-These are scenario spreads, not calibrated probabilities. One-at-a-time sensitivity ranks starting soil
+These are scenario spreads, not calibrated probabilities. Audit 2 adds a 10 000-draw, 3-seed run with
+joint FC/WP and nested 1k/4k/10k checkpoints (`scripts/fieldanalysis/audit/monte_carlo.py`, all cases
+converged; ranges and results in `docs/reports/fieldanalysis/audit2/README.md` §2). Sensitivity output
+is now `{status, ranked, skipped, parameterization}`; variants impossible for their own soil are
+skipped with a reason, and a failure never removes the base result. One-at-a-time sensitivity ranks starting soil
 water (spread 0.42 in D/RAW) > root depth (0.29) ≈ field capacity (0.29) ≈ ET₀/Kc (0.29) > rain (0.27);
 the panel names the top measurement (e.g. "measure soil moisture now").
 
