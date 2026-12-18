@@ -134,6 +134,12 @@ describe("explanations are grounded", () => {
     expect(describeIndex(i)).toBe(`NDVI: no value. ${reasonText("no_valid_pixels")}`);
     expect(describeIndex(i)).not.toMatch(/\d\.\d/);
   });
+  it("implausible soil capacity is explained, not silently used", () => {
+    const st = { initialDepletionMm: 0, replay: [], currentDepletionMm: 0, currentTawMm: 1, currentRawMm: 0.5, branches: { no_additional_irrigation: { rows: [], firstRawCrossing: null, totals: {} as never, events: {}, feasibleWithoutStress: null } } };
+    const lines = describeBalance({ schema: "dala.waterbalance.v2", status: "ok", flags: ["implausibly_low_water_holding_capacity"], initialStates: { recorded: st } });
+    expect(lines[0]).toMatch(/typing error/);
+    expect(lines[0]).toMatch(/No single watering amount/);
+  });
   it("unknown initial state gives scenarios, not one answer", () => {
     const st = (c: string | null) => ({ initialDepletionMm: 0, replay: [], currentDepletionMm: 0, currentTawMm: 100, currentRawMm: 50, branches: { no_additional_irrigation: { rows: [], firstRawCrossing: c, totals: {} as never, events: {}, feasibleWithoutStress: null } } });
     const lines = describeBalance({ schema: "dala.waterbalance.v2", status: "ok", flags: [], initialStates: { wet: st(null), intermediate: st("2026-07-24"), dry: st("2026-07-21") } });

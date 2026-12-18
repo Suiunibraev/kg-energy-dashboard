@@ -75,6 +75,9 @@ export function describeBalance(b: WaterBalanceResponse, L: Lang = EN): string[]
     if (st?.lastReliableStateDate) out.push(t.reliableUntil(st.lastReliableStateDate));
     return out;
   }
+  if (b.flags?.includes("implausibly_low_water_holding_capacity")) {
+    out.push(t.soilImplausible);
+  }
   if (b.status === "partial_projection" && q) {
     out.push(t.partialProjection(q.projectionDaysCovered, q.projectionDaysExpected));
   }

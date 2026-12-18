@@ -339,3 +339,20 @@ def test_api_gap_is_reported_not_bridged(client):
     j = client.post("/api/v1/fields/analysis/water-balance", json=b).json()
     assert j["status"] == "incomplete_history" and j["singlePrescriptionAllowed"] is False
     assert j["sensitivity"]["status"] == "unavailable"
+
+
+def test_implausible_soil_capacity_is_flagged_and_withholds_the_single_amount():
+    """Boundary matrix finding (2026-12-18): θFC 0.150 / θWP 0.149 (a typing error) gave status ok,
+    TAW ≈ 1–2 mm and daily refill amounts with no warning."""
+    ok = planner.plan(control())
+    assert ok["singlePrescriptionAllowed"] and "implausibly_low_water_holding_capacity" not in ok["flags"]
+    bad = planner.plan(control(layers=[SoilLayer(0.0, 2.0, 0.150, 0.149)], initial_depletion_mm=0.5))
+    assert "implausibly_low_water_holding_capacity" in bad["flags"]
+    assert bad["singlePrescriptionAllowed"] is False
+    assert "soil_capacity_implausible" in bad["quality"]["reasons"] and bad["quality"]["recommendationWithheld"]
+    # A stony but real layer (0.03 m³/m³ after the gravel reduction) is not flagged.
+    stony = planner.plan(control(layers=[SoilLayer(0.0, 2.0, 0.13, 0.10)], initial_depletion_mm=5.0))
+    assert "implausibly_low_water_holding_capacity" not in stony["flags"]
+    # A low-capacity layer below the maximum root depth does not matter.
+    deep = planner.plan(control(layers=[SoilLayer(0.0, 1.8, 0.30, 0.15), SoilLayer(1.8, 2.0, 0.150, 0.149)]))
+    assert "implausibly_low_water_holding_capacity" not in deep["flags"]

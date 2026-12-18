@@ -18,6 +18,15 @@ and labelled as such.
 - **Added:** typed catalogues `frontend/lib/i18n/{en,ru,ky}.ts`, locale store and language picker (persisted on the device, `<html lang>`), locale-aware numbers/units/dates, decimal-comma number inputs, chart text summaries, "Data saver" low-bandwidth option, glossary `docs/i18n/GLOSSARY.md`.
 - **Changed:** My Land shows the planting date and timestamps in the interface language ("15 Apr 2026" in English, "15.04.2026" in Kyrgyz); analysis requests now always send `sensitivity`.
 - Tests: frontend unit 212 → 241; new e2e `frontend/e2e/i18n.e2e.mjs` (11 checks); existing e2e 22/22 and 6/6.
+## 2026-12-18 · Boundary-case matrix; implausible soil guard (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.
+- **Fixed:** a soil profile with almost no plant-available water (θFC − θWP < 0.02 m³/m³, e.g. a typing error) is now flagged and gets no single watering amount (FA-17).
+- **Added:** `scripts/fieldanalysis/audit/boundary_matrix.py` (343 API cases, all level pairs of 8 factors, 6 invariants) and its JSON report.
+
+## 2026-12-18 · Mutation check and test gaps (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** tests only; no production code changed. 27 deliberate bugs tried in a disposable copy; 4 real test gaps closed (percentile ties, Theil–Sen outlier, cloud buffer classes, five-season history request), 2 equivalent mutants recorded.
 
 ## 2026-12-18 · Field analysis audit 2 fixes (draft, branch `claude/fa-audit-fixes-1797608817`)
 

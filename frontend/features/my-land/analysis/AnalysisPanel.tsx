@@ -551,7 +551,7 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
       {states.recorded
         ? <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} label={branchLabel} />
         : <p className="text-[12px] text-muted">{t.results.noAmountUnknown}</p>}
-      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{t.results.comparisonOnly}</p>}
+      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{b.quality?.reasons?.includes("soil_capacity_implausible") ? t.results.comparisonOnlySoil : t.results.comparisonOnly}</p>}
       {sens && sens.status !== "unavailable" && sens.ranked.length > 0 && (
         <div className="grid gap-1">
           <Label>{t.results.improveMost}</Label>

@@ -334,6 +334,7 @@ const en = {
     yes: "yes",
     no: "no",
     noAmountUnknown: "No irrigation amount is suggested while today's soil water is unknown. Measure soil moisture or enter the date of the last full watering to get one.",
+    comparisonOnlySoil: "Amounts above are for comparison only: the soil values look wrong (almost no plant-available water), so DALA does not suggest a single amount.",
     comparisonOnly: "Amounts above are for comparison only: the weather record or forecast is incomplete, so DALA does not suggest a single amount.",
     improveMost: "What would improve this estimate most",
     notTested: "Not tested for this field:",
@@ -371,6 +372,7 @@ const en = {
     chartSummary: (first: string, last: string, max: string, crossing: string | null) => `Chart: modelled root-zone depletion from ${first} to ${last}; highest ${max} mm.${crossing ? ` Without more water it crosses the stress line on ${crossing}.` : " Without more water it stays below the stress line."}`,
   },
   explain: {
+    soilImplausible: "The soil values leave almost no water for the crop (field capacity minus wilting point is below 0.02 m³/m³ in a rooted layer). This is usually a typing error: check the soil numbers. No single watering amount is suggested.",
     incompleteHistory: (n: number | null, first: string | null) => `Weather is missing for ${n ?? "some"} past day(s)${first ? `, starting ${first}` : ""}, so today's soil water cannot be tracked. No projection or watering amount is shown.`,
     reliableUntil: (d: string) => `The model is reliable up to the end of ${d}.`,
     partialProjection: (covered: number, expected: number) => `The forecast covers only ${covered} of ${expected} projected days. The projection stops early and no watering amount is recommended.`,
