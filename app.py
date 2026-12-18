@@ -24,6 +24,7 @@ from energy_dashboard.policy import (
     year_over_year_summary,
 )
 from energy_dashboard.reporting import build_ministry_briefing_pdf
+from energy_dashboard.story import Chapter, scene_html
 from energy_dashboard.water import (
     OPEN_METEO_FLOOD_DOCS,
     SEASON_SOURCE,
@@ -61,7 +62,7 @@ st.set_page_config(
     page_title="Kyrgyzstan Water & Energy Dashboard",
     page_icon="💧",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 apply_theme()
 
@@ -205,13 +206,53 @@ if fallback_mode:
 # Home
 # --------------------------------------------------------------------------------------------
 if page == "Home":
-    page_header(
-        "Kyrgyzstan · water and power",
-        "Will Kyrgyzstan have enough water and power this year?",
-        "Almost all of Kyrgyzstan's electricity comes from rivers, most of it from the Naryn and the Toktogul "
-        "reservoir. The same water irrigates farms downstream in summer and turns the turbines in winter. "
-        "This site follows how much water is coming, how much power the country makes and uses, and what that "
-        "could mean for the next growing season and the next winter.",
+    scene_stats: list[tuple[str, str]] = []
+    if season_df is not None and not season_df.empty:
+        opening_season = season_df.iloc[-1]
+        scene_stats.append(
+            (
+                f"{signed(opening_season['anomaly_pct'], 0)}%",
+                f"river water in the {int(opening_season['year'])} growing season vs usual",
+            )
+        )
+        opening_streak = dry_season_streak(season_df)
+        if opening_streak >= 2:
+            scene_stats.append((str(opening_streak), "below-average growing seasons in a row"))
+    scene_stats.append((f"{production_coverage:.0f}%", f"of electricity used in {latest_year} was made at home"))
+    st.markdown(
+        scene_html(
+            [
+                Chapter(
+                    "Kyrgyzstan · water and power",
+                    "Will Kyrgyzstan have enough water and power this year?",
+                    "Almost all of Kyrgyzstan's electricity comes from rivers, most of it from the Naryn and "
+                    "the Toktogul reservoir.",
+                ),
+                Chapter(
+                    "Spring",
+                    "Snow melts and the Naryn rises",
+                    "Meltwater from the mountains runs down the Naryn river and fills the Toktogul reservoir.",
+                ),
+                Chapter(
+                    "Summer",
+                    "The water goes to the fields",
+                    "The same water is released in summer for irrigation on farms downstream.",
+                ),
+                Chapter(
+                    "Winter",
+                    "Then it turns the turbines",
+                    "In winter the water is held back for hydropower, so a dry summer can mean less water "
+                    "for both.",
+                ),
+                Chapter(
+                    "This year",
+                    "So how does this year look?",
+                    "From the latest data on this site. The details are below.",
+                ),
+            ],
+            scene_stats,
+        ),
+        unsafe_allow_html=True,
     )
 
     water_col, power_col = st.columns(2, gap="large")
