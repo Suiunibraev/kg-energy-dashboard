@@ -1,0 +1,518 @@
+# Mathematics
+
+Every calculation in DALA, with formulas, assumptions, validation and the implementing files.
+Sections 1–10 describe the existing water and electricity analytics (unchanged by My Land).
+Section 11 describes the agricultural area calculations added in Phase 1 (My Land).
+Sections 12–14 cover display formatting, coordinate parsing, and the validation procedure for future changes.
+
+Status: everything in this document is IMPLEMENTED. Numbers quoted as "observed" come from test runs or
+from the specialist and review notes of 2026-12-18; none are estimates.
+
+## Implementation files
+
+| Topic | Files |
+| --- | --- |
+| National balance, regional shares | `energy_dashboard/data_sources.py`, `energy_dashboard/derived.py`, `backend/app/api/electricity.py` |
+| Monthly disaggregation, forecast, scenarios | `energy_dashboard/forecasting.py`, `backend/app/services/datasets.py` |
+| Security Index, rules, briefing | `energy_dashboard/policy.py` |
+| River flow, seasons, carry-over | `energy_dashboard/water.py`, `backend/app/api/water.py` |
+| Field area, perimeter, centroid, validation | `frontend/lib/land/geometry.ts` |
+| Unit formatting | `frontend/lib/land/format.ts` |
+| Coordinate parsing | `frontend/lib/land/coords.ts` |
+| Reference fixtures for tests | `tools/land/make_geodesic_fixtures.py` → `frontend/lib/land/__tests__/fixtures/geodesic-reference.json` |
+| Tests | `tests/`, `backend/tests/test_api.py`, `frontend/lib/land/__tests__/*.test.ts` |
+
+---
+
+All calculations live in the shared package `energy_dashboard/` and are re-exported to the API by `backend/app/calculations/__init__.py` (the docstring states the formulas are *not* copied, so the legacy Streamlit app `app.py` and the API compute identical numbers). A few small computations happen in API route functions; these are flagged. Constants are quoted from code.
+
+Notation: $y$ = calendar year, $Y$ = latest year in the national table, $m\in\{1..12\}$ = calendar month. Energy in TWh unless stated. "pandas std" = sample standard deviation ($n-1$ denominator).
+
+---
+
+## 1. National energy balance
+
+**Implementation:** `energy_dashboard/data_sources.py::load_energy_dataset`, repeated defensively in `energy_dashboard/derived.py::ensure_national_metrics`; `other_twh` and `coverage_pct` in `backend/app/api/electricity.py::balance`.
+
+Inputs per year: production $P_y$, consumption $D_y$, hydro $H_y$, fossil/thermal $T_y$, imports $I_y$, exports $E_y$ (TWh).
+
+Import/export split from OWID net imports $N^{\text{OWID}}_y$ (`_read_owid_energy`):
+$$I_y=\max(0,N^{\text{OWID}}_y),\qquad E_y=\max(0,-N^{\text{OWID}}_y)$$
+
+| Quantity | Formula | Column | Unit |
+| --- | --- | --- | --- |
+| Domestic gap (before trade) | $G_y = P_y - D_y$ | `domestic_gap_twh` | TWh |
+| Accounting residual | $R_y = P_y + I_y - D_y - E_y$ | `net_balance_twh` (= `surplus_deficit_twh`; API `residual_twh`) | TWh |
+| Net imports | $N_y = I_y - E_y$ | `net_imports_twh` (`ensure_national_metrics`) | TWh |
+| Hydro share | $h_y = 100\,H_y/P_y$ if $P_y>0$ else NaN | `hydro_share_pct` | % |
+| Other generation (API only) | $O_y = P_y - H_y - T_y$ | `other_twh` | TWh |
+| Domestic coverage | $c_y = 100\,P_y/D_y$ (null if $D_y=0$) | `coverage_pct`; Overview metric `domestic_coverage` | % |
+
+Assumptions / limitations:
+- Because $I,E$ are the positive/negative parts of a single *net* figure, $R_y = P_y + N^{\text{OWID}}_y - D_y$; it measures how well OWID's own series reconcile, not reserve adequacy (README "National Electricity Metrics").
+- Missing values are filled by linear interpolation (`interpolate(limit_direction="both")`), including end-point extrapolation by constant fill; interpolated points are not flagged.
+- In the synthetic fallback series $P = H + T$ exactly, so $O_y = 0$ (observed as `-0.0`).
+
+Validation: `tests/test_data_contract.py::test_national_data_contract` (columns exist, ≥10 rows). No test asserts the arithmetic identity itself; API parity tests compare the overview coverage/net imports to the same formulas (`backend/tests/test_api.py::test_overview_matches_legacy`).
+
+---
+
+## 2. Per-capita and regional shares
+
+**Implementation:** `energy_dashboard/data_sources.py::add_regional_planning_metrics`.
+
+For ПЭС territory $r$ with useful supply $S_r$ (GWh, 2024) and mapped population $\text{Pop}_r$ (1 Jan 2025):
+$$\text{pc}_r = \frac{S_r\times 10^6}{\text{Pop}_r}\ \ [\text{kWh/person}],\qquad \text{share}_r = 100\cdot\frac{S_r}{1000\,D_{y^*}}\ \ [\%]$$
+where $y^*$ = the regional year (2024) if present in the national table, otherwise the latest national year (silent substitution). $10^6$ converts GWh→kWh; $1000$ converts TWh→GWh.
+
+API aggregates (`backend/app/api/electricity.py::regions`): `total_gwh` $=\sum_r S_r$; `share_of_national_pct` $=\sum_r \text{share}_r$.
+
+Limitation: useful supply (after network losses, distribution-level) vs national consumption (OWID demand) are different concepts, so $\sum \text{share}_r$ < 100 % is expected (76.7 % in the fallback example). Validated by `tests/test_data_contract.py::test_regional_data_contract` (sum of supply = 12 597.767126 GWh, quality labels) and `backend/tests/test_api.py::test_regions_match_legacy`.
+
+---
+
+## 3. Annual → monthly disaggregation
+
+**Implementation:** `energy_dashboard/forecasting.py::build_monthly_history`.
+
+Window: years $\max(y_{\min}, Y-9)\ldots Y$ (≤ 10 years → ≤ 120 months).
+Raw weights (code literals) are normalised to sum to 1: $\tilde w_m = w_m/\sum_k w_k$.
+$$\hat D_{y,m} = D_y\,\tilde w^{D}_m,\qquad \hat H_{y,m} = H_y\,\tilde w^{H}_m$$
+
+| Month | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| $w^D$ (winter_weights, sum 11.6) | 1.22 | 1.15 | 1.04 | 0.92 | 0.82 | 0.75 | 0.72 | 0.74 | 0.86 | 0.98 | 1.12 | 1.28 |
+| $\tilde w^D$ | .1052 | .0991 | .0897 | .0793 | .0707 | .0647 | .0621 | .0638 | .0741 | .0845 | .0966 | .1103 |
+| $w^H=\tilde w^H$ (hydro_weights, sum 1.0) | .055 | .052 | .061 | .078 | .102 | .122 | .126 | .118 | .098 | .076 | .060 | .052 |
+
+Properties: $\sum_m \hat D_{y,m} = D_y$ exactly (tested). The monthly *shape* is identical every year — it is an assumption, not data ("Monthly shapes come from fixed seasonal weights, not observed monthly data" — docstring). The hydro monthly series is computed but **not used** by the forecast or the API (only `consumption_twh` feeds `forecast_demand`).
+
+Validation: `tests/test_forecasting.py::test_monthly_history_preserves_annual_totals` (annual sums preserved to 1e-9, 12 rows/year, ≤10 years).
+
+---
+
+## 4. Holt-Winters demand forecast and scenarios
+
+**Implementation:** `energy_dashboard/forecasting.py::forecast_demand`, `forecast_from_month`; API memoisation in `backend/app/services/datasets.py::forecast`.
+
+### 4.1 Model
+Series $x_t = \hat D_t$ (monthly, freq `MS`, length ≤ 120). `statsmodels.tsa.holtwinters.ExponentialSmoothing(series, trend="add", seasonal="mul", seasonal_periods=12, initialization_method="estimated").fit(optimized=True)` — additive (undamped) trend, multiplicative seasonality, period $L=12$. Standard recursions (smoothing parameters $\alpha,\beta,\gamma\in[0,1]$ and initial states estimated by statsmodels' optimiser):
+$$\ell_t=\alpha\frac{x_t}{s_{t-L}}+(1-\alpha)(\ell_{t-1}+b_{t-1}),\quad b_t=\beta(\ell_t-\ell_{t-1})+(1-\beta)b_{t-1},\quad s_t=\gamma\frac{x_t}{\ell_{t-1}+b_{t-1}}+(1-\gamma)s_{t-L}$$
+$$\hat x_{T+k}=(\ell_T+k\,b_T)\,s_{T+k-L\lceil k/L\rceil}$$
+(Exact parameterisation is statsmodels' internal one; not re-derived in repo code.)
+
+### 4.2 Scenario multiplier
+`SCENARIOS` (`forecasting.py`):
+
+| Scenario | demand_multiplier $\mu_D$ | hydro_multiplier $\mu_H$ |
+| --- | --- | --- |
+| Normal year | 1.00 | 1.00 |
+| Dry year | 1.04 | 0.88 |
+| Wet year | 0.98 | 1.08 |
+
+$F_{T+k} = \mu_D\,\hat x_{T+k}$. $\mu_H$ is only stored as `hydro_availability_index` and used in the scenario balance (§6.6). Unknown scenario names silently fall back to Normal inside `forecast_demand` (tested); the API rejects them with 422.
+
+### 4.3 Illustrative range
+`RANGE_Z = 1.64` ("~90% two-sided under a normal-residual assumption … uncalibrated sensitivity range, not a probabilistic confidence interval" — comment in `forecasting.py`).
+$$\sigma=\operatorname{std}\big(x_t-\hat x^{\text{fit}}_t\big),\qquad L_{T+k}=\max\!\big(0,\,F_{T+k}-1.64\,\sigma\big),\qquad U_{T+k}=F_{T+k}+1.64\,\sigma$$
+Notes: the band has constant width for all $k$ (does not widen with horizon); $\sigma$ is not multiplied by $\mu_D$; residuals are in-sample on synthetic monthly data whose seasonality is perfectly regular, so $\sigma$ mainly reflects year-to-year level changes.
+
+### 4.4 Fallback when fitting raises
+Seasonal mean $\bar x_m$ over the history × linear ramp `np.linspace(1.0, 1.04, months)`; $\sigma$ = std of 12-month differences, or `last_value * 0.08` if that is 0/NaN. Not exercised by tests.
+
+### 4.5 Anchoring to "today" (`forecast_from_month`)
+The model's first forecast month is $M_0=$ January of $Y+1$. With start month $M_s$ (default current month), elapsed $e=\max(0,12(\text{yr}(M_s)-\text{yr}(M_0))+\text{mo}(M_s)-\text{mo}(M_0))$. It forecasts $e+n$ months and drops forecast rows before $\max(M_s,M_0)$. Example: $Y=2024$, today = Dec 2026 → $e=23$, so the first shown month is 24 steps ahead of the last data point (long extrapolation of the trend term).
+
+### 4.6 Peaks (`policy.py::peak_demand_summary`)
+Winter peak = max $F$ over months {12,1,2}; summer peak = max $F$ over {6,7,8}; if no such month in the horizon, winter falls back to the overall max and summer to the overall **min**. Values rounded to 2 d.p.
+
+### 4.7 API aggregate
+`next_12_months_twh` $=\sum_{k=1}^{\min(12,n)} F_k$ (`electricity.py::forecast`) — fewer than 12 months are summed when `months<12`.
+
+Validation: `tests/test_forecasting.py` (18-step shape, monthly spacing, $0\le L\le F\le U$; dry > normal demand and $\mu_H<1$; unknown → Normal; months ≤ 0 rejected; `forecast_from_month` drops passed months and never starts before $M_0$); `tests/test_data_contract.py::test_forecast_credibility_labels_preserve_numeric_output` pins the Normal 12-month sum on fallback data to 16.491413435686457 and first month to 1.7356400545579889 (regression pin, statsmodels-version dependent); `backend/tests/test_api.py::test_forecast_matches_legacy` (API = function, 1e-4).
+
+---
+
+## 5. Energy Security Index (0–100)
+
+**Implementation:** `energy_dashboard/policy.py::_security_components`, `calculate_security_index`, `security_index_breakdown`, `security_band`. Weights 35/20/20/25.
+
+Inputs: latest national row ($P_Y, D_Y, h_Y$), the last 6 years of $D$, and the first `ASSESSMENT_WINDOW_MONTHS = 12` forecast months $F_1..F_{12}$ (raises `ValueError("…fixed 12-month…")` if fewer).
+
+Raw indicators:
+$$\rho=\frac{P_Y}{D_Y}\ \text{(coverage ratio)},\qquad h=h_Y\ (\%),\qquad g=\frac{1}{5}\sum_{y=Y-4}^{Y}\frac{D_y-D_{y-1}}{D_{y-1}}\ \text{(mean of last 5 YoY growth rates; }0\text{ if <2 years)}$$
+$$F_{12}=\sum_{k=1}^{12}F_k,\qquad r=\frac{P_Y-F_{12}}{F_{12}}\ \text{(forecast reserve margin)}$$
+(`g` uses `recent = tail(6)`, `pct_change().tail(5).mean()`; NaN-skipping mean.)
+
+With $\operatorname{clip}(x)=\min(1,\max(0,x))$:
+
+| Component | Score | Full points when | Zero when |
+| --- | --- | --- | --- |
+| Balance | $S_B = 35\,\operatorname{clip}(\rho/1.05)$ | $\rho\ge1.05$ | $\rho\le0$ |
+| Hydropower | $S_H = 20\,\operatorname{clip}\!\big(1-\max(0,h-55)/40\big)$ | $h\le55\%$ | $h\ge95\%$ |
+| Demand growth | $S_G = 20\,\operatorname{clip}\!\big((0.065-g)/0.055\big)$ | $g\le1\%$ | $g\ge6.5\%$ |
+| Reserve margin | $S_R = 25\,\operatorname{clip}\!\big((r+0.20)/0.35\big)$ | $r\ge15\%$ | $r\le-20\%$ |
+
+$$\text{Score}=\operatorname{round}(S_B+S_H+S_G+S_R,\,1)$$
+Bands (`SECURE_THRESHOLD = 75`, `MODERATE_RISK_THRESHOLD = 50`): Secure if ≥ 75; Moderate Risk if ≥ 50; else High Risk.
+Reported: `production_coverage_pct` $=100\rho$, `hydro_share_pct` $=h$, `demand_growth_pct` $=100g$, `reserve_margin_pct` $=100r$ (each rounded to 1 d.p.).
+
+Assumptions / limitations (README "Energy Security Index Methodology" and code):
+- Weights/thresholds are planning assumptions, "not an official method"; not calibrated.
+- $\rho$ and $r$ both measure production vs demand (60 of 100 points), so they are correlated.
+- $P_Y$ is an *annual* figure for the last data year (possibly 1–2 years old) compared with a forward 12-month demand.
+- Scenarios change the score only through $\mu_D$ in $F_{12}$; $\mu_H$ does not enter the index. When $r\le-20\%$ in all scenarios, $S_R=0$ and the three scenario scores are identical (observed in fallback example: Dry and Normal both 51.6).
+- The breakdown's `score` column is unrounded; the index is rounded once.
+
+Validation: `tests/test_data_contract.py::test_security_index_contract` (0–100, valid label), `::test_security_index_uses_fixed_twelve_month_window` (12- and 18-month inputs give identical results; breakdown sums to score; weights [35,20,20,25]; 6-month input raises); `backend/tests/test_api.py::test_security_index_matches_legacy` (all scenarios, components to 3 d.p.). No test checks the individual clip break-points.
+
+---
+
+## 6. Policy thresholds, YoY, briefing and scenario balance
+
+**Implementation:** `energy_dashboard/policy.py`.
+
+### 6.1 Policy rules (`evaluate_policy_rules`, `POLICY_RULES`)
+$$\text{deficit\%}=\max\!\Big(0,\frac{-G_Y}{D_Y}100\Big),\qquad \text{import\%}=\max\!\Big(0,\frac{N_Y}{D_Y}100\Big)$$
+
+| Rule | Value | High | Moderate / Flag |
+| --- | --- | --- | --- |
+| Domestic deficit | deficit% | > 15 (`high_deficit_pct`) | > 5 (`moderate_deficit_pct`) |
+| Import dependency | import% | > 20 | > 10 |
+| Hydropower seasonal vulnerability | $h_Y$ | — | Flagged if > 75 (`hydro_vulnerability_pct`) |
+| Demand growth pressure | `demand_growth_pct` (=100g) | > 4 | > 2 |
+| Forecast reserve margin | `reserve_margin_pct` | — | Flagged if < 5 (`low_reserve_margin_pct`) |
+Comparisons are strict (`_risk_label`: `value > high` → High, `value > moderate` → Moderate, else Normal).
+
+### 6.2 Year-over-year (`time_intelligence`)
+`demand_yoy_pct` $=100(D_Y/D_{Y-1}-1)$; same for production; `imports_yoy_pct` $=100(N_Y/N_{Y-1}-1)$ (0 if $|N_{Y-1}|<10^{-9}$, `_pct_change`; sign-unstable when $N$ changes sign); `hydro_share_change_pct` $=h_Y-h_{Y-1}$ (percentage points); TWh deltas for gap, demand, production, net imports; `seasonal_deviation_index` $=100(D_Y-\bar D^{(3)}_Y)/\bar D^{(3)}_Y$ with $\bar D^{(3)}$ a trailing 3-year mean (min_periods 1). All rounded to 1 d.p.
+`year_over_year_summary`: gap change $|\Delta G|<0.05$ → "about the same"; main driver = argmax $|\Delta|$ of production/demand/net imports; $<0.05$ → "less than 0.1 TWh". Tested in `tests/test_reporting.py::test_year_over_year_summary_*`.
+
+### 6.3 Situation briefing (`situation_briefing`)
+Main driver = first High/Flagged rule (else "System balance"), overridden by "Rising demand" if `demand_yoy_pct` > 2; key concern = "Hydropower variability" if the hydro rule is flagged; outlook text by band.
+
+### 6.4 Recommended actions (`recommended_actions`)
+High: deficit $\max(0,-G_Y)>0$; High: $h>75$; Medium: winter peak $>1.15\,D_Y/12$; Medium: any High/Flagged rule. Test `tests/test_data_contract.py::test_actions_do_not_use_unavailable_regional_risk`.
+
+### 6.5 Executive summary (`executive_summary`)
+Demand change $=100(F_{12}/D_Y-1)$ over the exact model period (tested: `test_executive_summary_uses_exact_model_period`).
+
+### 6.6 Scenario net balance (`scenario_impact_analysis`)
+For each scenario with first-12 forecast months ($n=12$, $\phi=n/12=1$):
+$$\hat S = \big[(P_Y-H_Y)+H_Y\,\mu_H\big]\phi,\qquad \text{NB}=\hat S+(I_Y-E_Y)\phi-F_{12}$$
+Key concern: $\mu_H<1$ → "Reduced hydropower availability"; else NB < 0 → "Estimated supply deficit"; else not Secure → "Limited forecast reserve margin"; else "Continued hydropower dependence". Outputs are pre-formatted strings (`"+0.6 TWh"`, `"51.6/100"`). Validated against the API in `test_security_index_matches_legacy`.
+
+---
+
+## 7. River-flow anomaly and climatology
+
+**Implementation:** `energy_dashboard/water.py::daily_to_monthly`, `add_flow_anomaly`; constants `FLOW_BASELINE_YEARS = (1997, 2024)`.
+
+Monthly mean of daily discharge $q_d$ (m³/s) over days with data in month $(y,m)$, excluding the current incomplete month:
+$$Q_{y,m}=\frac{1}{n_{y,m}}\sum_{d\in(y,m)} q_d\quad(\text{rounded to 2 d.p.}),\qquad n_{y,m}=\texttt{days\_with\_data}$$
+Climatology per calendar month over baseline years $B=\{1997..2024\}$ (all months present in $B$):
+$$\bar Q_m=\operatorname{mean}_{y\in B}Q_{y,m},\quad Q^{p10}_m=\operatorname{quantile}_{0.1},\quad Q^{p90}_m=\operatorname{quantile}_{0.9}$$
+(pandas `Series.quantile`, default linear interpolation; with 28 baseline years.)
+$$A_{y,m}=100\Big(\frac{Q_{y,m}}{\bar Q_m}-1\Big)\ [\%]$$
+Season label: months 4–9 "Irrigation season", else "Winter power season" (`season_for_month`, `VEGETATION_MONTHS = (4,5,6,7,8,9)`).
+
+Limitations: modelled single cell (see DATA_SOURCES.md); baseline includes the evaluation years (not out-of-sample); months with partial daily coverage are averaged without weighting; the API exposes p10–p90 only (no p25/p50/p75).
+Validation: `tests/test_water.py::test_daily_to_monthly_drops_current_month`, `::test_anomaly_is_zero_on_average_over_baseline` (mean ratio $Q/\bar Q=1$ per month over $B$ to 1e-9; $p10\le\bar Q\le p90$), `::test_snapshot_is_complete_and_positive`, `::test_seasons_follow_april_to_september_convention`; `backend/tests/test_api.py::test_water_matches_legacy`.
+
+---
+
+## 8. Growing-season means, dry/wet classification, streak
+
+**Implementation:** `energy_dashboard/water.py::irrigation_season_summary`; `energy_dashboard/derived.py::dry_season_streak`; classification in `backend/app/api/water.py::seasons` (`SEASON_THRESHOLD_PCT = 20.0`).
+
+Only *complete* seasons (all 6 months Apr–Sep present) are kept:
+$$\bar Q^{\text{veg}}_y=\frac{1}{6}\sum_{m=4}^{9}Q_{y,m},\qquad \bar Q^{\text{veg}}_B=\operatorname{mean}_{y\in B}\bar Q^{\text{veg}}_y,\qquad A^{\text{veg}}_y=100\Big(\frac{\bar Q^{\text{veg}}_y}{\bar Q^{\text{veg}}_B}-1\Big)$$
+(unweighted mean of monthly means, not day-weighted.)
+Classification (API): dry if $A<-20$, wet if $A>20$, else near normal (strict inequalities).
+Streak: iterate seasons from most recent backwards, count while $A^{\text{veg}}_y<0$; stop at first $A\ge0$ (note: uses "below average", not the −20 % dry threshold).
+Overview metric `season_deviation` = $A^{\text{veg}}$ of the latest complete season.
+
+Validation: `tests/test_water.py::test_irrigation_season_summary_uses_complete_seasons_only`; `backend/tests/test_api.py::test_water_matches_legacy` (classification rule) and `::test_overview_matches_legacy` (streak). No direct unit test of `dry_season_streak`.
+
+---
+
+## 9. Carry-over correlation and regression
+
+**Implementation:** `energy_dashboard/water.py::carryover_link`; fit in `backend/app/api/water.py::carryover`.
+
+Pairs $(x_y, z_y)$ with $x_y=\bar Q^{\text{veg}}_{y-1}$ (previous summer, m³/s) and $z_y=H_y$ (hydropower, TWh), inner-joined on $y$, NaN hydro dropped.
+$$r=\frac{\sum (x_y-\bar x)(z_y-\bar z)}{\sqrt{\sum (x_y-\bar x)^2}\sqrt{\sum (z_y-\bar z)^2}}\quad(\texttt{np.corrcoef}),\qquad n=\#\text{pairs};\ r=\text{NaN if }n<3$$
+Least squares (`np.polyfit(x, z, 1)`, only if $n\ge3$): $\hat z = a x + b$, reported as `slope` (5 d.p.) and `intercept` (4 d.p.).
+
+Limitations: descriptive only — "does not control for reservoir operation, imports or demand" (API note); no p-value/CI; $n\approx25$; $H_y$ may be interpolated; uses the modelled single-cell flow. README value with live data: r = 0.59, n = 26 (2000–2025); offline fallback gives r = 0.176, n = 25 (synthetic hydro).
+Validation: `tests/test_water.py::test_carryover_link_pairs_previous_summer` (lag alignment; r = 1 on linear data); API parity of r and n in `test_water_matches_legacy`. Slope/intercept untested.
+
+---
+
+## 10. Numerical notes
+- `backend/app/api/common.py::num` converts NaN/±inf to `null` and rounds (default 4 d.p.); several response fields are typed non-nullable `float` (e.g. `FlowRow.flow_m3s`, `SeasonRow.anomaly_pct`), so a NaN there would fail Pydantic validation (500) — not observed with packaged data.
+- Floating noise is visible in exports (e.g. `3.3499999999999996` in `national.csv`) because CSV exports are unrounded.
+- Holt-Winters output depends on the statsmodels optimiser; tests pin exact numbers (passes with statsmodels 0.15.0 installed here).
+
+---
+
+## 11. Agricultural area calculations (My Land, Phase 1)
+
+A field boundary is stored as a GeoJSON polygon whose vertices are longitude/latitude pairs on the WGS 84
+ellipsoid (semi-major axis $a = 6\,378\,137$ m, flattening $f = 1/298.257223563$). Degrees are angles,
+not lengths. One degree of longitude is 111.3 km at the equator and 81.7 km at 42.8° N (Bishkek), so
+applying the planar "shoelace" formula to raw degrees gives meaningless numbers. Every area and length
+in My Land is therefore computed **on the ellipsoid**. Polygon edges are taken to be **geodesics**
+(shortest paths on the ellipsoid).
+
+### Ellipsoid quantities
+
+$$
+e^2 = f(2-f),\qquad b = a\sqrt{1-e^2},\qquad
+N(\varphi)=\frac{a}{\sqrt{1-e^2\sin^2\varphi}},\qquad
+M(\varphi)=\frac{a(1-e^2)}{(1-e^2\sin^2\varphi)^{3/2}}
+$$
+
+$N$ and $M$ are the principal radii of curvature (prime vertical and meridian). A small patch
+$d\varphi\,d\lambda$ has area $dA = M(\varphi)\,N(\varphi)\cos\varphi\,d\varphi\,d\lambda$.
+
+### Geodesic polygon area (method used by GeographicLib)
+
+We use GeographicLib (JavaScript port, `geographiclib-geodesic` 2.2.0), which implements
+C. F. F. Karney, "Algorithms for geodesics", *Journal of Geodesy* 87, 43–55 (2013),
+doi:10.1007/s00190-012-0578-z. At the level we can state accurately:
+
+1. **Edges.** For each pair of consecutive vertices the *inverse geodesic problem* is solved: find the
+   geodesic distance $s_{12}$ and the azimuths $\alpha_1,\alpha_2$ at the two ends. Karney maps the
+   ellipsoid onto an auxiliary sphere (using the reduced latitude). On that sphere the geodesic becomes a
+   great circle, and distance and longitude are recovered from integrals that are evaluated as
+   series in the small parameter $n = f/(2-f)$, the third flattening. The inverse problem is solved by
+   Newton's method on the auxiliary sphere, and Karney shows that it converges for all pairs of points.
+2. **Area of one edge.** For each edge GeographicLib computes $S_{12}$: the area of the region bounded by
+   the geodesic edge, the equator, and the two meridians through its endpoints. This is the ellipsoidal
+   counterpart of the trapezoids in the shoelace formula. Karney writes it as
+   $$
+   S_{12} = c^2(\alpha_2-\alpha_1) + e^2 a^2 \cos\alpha_0 \sin\alpha_0 \, (I_4(\sigma_2)-I_4(\sigma_1)),
+   $$
+   where $c$ is the authalic radius ($c^2 = R_q^2$, see below), $\alpha_0$ is the azimuth where the
+   geodesic crosses the equator, $\sigma$ is arc length on the auxiliary sphere, and $I_4$ is an integral
+   evaluated as a trigonometric (Fourier) series. The first term is the spherical-excess part. The second
+   term corrects it for the ellipsoid.
+3. **Polygon.** The polygon area is the sum of the $S_{12}$ over all edges. To get the correct region
+   for polygons that wrap around a pole, the number of times the ring crosses the prime meridian is
+   tracked. The result is signed: counter-clockwise rings are positive. Sums are accumulated with
+   compensated (error-free) addition.
+
+We call `Geodesic.WGS84.Polygon(false)`, add each vertex, and call `Compute(reverse=false, sign=true)`.
+We report $|A|$, so ring orientation does not matter. The **perimeter** is $\sum s_{12}$ over the edges
+of the closed ring. `measureLine` (used while a field is being drawn) sums $s_{12}$ over an open polyline.
+
+### Independent check: the latitude–longitude quadrangle (authalic latitude)
+
+The region between two parallels $\varphi_1<\varphi_2$ and two meridians $\lambda_1<\lambda_2$ has a
+closed-form area. Integrate $dA$ above:
+$$
+A = (\lambda_2-\lambda_1)\int_{\varphi_1}^{\varphi_2} M N\cos\varphi\,d\varphi
+  = (\lambda_2-\lambda_1)\,\frac{b^2}{2}\Big[Q(\varphi)\Big]_{\varphi_1}^{\varphi_2},
+$$
+$$
+Q(\varphi) = \frac{\sin\varphi}{1-e^2\sin^2\varphi} + \frac{1}{2e}\ln\frac{1+e\sin\varphi}{1-e\sin\varphi}
+$$
+(λ in radians). Up to the factor $(1-e^2)$, this $Q$ is Snyder's $q(\varphi)$ (USGS Professional Paper
+1395, eq. 3-12): $q = (1-e^2)Q$, so $A = \Delta\lambda\,\tfrac{a^2}{2}\,[q]$. The **authalic latitude**
+$\beta = \arcsin(q(\varphi)/q_p)$, with $q_p = q(90^\circ)$, maps the ellipsoid onto a sphere of equal
+total area with the **authalic radius**
+$$
+R_q = a\sqrt{q_p/2} = 6\,371\,007.1809\ \text{m (WGS 84)},
+$$
+the "radius of sphere of equal area" tabulated among the derived constants of NIMA TR8350.2 (3rd ed., 2000; the exact table number was not re-checked for this document). Our tests check that
+$2\pi\cdot\tfrac{b^2}{2}[Q(90^\circ)-Q(-90^\circ)] = 4\pi R_q^2$ with the published $R_q$ to a relative
+error below $10^{-10}$.
+
+The parallels are *not* geodesics: a geodesic between two points on the same parallel bulges toward the
+pole. To compare with GeographicLib, we split each parallel edge into $k$ short geodesic segments. The
+difference shrinks like $1/k^2$ (measured for a 1° × 1° cell at 42–43° N):
+
+| $k$ (segments per parallel) | relative difference |
+|---|---|
+| 1 | −9.32 × 10⁻⁶ |
+| 10 | −9.32 × 10⁻⁸ |
+| 100 | −9.32 × 10⁻¹⁰ |
+| 2000 | −2.3 × 10⁻¹² |
+
+For a field-sized 0.01° × 0.01° cell at 42.8° N, even $k=1$ differs by only 9.7 × 10⁻¹⁰ (0.0009 m²).
+At field scale, "straight line on the map" and "geodesic" are the same thing for practical purposes.
+
+### Centroid
+
+A centroid on a curved surface is not uniquely defined. We use the **planar area-weighted centroid in a
+local equal-area projection**. Vertices are projected with the *ellipsoidal* Lambert azimuthal equal-area
+projection (Snyder 1987, §24) centred on the bounding-box centre $(\lambda_0,\varphi_0)$:
+$$
+B = R_q\sqrt{\frac{2}{1+\sin\beta_1\sin\beta+\cos\beta_1\cos\beta\cos(\lambda-\lambda_0)}},\quad
+D = \frac{a\,m_1}{R_q\cos\beta_1},\ m_1=\frac{\cos\varphi_0}{\sqrt{1-e^2\sin^2\varphi_0}},
+$$
+$$
+x = BD\cos\beta\sin(\lambda-\lambda_0),\qquad
+y = \frac{B}{D}\big(\cos\beta_1\sin\beta-\sin\beta_1\cos\beta\cos(\lambda-\lambda_0)\big).
+$$
+Then the standard polygon centroid is applied:
+$$
+A_p=\tfrac12\sum_i (x_iy_{i+1}-x_{i+1}y_i),\quad
+C_x=\frac{1}{6A_p}\sum_i (x_i+x_{i+1})(x_iy_{i+1}-x_{i+1}y_i),\quad
+C_y=\frac{1}{6A_p}\sum_i (y_i+y_{i+1})(x_iy_{i+1}-x_{i+1}y_i).
+$$
+$(C_x,C_y)$ is projected back. For the inverse latitude we use Snyder's iteration (eq. 3-16).
+
+The projection is chosen because it is **equal-area on the ellipsoid**: every piece of the field keeps
+its true weight. A spherical LAEA applied to geodetic latitudes would not be exactly equal-area. Azimuthal
+centring keeps shape distortion negligible over a field. As a check, the projected planar area matches
+the geodesic area to ≤ 2.7 × 10⁻⁸ relative for all fixtures. The remaining difference comes from treating
+edges as straight in the projection. For a symmetric 0.01° quadrangle at 42.8° N, the centroid lies on the
+central meridian and slightly *south* of the middle latitude (42.80499998°), because the southern half is
+wider. That is expected. The centroid of a concave field may lie outside it (documented in `types.ts`).
+
+### Unit conversions (exact)
+$$
+1\ \text{ha} = 10^4\ \text{m}^2,\quad 1\ \text{km}^2 = 10^6\ \text{m}^2,\quad
+1\ \text{acre (international)} = 4046.8564224\ \text{m}^2\ (=66\times660\ \text{ft}^2,\ 1\ \text{ft}=0.3048\ \text{m}).
+$$
+So 1 ha = 2.4710538146716535 acres.
+
+### Worked example (values from the test fixtures)
+
+Irregular 7-vertex field in the Chuy valley (≈ 42.80° N, 74.60° E), `irregular_100ha_chuy`:
+
+| quantity | My Land (GeographicLib JS) | pyproj 3.8.0 / PROJ 9.8.1 | Turf (sphere) |
+|---|---|---|---|
+| area | 1 130 921.8962 m² = 113.09 ha = 279.46 acres | 1 130 921.8962 m² (rel. diff 1.3 × 10⁻¹¹) | −0.170 % |
+| perimeter | 4004.1855 m | 4004.1855 m (rel. diff 1.3 × 10⁻¹³) | −0.090 % |
+| centroid | 42.80379° N, 74.59712° E | | |
+
+A 100 m × 100 m "square" built with the direct geodesic problem from 42.85° N, 74.6° E (east 100 m, then
+north 100 m, and north 100 m from the start) measures 9 999.9913 m² = 0.99999913 ha. The 0.009 m²
+shortfall is real: the two "north" sides converge toward the pole, so the closing side is slightly shorter
+than 100 m. For a 1 km square the top side is 999.855 m.
+
+A 0.01° × 0.01° cell at 42.80–42.81° N, 74.60–74.61° E: closed form 908 689.1880 m² (90.87 ha), geodesic
+polygon 908 689.1871 m², perimeter 3857.746 m.
+
+### Why Turf (spherical) differs, and by how much
+
+Turf uses a sphere of radius $R = 6\,371\,008.8$ m (the mean radius $R_1$). Locally, the ellipsoid's area
+element is $MN\cos\varphi$ and the sphere's is $R^2\cos\varphi$ (in geodetic latitude), so the expected
+relative difference is about $R^2/(MN)-1$:
+
+| latitude | predicted $R^2/(MN)-1$ | measured Turf area difference | measured Turf perimeter difference |
+|---|---|---|---|
+| 0° (Kenya) | +0.45 % | +0.449 % | +0.215 % |
+| 34.6° S (Argentina) | ≈ 0 % | +0.016 % | +0.008 % |
+| 40.5° N (Osh) | −0.12 % | −0.117 % | −0.063 % |
+| 42.8° N (Chuy) | −0.17 % | −0.170 … −0.172 % | −0.086 … −0.265 % |
+| 69.6° N | −0.73 % | −0.729 % | −0.365 % |
+
+(The −0.265 % perimeter value is for the east–west thin strip: east–west lengths scale with $N/R$.)
+Turf is fine for a rough display, but not for reporting areas.
+
+### Validation procedure (`validateBoundary`)
+
+Order of checks. The first group stops at the first failure:
+1. `null`/`undefined`, Feature with null geometry, missing/empty coordinates → **empty**.
+2. Not an object, or `type` other than `Polygon` (a `Feature` wrapping a Polygon is unwrapped) → **not_polygon**.
+3. More than one ring → **holes_not_supported**.
+4. A position that is not an array of at least two finite JS numbers (NaN, ±Infinity, strings, null) → **invalid_coordinate**. Strings are *not* coerced.
+5. lon ∉ [−180, 180] or lat ∉ [−90, 90] → **out_of_range** (the message names the point and values).
+6. Normalise: drop altitude, round to 8 dp (1e-8° ≈ 1.1 mm), remove consecutive duplicates, drop the closing point (an open ring is accepted and closed later).
+7. Fewer than 3 distinct vertices → **too_few_vertices**.
+7a. More than `MAX_FIELD_VERTICES` = 5 000 vertices → **too_large** (added after the independent review; the self-intersection test is O(n²) in the worst case).
+8. Any edge with |Δλ| > 180° (crosses the antimeridian) → **out_of_range**. A longitude span > 180° → **too_large**.
+
+Second group (may accumulate):
+
+9. A non-consecutive repeated vertex (figure-of-eight) → **duplicate_points**.
+10. All vertices collinear → **zero_area**. Otherwise, if there are no issues yet, a planar self-intersection test → **self_intersection**. It catches proper crossings (bow-ties, including the symmetric bow-tie whose net signed area is 0), a vertex touching a non-adjacent edge, overlapping collinear edges, and a "spike" where an edge folds back over the previous one. Collinearity uses a relative tolerance: $|u\times v| \le 10^{-10}|u||v|$. Self-intersection is checked before area because the signed area of a self-intersecting ring is meaningless.
+11. If there are still no issues: geodesic area < 1 m² → **zero_area**; > 10 000 km² → **too_large**.
+12. Success: the exterior is made counter-clockwise (RFC 7946 §3.1.6) and the ring is closed.
+
+The intersection test runs on raw lon/lat. This is a topological test, not a measurement, and it is
+reliable at field scale. It is not valid across the antimeridian, so such rings are rejected (step 8). The
+test treats edges as straight in lon/lat, while measurements treat them as geodesics. For edges of a few km
+the two differ by millimetres, so only pathological near-touching rings could be classified differently.
+
+### Numerical tolerances (all measured, not assumed)
+
+| comparison | test tolerance | observed (worst case over fixtures) |
+|---|---|---|
+| area vs pyproj (Reference A) | 1e-9 relative | 1.3e-11 |
+| perimeter vs pyproj | 1e-9 relative | 4.4e-13 |
+| line length vs pyproj | 1e-9 relative | 1.1e-13 |
+| densified quadrangle vs closed form (Reference B) | 1e-9 relative | 5e-12 |
+| ellipsoid total area vs $4\pi R_q^2$ (published $R_q$) | 1e-10 relative | passes |
+| LAEA planar area vs geodesic area | 1e-6 relative | 2.7e-8 |
+| vs Turf spherical (Reference C) | 1 % | 0.73 % (69.6° N), ≈ 0.17 % at 42.8° N |
+| 100 m geodesic square | ±5e-5 ha | 0.99999913 ha |
+| orientation / start-vertex rotation | 1e-12 relative | passes |
+
+Reference A note: `pyproj.Geod` wraps PROJ's `geodesic.c`, which is Karney's own C implementation of the
+same GeographicLib algorithms. Agreement with pyproj therefore shows that the JavaScript port is used
+correctly (argument order, units, orientation, closing). It is an independent implementation, not an
+independent algorithm. Reference B (closed-form authalic integral) is the independent method.
+
+### Limitations
+- Polygons crossing the antimeridian or containing a pole are rejected. They are not field-shaped anyway.
+- Holes and multi-polygons are not supported in Phase 1.
+- Coordinates are rounded to 1e-8° (≈ 1.1 mm). The area change from this rounding is far below 1 m² for any field.
+- Accuracy is bounded by the boundary itself (GPS/imagery error of metres), not by the arithmetic. A 1 m error along a 4 km perimeter is about ±0.4 ha on a 113 ha field.
+- WGS 84 heights are ignored: areas are on the ellipsoid surface, not on sloping terrain. On a 10° slope the true surface area is about 1.5 % larger ($1/\cos 10° - 1$).
+### Additional observed results (2026-12-18)
+
+| Check | Result | Source |
+| --- | --- | --- |
+| Independent re-computation with pyproj 3.8 / PROJ, 7-vertex 113 ha field | area agrees to 1.5e-8 m² (1.3e-14 relative), perimeter to 5e-10 m | independent review |
+| Ellipsoidal LAEA forward vs PROJ `+proj=laea +ellps=WGS84` | < 1e-9 m at 42.8° N and 60° N | independent review |
+| Centroid vs a PROJ-LAEA shoelace centroid | 5e-9° | independent review |
+| End-to-end, pentagon drawn in the browser (synthetic, near 42.80° N 74.40° E) | UI 115,682 m²; GeographicLib WGS 84 in the test script 115,681.8 m² (0.0001 %); @turf/area (sphere) 115,484.2 m² (+0.171 % for the UI, inside the 0.5 % test tolerance); exported `area_ha` 11.5682 | QA run on commit 8f72ee4 |
+| Worst-case rounding effect of 8-decimal coordinates | ≤ 0.56 mm N–S, ≤ 0.41 mm E–W at 42° N; ≤ 0.2 m² for a 1 ha field | independent review |
+| Validation time, circles of 1,000 / 2,500 / 5,000 points | 19 / 23 / 14 ms | lead, after adding `MAX_FIELD_VERTICES` |
+| Validation time before the vertex cap, valid 20,002-vertex comb polygon | 29.7 s on the main thread (the reason for the cap) | independent review |
+
+## 12. Display formatting (`frontend/lib/land/format.ts`)
+
+| Function | Rule | Examples |
+| --- | --- | --- |
+| `formatArea(m2, "ha")` | m²/10⁴, 2 decimals | `"12.35 ha"` |
+| `formatArea(m2, "m2")` | whole m², en-US grouping | `"1,234 m²"` |
+| `formatArea(m2, "km2")` | m²/10⁶, 2 decimals, about 3 significant digits below 1 km² | `"0.0123 km²"`, `"0.272 km²"` |
+| `formatArea(m2, "acres")` | m²/4046.8564224, 2 decimals | `"279.46 acres"` |
+| `formatAreaAuto(m2)` | m² below 10 000 m², hectares otherwise | |
+| `formatLength(m)` | 1 decimal below 10 m; whole metres below 1 km; km with 2 decimals otherwise (rounds first: 999.6 m → `"1.00 km"`) | `"4.3 m"`, `"400 m"`, `"13.41 km"` |
+| `formatLngLat([lon,lat])` | latitude first, 5 decimals (≈ 1 m) or DMS to 0.1″ | `"42.87461° N, 74.59012° E"`, `"42°52′12.0″ N, 74°35′24.0″ E"` |
+
+Non-finite input gives `"—"`. Areas are always computed in m² and converted only for display.
+
+## 13. Coordinate parsing (`frontend/lib/land/coords.ts`)
+
+`parseCoordinateQuery(text)` returns `{ lngLat, note? }` or `null`. It is the only coordinate parser in
+the app (`search.ts parseCoordinates` delegates to it), and a recognised coordinate never reaches the
+geocoder. Accepted forms: decimal pairs (`42.87, 74.59`, `42.87 74.59`), hemisphere letters before or after
+(`42.87N 74.59E`, `N42.87 E74.59`, `74.59E 42.87N`), degrees–minutes–seconds with symbols or spaces,
+degrees + decimal minutes, negative values or the Unicode minus for S/W, and both output styles of
+`formatLngLat`. Rejected: one number, three or more components, two latitudes or two longitudes, minutes
+or seconds ≥ 60, fractional degrees followed by minutes, a sign together with a hemisphere letter,
+|lat| > 90, |lon| > 180, any word. With no letters, if |first| > 90 and |second| ≤ 90, the pair is read
+as (longitude, latitude) and a note explains this. Tests: `frontend/lib/land/__tests__/coords.test.ts` (26).
+
+## 14. Validation procedure for future changes
+
+1. Any change to `geometry.ts` must keep `npx vitest run lib/land/__tests__/geometry.test.ts` green at the
+   tolerances in §11 (do not loosen a tolerance to make a test pass; record the new observed value here).
+2. New reference geometries: add them to `tools/land/make_geodesic_fixtures.py`, run it with pyproj
+   (`pip install pyproj && python3 tools/land/make_geodesic_fixtures.py` from the repo root), commit the
+   regenerated JSON, and note the pyproj/PROJ versions it records.
+3. Keep three kinds of reference: an independent implementation (pyproj, Reference A), an independent
+   method (closed-form authalic quadrangle, Reference B), and a coarse sanity bound (Turf spherical,
+   Reference C).
+4. Changes to the existing analytics must keep `backend/tests/test_api.py` parity tests and `tests/`
+   green; the Holt-Winters regression pin depends on the statsmodels version.
+5. Any future server-side area (e.g. PostGIS `ST_Area(geography)`, PROPOSED) should be compared against
+   the same fixtures before it is trusted; PostGIS geography area also uses GeographicLib on the ellipsoid.

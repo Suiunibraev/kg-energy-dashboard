@@ -1,0 +1,261 @@
+# Known issues
+
+State: branch `feature/my-land` (commit `8f72ee4` plus uncommitted fixes in the working tree),
+2026-12-18.
+
+Severity: **High** = blocks a core flow, or a legal/product risk; **Medium** = correctness,
+robustness or accessibility gap with limited reach; **Low** = polish, hygiene or scale concern.
+Status: **Open**, **Deferred** (known and consciously postponed), **By design**, **Resolved
+(pending re-test)**.
+
+Sections: 1. Open issues in My Land (Phase 1). 2. Resolved in this session. 3. Pre-existing issues
+(water and electricity analytics, backend, process).
+
+## 1. Open issues — My Land
+
+### K-01 · High (product/legal) · Satellite imagery is non-commercial and only about 10 m
+
+- **Affected feature:** "Satellite" basemap on `/my-land`.
+- **Description:** EOX Sentinel-2 cloudless is licensed CC BY-NC-SA 4.0 (non-commercial). Its resolution is about 10 m, so fields smaller than about 1 ha are hard to see, and imagery above zoom 14 is upsampled.
+- **Repro:** open `/my-land`, zoom past 14 on a small plot.
+- **Files:** `frontend/features/my-land/map/basemaps.ts` (`EOX_S2_CLOUDLESS`).
+- **Likely cause:** deliberate choice (DECISIONS D-P1-01).
+- **Proposed solution:** owner decision on commercial use; if commercial or higher resolution is needed, set `NEXT_PUBLIC_LAND_HIRES_*` to a licensed provider (e.g. Esri World Imagery with an ArcGIS Location Platform key).
+- **Status:** Deferred (needs a product decision).
+
+### K-02 · Medium · Field data exists only in one browser and can be evicted
+
+- **Affected feature:** saved farms and fields.
+- **Description:** data lives in IndexedDB on one device. Safari may delete script-writable storage after 7 days without a visit; other browsers can evict under storage pressure; "clear site data" deletes it. `requestPersistentStorage()` is requested after the first save, but the browser may refuse.
+- **Files:** `frontend/lib/land/storage/index.ts`, `frontend/features/my-land/MyLandWorkspace.tsx` (`askPersistence`).
+- **Proposed solution:** prompt "Export all" periodically; Phase 5 server storage.
+- **Status:** Deferred (by design for Phase 1; documented in the in-app notice).
+
+### K-03 · Medium · Real map providers are not covered by automated tests
+
+- **Affected feature:** imagery, standard map, labels, glyphs, search.
+- **Description:** the container blocks EOX, OpenFreeMap and Nominatim, so unit and e2e tests use stubs. Endpoints and CORS were checked manually from a real browser on 2026-12-18; imagery quality, liberty's inner URLs, real glyphs (including Cyrillic labels), Nominatim relevance and 429 handling were not exercised.
+- **Proposed solution:** a manual check list or a scheduled smoke test from a networked runner.
+- **Status:** Open.
+
+### K-04 · Medium · Global 3D stage still runs on `/my-land`
+
+- **Affected feature:** performance on `/my-land`, especially low-end phones.
+- **Description:** `StageHost` (three.js) is mounted in `Providers` on every route. On `/my-land` it downloads three.js and the scene, fetches `/geography`, holds a second WebGL context next to MapLibre's, and runs a rAF loop. QA measured `/my-land` loading 925 KB of JS (transferred), close to the homepage's 969 KB.
+- **Files:** `frontend/components/stage/StageHost.tsx`, `frontend/components/Providers.tsx`.
+- **Likely cause:** pre-existing architecture (DECISIONS V2-04, D-P1-13).
+- **Proposed solution:** mount `Scene` only after a slot has existed, or skip `StageHost` on `/my-land`.
+- **Status:** Deferred.
+
+### K-05 · Medium-Low · Map camera ignores reduced motion
+
+- **Description:** Motion animations follow the site's reduced-motion setting (`MotionConfig`), but MapLibre camera calls pass `essential: true`, so fly-to and fit animations still run.
+- **Files:** `frontend/features/my-land/map/LandMap.tsx` (`flyTo`, `fitGeometry`/`fitBbox`, `resetView`).
+- **Proposed solution:** pass a reduced-motion prop and use `jumpTo` or `duration: 0`.
+- **Status:** Deferred.
+
+### K-06 · Low now, Medium at scale · Nominatim limit is enforced per browser, not per application
+
+- **Description:** the client throttle keeps each browser under 1 request/s; the OSMF policy caps the whole application at 1 request/s.
+- **Files:** `frontend/features/my-land/map/search.ts`.
+- **Proposed solution:** a caching proxy on the backend, a self-hosted Nominatim, or a commercial geocoder.
+- **Status:** Deferred (owner decision on expected volume).
+
+### K-07 · Low (a11y) · No visible focus outline on the map; no keyboard-only drawing
+
+- **Description:** `.land-map .maplibregl-canvas:focus-visible { outline: none }`, so a focused canvas is not visible (WCAG 2.4.7). Drawing needs a pointer; GeoJSON import and coordinate search are partial alternatives. There is no keyboard way to move between vertices when editing.
+- **Files:** `frontend/features/my-land/map/map.css`, `LandMap.tsx`.
+- **Proposed solution:** visible canvas outline; "add corner at map centre" with a crosshair and Enter.
+- **Status:** Deferred.
+
+### K-08 · Low (a11y) · Faint text contrast 3.7–4.0:1
+
+- **Description:** `text-faint` (#64748b) on the land panels is below 4.5:1; used for the privacy notice, hints, the info strip and the Nominatim attribution.
+- **Status:** Deferred.
+
+### K-09 · Low (UX) · Crossing points are refused without a per-click message; some valid concave points are refused
+
+- **Description:** while drawing, a point that would make edges cross is ignored (the drawing panel explains this rule, but there is no message at the moment of the click). The check also tests the implied closing edge, so in some concave shapes a point can be refused although the final shape would be valid.
+- **Repro:** draw A→B→C, then click D so that C→D crosses A→B (QA check 11, screenshot `11-validation-error.png`).
+- **Files:** `LandMap.tsx` (`setupDraw`, `ValidateNotSelfIntersecting`).
+- **Workaround:** click a different point, or finish and then edit the boundary.
+- **Status:** Open.
+
+### K-10 · Low · Import reloads the lists once per field
+
+- **Description:** each `createField` in `runImport` triggers `listFarms` + `listFields` and a re-render; slow near the 500-feature limit.
+- **Files:** `MyLandWorkspace.tsx` (`runImport`), `useLand.ts` (`run`).
+- **Proposed solution:** a batch repository method with one transaction and one reload (DECISIONS D-P1-17).
+- **Status:** Open.
+
+### K-11 · Low · A failed list reload after a successful write is reported as a failed save
+
+- **Description:** `useLand.run` awaits `reload()` after the write; if the reload fails, the caller sees an error although the data was saved, and a retry can create a duplicate.
+- **Files:** `frontend/features/my-land/useLand.ts`.
+- **Proposed solution:** catch reload errors separately.
+- **Status:** Open.
+
+### K-12 · Medium (developer setup) · `npm install` without the lockfile crashes npm 10
+
+- **Description:** fresh dependency resolution fails with `Cannot read properties of null (reading 'edgesOut')` (npm arborist), triggered by vitest 4's optional peer dependencies in this tree. `npm ci` and installs with the committed lockfile work (CI and Vercel use the lockfile). vitest was added with `--legacy-peer-deps`.
+- **Files:** `frontend/package.json`, `frontend/package-lock.json`.
+- **Proposed solution:** use `npm ci`; or pin vitest 3.x, add `overrides`, or commit an `.npmrc` with `legacy-peer-deps=true`.
+- **Status:** Open (workaround documented).
+
+### K-13 · Low · `mergeField` stamps the current `schemaVersion`
+
+- **Description:** a future schema v2 would relabel an un-migrated v1 record on any patch.
+- **Files:** `frontend/lib/land/storage/validate.ts` (`mergeField`).
+- **Proposed solution:** keep `existing.schemaVersion`, or refuse patches until migrated.
+- **Status:** Open (no effect while only v1 exists).
+
+### K-14 · Low · An edited imported boundary keeps `source: "imported"`
+
+- **Files:** `MyLandWorkspace.tsx` (`saveBoundary`), `lib/land/types.ts` (`FieldBoundary.source`).
+- **Proposed solution:** an `"edited"` value or an `editedAt` field (schema change).
+- **Status:** Open.
+
+### K-15 · Low · Field labels use Noto Sans (map glyphs), not the site font
+
+- **Description:** WebGL symbol labels cannot use CSS fonts; labels use OpenFreeMap's "Noto Sans Regular" glyphs. Cyrillic field names should render through MapLibre's local fallback, but this is untested.
+- **Status:** By design (Cyrillic untested).
+
+### K-16 · Low · MapLibre attribution starts expanded on mobile
+
+- **Description:** it covers about 10 % of the map and the scale bar until the first drag collapses it. Kept for licence visibility.
+- **Status:** Open.
+
+### K-17 · Low · Draft outline has low contrast on the light standard map
+
+- **Files:** `frontend/features/my-land/map/drawStyles.ts`.
+- **Status:** Open.
+
+### K-18 · Low (maintainability) · Two very large files
+
+- **Description:** `MyLandWorkspace.tsx` (1,247 lines) and `LandMap.tsx` (1,362 lines). Suggested split: `FarmPanel`, `FieldDetails`, `DrawToolbar`, `MobileSheet`, `ImportDialog` and a reducer for the panel state machine; `LandMap` into style, draw and camera modules.
+- **Status:** Open.
+
+### K-19 · Medium (process) · Not deployed; CI does not run the new tests
+
+- **Description:** `feature/my-land` has no production deployment. `.github/workflows/ci.yml` runs lint, typecheck and build for the frontend but not `vitest` or the e2e script.
+- **Proposed solution:** add `npm test` to the frontend CI job.
+- **Status:** Open.
+
+### K-20 · Low · Multi-step writes are rolled back, not atomic
+
+- **Description:** see DECISIONS D-P1-17. A crash between a write and its compensating delete can still leave an empty farm or a partial import.
+- **Status:** Open.
+
+### K-21 · Low · Two open tabs do not see each other's changes
+
+- **Description:** no `BroadcastChannel` or storage event; lists go stale until reload. Errors are handled (`not_found`).
+- **Status:** Open.
+
+### K-22 · Low (UX) · Selecting a field on the map while editing details drops unsaved form edits
+
+- **Description:** `onSelect` is blocked while drawing, registering or editing a boundary, but not during `edit-details` or an in-flight `saveDetails`.
+- **Files:** `MyLandWorkspace.tsx` (`onSelect`).
+- **Status:** Open.
+
+### K-23 · Low (UX) · Mobile users can see a brief desktop layout after hydration
+
+- **Description:** `useDesktop` uses `getServerSnapshot = () => true`.
+- **Status:** Open.
+
+### K-24 · Low (UX) · Map keyboard shortcuts work only when focus is on the page body or the map
+
+- **Description:** after clicking a toolbar button, Ctrl+Z and Escape stop working until the map is focused again.
+- **Files:** `LandMap.tsx` (document `keydown` handler).
+- **Status:** Open.
+
+### K-25 · Low (UX) · Label-overlay tile errors are reported as satellite errors
+
+- **Description:** errors from the `sat-labels` source raise the "Satellite imagery is not loading" warning. The overlay URL is now verified, so this is unlikely in practice.
+- **Files:** `LandMap.tsx` (`onMapError`).
+- **Status:** Open.
+
+### K-26 · Low (UX) · Observations from QA
+
+- The search pin and its label stay on the map after drawing or selecting a field and can cover the field label.
+- On mobile, after saving, the sheet collapses to the field name; details need one more tap.
+- There is no `maxBounds`, so the user can pan far from Kyrgyzstan.
+- Desktop: MapLibre's scale bar sits at the bottom-left of the map and is hidden behind the left panel while the panel is open (metres per pixel are still shown in the bottom strip). Proposed fix: move the scale control or offset it by the left padding.
+- The drawing toolbar on phones sits above the attribution; the expanded attribution can still sit behind the sheet summary.
+- **Status:** Open (not confirmed as bugs).
+
+### K-27 · Info · Geometry scope limits (by design)
+
+- Holes and multi-polygon fields are not supported (MultiPolygon imports are split into separate fields); rings crossing the antimeridian or containing a pole are rejected; area is on the ellipsoid, not the sloping terrain surface.
+- **Status:** By design.
+
+### K-28 · Info · Production build emits about 5 MB of extra MapLibre files
+
+- **Description:** MapLibre's own dynamic `new URL` references make the bundler emit dev and non-worker builds as static media. Deploy size only; users do not download them.
+- **Status:** By design (accepted).
+
+## 2. Resolved in this session
+
+All items below are fixed in the second commit on `feature/my-land`. Unit tests (163), typecheck, lint
+and build pass, and the final end-to-end run passed 22/22 (`docs/TESTING.md` §6). Status: **Resolved**.
+
+| ID | Severity | Finding | Fix | Files |
+| --- | --- | --- | --- | --- |
+| QA-1 | High | Overlay panels, toolbar and mobile sheet rendered in normal flow (unlayered `.land-panel { position: relative }` beat Tailwind's `absolute`); desktop drawing toolbar off-screen | my-land.css rules moved into `@layer components` | `features/my-land/my-land.css` |
+| QA-2 | Medium-low | "Show all of Kyrgyzstan" after a search showed the country too small and shifted (centre 71.73015° E, zoom 5.1 instead of 73.05289° E, zoom 5.9) | Panel padding now lives on the MapLibre transform (`map.setPadding` via `syncPadding()`, applied without moving the picture and deferred while the camera is moving); camera calls pass only their own margin, so padding is never doubled | `features/my-land/map/LandMap.tsx` |
+| E2E-1 | Medium | (found in re-run) Selecting a saved field after reload did not zoom to it: the padding update cancelled the fit animation | Fit runs two frames after the panel opens; padding changes wait for `moveend` | `MyLandWorkspace.tsx`, `LandMap.tsx` |
+| E2E-2 | Medium | (found in re-run) Phones: the compatibility click after the tap that closes a polygon hit the bottom-sheet handle that had just opened under the finger, closing the registration sheet | Sheet handle ignores clicks for 450 ms after the sheet appears or changes state | `MyLandWorkspace.tsx` |
+| QA-3 / F10 | Low | Crossing point refused silently | Drawing panel now explains that a point which would cross edges is ignored (no per-click message yet, see K-09) | `MyLandWorkspace.tsx` |
+| QA-4 / R-7 | Medium | Dialog focus jumped back to the first control on every re-render; Tab not trapped | Focus effect runs once (`onClose` kept in a ref); Tab is trapped | `features/my-land/parts.tsx` |
+| QA-5 | Low | Mobile nav links lacked `aria-current` | Added | `components/nav/SiteNav.tsx` |
+| R-1 | High | Mobile: editing toolbar hidden under the bottom sheet; sheet forced open | Sheet hidden whenever the map is not idle or a boundary is being edited; no longer forced open | `MyLandWorkspace.tsx` |
+| R-2 | Medium-High | Escape while editing a boundary left the panel stuck in "editing" and the field hidden | Panel returns to details when the map leaves edit mode on its own or editing has not started within 1.5 s | `MyLandWorkspace.tsx` |
+| R-3 | Medium | Boundary save discarded the edits before writing; a failed write lost them | Write first using the live edited geometry, then end editing; failure keeps edits; busy state shown | `MyLandWorkspace.tsx` |
+| R-4 | Medium | Partial failure left an orphan farm or half an import; retry duplicated | Compensating rollback (new farm deleted if field save fails; failed import deletes what it wrote). Not atomic, see K-20 | `MyLandWorkspace.tsx` |
+| R-5 | Medium | "Adjust boundary" discarded the registration form | Form stays mounted (hidden) while adjusting | `MyLandWorkspace.tsx` |
+| R-6 | Medium | Very complex polygons froze the page (29.7 s for 20,002 vertices); file read before size check | `file.size` checked against 5 MB before reading; `MAX_FIELD_VERTICES = 5000` (`too_large`); test added (163 unit tests). 1,000/2,500/5,000-point circles validate in 19/23/14 ms | `MyLandWorkspace.tsx`, `lib/land/geometry.ts`, `geometry.test.ts` |
+| R-8 | Low | Comments referenced files outside the repo; process notes in code | References now point to docs in this set; dated factual statements | `LandMap.tsx`, `geometry.ts`, `basemaps.ts` |
+| F1 | Medium | Every mouse move re-rendered the whole workspace | Pointer/view state in a small external store; only the info strip and compass re-render | `MyLandWorkspace.tsx` |
+| F4 (part) | Low | `vitest.config.ts` loaded ESM as CJS (warning) | Renamed to `vitest.config.mts` | `frontend/vitest.config.mts` |
+| F5 (part) | Medium | `requestPersistentStorage()` never called | Called once after the first successful save/import | `MyLandWorkspace.tsx` |
+| F12 | Low | Toolbar overlapped side panels at 1024–1250 px | Toolbar centred between the side panels | `MyLandWorkspace.tsx` |
+| F14 | Low | Crop pre-filled as "wheat" | No default: "Choose crop", required | `parts.tsx` |
+| F15 | Low | Two error messages without WebGL 2 | Duplicate overlay removed | `MyLandWorkspace.tsx` |
+| F17 (part) | Medium-Low | Reduced motion ignored | Motion animations follow the site setting via `MotionConfig` (camera still not, see K-05) | `MyLandWorkspace.tsx` |
+| F21 (part) | Nit | Layers button used `aria-pressed`; popover did not close on Escape | `aria-expanded`; closes on Escape | `MyLandWorkspace.tsx`, `parts.tsx` |
+| F22 | Low | Privacy copy broader than behaviour | Copy now says imagery and search providers see the viewed area and the search text | `parts.tsx` |
+| F24 (a) | Low | EOX licence not named in attribution | Attribution links CC BY-NC-SA 4.0 | `basemaps.ts` |
+| F25 | Low | EOX labels overlay URL unverified | `overlay_bright_3857`, `image/png` verified in a real browser on 2026-12-18 | `basemaps.ts` |
+| F26 | Low | Download URL revoked after 0 ms | Revoked after 10 s | `lib/land/geojson.ts` |
+| F28 (part) | Nit | Export filename collapsed for non-Latin names; two coordinate parsers | Filename falls back to the field id; `search.ts` delegates to `lib/land/coords.ts` | `MyLandWorkspace.tsx`, `search.ts` |
+| — | Nit | `@turf/kinks` dependency unused | Removed | `frontend/package.json` |
+
+## 3. Pre-existing issues (water and electricity analytics, backend, process)
+
+These predate My Land and are unchanged. IDs follow the existing-system audit of 2026-12-18.
+
+| ID | Sev. | Issue | Affected feature | Status |
+| --- | --- | --- | --- | --- |
+| D1 | High | National fallback is a synthetic formula series (2000–2024), not real data; electricity endpoints keep serving it, labelled `availability: "fallback"`; only the PDF is blocked | Balance, forecast, risk, overview | Mitigated (labelled) |
+| D2 | High | River flow is modelled GloFAS for one grid cell, not gauged; only relative anomalies are meaningful | Water page | Documented |
+| D4 | High | Monthly electricity history is synthetic (annual totals × fixed weights) | Forecast, Security Index | Documented |
+| D7 | High | Toktogul volumes: only 4 press-quoted values; official figures restricted since May 2025 | Water page | Documented |
+| D3 | Medium | GloFAS baseline limited to 1997–2024 and includes the evaluated years | Flow anomaly | Documented |
+| D5 | Medium | Forecast range (±1.64 σ) uncalibrated and constant width | Forecast chart | Partly documented |
+| D6 | Medium | Forecast anchored to January after the last data year; long extrapolation to today | Forecast | Documented |
+| D8 | Medium | Security Index weights/thresholds are planning assumptions | Risk | Documented |
+| D9 | Medium | Hydro multiplier does not enter the index; scenario scores can be identical | Risk scenarios | Partly documented |
+| D10 | Medium | Only net imports available; residual ≈ 0 by construction | Balance | Documented |
+| D12 | Medium | Regional data: one year, ПЭС areas ≠ oblasts; silent year substitution | Regions | Mostly documented |
+| D11, D13–D16 | Low | Unflagged interpolation; descriptive carry-over correlation; unweighted season mean; two definitions of "dry"; snapshot provenance | Various | Open/Documented |
+| B1 | Medium | `next_12_months_twh` sums fewer than 12 months when `months < 12` | `/electricity/forecast` | Open |
+| B2 | Medium | Summer peak falls back to the minimum month when no Jun–Aug month is in the horizon | `/electricity/forecast` | Open |
+| B3 | Medium | Cache refresh is synchronous; a transient upstream failure caches fallback for a full TTL | All endpoints | Open |
+| B4–B11 | Low | In-process cache only, cold starts; uncached CSV reads; unhandled 500 paths; `data_mode` reflects OWID only; `retrieved_at` is load time; no auth/rate limit, CORS allows any `*.vercel.app`; `restriction_note` holds a URL; hard-coded Toktogul coordinates | API | Open/Documented |
+| F1 (site) | Medium | Methodology PDF link stays active in fallback mode and returns a 503 body | Methodology | Open |
+| F2–F6 (site) | Low | Hand-maintained TS types; per-tab cache; real-GPU performance not profiled; unused `/exports` index; no frontend unit tests in CI | Frontend | Open |
+| T1 | Medium | Core tests are not network-isolated (`tests/test_data_contract.py` calls OWID/World Bank live) | Tests | Open |
+| T2–T6 | Low | Holt-Winters output pinned to statsmodels version; untested paths; Python versions diverge (3.11/3.12/3.13); docs drift (README still describes branch `v2-redesign`); two UIs maintained in parallel | Process | Open |
+
+Full descriptions and evidence for D, B, F (site) and T items: see the existing-system audit
+reproduced in `docs/MATHEMATICS.md` (formulas and limitations), `docs/API_REFERENCE.md` (endpoint
+behaviour) and `docs/DATA_SOURCES.md` (source limitations).

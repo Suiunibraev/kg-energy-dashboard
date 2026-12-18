@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, ArrowRight } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { FeaturePanel, HoverReadout, LayerControls, ResetButton } from "@/components/map/MapOverlay";
 import { StageSlot } from "@/components/stage/StageSlot";
@@ -71,6 +72,7 @@ export function WaterPage() {
         {selection?.kind === "region" && (
           <p className="mt-3 text-[12.5px] text-muted">River flow is modelled for one point on the Naryn, so there is no separate water series for {selection.name}. Cropland in the region is shown on the map.</p>
         )}
+        <FieldEntry />
       </Section>
 
       <Section id="flow" n="02" title="River flow">
@@ -119,6 +121,24 @@ function ClimatologyNote() {
         </tbody>
       </table>
       <p className="mt-3 text-[11.5px] leading-relaxed text-faint">Modelled flow (GloFAS) for one grid cell on the Naryn arm of Toktogul. It runs well below the reservoir&apos;s published inflow, so read it as wetter or drier than usual, not as an exact inflow.</p>
+    </div>
+  );
+}
+
+/** Contextual entry point into My Land: from the national picture down to one field. */
+function FieldEntry() {
+  return (
+    <div className="panel ticks mt-4 flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
+      <div className="max-w-[640px]">
+        <Label className="flex items-center gap-2.5"><span className="h-px w-5 bg-agri" />Your field</Label>
+        <p className="mt-2 text-[17px] tracking-[-0.01em]">Analyze a field</p>
+        <p className="t-body mt-1 text-[13.5px]">
+          Find your land on satellite imagery, draw its boundary and get its area in hectares. Fields stay on your device. Satellite vegetation analysis for fields is planned and not available yet.
+        </p>
+      </div>
+      <Link href="/my-land" className="btn shrink-0 !border-agri !text-agri hover:!bg-agri/10">
+        Analyze a field <ArrowRight size={15} />
+      </Link>
     </div>
   );
 }

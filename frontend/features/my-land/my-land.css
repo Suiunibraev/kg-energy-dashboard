@@ -1,0 +1,93 @@
+/* My Land workspace surfaces. Same visual language as .panel (thin rules, square corners). */
+/* In the "components" cascade layer so Tailwind utilities (absolute, hidden, …) win over these
+   rules. Unlayered, `.land-panel { position: relative }` beat `.absolute` (QA-1). */
+@layer components {
+
+  .land-panel {
+    position: relative;
+    background: linear-gradient(180deg, rgb(18 26 34 / 0.92), rgb(12 17 23 / 0.94));
+    border: 1px solid var(--color-line);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 12px 40px -16px rgb(0 0 0 / 0.7);
+  }
+
+  .land-ctl {
+    transition: color 160ms, background-color 160ms;
+  }
+  .land-ctl:hover:not(:disabled) {
+    background: rgb(241 245 249 / 0.05);
+  }
+  .land-ctl[aria-pressed="true"] {
+    background: rgb(163 201 139 / 0.1);
+  }
+
+  .land-input {
+    width: 100%;
+    height: 38px;
+    padding: 0 10px;
+    font-size: 13.5px;
+    color: var(--color-fg);
+    background: rgb(6 9 13 / 0.7);
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0;
+    transition: border-color 160ms;
+  }
+  .land-input::placeholder {
+    color: var(--color-faint);
+  }
+  .land-input:focus {
+    outline: none;
+    border-color: var(--color-agri);
+  }
+  .land-input option {
+    background: var(--color-surface);
+  }
+  .land-input[type="date"] {
+    color-scheme: dark;
+  }
+
+  .land-check {
+    appearance: none;
+    width: 28px;
+    height: 16px;
+    border: 1px solid var(--color-line-strong);
+    background: rgb(6 9 13 / 0.7);
+    position: relative;
+    cursor: pointer;
+    transition: background-color 160ms, border-color 160ms;
+  }
+  .land-check::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 10px;
+    height: 10px;
+    background: var(--color-muted);
+    transition: transform 180ms var(--ease-out-expo), background-color 160ms;
+  }
+  .land-check:checked {
+    border-color: var(--color-agri);
+    background: rgb(163 201 139 / 0.15);
+  }
+  .land-check:checked::after {
+    transform: translateX(12px);
+    background: var(--color-agri);
+  }
+
+  @keyframes land-pop {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  .land-pop {
+    animation: land-pop 260ms var(--ease-out-expo);
+  }
+}
+
+/* the workspace is a fixed app surface: no page scroll behind it */
+html:has(.land-root) {
+  overflow: hidden;
+}

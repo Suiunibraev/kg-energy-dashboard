@@ -13,6 +13,7 @@ import { Logo } from "./Logo";
 const ITEMS = [
   { id: "explore", label: "Explore", href: "/", mode: "explore" as Mode },
   { id: "overview", label: "Overview", href: "/?view=overview", mode: "overview" as Mode },
+  { id: "my-land", label: "My Land", href: "/my-land" },
   { id: "water", label: "Water & Agriculture", href: "/water" },
   { id: "electricity", label: "Electricity", href: "/electricity" },
   { id: "methodology", label: "Methodology", href: "/methodology" },
@@ -93,7 +94,7 @@ export function SiteNav() {
       {menu && (
         <nav className="border-b border-line bg-ink/95 px-4 pb-4 backdrop-blur-md lg:hidden" aria-label="Main mobile">
           {ITEMS.map((item) => (
-            <Link key={item.id} href={item.href} onClick={go(item)} className={`block border-b border-line py-3 text-[15px] ${active === item.id ? "text-fg" : "text-muted"}`}>
+            <Link key={item.id} href={item.href} onClick={go(item)} className={`block border-b border-line py-3 text-[15px] ${active === item.id ? "text-fg" : "text-muted"}`} aria-current={active === item.id ? "page" : undefined}>
               {item.label}
             </Link>
           ))}

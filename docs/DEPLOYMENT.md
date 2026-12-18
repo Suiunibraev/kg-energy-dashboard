@@ -35,3 +35,13 @@ outbound HTTPS to `raw.githubusercontent.com` (OWID), `api.worldbank.org` and
 ## Environment variables
 
 See `.env.example`. No API keys or paid services are required.
+
+## My Land (`/my-land`, branch `feature/my-land`)
+
+My Land needs no new service, secret or variable: it runs entirely in the browser and stores fields in
+IndexedDB. The browser must be able to reach `tiles.maps.eox.at`, `tiles.openfreemap.org` and
+`nominatim.openstreetmap.org`. To use a keyed high-resolution imagery provider instead of EOX, set
+`NEXT_PUBLIC_LAND_HIRES_TILES` and `NEXT_PUBLIC_LAND_HIRES_ATTRIBUTION` (optionally
+`NEXT_PUBLIC_LAND_HIRES_MAXZOOM`) in Vercel **before** building; these values are visible in the
+browser. Install frontend dependencies with `npm ci` (see `docs/KNOWN_ISSUES.md` K-12). Details:
+`docs/ARCHITECTURE.md` §10–§11.
