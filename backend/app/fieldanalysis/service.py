@@ -1,0 +1,355 @@
+"""FieldAnalysisService: orchestrates providers and pure modules with bounded work.
+
+Privacy rules enforced here:
+  * geometry and coordinates are never logged, cached or put in exception messages;
+  * provider point queries use a coarse ~1 km point; scene discovery uses a coarse bbox;
+  * only public, non-field data is cached in memory (STAC items by tile/month, weather and soil
+    by coarse point), with a TTL and a size cap; field results are not cached server-side.
+Each section fails independently and returns an explicit unavailable state with a reason.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import threading
+import time
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from zoneinfo import ZoneInfo
+
+from . import ENGINE_VERSION, drought, history, soil as soilmod, weather as wx
+from .fao56 import InputError
+from .geometry import Boundary, coarse_bbox, coarse_point, mgrs_tiles_for_bbox, parse_boundary
+from .indices import MetadataError
+from .providers import openmeteo
+from .providers.http import ProviderError
+from .providers.raster import ReadError
+from .providers.sentinel import EarthSearchStac, S3Inventory, deduplicate, parse_item, same_pass_groups
+from .satellite import analyze_arrays, read_scene
+
+BISHKEK = ZoneInfo("Asia/Bishkek")
+MAX_SCENES = 8
+MAX_DATE_RANGE_DAYS = 120
+MAX_HISTORY_YEARS = 6
+WORKERS = 4
+_ANALYSIS_SLOTS = threading.BoundedSemaphore(2)  # concurrent heavy analyses per process
+
+
+class TTLCache:
+    """Small in-memory cache for public provider data only (never field geometry or results)."""
+
+    def __init__(self, ttl: float, max_items: int):
+        self.ttl, self.max = ttl, max_items
+        self._d: OrderedDict = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        with self._lock:
+            v = self._d.get(key)
+            if v is None or time.monotonic() - v[0] > self.ttl:
+                return None
+            self._d.move_to_end(key)
+            return v[1]
+
+    def put(self, key, value):
+        with self._lock:
+            self._d[key] = (time.monotonic(), value)
+            self._d.move_to_end(key)
+            while len(self._d) > self.max:
+                self._d.popitem(last=False)
+
+    def clear(self):
+        with self._lock:
+            self._d.clear()
+
+
+WEATHER_CACHE = TTLCache(3 * 3600, 128)
+BASELINE_CACHE = TTLCache(7 * 24 * 3600, 64)
+SOIL_CACHE = TTLCache(30 * 24 * 3600, 256)
+
+
+def today_bishkek() -> str:
+    return dt.datetime.now(BISHKEK).date().isoformat()
+
+
+def _iso(d: str, field_name: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(d)
+    except (TypeError, ValueError):
+        raise InputError("bad_date", f"{field_name} must be YYYY-MM-DD") from None
+
+
+def _discover(boundary: Boundary, start: str, end: str, limit: int, stac=None, inventory=None) -> tuple[list, dict]:
+    bbox = coarse_bbox(boundary.bbox)
+    info = {"bbox": bbox, "adapter": None, "errors": []}
+    items = None
+    for adapter in (stac or EarthSearchStac(), inventory or S3Inventory()):
+        try:
+            if isinstance(adapter, S3Inventory) or getattr(adapter, "name", "") == "earth-search-s3-inventory":
+                items = adapter.search(mgrs_tiles_for_bbox(boundary.bbox), start, end, limit=limit * 3)
+            else:
+                items = adapter.search(bbox, start, end, limit=limit * 3)
+            info["adapter"] = adapter.name
+            break
+        except ProviderError as e:
+            info["errors"].append({"adapter": adapter.name, "code": e.code})
+    if items is None:
+        raise ProviderError("earth-search", "unreachable", "all discovery adapters failed")
+    scenes, bad = [], []
+    for it in items:
+        try:
+            scenes.append(parse_item(it))
+        except MetadataError as e:
+            bad.append({"id": it.get("id"), "reason": e.code})
+    kept, dropped = deduplicate(scenes)
+    return kept, {**info, "rejected": bad, "dropped": dropped, "found": len(items)}
+
+
+def _analyze_pass(boundary: Boundary, group: list, reader=None, with_layers=True) -> tuple[dict | None, list]:
+    """For tiles of one pass, analyse the tile that covers most of the field (others recorded)."""
+    best, best_cov, notes = None, -1.0, []
+    for scene in group:
+        try:
+            sa, poly = read_scene(scene, boundary, reader) if reader else read_scene(scene, boundary)
+            obs = analyze_arrays(scene, boundary, sa, poly, with_layers=with_layers)
+            cov = 1.0 - obs["quality"]["nodataFraction"]
+            obs["timing"] = {"reads": sa.stats}
+            if cov > best_cov:
+                if best is not None:
+                    notes.append({"id": best["sceneId"], "reason": "same_pass_other_tile_less_coverage"})
+                best, best_cov = obs, cov
+            else:
+                notes.append({"id": scene.id, "reason": "same_pass_other_tile_less_coverage"})
+        except (ReadError, MetadataError) as e:
+            notes.append({"id": scene.id, "reason": e.code})
+    if best is not None and best_cov < 0.999:
+        best["flags"].append("field_not_fully_covered_by_one_tile")
+    return best, notes
+
+
+def observations(boundary_geojson: dict, start: str, end: str, max_scenes: int = 6, *, stac=None, inventory=None,
+                 reader=None, with_layers: bool = True) -> dict:
+    t0 = time.perf_counter()
+    d0, d1 = _iso(start, "from"), _iso(end, "to")
+    if d1 < d0 or (d1 - d0).days > MAX_DATE_RANGE_DAYS:
+        raise InputError("date_range", f"date range must be 0-{MAX_DATE_RANGE_DAYS} days")
+    if d0 < dt.date(2017, 1, 1):
+        raise InputError("date_range", "Sentinel-2 L2A analysis starts in 2017")
+    max_scenes = max(1, min(max_scenes, MAX_SCENES))
+    b = parse_boundary(boundary_geojson)
+    if not _ANALYSIS_SLOTS.acquire(timeout=20):
+        raise ProviderError("dala", "busy", "analysis capacity is busy; retry shortly")
+    try:
+        scenes, search = _discover(b, start, end, max_scenes, stac, inventory)
+        groups = list(same_pass_groups(scenes).values())
+        groups.sort(key=lambda g: g[0].datetime, reverse=True)
+        groups = groups[:max_scenes]
+        obs, notes = [], []
+        with ThreadPoolExecutor(max_workers=WORKERS) as ex:
+            futs = [ex.submit(_analyze_pass, b, g, reader, with_layers) for g in groups]
+            for f in as_completed(futs):
+                o, n = f.result()
+                notes += n
+                if o is not None:
+                    obs.append(o)
+        obs.sort(key=lambda o: o["acquiredAt"], reverse=True)
+    finally:
+        _ANALYSIS_SLOTS.release()
+    latest = next((o for o in obs if any(i["status"] == "ok" for i in o["indices"])), None)
+    return {
+        "schema": "dala.observations.v2",
+        "fieldAreaHa": b.area_ha,
+        "observations": obs,
+        "latestUsableSceneId": latest["sceneId"] if latest else None,
+        "status": "ok" if latest else ("no_clear_scene" if obs else "no_scene"),
+        "search": {**search, "from": start, "to": end, "passesAnalysed": len(groups), "notes": notes},
+        "engineVersion": ENGINE_VERSION,
+        "timing": {"seconds": time.perf_counter() - t0},
+    }
+
+
+def field_history(boundary_geojson: dict, start: str, end: str, years_back: int = 3, scenes_per_season: int = 3, *,
+                  stac=None, inventory=None, reader=None) -> dict:
+    t0 = time.perf_counter()
+    d0, d1 = _iso(start, "from"), _iso(end, "to")
+    if d1 < d0 or (d1 - d0).days > 62:
+        raise InputError("date_range", "history window must be 0-62 days")
+    years_back = max(1, min(years_back, MAX_HISTORY_YEARS))
+    scenes_per_season = max(1, min(scenes_per_season, 3))
+    b = parse_boundary(boundary_geojson)
+    seasons = []
+    reps = {}
+    if not _ANALYSIS_SLOTS.acquire(timeout=20):
+        raise ProviderError("dala", "busy", "analysis capacity is busy; retry shortly")
+    try:
+        for k in range(0, years_back + 1):
+            s, e = history.shift_window(start, end, k)
+            if dt.date.fromisoformat(s) < dt.date(2017, 1, 1):
+                break
+            entry = {"year": dt.date.fromisoformat(e).year, "from": s, "to": e, "observations": [], "status": "ok"}
+            try:
+                scenes, _search = _discover(b, s, e, scenes_per_season * 2, stac, inventory)
+            except ProviderError as err:
+                entry.update(status="unavailable", reason=err.code, summary=history.season_summary([]))
+                seasons.append(entry)
+                continue
+            groups = list(same_pass_groups(scenes).values())
+            groups.sort(key=lambda g: (min((x.cloud_cover if x.cloud_cover is not None else 100) for x in g), g[0].datetime))
+            best_arrays = None
+            for g in groups[: scenes_per_season]:
+                scene = g[0]
+                try:
+                    sa, poly = read_scene(scene, b, reader) if reader else read_scene(scene, b)
+                    o = analyze_arrays(scene, b, sa, poly, with_layers=False)
+                except (ReadError, MetadataError) as err:
+                    entry["observations"].append({"sceneId": scene.id, "status": "unavailable", "reason": err.code})
+                    continue
+                entry["observations"].append({k2: o[k2] for k2 in ("sceneId", "acquiredAt", "quality", "indices", "mgrsTile")})
+                ndvi = next(i for i in o["indices"] if i["name"] == "NDVI")
+                score = ndvi["support"]["validAreaFraction"]
+                if best_arrays is None or score > best_arrays[0]:
+                    best_arrays = (score, (scene, sa, poly))
+            entry["summary"] = history.season_summary([x for x in entry["observations"] if "indices" in x])
+            if not groups:
+                entry.update(status="no_scene", reason="The scene archive has no items for this window (Earth Search sentinel-2-c1-l2a has gaps, e.g. 2022 for some tiles).")
+            elif not any(v["n"] for v in entry["summary"].values()):
+                entry.update(status="no_clear_scene", reason="No analysed scene passed the quality gates.")
+            if best_arrays:
+                reps[entry["year"]] = best_arrays[1]
+            seasons.append(entry)
+    finally:
+        _ANALYSIS_SLOTS.release()
+    current_year = seasons[0]["year"] if seasons else None
+    changes = []
+    if current_year in reps:
+        for s in seasons[1:]:
+            if s["year"] in reps:
+                ch = history.common_mask_change(b, reps[current_year], reps[s["year"]])
+                changes.append({"against": s["year"], **ch})
+    return {
+        "schema": "dala.history.v1",
+        "comparison": "same_land",
+        "comparisonNote": "Prior crops are unknown, so this compares the same land in the same calendar window, not the same crop or stage.",
+        "seasons": seasons,
+        "changesVsCurrent": changes,
+        "trend": {n: history.trend(seasons, n) for n in ("NDVI", "NDMI")},
+        "engineVersion": ENGINE_VERSION,
+        "timing": {"seconds": time.perf_counter() - t0},
+    }
+
+
+def _baseline(lat: float, lon: float, ref_day: dt.date, fetch_archive=openmeteo.fetch_archive) -> dict:
+    """30-day P and P-ET0 sums ending on the same calendar day in each baseline year 1991..(ref-1)."""
+    key = ("baseline", lat, lon, ref_day.strftime("%m-%d"), ref_day.year)
+    hit = BASELINE_CACHE.get(key)
+    if hit is not None:
+        return hit
+    last_year = ref_day.year - 1
+    resp = fetch_archive(lat, lon, "1991-01-01", f"{last_year}-12-31", daily=("precipitation_sum", "et0_fao_evapotranspiration"))
+    t = resp["daily"]["time"]
+    idx = {d: i for i, d in enumerate(t)}
+    p, e = resp["daily"]["precipitation_sum"], resp["daily"]["et0_fao_evapotranspiration"]
+    p30, cwb30 = [], []
+    for y in range(1991, last_year + 1):
+        try:
+            end = ref_day.replace(year=y)
+        except ValueError:
+            end = ref_day.replace(year=y, day=28)
+        days = [(end - dt.timedelta(days=k)).isoformat() for k in range(30)]
+        if not all(d in idx for d in days):
+            continue
+        pv = [p[idx[d]] for d in days]
+        ev = [e[idx[d]] for d in days]
+        if any(v is None for v in pv + ev):
+            continue
+        p30.append(sum(pv))
+        cwb30.append(sum(a - b for a, b in zip(pv, ev)))
+    out = {"years": f"1991-{last_year}", "n": len(p30), "p30": p30, "cwb30": cwb30, "source": "ERA5 via Open-Meteo archive"}
+    BASELINE_CACHE.put(key, out)
+    return out
+
+
+def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: int = 7, *,
+                    fetch_forecast=openmeteo.fetch_forecast, fetch_archive=openmeteo.fetch_archive, today: str | None = None,
+                    field_elevation_m: float | None = None) -> dict:
+    clat, clon = coarse_point(lon, lat)[1], coarse_point(lon, lat)[0]
+    today = today or today_bishkek()
+    key = ("fc", clat, clon, past_days, forecast_days, today)
+    resp = WEATHER_CACHE.get(key)
+    retrieved = None
+    if resp is None:
+        resp = fetch_forecast(clat, clon, past_days=past_days, forecast_days=forecast_days)
+        retrieved = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+        resp = {**resp, "_retrieved_at": retrieved}
+        WEATHER_CACHE.put(key, resp)
+    days, meta = wx.parse_daily(resp, source="forecast", today=today)
+    elev = meta["gridElevationM"] if meta["gridElevationM"] is not None else 0.0
+    wx.compute_et0(days, clat, elev)
+    flags = []
+    if field_elevation_m is not None and abs(field_elevation_m - elev) > 300:
+        flags.append("large_grid_to_field_elevation_difference")
+    # rolling indicators ending yesterday (last complete local day)
+    past = [d for d in days if d.date < today]
+    def last(n, attr):
+        vals = [getattr(d, attr) for d in past[-n:]] if len(past) >= n else [None]
+        return drought.window_sum(vals)
+    p7, p30 = last(7, "precip_mm"), last(30, "precip_mm")
+    cwb_vals = [None if d.precip_mm is None or d.et0_provider_mm is None else d.precip_mm - d.et0_provider_mm for d in past[-30:]] if len(past) >= 30 else [None]
+    cwb30 = drought.window_sum(cwb_vals)
+    indicators = {"p7Mm": p7.value, "p30Mm": p30.value, "cwb30Mm": cwb30.value, "windowEnd": past[-1].date if past else None,
+                  "missingDays30": p30.missing}
+    baseline = {"status": "unavailable"}
+    notice = None
+    if p30.value is not None:
+        try:
+            base = _baseline(clat, clon, dt.date.fromisoformat(indicators["windowEnd"]), fetch_archive)
+            pp = drought.empirical_percentile(p30.value, base["p30"]) if base["n"] else None
+            pc = drought.empirical_percentile(cwb30.value, base["cwb30"]) if base["n"] and cwb30.value is not None else None
+            baseline = {"status": "ok", "years": base["years"], "n": base["n"], "p30Percentile": pp, "cwb30Percentile": pc,
+                        "source": base["source"],
+                        "note": "Current window uses the forecast API's model past days; the baseline uses ERA5. Both come from models, at different grids."}
+            notice = drought.dry_notice(pp, base["n"], "30-day precipitation")
+        except ProviderError as e:
+            baseline = {"status": "unavailable", "reason": e.code}
+    if any((d.snow_we_mm or 0) > 0 for d in days):
+        flags.append("snowfall_in_window")
+    if any(d.tmin is not None and d.tmin < 0 for d in days):
+        flags.append("freezing_temperatures")
+    return {
+        "schema": wx.WEATHER_SCHEMA,
+        "point": {"lat": clat, "lon": clon, "precision": "0.01 deg (~1 km)"},
+        "grid": meta, "today": today, "retrievedAt": resp.get("_retrieved_at", retrieved),
+        "issueTime": None, "issueTimeNote": "Open-Meteo does not return the model run time; data reflect the latest run available at retrieval.",
+        "days": [d.to_dict() for d in days],
+        "et0Comparison": wx.compare_et0([d for d in days if d.kind != "forecast"]),
+        "indicators": indicators, "baseline": baseline, "notice": notice, "flags": flags,
+        "source": {"name": "Open-Meteo forecast API (best-match models)", "url": "https://open-meteo.com/", "licence": "CC BY 4.0"},
+    }
+
+
+def soil_prior(lat: float, lon: float, *, fetch=soilmod.fetch) -> dict:
+    clon, clat = coarse_point(lon, lat)
+    key = ("soil", clat, clon)
+    resp = SOIL_CACHE.get(key)
+    if resp is None:
+        resp = fetch(clat, clon)
+        SOIL_CACHE.put(key, resp)
+    rows = soilmod.parse(resp)
+    variants = {}
+    for name, fc_prop in (("fc33", "wv0033"), ("fc10", "wv0010")):
+        try:
+            layers = soilmod.to_layers(rows, fc_property=fc_prop)
+            variants[name] = [{"topM": l.top_m, "bottomM": l.bottom_m, "thetaFc": l.theta_fc, "thetaWp": l.theta_wp} for l in layers]
+        except InputError as e:
+            variants[name] = {"error": e.code}
+    return {
+        "schema": "dala.soil.v1", "point": {"lat": clat, "lon": clon}, "rows": rows, "layers": variants,
+        "default": "fc33",
+        "source": {"name": "ISRIC SoilGrids v2.0", "url": "https://soilgrids.org", "licence": "CC BY 4.0", "resolutionM": 250},
+        "caveats": [
+            "Modelled at about 250 m; a field can differ substantially.",
+            "Field capacity proxy is 33 kPa by default; 10 kPa is shown for comparison (closer for sandy soils).",
+            "Retention values are assumed to refer to fine earth and are reduced by the coarse-fragment fraction (assumption, not verified against the product definition).",
+            "A soil map cannot tell how wet the soil is today.",
+        ],
+    }

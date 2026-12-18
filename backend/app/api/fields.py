@@ -1,0 +1,212 @@
+"""Field analysis endpoints (Phases 2-4). See docs/API_REFERENCE.md section 6.1.
+
+All routes are POST so coordinates never appear in URLs or access logs. Bodies are capped,
+validated and never logged or stored. Responses carry ``Cache-Control: no-store``.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Literal
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.fieldanalysis import ENGINE_VERSION, planner, service
+from app.fieldanalysis.fao56 import InputError
+from app.fieldanalysis.providers.http import ProviderError
+from app.fieldanalysis.waterbalance import SoilLayer
+
+router = APIRouter(prefix="/fields/analysis", tags=["field-analysis"])
+log = logging.getLogger("kg-api.fields")
+MAX_BODY_BYTES = 256 * 1024
+NO_STORE = {"Cache-Control": "no-store"}
+
+
+class Polygon(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["Polygon"]
+    coordinates: list[list[list[float]]] = Field(max_length=1)
+
+
+class ObservationsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    schema_: Literal["dala.analysis.request.v1"] = Field("dala.analysis.request.v1", alias="schema")
+    boundary: Polygon
+    from_: str = Field(alias="from")
+    to: str
+    maxScenes: int = Field(6, ge=1, le=service.MAX_SCENES)
+    layers: bool = True
+
+
+class HistoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    boundary: Polygon
+    from_: str = Field(alias="from")
+    to: str
+    yearsBack: int = Field(3, ge=1, le=service.MAX_HISTORY_YEARS)
+    scenesPerSeason: int = Field(2, ge=1, le=3)
+
+
+class PointRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lat: float = Field(ge=36, le=46)
+    lon: float = Field(ge=66, le=82)
+    pastDays: int = Field(45, ge=0, le=92)
+    forecastDays: int = Field(7, ge=1, le=16)
+    fieldElevationM: float | None = Field(None, ge=-500, le=8000)
+
+
+class SoilRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lat: float = Field(ge=36, le=46)
+    lon: float = Field(ge=66, le=82)
+
+
+class LayerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    topM: float = Field(ge=0, le=5)
+    bottomM: float = Field(gt=0, le=5)
+    thetaFc: float = Field(gt=0, le=1)
+    thetaWp: float = Field(ge=0, lt=1)
+
+
+class DayIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    date: str
+    kind: str = "model_past"
+    et0: float | None = Field(None, ge=0, le=20)
+    rain: float | None = Field(None, ge=0, le=500)
+    snowWe: float = Field(0.0, ge=0, le=500)
+    u2: float | None = Field(None, ge=0, le=60)
+    rhMin: float | None = Field(None, ge=0, le=100)
+
+
+class WaterBalanceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    crop: str
+    plantingDate: str
+    today: str
+    weather: list[DayIn] = Field(max_length=200)
+    layers: list[LayerIn] = Field(min_length=1, max_length=10)
+    areaHa: float = Field(gt=0, le=500)
+    initialKind: Literal["depletion", "theta", "unknown"] = "unknown"
+    initialDate: str | None = None
+    initialDepletionMm: float | None = Field(None, ge=0, le=2000)
+    initialTheta: list[float] | None = None
+    efficiency: float | None = Field(None, gt=0, le=1)
+    flowLps: float | None = Field(None, gt=0, le=10000)
+    rainFed: bool = False
+    runoffFraction: float = Field(0.0, ge=0, lt=1)
+    capillaryRiseMm: float = Field(0.0, ge=0, le=10)
+    rootDepthMaxM: float | None = Field(None, gt=0.05, le=3)
+    stageOverride: Literal["initial", "development", "mid", "late"] | None = None
+    kcClimateAdjust: bool = True
+    userRain: dict[str, float] = Field(default_factory=dict)
+    irrigationLog: dict[str, float] = Field(default_factory=dict)
+    schedules: dict[str, dict[str, float]] = Field(default_factory=dict, max_length=5)
+    refillTargetFractionOfRaw: float | None = Field(0.0, ge=0, le=1)
+    maxNetPerEventMm: float | None = Field(None, gt=0, le=300)
+    rotationDates: list[str] = Field(default_factory=list, max_length=60)
+    sensitivity: bool = True
+
+
+def _err(status: int, code: str, message: str, **extra) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"detail": {"code": code, "message": message, **extra}}, headers=NO_STORE)
+
+
+def _run(fn):
+    try:
+        data = fn()
+    except InputError as e:
+        return _err(422, e.code, str(e))
+    except ProviderError as e:
+        log.warning("provider failure: %s %s", e.provider, e.code)  # no request data in logs
+        return _err(503, e.code, f"{e.provider} unavailable", provider=e.provider)
+    return JSONResponse(content=data, headers=NO_STORE)
+
+
+async def _guard(request: Request) -> JSONResponse | None:
+    length = request.headers.get("content-length")
+    if length is not None and int(length) > MAX_BODY_BYTES:
+        return _err(413, "too_large", "request body too large")
+    return None
+
+
+@router.post("/observations")
+async def observations(body: ObservationsRequest, request: Request):
+    if (g := await _guard(request)) is not None:
+        return g
+    return _run(lambda: service.observations(body.boundary.model_dump(), body.from_, body.to, body.maxScenes, with_layers=body.layers))
+
+
+@router.post("/history")
+async def history(body: HistoryRequest, request: Request):
+    if (g := await _guard(request)) is not None:
+        return g
+    return _run(lambda: service.field_history(body.boundary.model_dump(), body.from_, body.to, body.yearsBack, body.scenesPerSeason))
+
+
+@router.post("/weather")
+async def weather(body: PointRequest, request: Request):
+    if (g := await _guard(request)) is not None:
+        return g
+    return _run(lambda: service.weather_summary(body.lat, body.lon, body.pastDays, body.forecastDays, field_elevation_m=body.fieldElevationM))
+
+
+@router.post("/soil")
+async def soil(body: SoilRequest, request: Request):
+    if (g := await _guard(request)) is not None:
+        return g
+    return _run(lambda: service.soil_prior(body.lat, body.lon))
+
+
+def to_plan_request(b: WaterBalanceRequest) -> planner.PlanRequest:
+    return planner.PlanRequest(
+        crop=b.crop, planting_date=b.plantingDate, today=b.today,
+        weather=[planner.WeatherInput(d.date, d.kind, d.et0, d.rain, d.snowWe, d.u2, d.rhMin) for d in b.weather],
+        layers=[SoilLayer(l.topM, l.bottomM, l.thetaFc, l.thetaWp) for l in b.layers],
+        area_ha=b.areaHa, initial_kind=b.initialKind, initial_date=b.initialDate, initial_depletion_mm=b.initialDepletionMm,
+        initial_theta=b.initialTheta, efficiency=b.efficiency, flow_l_s=b.flowLps, rain_fed=b.rainFed,
+        runoff_fraction=b.runoffFraction, capillary_rise_mm=b.capillaryRiseMm, zr_max_m=b.rootDepthMaxM,
+        stage_override=b.stageOverride, kc_climate_adjust=b.kcClimateAdjust, user_rain=b.userRain,
+        irrigation_log=b.irrigationLog, schedules=b.schedules, refill_target_fraction_of_raw=b.refillTargetFractionOfRaw,
+        max_net_per_event_mm=b.maxNetPerEventMm, rotation_dates=b.rotationDates,
+    )
+
+
+@router.post("/water-balance")
+async def water_balance(body: WaterBalanceRequest, request: Request):
+    if (g := await _guard(request)) is not None:
+        return g
+
+    def go():
+        req = to_plan_request(body)
+        out = planner.plan(req)
+        if body.sensitivity and out.get("status") == "ok":
+            states = out["initialStates"]
+            base = states.get("recorded", states.get("intermediate"))
+            out["sensitivity"] = planner.sensitivity(req, base["initialDepletionMm"])
+        out["engineVersion"] = ENGINE_VERSION
+        return out
+
+    return _run(go)
+
+
+@router.get("/status")
+def status():
+    return JSONResponse(
+        content={
+            "engineVersion": ENGINE_VERSION,
+            "providers": [
+                {"id": "earth-search", "use": "Sentinel-2 L2A scenes (STAC API, S3 inventory fallback)", "account": False},
+                {"id": "open-meteo", "use": "weather, ET0, ERA5 baseline", "account": False, "terms": "non-commercial free tier"},
+                {"id": "soilgrids", "use": "soil water retention prior", "account": False, "terms": "beta REST API, may be paused"},
+            ],
+            "limits": {"maxAreaHa": 500, "maxScenes": service.MAX_SCENES, "maxDateRangeDays": service.MAX_DATE_RANGE_DAYS,
+                       "maxHistoryYears": service.MAX_HISTORY_YEARS, "maxBodyBytes": MAX_BODY_BYTES},
+            "privacy": "Boundaries are processed in memory for one request and not stored or logged.",
+        },
+        headers=NO_STORE,
+    )
