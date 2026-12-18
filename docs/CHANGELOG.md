@@ -6,6 +6,10 @@ and labelled as such.
 
 ---
 
+## 2026-12-18 · Mutation check and test gaps (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** tests only; no production code changed. 27 deliberate bugs tried in a disposable copy; 4 real test gaps closed (percentile ties, Theil–Sen outlier, cloud buffer classes, five-season history request), 2 equivalent mutants recorded.
+
 ## 2026-12-18 · Field analysis audit 2 fixes (draft, branch `claude/fa-audit-fixes-1797608817`)
 
 - **Status:** IMPLEMENTED and locally TESTED; draft PR; not merged; not deployed; not field-validated.

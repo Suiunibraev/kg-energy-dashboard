@@ -3,6 +3,11 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Mutation check (2026-12-18)
+
+See `docs/reports/fieldanalysis/audit2/MUTATION.md`. New tests on this branch: `backend/tests/test_fa_mutation_gaps.py`
+(13 passed) and vitest `asks for five earlier seasons…` in `audit2.test.ts`. Backend on this branch: 185 passed.
+
 ## Field analysis audit 2 (branch `claude/fa-audit-fixes-1797608817`, 2026-12-18)
 
 Container, Linux, Python 3.13.18, Node 22.23.5, Chromium from Playwright. Full commands in

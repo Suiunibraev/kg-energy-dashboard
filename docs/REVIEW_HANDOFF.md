@@ -5,6 +5,17 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 3b — 2026-12-18, mutation check (later the same night)
+
+27 deliberate one-line bugs across field analysis, pilot capture, evaluation and the frontend were applied one
+at a time in a disposable worktree with all five draft PRs merged locally. 18 of the first 24 were caught.
+Of the 6 survivors, 2 were equivalent mutants (no behaviour change) and 4 were real test gaps: percentile ties,
+Theil–Sen with an outlier, cloud-buffer classes, the five-season history request (this PR), and the evaluation
+bias sign (PR #16). New tests: `backend/tests/test_fa_mutation_gaps.py` (13), one vitest in `audit2.test.ts`.
+Every non-equivalent mutation tried is now detected. Report: `docs/reports/fieldanalysis/audit2/MUTATION.md`.
+
+---
+
 ## Entry 3 — 2026-12-18, audit 2 fixes (milestone 1 of the eight-hour assignment)
 
 | | |
