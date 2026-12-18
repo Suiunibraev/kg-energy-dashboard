@@ -200,3 +200,13 @@ def test_snapshot_needs_aware_issue_time():
 
 def test_planting_date_is_a_date():
     assert _f(planting_date="2025-05-01").planting_date == date(2025, 5, 1)
+
+
+def test_irrigation_needs_gross_or_net_basis():
+    base = dict(observation_id="SYN-O-IRR1", field_id="SYN-F-TEST", obs_kind="irrigation", observed_at=datetime(2025, 7, 6, 6, tzinfo=BISHKEK),
+                entered_at=datetime(2025, 7, 6, 9, tzinfo=BISHKEK), value=8.9, unit="mm", synthetic=True)
+    with pytest.raises(ValueError, match="depth_basis"):
+        Observation(**base)
+    assert Observation(**base, depth_basis="gross").depth_basis == "gross"
+    with pytest.raises(ValueError, match="only for irrigation"):
+        Observation(**{**base, "obs_kind": "rain"}, depth_basis="net")

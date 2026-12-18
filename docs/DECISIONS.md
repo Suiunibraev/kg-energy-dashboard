@@ -275,3 +275,8 @@ forecasts.
 The English consent is the master draft. Kyrgyz and Russian versions need a native speaker; until then the
 form is used only with an in-person translator.
 
+### D-P8-06 Irrigation depth must be labelled gross or net — Accepted
+Found in the self-review math pass. Flow × time and meters give gross water; DALA's balance uses net. The
+record requires `depth_basis`; conversion to net needs a measured or assumed efficiency, recorded with the
+comparison, never silently applied at capture.
+

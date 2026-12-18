@@ -7,8 +7,8 @@ How to test DALA, what the tests cover, and the results observed on 2026-12-18 f
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Pilot unit tests (31) | `cd backend && python -m pytest -q tests/test_pilot.py` | 31 passed |
-| Full backend | `cd backend && python -m pytest -q` | 203 passed |
+| Pilot unit tests (32) | `cd backend && python -m pytest -q tests/test_pilot.py` | 32 passed |
+| Full backend | `cd backend && python -m pytest -q` | 204 passed |
 | Synthetic dry run | `python scripts/pilot/dry_run.py` | 28 steps, 14 added, 13 refused as intended, 1 repeat |
 | CLI smoke | `python scripts/pilot/pilot.py audit --store /tmp/emptystore` | empty audit JSON |
 

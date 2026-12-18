@@ -58,6 +58,7 @@ The boundary polygon is never stored.
 | sensor_model | str? | |
 | calibration | object? | required for soil moisture: `method` factory / gravimetric_site / none; site calibration needs `a`, `b`, `calibrated_on` (θ = a + b·raw) |
 | irrigation_end_at | datetime? | irrigation only; ≥ start |
+| depth_basis | `gross`/`net` | **required for irrigation**: gross = delivered to the field (flow × time, meter); net = reaching the root zone. DALA's water balance takes net depth, so the basis must be known |
 | stage | enum? | crop_stage only: pre_planting, initial, development, mid, late, harvested, unknown |
 | method | str? | e.g. "rain gauge 1", "flow × time" |
 | recorded_by | enum | grower, field_team, sensor_logger |

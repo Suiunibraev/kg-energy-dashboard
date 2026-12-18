@@ -163,6 +163,10 @@ class Observation(_Base):
     calibration: Calibration | None = None
     # irrigation only: start/end when known (timing matters for the water balance)
     irrigation_end_at: datetime | None = None
+    # irrigation only, required: "gross" = water delivered to the field (flow × time, meter), "net" =
+    # water reaching the root zone. DALA's water balance takes net depth (gross × application efficiency),
+    # so mixing them up would bias any comparison by the efficiency factor (often 0.4–0.7 for furrows).
+    depth_basis: Literal["gross", "net"] | None = None
     stage: Literal[STAGES] | None = None  # type: ignore[valid-type]
     method: str | None = Field(default=None, max_length=120)  # e.g. "rain gauge 1", "flow × time"
     recorded_by: Literal["grower", "field_team", "sensor_logger"] = "field_team"
@@ -199,6 +203,10 @@ class Observation(_Base):
             raise ValueError("crop_stage needs a stage")
         if self.entered_at < self.observed_at:
             raise ValueError("entered_at is before observed_at")
+        if k == "irrigation" and self.depth_basis is None:
+            raise ValueError("irrigation needs depth_basis: 'gross' (delivered, e.g. flow × time) or 'net' (reaching the root zone)")
+        if k != "irrigation" and self.depth_basis is not None:
+            raise ValueError("depth_basis is only for irrigation")
         if self.irrigation_end_at is not None and (k != "irrigation" or self.irrigation_end_at < self.observed_at):
             raise ValueError("irrigation_end_at is only for irrigation and must not be before its start")
         return self
