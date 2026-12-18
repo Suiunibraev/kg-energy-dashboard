@@ -11,8 +11,8 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 | --- | --- |
 | Branch | `claude/project-thread-1o3852` |
 | Base | `main` at `fa4476b` (PR #10 merge) |
-| Tested commit | see "Tested commit" line in §7 (the commit that adds this entry contains only docs on top of it) |
-| Draft PR | linked from the PR list on GitHub (`Suiunibraev/kg-energy-dashboard`, head `claude/project-thread-1o3852`) |
+| Tested commit | `4a65098` (all suites in §4 ran on this tree; later commits change docs only) |
+| Draft PR | [#11](https://github.com/Suiunibraev/kg-energy-dashboard/pull/11) |
 | Merged / deployed | **No.** Needs the owner's authorization. |
 
 ### 1. Summary
@@ -145,7 +145,7 @@ Known issues: `docs/KNOWN_ISSUES.md` §4 (field analysis). Most important:
 Next steps: (1) owner review of this PR and a deployed preview check; (2) start the field pilot
 (soil moisture + rain gauge) before trusting any irrigation number; (3) add winter wheat with GDD.
 
-Tested commit: recorded in the PR description and in §4 of `docs/TESTING.md` (field analysis).
+Tested commit: `4a65098`.
 
 ---
 
