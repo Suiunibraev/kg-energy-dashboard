@@ -411,4 +411,31 @@ describe("IndexedDB specifics", () => {
     expect(e.code).toBe("quota");
     expect(e.message).toMatch(/storage space/);
   });
+
+  it("rolls back an import whose write throws immediately, without stray rejections", async () => {
+    const factory = new IDBFactory();
+    const repo = createIndexedDbRepository({ idbFactory: factory, dbName: "throwing-import" });
+    const strays: unknown[] = [];
+    const onStray = (e: unknown) => strays.push(e);
+    process.on("unhandledRejection", onStray);
+    const rows = [0, 0.01].map((dx): ImportCandidate => ({
+      geometry: { type: "Polygon", coordinates: [SQUARE_CW.coordinates[0].map(([x, y]) => [x + dx, y] as [number, number])] },
+      name: "Plot", properties: { farm: "Farm" }, raw: {},
+    }));
+    const add = IDBObjectStore.prototype.add;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "add").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === "fields") throw new DOMException("forced", "DataError");
+      return add.apply(this, args);
+    });
+    try {
+      await expect(repo.importFields(rows, { kind: "preserve" })).rejects.toThrow();
+      await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      spy.mockRestore();
+      process.off("unhandledRejection", onStray);
+    }
+    expect(strays).toEqual([]);
+    expect(await repo.listFarms()).toEqual([]);
+    expect(await repo.listFields()).toEqual([]);
+  });
 });

@@ -236,10 +236,17 @@ export function createIndexedDbRepository(opts: IndexedDbRepositoryOptions = {})
         const fields = tx.objectStore("fields");
         const [parents, saved] = await Promise.all([farms.getAll(), fields.getAll()]);
         const batch = prepareImport(rows, target, parents, saved, now, validateGeometry);
-        await Promise.all([
-          ...batch.farms.map((farm) => farms.add(farm)),
-          ...batch.fields.map((field) => fields.add(field)),
-        ]);
+        const writes: Promise<unknown>[] = [];
+        try {
+          for (const farm of batch.farms) writes.push(farms.add(farm));
+          for (const field of batch.fields) writes.push(fields.add(field));
+        } catch (e) {
+          // A request that throws at once aborts the transaction; the earlier requests then
+          // reject with AbortError and must not surface as unhandled rejections.
+          for (const w of writes) w.catch(() => {});
+          throw e;
+        }
+        await Promise.all(writes);
         return batch;
       });
     },
