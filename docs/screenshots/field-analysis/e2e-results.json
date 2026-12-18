@@ -1,0 +1,43 @@
+{
+  "base": "http://localhost:3200",
+  "browser": "chromium",
+  "frozenClock": "2025-08-16T04:00:00.000Z",
+  "results": [
+    {
+      "id": 1,
+      "name": "Privacy notice and consent: declining sends nothing",
+      "ok": true,
+      "detail": "device notice explains when data leaves; empty state says nothing left; send disabled until acknowledged; no analysis requests after declining (0)"
+    },
+    {
+      "id": 2,
+      "name": "Accepted run: all sections render with sources and units; only field A geometry sent",
+      "ok": true,
+      "detail": "section \"Latest clear satellite pass\"; section \"Same window in earlier seasons\"; section \"Weather and dry-period check\"; section \"Soil assumptions\"; section \"Root-zone water, next 7 days\"; NDVI and NDMI values shown separately; sources named; units shown; NDVI pixel layer image; no names or notes in any request; neighbour field coordinates never sent; no ids or farm in bodies; endpoints: history,observations,soil,water-balance,weather; weather point rounded: {\"lat\":42.81,\"lon\":74.64,\"pastDays\":60,\"forecastDays\":7}; page errors: none"
+    },
+    {
+      "id": 3,
+      "name": "Persist, reload, stale on input change",
+      "ok": true,
+      "detail": "stored result shown after reload without new requests; stale results hidden; editing inputs sends nothing; restoring inputs shows the stored result again"
+    },
+    {
+      "id": 4,
+      "name": "Deleting the field removes its stored analysis",
+      "ok": true,
+      "detail": "analysis records left: 0"
+    },
+    {
+      "id": 5,
+      "name": "Provider outage: every section explains, field stays usable",
+      "ok": true,
+      "detail": "sections show Unavailable with reason; balance skipped with reason; field still editable after outage; page errors: none"
+    },
+    {
+      "id": 6,
+      "name": "Phone layout",
+      "ok": true,
+      "detail": "no horizontal page overflow (0px); page errors: none"
+    }
+  ]
+}

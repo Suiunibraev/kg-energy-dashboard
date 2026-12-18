@@ -1,6 +1,6 @@
 /**
  * GeoJSON (RFC 7946) export and import for My Land fields. Pure functions plus one browser
- * download helper; no network access (farm boundaries never leave the device in Phase 1).
+ * download helper; no network access. Boundaries leave the device only through the explicit Analyze field action (lib/land/analysis).
  */
 import { isIsoDate, NAME_MAX_LENGTH, NOTES_MAX_LENGTH } from "./storage/validate";
 import {

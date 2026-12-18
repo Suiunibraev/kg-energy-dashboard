@@ -1,0 +1,247 @@
+/**
+ * Field analysis contracts (DALA Phases 2-4), mirroring backend/app/api/fields.py.
+ *
+ * Versioned and independent: satellite observations, history, weather, soil and the water
+ * balance each succeed or fail on their own. Every number that can be missing is nullable and
+ * comes with a machine-readable reason. Phase 1 `SatelliteObservation` in ../types.ts is kept for
+ * compatibility; new code uses `ObservationV2`.
+ */
+import type { LngLat, PolygonGeometry } from "../types";
+
+export type IndexName = "NDVI" | "NDMI";
+
+export interface IndexStats {
+  mean: number;
+  variance: number;
+  std_dev: number;
+  median: number;
+  p10: number;
+  p90: number;
+  min: number;
+  max: number;
+  pixel_count: number;
+  interior_pixel_count: number;
+  valid_area_m2: number;
+  field_area_m2: number;
+  valid_area_fraction: number;
+  effective_count: number;
+  interior_mean: number | null;
+  interior_area_fraction: number;
+  shift_spread: number | null;
+}
+
+/** One index on one scene. Resolution and quality are per index (NDVI 10 m, NDMI 20 m). */
+export interface IndexResult {
+  name: IndexName;
+  formula: string;
+  resolutionM: 10 | 20;
+  scale: number;
+  offset: number;
+  status: "ok" | "unavailable";
+  reasons: string[];
+  stats: IndexStats | null;
+  support: { pixelCount: number; validAreaFraction: number; interiorPixelCount: number; interiorAreaFraction: number; shiftSpread: number | null; interiorMinusAll: number | null };
+  layer?: { png: string; coordinates: LngLat[]; scale: [number, number]; pixelSizeM: number; note: string };
+}
+
+export interface ObservationV2 {
+  schema: "dala.observation.v2";
+  sceneId: string;
+  collection: string;
+  provider: string;
+  acquiredAt: string;
+  platform: string;
+  mgrsTile: string;
+  processingBaseline: string | null;
+  epsg: number;
+  quality: {
+    cloudFraction: number;
+    snowFraction: number;
+    waterFraction: number;
+    nodataFraction: number;
+    sclAreaFractions: Record<string, number>;
+    cloudBufferPx20m: number;
+    sclResolutionM: 20;
+    maskNote: string;
+  };
+  flags: string[];
+  indices: IndexResult[];
+  algorithmVersion: string;
+  indexVersion: string;
+  engineVersion: string;
+}
+
+export interface ObservationsResponse {
+  schema: "dala.observations.v2";
+  fieldAreaHa: number;
+  observations: ObservationV2[];
+  latestUsableSceneId: string | null;
+  status: "ok" | "no_clear_scene" | "no_scene";
+  search: { adapter: string | null; from: string; to: string; found: number; passesAnalysed: number; errors: { adapter: string; code: string }[] };
+  engineVersion: string;
+}
+
+export interface SeasonEntry {
+  year: number;
+  from: string;
+  to: string;
+  status: "ok" | "unavailable" | "no_scene" | "no_clear_scene";
+  reason?: string;
+  summary: Record<IndexName, { n: number; median: number | null; mad: number | null; sceneMeans: number[] }>;
+}
+
+export interface HistoryResponse {
+  schema: "dala.history.v1";
+  comparison: "same_land";
+  comparisonNote: string;
+  seasons: SeasonEntry[];
+  changesVsCurrent: ({ against: number; status: string; reason?: string } & Partial<Record<IndexName, { change: number | null; current?: number; previous?: number; commonAreaFraction: number; reason?: string }>>)[];
+  trend: Record<IndexName, { slopePerYear: number | null; reason?: string; n?: number }>;
+}
+
+export type DayKind = "reanalysis" | "model_past" | "today_partial" | "forecast";
+
+export interface WeatherDay {
+  date: string;
+  kind: DayKind;
+  tmax: number | null;
+  tmin: number | null;
+  rh_max: number | null;
+  rh_min: number | null;
+  wind10: number | null;
+  rs_mj: number | null;
+  rain_liquid_mm: number | null;
+  snow_we_mm: number | null;
+  precip_mm: number | null;
+  et0_provider_mm: number | null;
+  et0_mm: number | null;
+  et0_error: string | null;
+}
+
+export interface WeatherResponse {
+  schema: "dala.weather.v1";
+  point: { lat: number; lon: number; precision: string };
+  grid: { gridLatitude: number; gridLongitude: number; gridElevationM: number | null };
+  today: string;
+  retrievedAt: string | null;
+  issueTime: null;
+  issueTimeNote: string;
+  days: WeatherDay[];
+  et0Comparison: { n: number; meanDifferenceMm?: number; meanAbsDifferenceMm?: number; maxAbsDifferenceMm?: number; note?: string };
+  indicators: { p7Mm: number | null; p30Mm: number | null; cwb30Mm: number | null; windowEnd: string | null; missingDays30: number };
+  baseline: { status: "ok" | "unavailable"; reason?: string; years?: string; n?: number; p30Percentile?: number | null; cwb30Percentile?: number | null; note?: string };
+  notice: { level: "dry_period"; text: string; percentile: number; n: number } | null;
+  flags: string[];
+  source: { name: string; url: string; licence: string };
+}
+
+export interface SoilLayerIn { topM: number; bottomM: number; thetaFc: number; thetaWp: number }
+
+export interface SoilResponse {
+  schema: "dala.soil.v1";
+  layers: Record<"fc33" | "fc10", SoilLayerIn[] | { error: string }>;
+  default: "fc33";
+  source: { name: string; url: string; licence: string; resolutionM: number };
+  caveats: string[];
+}
+
+export interface BalanceRow {
+  date: string;
+  kind: string;
+  d_start: number;
+  rain_liquid: number;
+  runoff: number;
+  irrigation_net: number;
+  deep_percolation: number;
+  taw: number;
+  raw: number;
+  ks: number;
+  kc: number;
+  et0: number;
+  etc_potential: number;
+  eta: number;
+  unmet: number;
+  d_end: number;
+  snow_we: number;
+  residual: number;
+  flags: string[];
+}
+
+export interface BranchTotals {
+  potentialEtcMm: number;
+  actualEtaMm: number;
+  unmetMm: number;
+  netIrrigationMm: number;
+  grossIrrigationMm: number | null;
+  grossVolumeM3: number | null;
+  pumpHours: number | null;
+  stressDays: number;
+  minKs: number | null;
+  maxAbsResidualMm: number;
+}
+
+export interface Branch { rows: BalanceRow[]; firstRawCrossing: string | null; totals: BranchTotals; events: Record<string, number>; feasibleWithoutStress: boolean | null }
+
+export interface InitialState {
+  initialDepletionMm: number;
+  replay: BalanceRow[];
+  currentDepletionMm: number;
+  currentTawMm: number;
+  currentRawMm: number | null;
+  branches: Record<string, Branch>;
+}
+
+export interface WaterBalanceResponse {
+  schema: "dala.waterbalance.v1";
+  status: "ok" | "out_of_season";
+  reason?: string;
+  crop?: { key: string; label: string; kcIni: number; kcMid: number; kcEnd: number; pTable: number; stages: number[]; sources: string[]; notes: string[]; provisional: boolean };
+  initialStates?: Record<string, InitialState>;
+  singlePrescriptionAllowed?: boolean;
+  rainFed?: boolean;
+  flags: string[];
+  assumptions?: Record<string, unknown>;
+  sensitivity?: { input: string; measurement: string; spread: number; lowCrossingDay: number | null; highCrossingDay: number | null }[];
+  engineVersion?: string;
+}
+
+/** Model crops with FAO-56 parameters on the backend. */
+export const MODEL_CROPS = ["maize", "potato", "spring_wheat"] as const;
+export type ModelCrop = (typeof MODEL_CROPS)[number];
+export const MODEL_CROP_LABEL: Record<ModelCrop, string> = { maize: "Maize (grain)", potato: "Potato", spring_wheat: "Spring wheat" };
+
+/** Grower inputs kept on this device only, per field. */
+export interface AnalysisInputs {
+  version: 1;
+  modelCrop: ModelCrop | null;
+  plantingDate: string | null;
+  stageOverride: "initial" | "development" | "mid" | "late" | null;
+  soilSource: "soilgrids" | "manual";
+  manualSoil: { thetaFc: number; thetaWp: number; depthM: number } | null;
+  rootDepthMaxM: number | null;
+  initial: { kind: "unknown" } | { kind: "depletion"; date: string; depletionMm: number };
+  irrigationLog: { date: string; netMm: number }[];
+  rainLog: { date: string; mm: number }[];
+  efficiency: number | null;
+  flowLps: number | null;
+  rainFed: boolean;
+  runoffFraction: number;
+  candidate: { date: string; netMm: number } | null;
+  satelliteFrom: string | null;
+  satelliteTo: string | null;
+}
+
+export interface AnalysisResult {
+  fieldId: string;
+  inputsHash: string;
+  createdAt: string;
+  observations: Section<ObservationsResponse>;
+  history: Section<HistoryResponse>;
+  weather: Section<WeatherResponse>;
+  soil: Section<SoilResponse>;
+  balance: Section<WaterBalanceResponse>;
+}
+
+export type Section<T> = { status: "ok"; data: T } | { status: "error"; code: string; message: string } | { status: "skipped"; reason: string };
+
+export interface ObservationRequest { schema: "dala.analysis.request.v1"; boundary: PolygonGeometry; from: string; to: string; maxScenes: number; layers: boolean }
