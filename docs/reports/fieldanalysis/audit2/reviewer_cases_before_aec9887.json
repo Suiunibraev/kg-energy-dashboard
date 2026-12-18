@@ -1,0 +1,134 @@
+{
+ "control": {
+  "status": "ok",
+  "replayRows": 3,
+  "current": 48.0,
+  "futureRows": 7,
+  "single": true,
+  "feasibleNoIrr": true,
+  "flags": [],
+  "quality": null
+ },
+ "event_outside_and_caps": {
+  "lateEvents": {
+   "2025-07-31": 20.0
+  },
+  "lateTotalNet": 0.0,
+  "bigNet": 100.0,
+  "bigDeliveryFeasible": null
+ },
+ "future_humidity_rewrites_past": {
+  "current_rh35": 48.531280495977335,
+  "current_rh80": 46.857746933648734,
+  "changed": true
+ },
+ "future_init_date": {
+  "status": "ok",
+  "replayRows": 0,
+  "current": 30.0,
+  "futureRows": 6,
+  "single": true,
+  "feasibleNoIrr": true,
+  "flags": [],
+  "quality": null
+ },
+ "future_wind_rewrites_past": {
+  "currentWithCalmFuture": 48.10625609919546,
+  "currentWithWindyFuture": 49.51946221849517,
+  "changed": true
+ },
+ "layer_order_theta": {
+  "ordered": 152.49999999999997,
+  "reversed": 134.99999999999997
+ },
+ "layer_overlap": {
+  "overlapTaw": 255.0,
+  "continuousTaw": 224.99999999999997,
+  "duplicateWithGap": 224.99999999999997
+ },
+ "missing_jul19": {
+  "status": "ok",
+  "replayRows": 2,
+  "current": 42.0,
+  "futureRows": 7,
+  "single": true,
+  "feasibleNoIrr": true,
+  "flags": [],
+  "quality": null
+ },
+ "null_et0_jul23": {
+  "status": "ok",
+  "replayRows": 3,
+  "current": 48.0,
+  "futureRows": 2,
+  "single": true,
+  "feasibleNoIrr": true,
+  "flags": [],
+  "quality": null
+ },
+ "null_rain_jul19": {
+  "status": "ok",
+  "replayRows": 1,
+  "current": 36.0,
+  "futureRows": 7,
+  "single": true,
+  "feasibleNoIrr": true,
+  "flags": [
+   "replay_stopped_missing_day_2025-07-19"
+  ],
+  "quality": null
+ },
+ "old_init": {
+  "status": "ok",
+  "replayRows": 3,
+  "current": 48.0,
+  "futureRows": 7,
+  "single": true,
+  "feasibleNoIrr": true,
+  "flags": [],
+  "quality": null
+ },
+ "rain_fed_with_schedule": {
+  "branches": [
+   "no_additional_irrigation",
+   "mine"
+  ],
+  "mineNet": 20.0
+ },
+ "refill_with_rain": {
+  "applied": 150.66610188870717,
+  "drained": 40.0,
+  "branches": [
+   "no_additional_irrigation",
+   "refill_at_raw"
+  ]
+ },
+ "reserved_schedule_name": {
+  "baselineNet": 20.0
+ },
+ "root_growth_boundary": {
+  "growthMm": 29.999999999999993,
+  "expectedMm": 40.0
+ },
+ "rotation_events": {
+  "applied": 150.66610188870717,
+  "events": {},
+  "eventsSum": 0.0
+ },
+ "sensitivity_165": {
+  "plan": "ok",
+  "sensitivityError": "initial_depletion",
+  "message": "initial depletion must be within 0..TAW (162.0 mm)"
+ },
+ "sensitivity_breaks_base": {
+  "base": 36.964285714285715,
+  "sensitivityError": "initial_depletion",
+  "message": "initial depletion must be within 0..TAW (73.9 mm)"
+ },
+ "theta_below_wp": {
+  "status": "ok",
+  "single": true,
+  "init": 337.5,
+  "firstResidual": -135.0
+ }
+}

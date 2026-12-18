@@ -10,6 +10,7 @@ import logging
 from typing import Literal
 
 from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -116,9 +117,11 @@ def _err(status: int, code: str, message: str, **extra) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": {"code": code, "message": message, **extra}}, headers=NO_STORE)
 
 
-def _run(fn):
+async def _run(fn):
+    """Run blocking work (provider I/O, raster reads, planning) in the thread pool so one slow
+    request cannot stall the event loop for every other request."""
     try:
-        data = fn()
+        data = await run_in_threadpool(fn)
     except InputError as e:
         return _err(422, e.code, str(e))
     except ProviderError as e:
@@ -138,28 +141,28 @@ async def _guard(request: Request) -> JSONResponse | None:
 async def observations(body: ObservationsRequest, request: Request):
     if (g := await _guard(request)) is not None:
         return g
-    return _run(lambda: service.observations(body.boundary.model_dump(), body.from_, body.to, body.maxScenes, with_layers=body.layers))
+    return await _run(lambda: service.observations(body.boundary.model_dump(), body.from_, body.to, body.maxScenes, with_layers=body.layers))
 
 
 @router.post("/history")
 async def history(body: HistoryRequest, request: Request):
     if (g := await _guard(request)) is not None:
         return g
-    return _run(lambda: service.field_history(body.boundary.model_dump(), body.from_, body.to, body.yearsBack, body.scenesPerSeason))
+    return await _run(lambda: service.field_history(body.boundary.model_dump(), body.from_, body.to, body.yearsBack, body.scenesPerSeason))
 
 
 @router.post("/weather")
 async def weather(body: PointRequest, request: Request):
     if (g := await _guard(request)) is not None:
         return g
-    return _run(lambda: service.weather_summary(body.lat, body.lon, body.pastDays, body.forecastDays, field_elevation_m=body.fieldElevationM))
+    return await _run(lambda: service.weather_summary(body.lat, body.lon, body.pastDays, body.forecastDays, field_elevation_m=body.fieldElevationM))
 
 
 @router.post("/soil")
 async def soil(body: SoilRequest, request: Request):
     if (g := await _guard(request)) is not None:
         return g
-    return _run(lambda: service.soil_prior(body.lat, body.lon))
+    return await _run(lambda: service.soil_prior(body.lat, body.lon))
 
 
 def to_plan_request(b: WaterBalanceRequest) -> planner.PlanRequest:
@@ -187,11 +190,16 @@ async def water_balance(body: WaterBalanceRequest, request: Request):
         if body.sensitivity and out.get("status") == "ok":
             states = out["initialStates"]
             base = states.get("recorded", states.get("intermediate"))
-            out["sensitivity"] = planner.sensitivity(req, base["initialDepletionMm"])
+            try:  # optional: a failure here must never remove a valid base result
+                out["sensitivity"] = planner.sensitivity(req, base["initialDepletionMm"], out["window"]["start"])
+            except InputError as e:
+                out["sensitivity"] = {"status": "unavailable", "reason": e.code, "ranked": [], "skipped": []}
+        elif body.sensitivity:
+            out["sensitivity"] = {"status": "unavailable", "reason": f"plan_{out.get('status')}", "ranked": [], "skipped": []}
         out["engineVersion"] = ENGINE_VERSION
         return out
 
-    return _run(go)
+    return await _run(go)
 
 
 @router.get("/status")

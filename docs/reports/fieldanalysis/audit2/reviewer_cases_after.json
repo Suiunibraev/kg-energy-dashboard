@@ -1,0 +1,314 @@
+{
+ "control": {
+  "status": "ok",
+  "replayRows": 2,
+  "current": 42.0,
+  "futureRows": 8,
+  "single": true,
+  "feasibleNoIrr": true,
+  "flags": [],
+  "quality": {
+   "historyComplete": true,
+   "missingHistoryDates": [],
+   "missingHistoryCount": 0,
+   "firstMissingHistoryDate": null,
+   "projectionDaysExpected": 8,
+   "projectionDaysCovered": 8,
+   "missingProjectionDates": [],
+   "horizonDays": 7,
+   "projectionStart": "2025-07-20",
+   "projectionEnd": "2025-07-27",
+   "todayIsPartial": true,
+   "recommendationWithheld": false,
+   "reasons": []
+  }
+ },
+ "event_outside_and_caps": {
+  "rejected": "schedule_outside_horizon",
+  "message": "scenario 'late' has an event on 2025-07-31, after the 7-day projection ends on 2025-07-27"
+ },
+ "future_humidity_rewrites_past": {
+  "current_rh35": 42.35418699731822,
+  "current_rh80": 42.35418699731822,
+  "changed": false
+ },
+ "future_init_date": {
+  "rejected": "initial_date_in_future",
+  "message": "the soil-water observation is dated 2025-07-22, after today 2025-07-20"
+ },
+ "future_wind_rewrites_past": {
+  "currentWithCalmFuture": 42.07083739946364,
+  "currentWithWindyFuture": 42.07083739946364,
+  "changed": false
+ },
+ "layer_order_theta": {
+  "ordered": 152.49999999999997,
+  "reversed": 152.49999999999997
+ },
+ "layer_overlap": {
+  "rejected": "soil_profile_overlap",
+  "message": "soil layers 0-0.5 m and 0.3-2.0 m overlap"
+ },
+ "missing_jul19": {
+  "status": "incomplete_history",
+  "flags": [],
+  "quality": {
+   "historyComplete": false,
+   "missingHistoryDates": [
+    "2025-07-19"
+   ],
+   "missingHistoryCount": 1,
+   "firstMissingHistoryDate": "2025-07-19",
+   "projectionDaysExpected": 8,
+   "projectionDaysCovered": 8,
+   "missingProjectionDates": [],
+   "horizonDays": 7,
+   "projectionStart": "2025-07-20",
+   "projectionEnd": "2025-07-27",
+   "todayIsPartial": true,
+   "recommendationWithheld": true,
+   "reasons": [
+    "missing_history"
+   ]
+  },
+  "replayRows": 1,
+  "current": null
+ },
+ "null_et0_jul23": {
+  "status": "partial_projection",
+  "flags": [],
+  "quality": {
+   "historyComplete": true,
+   "missingHistoryDates": [],
+   "missingHistoryCount": 0,
+   "firstMissingHistoryDate": null,
+   "projectionDaysExpected": 8,
+   "projectionDaysCovered": 3,
+   "missingProjectionDates": [
+    "2025-07-23"
+   ],
+   "horizonDays": 7,
+   "projectionStart": "2025-07-20",
+   "projectionEnd": "2025-07-27",
+   "todayIsPartial": true,
+   "recommendationWithheld": true,
+   "reasons": [
+    "incomplete_projection"
+   ]
+  },
+  "replayRows": 2,
+  "current": 42.0
+ },
+ "null_rain_jul19": {
+  "status": "incomplete_history",
+  "flags": [],
+  "quality": {
+   "historyComplete": false,
+   "missingHistoryDates": [
+    "2025-07-19"
+   ],
+   "missingHistoryCount": 1,
+   "firstMissingHistoryDate": "2025-07-19",
+   "projectionDaysExpected": 8,
+   "projectionDaysCovered": 8,
+   "missingProjectionDates": [],
+   "horizonDays": 7,
+   "projectionStart": "2025-07-20",
+   "projectionEnd": "2025-07-27",
+   "todayIsPartial": true,
+   "recommendationWithheld": true,
+   "reasons": [
+    "missing_history"
+   ]
+  },
+  "replayRows": 1,
+  "current": null
+ },
+ "old_init": {
+  "rejected": "initial_depletion",
+  "message": "initial depletion must be within 0..TAW (22.5 mm on 2025-05-01)"
+ },
+ "old_init_small": {
+  "status": "incomplete_history",
+  "flags": [],
+  "quality": {
+   "historyComplete": false,
+   "missingHistoryDates": [
+    "2025-05-01",
+    "2025-05-02",
+    "2025-05-03",
+    "2025-05-04",
+    "2025-05-05",
+    "2025-05-06",
+    "2025-05-07",
+    "2025-05-08",
+    "2025-05-09",
+    "2025-05-10",
+    "2025-05-11",
+    "2025-05-12",
+    "2025-05-13",
+    "2025-05-14",
+    "2025-05-15",
+    "2025-05-16",
+    "2025-05-17",
+    "2025-05-18",
+    "2025-05-19",
+    "2025-05-20",
+    "2025-05-21",
+    "2025-05-22",
+    "2025-05-23",
+    "2025-05-24",
+    "2025-05-25",
+    "2025-05-26",
+    "2025-05-27",
+    "2025-05-28",
+    "2025-05-29",
+    "2025-05-30",
+    "2025-05-31"
+   ],
+   "missingHistoryCount": 78,
+   "firstMissingHistoryDate": "2025-05-01",
+   "projectionDaysExpected": 8,
+   "projectionDaysCovered": 8,
+   "missingProjectionDates": [],
+   "horizonDays": 7,
+   "projectionStart": "2025-07-20",
+   "projectionEnd": "2025-07-27",
+   "todayIsPartial": true,
+   "recommendationWithheld": true,
+   "reasons": [
+    "missing_history"
+   ]
+  },
+  "replayRows": 0,
+  "current": null
+ },
+ "rain_fed_with_schedule": {
+  "rejected": "rain_fed_conflict",
+  "message": "a rain-fed field cannot have irrigation schedules or recorded irrigation; switch off rain-fed or remove them"
+ },
+ "refill_with_rain": {
+  "applied": 147.33005052193047,
+  "drained": 40.0,
+  "branches": [
+   "no_additional_irrigation",
+   "refill_at_raw",
+   "refill_at_raw_rain_aware"
+  ]
+ },
+ "reserved_schedule_name": {
+  "rejected": "reserved_schedule_name",
+  "message": "'no_additional_irrigation' is a built-in comparison; choose another name"
+ },
+ "root_growth_boundary": {
+  "growthMm": 39.999999999999986,
+  "expectedMm": 40.0
+ },
+ "rotation_events": {
+  "applied": 150.66610188870717,
+  "events": {
+   "2025-07-21": 150.66610188870717
+  },
+  "eventsSum": 150.66610188870717
+ },
+ "sensitivity_165": {
+  "plan": "ok",
+  "sensitivity": "ok",
+  "detail": {
+   "status": "partial",
+   "ranked": [
+    {
+     "input": "starting soil water (+-25% of TAW)",
+     "measurement": "measure soil moisture now (probe or gravimetric sample)",
+     "lowRatio": 1.503467919169325,
+     "highRatio": 1.9607843137254901,
+     "lowCrossingDay": 0,
+     "highCrossingDay": 0,
+     "spread": 0.45731639455616513,
+     "notes": [
+      "clipped_to_capacity"
+     ],
+     "baseRatio": 1.7661815926377606,
+     "baseCrossingDay": 0
+    },
+    {
+     "input": "ET0 / crop coefficient (+-10%)",
+     "measurement": "confirm crop stage and canopy cover",
+     "lowRatio": 1.6802847346935041,
+     "highRatio": 1.8597037488889427,
+     "lowCrossingDay": 0,
+     "highCrossingDay": 0,
+     "spread": 0.1794190141954386,
+     "notes": [],
+     "baseRatio": 1.7661815926377606,
+     "baseCrossingDay": 0
+    },
+    {
+     "input": "rainfall at the field (+-30%)",
+     "measurement": "rain gauge at the field",
+     "lowRatio": 1.7661815926377606,
+     "highRatio": 1.7661815926377606,
+     "lowCrossingDay": 0,
+     "highCrossingDay": 0,
+     "spread": 0.0,
+     "notes": [],
+     "baseRatio": 1.7661815926377606,
+     "baseCrossingDay": 0
+    },
+    {
+     "input": "field capacity (+-0.03 m3/m3)",
+     "measurement": "soil texture / water-retention test",
+     "lowRatio": null,
+     "highRatio": 1.5854929776906932,
+     "lowCrossingDay": null,
+     "highCrossingDay": 0,
+     "spread": null,
+     "notes": [],
+     "baseRatio": 1.7661815926377606,
+     "baseCrossingDay": 0
+    },
+    {
+     "input": "maximum root depth (+-20%)",
+     "measurement": "dig to check rooting depth",
+     "lowRatio": null,
+     "highRatio": 1.585492977690693,
+     "lowCrossingDay": null,
+     "highCrossingDay": 0,
+     "spread": null,
+     "notes": [],
+     "baseRatio": 1.7661815926377606,
+     "baseCrossingDay": 0
+    }
+   ],
+   "skipped": [
+    {
+     "input": "field capacity (+-0.03 m3/m3)",
+     "side": "low",
+     "reason": "initial_depletion"
+    },
+    {
+     "input": "maximum root depth (+-20%)",
+     "side": "low",
+     "reason": "initial_depletion"
+    }
+   ],
+   "parameterization": "One input at a time, low and high, from the same start date and the same initial depletion. Starting soil water is moved by +-25% of TAW at the start date and kept inside 0..TAW (clipping reported). Field capacity +-0.03 m3/m3 (kept above wilting point), maximum root depth +-20% (kept at or above the starting depth), ET0 (stands for crop coefficient error) +-10%, rain +-30%. Metric: end-of-projection depletion divided by RAW, without extra irrigation. A variant that is impossible for its own soil (for example the initial depletion exceeds the smaller capacity) is skipped and listed, not hidden."
+  }
+ },
+ "sensitivity_breaks_base": {
+  "base": 36.964285714285715,
+  "sensitivity": "ok",
+  "n": "unavailable"
+ },
+ "sensitivity_full_horizon": {
+  "plan": "ok",
+  "base": 36.964285714285715,
+  "sensitivity": "ok",
+  "skipped": [],
+  "top": "ET0 / crop coefficient (+-10%)"
+ },
+ "theta_below_wp": {
+  "rejected": "theta_below_wilting_point",
+  "message": "measured theta 0.05 is below the wilting point 0.15 of layer 0.0-2.0 m; check the reading or the soil values"
+ }
+}
