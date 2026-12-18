@@ -6,6 +6,13 @@ and labelled as such.
 
 ---
 
+## 2026-12-18 · Phase 8 pilot data capture (draft, branch `claude/phase8-pilot-1797620000`)
+
+- **Status:** IMPLEMENTED and TESTED with fictional data only; draft PR; not merged; not deployed. **Preparation, not field validation.** No grower contacted.
+- Added `backend/app/pilot/` (schema `dala.pilot.v1`, units, snapshots, append-only store with corrections, audit, export, deletion, separate contacts file), CLI `scripts/pilot/pilot.py`, synthetic dry run `scripts/pilot/dry_run.py`.
+- Added pilot protocol, English consent draft, data dictionary, area comparison sheet and feedback questions in `docs/pilot/`; dry-run report in `docs/reports/pilot/`.
+- Tests: backend 172 → 203 (31 new in `tests/test_pilot.py`).
+
 ## 2026-12-18 · Field analysis audit 2 fixes (draft, branch `claude/fa-audit-fixes-1797608817`)
 
 - **Status:** IMPLEMENTED and locally TESTED; draft PR; not merged; not deployed; not field-validated.

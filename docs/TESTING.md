@@ -3,6 +3,21 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Phase 8 pilot capture (branch `claude/phase8-pilot-1797620000`, 2026-12-18)
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| Pilot unit tests (31) | `cd backend && python -m pytest -q tests/test_pilot.py` | 31 passed |
+| Full backend | `cd backend && python -m pytest -q` | 203 passed |
+| Synthetic dry run | `python scripts/pilot/dry_run.py` | 28 steps, 14 added, 13 refused as intended, 1 repeat |
+| CLI smoke | `python scripts/pilot/pilot.py audit --store /tmp/emptystore` | empty audit JSON |
+
+Covered: unit conversion and refusal of unknown units; wrong units, missing values, naive timestamps;
+repeats and conflicting repeats; possible-duplicate and late-entry warnings; consent gating and withdrawal;
+synthetic/real separation; corrections and retractions; late-snapshot refusal; snapshot hashing and
+forbidden keys; export without contacts; deletion completeness; contact-like free text.
+Not covered: any real data (none exists); concurrent writers; encrypted storage.
+
 ## Field analysis audit 2 (branch `claude/fa-audit-fixes-1797608817`, 2026-12-18)
 
 Container, Linux, Python 3.13.18, Node 22.23.5, Chromium from Playwright. Full commands in

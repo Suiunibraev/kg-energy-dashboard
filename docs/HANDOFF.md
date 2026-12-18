@@ -1,5 +1,16 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Phase 8 pilot capture (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR, not merged)
+
+Tools and documents to run a 2–3 grower pilot later; nothing has been run with real people. Start with
+`docs/pilot/PROTOCOL.md`, `docs/pilot/DATA_DICTIONARY.md` and REVIEW_HANDOFF Entry 6.
+
+Continuity notes:
+- Records: `backend/app/pilot/`; append-only JSONL; ids `P-/F-/O-/C-/S-`, fictional ones `SYN-`.
+- Freeze a prediction with `pilot.py snapshot` as soon as DALA is run; late snapshots are refused.
+- Contacts file must sit outside the store folder (`pilot.py delete` refuses otherwise).
+- Before use: owner review of consent, native ky/ru consent translation, decide where the store lives.
+
 ## Audit 2 fixes (2026-12-18, branch `claude/fa-audit-fixes-1797608817`, draft PR, not merged)
 
 PR #11 is merged into main (`aec9887`). This branch fixes the second independent review: time

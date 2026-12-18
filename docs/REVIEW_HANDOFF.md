@@ -5,6 +5,58 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 6 — 2026-12-18, Phase 8 pilot data capture (preparation only)
+
+**Branch:** `claude/phase8-pilot-1797620000`, cut from the audit-2 fix branch `claude/fa-audit-fixes-1797608817` (draft PR #12).
+Independent of Phase 5 (#13) and Phase 6 (#14). Entries 4 and 5 live on those branches; the numbering
+is shared so the docs merge in order.
+
+**Status:** IMPLEMENTED and locally TESTED (fictional data only). **This is NOT field validation.** No
+grower has been contacted; no real observation exists; nothing here measures DALA's accuracy.
+
+### 1. What was built
+
+| Item | Where | State |
+| --- | --- | --- |
+| Record schema `dala.pilot.v1` (participant, field, observation, correction, snapshot) | `backend/app/pilot/records.py` | implemented, tested |
+| Explicit unit conversion (mm/cm/in, ha/m²/sotka/acre, m³→mm, L/s×min→mm, vol%→m³/m³; gravimetric refused) | `backend/app/pilot/units.py` | implemented, tested |
+| Prediction snapshot: frozen water-balance output + sha256 of the canonical request + engine version | `backend/app/pilot/snapshot.py` | implemented, tested |
+| Append-only store: repeats, conflicts, consent gating, withdrawal, synthetic/real separation, late-entry and duplicate warnings, late-snapshot refusal, corrections, audit, export, deletion | `backend/app/pilot/store.py` | implemented, tested |
+| Separate contacts file (0600), never exported | `ContactBook` in `store.py` | implemented, tested |
+| CLI (add, audit, export, delete, snapshot) | `scripts/pilot/pilot.py` | implemented, smoke-tested |
+| Synthetic dry run (28 steps) | `backend/app/pilot/dryrun.py`, `scripts/pilot/dry_run.py` | run; report `docs/reports/pilot/DRY_RUN.md` |
+| Protocol, consent (English draft), data dictionary, area sheet, feedback questions | `docs/pilot/` | drafts; consent not reviewed; no ky/ru consent yet |
+
+### 2. How to reproduce
+
+```bash
+cd backend && python -m pytest -q tests/test_pilot.py     # 31 passed
+cd backend && python -m pytest -q                         # 203 passed (172 + 31)
+python scripts/pilot/dry_run.py                           # 28 steps, 13 refused as intended
+python scripts/pilot/pilot.py audit --store /tmp/emptystore
+```
+
+### 3. What to check (reviewer)
+
+1. Snapshot ordering: `PilotStore.add` refuses a snapshot recorded >1 h after `issued_at` when
+   soil-moisture outcomes dated after the issue day are already stored. Is that rule strict enough?
+   (It does not look at rain/irrigation, which are inputs, not outcomes.)
+2. Unit conversions in MATHEMATICS §17 (1 mm on 1 ha = 10 m³; 1 sotka = 100 m²; 1 acre = 0.40468564224 ha).
+3. Location minimisation: 0.01° rounding (≈1.1 km N–S, ≈0.8 km E–W at 42° N). Is 1 km enough privacy
+   for an isolated plot? (P8-04.)
+4. Snapshot content: depletion from the "recorded" start, else "intermediate"; the no-additional-irrigation
+   branch only. Phase 7 needs the same choice when scoring.
+5. Consent text and protocol for ethics and clarity (owner and native-speaker review required).
+
+### 4. Limits
+
+- Consent is English only; Kyrgyz and Russian versions deliberately not drafted by machine (P8-02).
+- The store is local files, single writer, no encryption at rest (P8-03); where it lives is an owner decision.
+- No sensor has been chosen or bought; calibration rules are generic (P8-05).
+- No farmer-facing change: the pilot tools are for the field team only.
+
+---
+
 ## Entry 3 — 2026-12-18, audit 2 fixes (milestone 1 of the eight-hour assignment)
 
 | | |
