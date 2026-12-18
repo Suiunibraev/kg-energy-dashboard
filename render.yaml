@@ -1,0 +1,14 @@
+# Render Blueprint for the FastAPI backend (free web service). The frontend deploys to Vercel.
+services:
+  - type: web
+    name: kg-energy-api
+    runtime: docker
+    dockerfilePath: backend/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: CORS_ORIGINS
+        value: http://localhost:3000
+      - key: CORS_ORIGIN_REGEX
+        value: https://.*\.vercel\.app

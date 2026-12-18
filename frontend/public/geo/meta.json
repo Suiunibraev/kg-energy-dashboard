@@ -1,0 +1,44 @@
+{
+ "bounds": [
+  69.0,
+  39.0,
+  80.5,
+  43.5
+ ],
+ "mesh": [
+  576,
+  226
+ ],
+ "texture": [
+  2048,
+  802
+ ],
+ "elevation_range_m": [
+  241,
+  7224
+ ],
+ "country_max_m": 7224,
+ "peaks": [
+  {
+   "name": "Jengish Chokusu",
+   "lat": 42.0325,
+   "lon": 80.1275,
+   "dem_m": 7224
+  },
+  {
+   "name": "Lenin Peak",
+   "lat": 39.3425,
+   "lon": 72.8775,
+   "dem_m": 7052
+  }
+ ],
+ "cropland_share_of_country_pct": 6.61,
+ "glacier_share_of_country_pct": 1.37,
+ "attribution": [
+  "Elevation: Copernicus DEM GLO-90 \u00a9 DLR e.V. 2010-2014 and \u00a9 Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.",
+  "Borders, regions, lakes, glaciers, named rivers: Natural Earth (public domain).",
+  "Cropland: ESA WorldCover 2021 v200 (CC BY 4.0).",
+  "Power plants: WRI Global Power Plant Database v1.3 (CC BY 4.0).",
+  "Drainage network: derived from the Copernicus DEM for illustration (not surveyed river courses)."
+ ]
+}

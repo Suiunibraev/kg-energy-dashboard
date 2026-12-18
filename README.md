@@ -1,6 +1,14 @@
 PAUSED 
 # Kyrgyzstan Energy Intelligence Dashboard
 
+> **Version 2 (branch `v2-redesign`):** a new interface, *Kyrgyzstan Water & Energy Intelligence*,
+> built with Next.js and a FastAPI backend, with a scroll-driven 3D model of Kyrgyzstan that
+> turns into an analytical dashboard. It uses the same analysis code as the Streamlit app below.
+> Run both with `npm run dev` (web on :3000, API on :8000). See
+> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md),
+> [docs/GEO_DATA.md](docs/GEO_DATA.md) and [docs/VERIFICATION.md](docs/VERIFICATION.md).
+> The Streamlit app (`app.py`) is kept unchanged as the legacy version until v2 is deployed.
+
 **Live Dashboard:** [https://kg-energy-dashboard.streamlit.app/#appropriate-uses](https://kg-energy-dashboard.streamlit.app/#appropriate-uses)
 
 A Streamlit-based electricity intelligence and policy-support dashboard for the Kyrgyz Republic.

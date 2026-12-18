@@ -12,3 +12,7 @@ htmlcov/
 *.egg-info/
 .idea/
 .vscode/
+node_modules/
+.next/
+frontend/.env*.local
+frontend/next-env.d.ts
