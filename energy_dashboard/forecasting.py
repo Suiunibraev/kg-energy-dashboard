@@ -94,3 +94,30 @@ def forecast_demand(national: pd.DataFrame, months: int, scenario: str) -> pd.Da
     history["hydro_availability_index"] = 1.0
     history["period"] = "Estimated history"
     return pd.concat([history, future], ignore_index=True)
+
+
+def forecast_from_month(
+    national: pd.DataFrame,
+    months: int,
+    scenario: str,
+    start: pd.Timestamp | None = None,
+) -> pd.DataFrame:
+    """Forecast ``months`` months that begin at ``start`` (default: the current month).
+
+    The model is anchored to the last annual data year, so its first forecast month is
+    January of the following year. Months between that point and ``start`` have already
+    passed, so they are dropped instead of being shown as forecasts. If ``start`` falls
+    before the first forecast month, the forecast simply begins at that first month.
+    """
+    if months < 1:
+        raise ValueError(f"months must be a positive integer, got {months}")
+    first_forecast_month = pd.Timestamp(int(national["year"].max()) + 1, 1, 1)
+    start_month = pd.Timestamp(start if start is not None else pd.Timestamp.today()).to_period("M").to_timestamp()
+    elapsed = max(
+        0,
+        (start_month.year - first_forecast_month.year) * 12 + (start_month.month - first_forecast_month.month),
+    )
+    full = forecast_demand(national, months=elapsed + months, scenario=scenario)
+    is_forecast = full["period"].eq("Forecast")
+    keep = ~is_forecast | (full["date"] >= max(start_month, first_forecast_month))
+    return full[keep].reset_index(drop=True)
