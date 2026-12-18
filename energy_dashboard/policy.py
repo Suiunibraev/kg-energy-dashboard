@@ -228,8 +228,20 @@ def time_intelligence(national: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, f
 
 
 def year_over_year_summary(changes: dict[str, float]) -> str:
+    """Describe the latest year-over-year movement in plain words.
+
+    Changes smaller than the 0.1 TWh display precision are reported as "about the same"
+    rather than as a 0.0 TWh change.
+    """
     gap_change = float(changes["domestic_gap_change_twh"])
-    gap_direction = "improved" if gap_change > 0 else "worsened" if gap_change < 0 else "was unchanged"
+    if abs(gap_change) < 0.05:
+        gap_sentence = "The shortfall between what Kyrgyzstan produces and what it uses stayed about the same as last year."
+    else:
+        direction = "shrank" if gap_change > 0 else "grew"
+        gap_sentence = (
+            f"The shortfall between what Kyrgyzstan produces and what it uses {direction} by "
+            f"{abs(gap_change):.1f} TWh compared with last year."
+        )
     drivers = {
         "production": float(changes["production_change_twh"]),
         "demand": float(changes["demand_change_twh"]),
@@ -237,13 +249,10 @@ def year_over_year_summary(changes: dict[str, float]) -> str:
     }
     main_driver = max(drivers, key=lambda name: abs(drivers[name]))
     driver_change = drivers[main_driver]
-    movement = "increased" if driver_change > 0 else "decreased" if driver_change < 0 else "was unchanged"
-
-    return (
-        f"The domestic production gap {gap_direction} by {abs(gap_change):.1f} TWh. "
-        f"The largest year-over-year movement was {main_driver}, which {movement} by "
-        f"{abs(driver_change):.1f} TWh."
-    )
+    if abs(driver_change) < 0.05:
+        return f"{gap_sentence} Production, demand and net imports all moved by less than 0.1 TWh."
+    movement = "rose" if driver_change > 0 else "fell"
+    return f"{gap_sentence} The biggest change was in {main_driver}, which {movement} by {abs(driver_change):.1f} TWh."
 
 
 def _pct_change(previous: float, current: float) -> float:
