@@ -7,7 +7,7 @@ How to test DALA, what the tests cover, and the results observed on 2026-12-18 f
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Evaluation unit tests (18) | `cd backend && python -m pytest -q tests/test_evaluation.py` | 18 passed |
+| Evaluation unit tests (19) | `cd backend && python -m pytest -q tests/test_evaluation.py` | 19 passed (incl. bias-sign test added after the mutation check) |
 | Full backend | `cd backend && python -m pytest -q` | 222 passed (after merging the Phase 8 gross/net fix) |
 | Quantile vs numpy (500 random cases) | ad-hoc check | all equal to 1e-12 |
 | Synthetic pipeline test | `python scripts/evaluation/evaluate.py synthetic` | injected bias recovered within sampling noise (README in `docs/reports/evaluation/`) |

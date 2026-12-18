@@ -215,3 +215,13 @@ def test_synthetic_pipeline_recovers_known_error(seed):
     fao = tmp["test"]["models"]["dala_fao56"]
     assert 0.65 <= fao["coverage"]["observed"] <= 0.95
     assert fao["overall"]["mae_mm"] < tmp["test"]["models"]["persistence"]["overall"]["mae_mm"]
+
+
+def test_bias_is_prediction_minus_observation():
+    """Positive bias = the model predicts a drier root zone (more depletion) than measured."""
+    pairs = _pairs()
+    s = temporal_split(pairs, t(15, 0), t(30, 0))
+    drier = [replace(p, fao_mm=p.obs_mm + 7.0) for p in s.test]
+    res = evaluate_models({"dala_fao56": FaoSnapshot()}, {}, drier)
+    o = res["models"]["dala_fao56"]["overall"]
+    assert o["bias_mm"] == pytest.approx(7.0) and o["mae_mm"] == pytest.approx(7.0) and o["rmse_mm"] == pytest.approx(7.0)
