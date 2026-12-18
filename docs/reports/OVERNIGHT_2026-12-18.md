@@ -17,7 +17,7 @@ sections (CHANGELOG, HANDOFF, REVIEW_HANDOFF, TESTING, DECISIONS, KNOWN_ISSUES, 
 
 ## 2. Final integration check (all five heads merged locally, not pushed)
 
-Heads tested together: #12 `8b7f5c1`, #13 `f9fa0e1`, #14 `ea8c59b`, #15 `3b256d8`, #16 `b9dcba9`.
+Heads tested together: #12 `8b7f5c1` (later commits on #12 add only docs and the stress script), #13 `f9fa0e1`, #14 `ea8c59b`, #15 `3b256d8`, #16 `b9dcba9`.
 
 | Suite | Result |
 | --- | --- |
@@ -53,6 +53,7 @@ Heads tested together: #12 `8b7f5c1`, #13 `f9fa0e1`, #14 `ea8c59b`, #15 `3b256d8
 | 2. User failure | field team CLI, grower UI, screen-reader users | Two date inputs without names; hint text below 4.5 : 1; header names not matching visible text. Decimal parsing refuses ambiguous "1.234,5" and ",5" (safe refusal; minor friction). | fixed on #14; ",5" noted |
 | 3. Regression | all five branches merged together | No test failures; main untouched; no Streamlit files changed. Phase 6 screenshots predate the contrast change (hint text slightly lighter now). | none needed |
 | Extra: mutation check | 27 one-line bugs in a disposable copy | 5 real test gaps (percentile ties, Theil–Sen outlier, cloud buffer classes, five-season request, bias sign); 2 equivalent mutants | tests added (#12, #16); `docs/reports/fieldanalysis/audit2/MUTATION.md` |
+| Extra: stress sequence | 30 seeded analyze/cancel/close/switch/double-submit/reload steps with random server delays (`frontend/e2e/stress.e2e.mjs`, #12) | none: no wrong-field result, no duplicate run, nothing left running, heap 17.5 → 21.1 MB | — |
 | Extra: boundary matrix | 8 factors, all level pairs + 300 random | A profile with θFC − θWP ≈ 0.001 (typing error) gave status ok and daily refill amounts | flagged, single amount withheld (FA-17, #12; translated on #14) |
 
 ## 5. Not verified
