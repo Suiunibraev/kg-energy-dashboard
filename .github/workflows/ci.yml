@@ -25,3 +25,39 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run build
+  # Browser smoke test: fixture backend + built frontend on loopback, one existing Playwright suite.
+  # Inputs are fixtures (synthetic satellite values, recorded weather and soil, stubbed map tiles).
+  # WebKit here is Playwright's Linux build: it is not Safari and not a physical iPhone.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read }
+    strategy:
+      fail-fast: false
+      matrix: { browser: [chromium, webkit] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: pip install -r backend/requirements-dev.txt -r requirements-dev.txt
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+        env: { BACKEND_URL: "http://127.0.0.1:8000" }
+      - run: npm run test:e2e:smoke
+        working-directory: frontend
+        env:
+          BROWSER: ${{ matrix.browser }}
+          SHOT_DIR: ${{ runner.temp }}/dala-smoke
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-smoke-${{ matrix.browser }}
+          path: ${{ runner.temp }}/dala-smoke
+          retention-days: 7
+          if-no-files-found: ignore
