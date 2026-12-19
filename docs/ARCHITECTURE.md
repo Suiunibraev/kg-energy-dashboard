@@ -278,7 +278,19 @@ only `/my-land` loads (independent review, inspection of the production build).
 
 The `LandRepository` interface (`lib/land/repository.ts`) is the seam for a server implementation.
 
-### PROPOSED: PostgreSQL / PostGIS (not implemented)
+### Phase 5 server storage (development flag, branch `claude/phase5-accounts-*`)
+
+Implemented as versioned, reversible migrations in `backend/app/land/migrations/`
+(`0001_land_schema`, `0002_row_level_security`; runner `python -m app.land.migrate up|down|status`).
+Differences from the proposal below: `app_user` keys on (issuer, subject) from the verified token;
+`farm` has `UNIQUE (id, owner_id)` and `field` references `farm (id, owner_id)` so a field can never
+point at another owner's farm (plain foreign keys bypass row-level security); timestamps are client
+values on import and server `clock_timestamp()` (ms) on edits. The API connects as a login role that
+is only a member of `dala_app` and runs each request as `SET LOCAL ROLE dala_app` with
+`dala.user_id` set; policies on `farm`/`field` (`FORCE ROW LEVEL SECURITY`) allow only the owner's
+rows, and `dala_app` cannot update `owner_id`, `id` or `created_at`.
+
+### PROPOSED: PostgreSQL / PostGIS (original proposal, kept for history)
 
 This schema is a proposal for Phase 5 (accounts). Nothing below exists.
 

@@ -1,0 +1,3 @@
+# render 1.16.0 fails to parse the local dev server reply in CLI 2.45.0 (KeyError: results),
+# so stay on 1.15.x for now. It has ctx.sleep and ctx.invoke; signals need 1.16+.
+render>=1.15.0,<1.16

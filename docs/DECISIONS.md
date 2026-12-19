@@ -58,6 +58,23 @@ trigger for review), **Superseded**.
 
 ---
 
+## Phase 5 decisions (accounts and sync, development flag)
+
+### D-P5-01. Local-only stays the default; sync is opt-in, off, fail-closed — Accepted
+- The IndexedDB repository is unchanged. Sync needs a server flag, a database, an OIDC issuer and a browser flag; any missing piece gives `sync_unavailable` and the UI says so.
+
+### D-P5-02. Standards-based identity (OIDC JWT + JWKS), no passwords in DALA — Accepted
+- Tokens verified for signature (RS256/ES256 only; `none` refused), issuer, audience, expiry (30 s leeway) and subject. Test identities only via an inline JWKS that is refused unless `DALA_ENV` is development/test (unset counts as production).
+
+### D-P5-03. Isolation in the database, not only in the API — Accepted
+- Row-level security with a non-owner role, composite owner foreign keys, column-level update revokes; tested with direct SQL as the application role.
+
+### D-P5-04. Copy, not move; backup first; undo by receipt — Accepted
+- The device copy is never modified. A GeoJSON backup must be downloaded before copying; the receipt lists created ids so "undo" deletes exactly those. Notes are excluded unless ticked; analysis data is never included.
+
+### D-P5-05. Undo removes only unchanged records of this copy; partial undo is reported — Accepted (2026-12-19)
+- A record whose `updatedAt` differs from the copied one is kept, and a farm that still has other fields is kept; both are listed to the user. Chosen over refusing the whole undo (old 409), so an undo can always finish and be repeated safely.
+
 ## Phase 1 decisions (My Land)
 
 ### D-P1-01. Satellite basemap: EOX Sentinel-2 cloudless 2025, with an optional keyed high-resolution hook — Accepted, revisit

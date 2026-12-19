@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.core.config import settings  # noqa: I001 - sets up sys.path for energy_dashboard first
-from app.api import electricity, fields, meta, overview, water
+from app.api import electricity, fields, land, meta, overview, water
 from app.services import datasets
 
 log = logging.getLogger("kg-api")
@@ -51,7 +51,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (overview, water, electricity, meta, fields):
+for module in (overview, water, electricity, meta, fields, land):
     app.include_router(module.router, prefix=settings.api_prefix)
 
 
