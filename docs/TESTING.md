@@ -208,6 +208,32 @@ tiles, fonts and sprites → 404; Nominatim → a canned response ("Sokuluk" →
 `.github/workflows/ci.yml` runs on pull requests and pushes to `main`: backend job (Python 3.12, both
 pytest suites) and frontend job (Node 22, `npm ci`, `npm test`, lint, `tsc --noEmit`, build). Run the browser script separately.
 
+### Browser smoke test in CI (added 2026-12-19, PR #17)
+
+A third job, `browser`, runs on the same triggers for Chromium and WebKit: `npm ci`,
+`npx playwright install --with-deps <browser>`, `npm run build` with `BACKEND_URL=http://127.0.0.1:8000`,
+then `npm run test:e2e:smoke`. Locally:
+
+```bash
+cd frontend && npm ci && npx playwright install chromium   # once; add webkit and `install-deps webkit` for WebKit
+npm run build                                              # BACKEND_URL unset or loopback
+npm run test:e2e:smoke                                     # BROWSER=webkit for WebKit
+```
+
+`frontend/e2e/run-smoke.mjs` starts `scripts/fieldanalysis/fixture_backend.py` and `next start` on 127.0.0.1
+(ports 8000 and 3200; `SMOKE_BACKEND_PORT`, `SMOKE_FRONTEND_PORT`), waits at most 90 s for each, runs
+`field-analysis.e2e.mjs` with `E2E_LOCAL_ONLY=1` and screenshots in a scratch directory, and stops both
+servers. It refuses a build whose `/api/v1` rewrite is not its own loopback backend, and refuses busy ports.
+Exit code: the suite's; 2 refused or failed setup; 3 timeout. With `E2E_LOCAL_ONLY=1` the suite adds check 7:
+a request to any host outside the stubs is blocked and fails the run.
+
+Inputs are fixtures: synthetic satellite values, recorded weather and soil for a fictional point, stubbed map
+tiles. WebKit is Playwright's Linux build with device emulation, not Safari and not a physical iPhone.
+Results on `1ce757f`: Chromium 7/7 and WebKit 7/7, locally and in CI. Other browser suites remain manual; on
+the same commit locally (Chromium): `a11y` 27 states with 0 serious or critical, `i18n` 12/12, `my-land` 22/22.
+Tooling tests: `cd backend && python -m pytest -q tests/test_dala_tooling.py` → 18 passed.
+Full results and negative cases: `docs/reports/tooling-2026-12-19/REPORT.md`.
+
 ## 4. Results observed on 2026-12-18
 
 | Check | Commit / tree | Result | Who ran it |

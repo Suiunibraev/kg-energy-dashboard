@@ -42,7 +42,10 @@ const REPO = path.resolve(FRONTEND, "..");
 const HOST = "127.0.0.1";
 const int = (name, dflt) => {
   const v = Number(process.env[name] ?? dflt);
-  if (!Number.isInteger(v) || v <= 0) fail(2, `${name} must be a positive integer`);
+  if (!Number.isInteger(v) || v <= 0) {
+    console.error(`[smoke] ${name} must be a positive integer`);
+    process.exit(2);
+  }
   return v;
 };
 const BACK_PORT = int("SMOKE_BACKEND_PORT", 8000);

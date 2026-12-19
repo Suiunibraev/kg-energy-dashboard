@@ -75,6 +75,11 @@ def main(argv: list[str] | None = None) -> int:
     if not order:
         print("--order is empty", file=sys.stderr)
         return 2
+    for n, sha in expect.items():
+        # An empty or very short prefix would match any head and turn the stale check into a false pass.
+        if n not in order or len(sha) < 7 or any(c not in "0123456789abcdef" for c in sha):
+            print(f"--expect {n}={sha}: needs a PR from --order and at least 7 hexadecimal characters", file=sys.stderr)
+            return 2
 
     slug = repo_slug()
     base = a.base

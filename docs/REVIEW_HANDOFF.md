@@ -3,6 +3,66 @@
 Shared progress record for the Phases 2–4 build. Newest entry first. Earlier entries are kept as
 history. **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry T1 (PR #17) — 2026-12-19, engineering tooling: eight skills, check scripts, browser test in CI
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-9p7m0n` (draft PR #17), base `main` `863d15a` |
+| Depends on | nothing. Independent of #15 and #16 (no shared code files) |
+| Commits | `1ce757f` tooling; @@COMMITS@@ |
+| Merged / deployed | **No.** Tooling only; no product code changed |
+| Report | `docs/reports/tooling-2026-12-19/REPORT.md` (integration table, plugin table, negative cases) |
+
+**Changed.** `.claude/skills/` (eight skills) and `docs/SKILLS.md`; `scripts/dala/` (`irrigation_check.py`,
+`merge_check.py`, `validate_skills.py`); `backend/tests/test_dala_tooling.py`; `frontend/package.json` and lockfile
+(`playwright` 1.63.0, script `test:e2e:smoke`); `frontend/e2e/run-smoke.mjs`; `frontend/e2e/field-analysis.e2e.mjs`
+(local-only guard and check 7, active only with `E2E_LOCAL_ONLY=1`); `.github/workflows/ci.yml` (new `browser`
+job; `backend` and `frontend` jobs untouched). This entry sits above the rule on purpose, so that it does not
+collide with entries the open pull requests add below it.
+
+**Mathematics.** No model changed. `irrigation_check.py` restates V_net = 10 · d_net · A, V_gross = V_net / η,
+hours = V_gross / Q without importing the engine; the test compares it with hand values and with
+`irrigation_amount` and `daily_net_capacity_mm` (agreement to 1e-12 on five cases). Arithmetic only.
+
+**Reproduce.**
+
+```bash
+pip install -r backend/requirements-dev.txt -r requirements-dev.txt
+cd backend && python -m pytest -q                      # includes tests/test_dala_tooling.py
+cd ../frontend && npm ci && npx playwright install chromium && npm run build
+npm run test:e2e:smoke                                 # BROWSER=webkit after `npx playwright install --with-deps webkit`
+cd .. && python scripts/dala/validate_skills.py
+python scripts/dala/irrigation_check.py --net-mm 10 --area-ha 1 --efficiency 0.8 --flow-ls 1   # exits 1: 34.72 h
+python scripts/dala/merge_check.py --order 15,16 --also origin/claude/project-thread-9p7m0n
+```
+
+@@RESULTS@@
+
+**Fixtures.** Browser runs use synthetic satellite values (`SYN…`), recorded weather and soil for a fictional
+point, stubbed map tiles and two fictional fields. The Data-plugin check used a 10-row fictional log that was
+not committed. Nothing live, nothing from a real farm.
+
+**Not run or not verified.** Playwright MCP (enabled for the account, no tool exposed in the thread). Render
+(workspace not selected; backend production commit unknown). Native discovery of the skills by Claude Code
+(this session predates the files). Safari, iOS, physical phones, screen readers. `stress.e2e.mjs`. Live
+providers. Field accuracy.
+
+**Limitations.** Only one browser suite runs in CI (T-01). WebKit on Linux is not Safari (T-02). The local-only
+guard is active only through the runner. `merge_check.py` needs `gh` for draft, base and mergeable data.
+
+**Questions for the reviewer.**
+1. Is the runner's proof that the API is local sufficient (built rewrite checked, loopback bind, closed proxy
+   for the backend, unstubbed hosts blocked), or should the suite also refuse to start without the guard?
+2. Do the eight skills give instructions that a model would follow without loosening evidence standards, and
+   is anything in them stronger than the repository supports?
+3. Are A11Y-T1 to T3 (consent dialog focus and touch targets, KNOWN_ISSUES) worth a product fix now?
+
+**Deployment.** None. No runtime dependency, environment variable or migration. Pushing the branch created a
+Vercel preview (expected automation); production was not touched.
+
+**Next.** Owner decision on merging #17 relative to #15 and #16 (order below). Then one new-session check that
+the skills are discovered; a nightly job for the longer browser suites.
+
 ---
 
 ## Entry 10 (PR #14) — 2026-12-19, morning review finding 6: number entry; Kyrgyz number format

@@ -355,6 +355,11 @@ optional `NEXT_PUBLIC_LAND_HIRES_TILES`, `NEXT_PUBLIC_LAND_HIRES_ATTRIBUTION`,
 
 ## I. TEST RESULTS
 
+Added 2026-12-19 (PR #17, draft): project skills in `.claude/skills/` with shared rules in `docs/SKILLS.md`;
+`npm run test:e2e:smoke` and a `browser` CI job run the field-analysis browser suite against fixtures in
+Chromium and WebKit; `python scripts/dala/merge_check.py --order <prs>` rehearses a merge order locally.
+See `docs/REVIEW_HANDOFF.md` Entry T1.
+
 | Check | Tree | Result |
 | --- | --- | --- |
 | `cd frontend && npx vitest run` | `8f72ee4` | 161 passed (reviewer) |

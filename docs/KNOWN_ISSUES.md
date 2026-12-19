@@ -376,3 +376,23 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### P6-07 · Low (accessibility) · `--color-faint` fails contrast for text
 - **Description:** #64748b on the dark surfaces is 3.38–3.98 : 1. The analysis panel no longer uses it for text (axe clean), but other pages (Explore, Water, Electricity) still do. **Proposed solution:** lighten the token to ≥ #7c8aa0 or reserve it for borders. **Status:** Open (not changed globally to avoid restyling pages outside this phase).
 
+
+## Tooling and accessibility observations (added 2026-12-19, PR #17)
+
+### A11Y-T1 · Medium (accessibility) · Consent dialog does not take or keep keyboard focus
+- **Description:** the analysis consent `alertdialog` is `aria-modal="true"`, but on opening focus stays on the "Analyze field" button behind it, and Tab leaves the dialog after "Don't send" into the page navigation. Reproduced on `1ce757f` (Chromium, Pixel 7 emulation, fixture backend). The axe scan does not detect this. **Proposed solution:** focus the dialog on open, trap Tab, restore focus on close (as the My Land confirm dialog does); add the check to `a11y.e2e.mjs`. **Status:** Open (product change, needs the owner's decision).
+
+### A11Y-T2 · Low · Small touch targets in the analysis panel on phones
+- **Description:** measured at Pixel 7 size: consent checkbox 13×13 px (label row 20 px high), close button 32×32, language select 54×28, dialog buttons 40 px high. **Proposed solution:** at least 24×24 (WCAG 2.2 AA), preferably 44×44. **Status:** Open.
+
+### A11Y-T3 · Low · Consent dialog has no `aria-describedby`
+- **Status:** Open.
+
+### T-01 · Low (process) · Only one browser suite runs in CI
+- **Description:** `field-analysis` runs in CI (Chromium and WebKit). `my-land`, `i18n`, `a11y` and `stress` are still manual (`my-land` takes about 10 minutes). **Proposed solution:** a nightly job. **Status:** Open.
+
+### T-02 · Low (process) · WebKit in CI is not Safari
+- **Description:** Playwright WebKit on Linux with device emulation. Safari, iOS and physical phones remain unverified. **Status:** Open.
+
+### T-03 · Low (process) · Skill discovery by Claude Code not yet observed
+- **Description:** the eight skills were validated statically and followed by hand; a session started on a checkout that contains them has not yet been observed to list them. **Status:** Open (one follow-up check in `docs/reports/tooling-2026-12-19/REPORT.md` §3).
