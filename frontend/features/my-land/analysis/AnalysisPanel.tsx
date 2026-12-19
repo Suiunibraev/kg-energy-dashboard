@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { Label } from "@/components/ui";
 import { AnalysisSession } from "@/lib/land/analysis/client";
-import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, knownText, reasonText } from "@/lib/land/analysis/explain";
+import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, floor1, knownText, reasonText } from "@/lib/land/analysis/explain";
 import { defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
 import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
@@ -599,7 +599,7 @@ function BranchTable({ branches, rainFed, label }: { branches: Record<string, Br
           })}
         </tbody>
         <caption className="caption-bottom pt-1 text-left text-[10.5px] text-muted">
-          {R.tableCaptionDaily(cap != null ? fmtN(cap, 1) : null)}
+          {R.tableCaptionDaily(cap != null ? fmtN(floor1(cap), 1) : null)}
           {rainFail ? R.rainFails(rainFail.stressDays, rainFail.endDepletionMm == null ? "—" : fmtN(rainFail.endDepletionMm, 0)) : ""}
         </caption>
       </table>

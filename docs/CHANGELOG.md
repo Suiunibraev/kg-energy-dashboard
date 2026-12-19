@@ -18,6 +18,17 @@ and labelled as such.
 - **Added:** typed catalogues `frontend/lib/i18n/{en,ru,ky}.ts`, locale store and language picker (persisted on the device, `<html lang>`), locale-aware numbers/units/dates, decimal-comma number inputs, chart text summaries, "Data saver" low-bandwidth option, glossary `docs/i18n/GLOSSARY.md`.
 - **Changed:** My Land shows the planting date and timestamps in the interface language ("15 Apr 2026" in English, "15.04.2026" in Kyrgyz); analysis requests now always send `sensitivity`.
 - Tests: frontend unit 212 → 241; new e2e `frontend/e2e/i18n.e2e.mjs` (11 checks); existing e2e 22/22 and 6/6.
+
+## 2026-12-19 · Morning review: daily pump limit, excluded events (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.
+- **Fixed:** the 24-hour pump check now covers all water on a calendar date, including water already recorded that day; refill rules and the experimental optimiser respect it.
+- **Fixed:** planned watering after the crop season (or after a missing weather day) is listed as not counted, the comparison is marked incomplete and no single amount is offered.
+- **Changed:** the scenario table shows net, gross, volume and pump hours *to add*, with water already applied today on its own line.
+- **Fixed:** remaining daily capacity is rounded down when shown.
+
+---
+
 ## 2026-12-18 · Boundary-case matrix; implausible soil guard (draft, branch `claude/fa-audit-fixes-1797608817`)
 
 - **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.

@@ -118,6 +118,9 @@ export function describeExcluded(branchLabel: string, br: Branch, L: Lang = EN):
     : t.excludedNoWeather(branchLabel, n0(e.netMm), d(e.date)));
 }
 
+/** Round down to 0.1 (a capacity shown to a grower must never be larger than the real one). */
+export const floor1 = (x: number) => Math.floor(x * 10 + 1e-9) / 10;
+
 /** Plain-language delivery check: what was checked, and the daily pump arithmetic for each failing date. */
 export function describeDelivery(br: Branch, L: Lang = EN): string {
   const R = L.t.results;
@@ -129,7 +132,7 @@ export function describeDelivery(br: Branch, L: Lang = EN): string {
   const parts = (br.deliveryIssues ?? []).map((x) => {
     if (x.issue === "pump_hours_exceed_one_day") {
       return Number(x.recordedNetMm ?? 0) > 0
-        ? R.deliveryPump(d(x.date), n1(x.recordedNetMm), n1(x.additionalNetMm), n1(x.hours), n1(x.remainingNetMm))
+        ? R.deliveryPump(d(x.date), n1(x.recordedNetMm), n1(x.additionalNetMm), n1(x.hours), n1(floor1(Number(x.remainingNetMm ?? 0))))
         : R.deliveryPumpOne(d(x.date), n1(x.additionalNetMm), n1(x.hours));
     }
     if (x.issue === "exceeds_max_net_per_event") return R.deliveryPerEvent(d(x.date));
