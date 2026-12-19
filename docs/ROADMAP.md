@@ -84,9 +84,9 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Required features (PLANNED):** Kyrgyz and Russian interface; plain-language help; contrast and keyboard fixes (KNOWN_ISSUES K-07, K-08); lighter `/my-land` (KNOWN_ISSUES K-04); possibly offline support.
 - **Technical dependencies:** an i18n approach for Next.js; translated copy reviewed by native speakers; Cyrillic map labels (untested, K-15).
 - **Completion criteria:** all My Land flows usable in Kyrgyz and Russian; WCAG 2.1 AA checks pass.
-- **Current status:** NOT STARTED (the interface is English only).
-- **Remaining work:** all.
-- **Recommended next steps:** extract UI strings; test Cyrillic field names on the map.
+- **Current status (2026-12-18):** IMPLEMENTED on draft branch `claude/phase6-i18n-1797612127` for My Land and field analysis: en/ru/ky switcher, typed catalogues, locale numbers and dates, decimal-comma inputs, chart summaries, data saver. Locally tested in Chromium. Russian and Kyrgyz are **unreviewed drafts**.
+- **Remaining work:** native review (P6-01); server sentences as codes (P6-02); rem font sizes (P6-04); Safari, real phones and screen readers (P6-06); other site pages (P6-05); offline support not started.
+- **Recommended next steps:** native review of `docs/i18n/GLOSSARY.md`, then a phone session with a grower in Kyrgyz.
 
 ## Phase 7 — Machine learning and forecasting
 

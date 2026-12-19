@@ -1,15 +1,37 @@
 /**
- * Human-readable formatting of field measurements (en-US digit grouping).
+ * Human-readable formatting of field measurements in the interface language.
+ * English uses en-US grouping ("1,234.5"); Russian and Kyrgyz use a decimal comma and a space
+ * as the group separator ("1 234,5") with Cyrillic unit abbreviations (га, м², км).
  * Values are formatted for display only; never parse these strings back into numbers.
+ * Coordinates always use a decimal point and N/E letters, so they can be copied into other tools.
  */
 import type { LngLat } from "./types";
+
+type FormatLocale = "en" | "ru" | "ky";
+const TAG: Record<FormatLocale, string> = { en: "en-US", ru: "ru-RU", ky: "ru-RU" };
+const UNITS: Record<FormatLocale, Record<"m2" | "ha" | "km2" | "acres" | "m" | "km", string>> = {
+  en: { m2: "m²", ha: "ha", km2: "km²", acres: "acres", m: "m", km: "km" },
+  ru: { m2: "м²", ha: "га", km2: "км²", acres: "акр.", m: "м", km: "км" },
+  ky: { m2: "м²", ha: "га", km2: "км²", acres: "акр", m: "м", km: "км" },
+};
+let LOCALE: FormatLocale = "en";
+/** Set by the i18n store when the interface language changes. */
+export function setFormatLocale(l: FormatLocale) {
+  LOCALE = l;
+}
+export function getFormatLocale(): FormatLocale {
+  return LOCALE;
+}
+const u = (k: keyof (typeof UNITS)["en"]) => UNITS[LOCALE][k];
 
 export type AreaUnit = "ha" | "m2" | "km2" | "acres";
 
 const SQUARE_METRES_PER_ACRE = 4046.8564224; // international acre, exact
 
-const fmt = (v: number, maxDecimals: number, minDecimals = maxDecimals) =>
-  v.toLocaleString("en-US", { minimumFractionDigits: minDecimals, maximumFractionDigits: maxDecimals });
+// Kyrgyz uses ru-RU number rules: ICU number data for "ky" is thin on some engines, and the
+// conventions (comma decimal, space grouping) are the same.
+export const fmt = (v: number, maxDecimals: number, minDecimals = maxDecimals) =>
+  v.toLocaleString(TAG[LOCALE], { minimumFractionDigits: minDecimals, maximumFractionDigits: maxDecimals });
 
 const DASH = "—";
 
@@ -30,15 +52,15 @@ export function formatArea(m2: number, unit: AreaUnit): string {
   if (!Number.isFinite(m2)) return DASH;
   switch (unit) {
     case "m2":
-      return `${fmt(m2, 0)} m²`;
+      return `${fmt(m2, 0)} ${u("m2")}`;
     case "ha":
-      return `${fmt(m2 / 1e4, 2)} ha`;
+      return `${fmt(m2 / 1e4, 2)} ${u("ha")}`;
     case "km2": {
       const v = m2 / 1e6;
-      return `${fmt(v, decimalsFor(v, 2), 2)} km²`;
+      return `${fmt(v, decimalsFor(v, 2), 2)} ${u("km2")}`;
     }
     case "acres":
-      return `${fmt(m2 / SQUARE_METRES_PER_ACRE, 2)} acres`;
+      return `${fmt(m2 / SQUARE_METRES_PER_ACRE, 2)} ${u("acres")}`;
   }
 }
 
@@ -52,10 +74,10 @@ export function formatAreaAuto(m2: number): string {
 export function formatLength(m: number): string {
   if (!Number.isFinite(m)) return DASH;
   const a = Math.abs(m);
-  if (a < 10) return `${fmt(m, 1)} m`;
+  if (a < 10) return `${fmt(m, 1)} ${u("m")}`;
   // Round first so 999.6 m shows as "1.00 km" rather than "1,000 m".
-  if (Math.round(a) < 1000) return `${fmt(m, 0)} m`;
-  return `${fmt(m / 1000, 2)} km`;
+  if (Math.round(a) < 1000) return `${fmt(m, 0)} ${u("m")}`;
+  return `${fmt(m / 1000, 2)} ${u("km")}`;
 }
 
 /** Degrees, minutes, seconds (1 decimal) with carry handled so seconds never read 60.0. */

@@ -23,6 +23,14 @@ synthetic/real separation; corrections and retractions; late-snapshot refusal; s
 forbidden keys; export without contacts; deletion completeness; contact-like free text.
 Not covered: any real data (none exists); concurrent writers; encrypted storage.
 
+## Morning review fixes, PR #14 (2026-12-19)
+
+`cd frontend && npx vitest run` → 264 passed (`lib/i18n/__tests__/numbers.test.ts` new). Browser, Chromium
+1243 headless, fixture backend + `next start -p 3200`: `node e2e/i18n.e2e.mjs` 12/12 (check 6b: entry, paste,
+reload, language switch, Kyrgyz decimal commas; screenshot `docs/screenshots/phase6/ky-delivery-table.png`);
+`node e2e/a11y.e2e.mjs` 27 states, 0 serious/critical. Not run: WebKit (browser not installable here), real
+phones, screen readers.
+
 ## Morning review fixes, PR #13 (2026-12-19)
 
 `cd frontend && npx vitest run lib/land/sync` → 20 passed, 2 integration skipped (10 of the new cases failed on
@@ -298,3 +306,24 @@ rewritten (review finding 3), so it should be re-checked in the re-run. Full rep
 - Large imports near 500 features or 5 MB; MultiPolygon splitting and CRS members in the browser (unit-tested only).
 - WebGL context loss and restore.
 - Performance with many fields.
+
+## 8a. Accessibility scan (2026-12-18, branch `claude/phase6-i18n-1797612127`)
+
+`node frontend/e2e/a11y.e2e.mjs` with the fixture backend on :8000 and `next start -p 3200`. axe-core 4.14,
+tags wcag2a/wcag2aa/wcag21a/wcag21aa; 24 states (8 states × en desktop, ky desktop, ru phone 390 px).
+First run: 2 header label mismatches, 8–10 contrast failures per analysis state, 1 unlabelled input per
+analysis state. After fixes: 0 violations. Exits non-zero on any serious or critical violation.
+Also run against the five draft PRs merged together locally (not pushed): backend 234 passed, vitest 252
+passed (2 skipped), tsc/eslint clean, e2e my-land 22/22, field-analysis 6/6, i18n 11/11.
+
+## 8. Phase 6 language checks (2026-12-18, branch `claude/phase6-i18n-1797612127`)
+
+| Check | Result |
+| --- | --- |
+| `npx vitest run` | **241 passed** (29 in `lib/i18n/__tests__/i18n.test.ts`) |
+| `npx tsc --noEmit`, `npx eslint .`, `npm run build` | clean |
+| `node e2e/i18n.e2e.mjs` (fixture backend + `next start`) | **11/11**: default and switching, persistence and `<html lang>`, Kyrgyz import with Ө Ү Ң, Russian details and byte-identical export, Kyrgyz analysis with chart summary and no names sent, data saver with decimal-comma input, keyboard, 15 width × language layouts, 200 % zoom, throttled network, 390 px analysis and consent |
+| `node e2e/field-analysis.e2e.mjs` | 6/6 |
+| `QA_NO_SHIM=1 node e2e/my-land.e2e.mjs` | 22/22 (check 7 updated for the localized planting date) |
+
+Not covered: Safari/WebKit, real phones, screen readers, translation quality (P6-01, P6-06).
