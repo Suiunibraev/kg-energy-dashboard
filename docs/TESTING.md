@@ -3,6 +3,13 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Sequential-merge simulation, #15 then #16 (2026-12-19)
+
+`git checkout -B sim origin/main && git merge --no-ff <#15 head> && git merge --no-ff <#16 head>` (local only):
+both clean, tree identical to the #16 head. Complete suite on it: backend 339, root 29, maths scripts unchanged,
+vitest 288 (+3 skipped), tsc/eslint/build clean, my-land 22/22, field-analysis 6/6, i18n 12/12, a11y 0 serious,
+stress PASS. Details: REVIEW_HANDOFF Entry 15.
+
 ## Final integration audit, PRs #12–#16 (2026-12-19)
 
 Combined tree: backend 339, root 29, vitest 288 (+3 skipped), tsc/eslint/build clean, my-land 22/22,

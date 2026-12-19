@@ -6,6 +6,11 @@ and labelled as such.
 
 ---
 
+## 2026-12-19 · Sequential-merge audit and branch conventions (draft, branches #15 and #16)
+
+- **Status:** #15 and #16 refreshed on `main` after #12–#14 merged; remaining merges simulated locally and fully TESTED; not merged; not deployed.
+- **Added:** `CLAUDE.md` with conventions for stacked PRs (consolidate, chain, simulate the order, report simulated and GitHub status separately).
+
 ## 2026-12-19 · Final pre-merge integration audit of PRs #12–#16 (draft, branch `claude/phase7-evaluation-1797630000`)
 
 - **Status:** all five heads combined locally and TESTED (backend, Streamlit, maths scripts, unit, build, five browser suites); not merged; not deployed. Details and merge order: REVIEW_HANDOFF Entry 14.

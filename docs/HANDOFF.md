@@ -1,5 +1,10 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Branch conventions and remaining merges (2026-12-19)
+
+Read `CLAUDE.md` before opening more than one PR. Remaining order: #15, then #16 (merge commits). See
+REVIEW_HANDOFF Entry 15.
+
 ## Before merging PRs #12–#16 (2026-12-19)
 
 Read REVIEW_HANDOFF Entry 14: merge #12, then #13/#14/#15, then #16, with merge commits (not squash), and roll
