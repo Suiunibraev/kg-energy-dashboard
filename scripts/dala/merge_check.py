@@ -17,7 +17,8 @@ suites in the kept worktree (--keep) before calling a stack ready.
 
 Needs `git` and, for PR metadata, the `gh` CLI. Without `gh` it falls back to refs/pull/<n>/head and
 reports draft, base and mergeable as unknown (never as passing).
-Exit code: 0 clean, 1 conflict or a moved head, 2 usage or environment problem.
+Exit code: 0 clean, 1 conflict or a moved head, 2 usage or environment problem (including an --expect
+for a PR outside --order, an empty or short SHA, or two different SHAs for one PR).
 """
 
 from __future__ import annotations
@@ -57,6 +58,44 @@ def pr_info(slug: str | None, number: int) -> dict:
     return info
 
 
+def parse_order(text: str) -> list[int]:
+    """PR numbers in merge order: positive integers, each at most once."""
+    order = []
+    for part in text.split(","):
+        part = part.strip()
+        if not part.isdecimal() or int(part) < 1:
+            raise ValueError(f"--order takes positive PR numbers separated by commas, got {text!r}")
+        order.append(int(part))
+    if len(set(order)) != len(order):
+        raise ValueError(f"--order lists a PR more than once: {text!r}")
+    return order
+
+
+def parse_expectations(order: list[int], items: list[str]) -> dict[int, str]:
+    """Validate ``--expect N=SHA`` values. Anything that could let a stale head pass is refused:
+
+    * N must be one of the PRs in ``--order`` (an expectation for a PR that is not checked proves nothing);
+    * SHA must be 7 to 40 hexadecimal characters (an empty or short prefix matches every head);
+    * two different SHAs for the same PR are a contradiction, not "last one wins".
+    The same SHA repeated for a PR is accepted once.
+    """
+    expect: dict[int, str] = {}
+    for item in items:
+        number, sep, sha = item.partition("=")
+        number, sha = number.strip(), sha.strip().lower()
+        if not sep or not number.isdecimal():
+            raise ValueError(f"--expect {item!r}: use N=SHA with a PR number N")
+        n = int(number)
+        if n not in order:
+            raise ValueError(f"--expect {item!r}: PR #{n} is not in --order {order}, so its head would never be checked")
+        if not 7 <= len(sha) <= 40 or any(c not in "0123456789abcdef" for c in sha):
+            raise ValueError(f"--expect {item!r}: the SHA must be 7 to 40 hexadecimal characters")
+        if n in expect and expect[n] != sha:
+            raise ValueError(f"--expect gives two different SHAs for PR #{n}: {expect[n]} and {sha}")
+        expect[n] = sha
+    return expect
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Rehearse a PR merge order locally. Never pushes.")
     ap.add_argument("--order", required=True, help="PR numbers in the intended merge order, e.g. 15,16")
@@ -67,19 +106,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", default=None, help="write the report to this file")
     a = ap.parse_args(argv)
     try:
-        order = [int(x) for x in a.order.split(",") if x.strip()]
-        expect = {int(k): v.lower() for k, v in (e.split("=", 1) for e in a.expect)}
-    except ValueError:
-        print("--order takes PR numbers; --expect takes N=SHA", file=sys.stderr)
+        order = parse_order(a.order)
+        expect = parse_expectations(order, a.expect)
+    except ValueError as e:
+        print(e, file=sys.stderr)
         return 2
-    if not order:
-        print("--order is empty", file=sys.stderr)
-        return 2
-    for n, sha in expect.items():
-        # An empty or very short prefix would match any head and turn the stale check into a false pass.
-        if n not in order or len(sha) < 7 or any(c not in "0123456789abcdef" for c in sha):
-            print(f"--expect {n}={sha}: needs a PR from --order and at least 7 hexadecimal characters", file=sys.stderr)
-            return 2
 
     slug = repo_slug()
     base = a.base

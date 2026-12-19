@@ -9,7 +9,9 @@
  *
  * Options (environment):
  *   BROWSER=webkit            run the suite in Playwright WebKit (not Safari, not a physical iPhone)
- *   SMOKE_SUITE=<file>        suite in frontend/e2e (default field-analysis.e2e.mjs)
+ *   SMOKE_SUITE=<file>        suite in frontend/e2e (default field-analysis.e2e.mjs). Any of the suites can be
+ *                             run this way; their own options (QA_NO_SHIM, ONLY, STEPS, SEED, HEADFUL,
+ *                             A11Y_VERBOSE) are passed through. my-land needs SMOKE_SUITE_MS=1500000.
  *   SMOKE_BACKEND_PORT=8000   SMOKE_FRONTEND_PORT=3200
  *   SMOKE_READY_MS=90000      readiness budget per server
  *   SMOKE_SUITE_MS=600000     time budget for the suite
@@ -19,7 +21,9 @@
  * Safety:
  *   - Refuses to run unless the build forwards /api/v1 to this runner's loopback backend, so a build made
  *     with a production BACKEND_URL can never be exercised.
- *   - Refuses to start if either port is already in use (a stale server would give false results).
+ *   - Refuses to start if either port is already in use (a stale server would give false results). It never
+ *     stops a process it did not start: on exit it signals only the process groups of its own children.
+ *   - Writes only to a new scratch directory (or SHOT_DIR). It does not touch the working tree.
  *   - Child processes get a minimal environment: no tokens or deployment variables are passed on. The
  *     backend's outbound HTTP is pointed at a closed loopback port, so no provider can be reached.
  *   - The suite runs with E2E_LOCAL_ONLY=1: any browser request to a non-loopback host that the suite does
@@ -77,6 +81,15 @@ function baseEnv(extra = {}) {
     if (process.env[k]) env[k] = process.env[k];
   }
   return { ...env, ...extra };
+}
+
+/** Options that belong to the suites themselves. Nothing else from the caller's environment is passed on. */
+function suiteOptions() {
+  const out = {};
+  for (const k of ["BROWSER", "QA_NO_SHIM", "ONLY", "STEPS", "SEED", "HEADFUL", "A11Y_VERBOSE"]) {
+    if (process.env[k]) out[k] = process.env[k];
+  }
+  return out;
 }
 
 function portFree(port) {
@@ -170,7 +183,7 @@ async function main() {
   if (process.env.NEXT_PUBLIC_API_URL) fail(2, "NEXT_PUBLIC_API_URL is set; the smoke test only runs against the same-origin local API");
   checkBuild();
   for (const p of [BACK_PORT, FRONT_PORT]) {
-    if (!(await portFree(p))) fail(2, `port ${p} is already in use; stop the other server (pkill -f next-server) or choose another port`);
+    if (!(await portFree(p))) fail(2, `port ${p} is already in use by a process this run did not start. Leave it alone unless it is yours; use SMOKE_FRONTEND_PORT for another frontend port (another backend port also needs a rebuild with BACKEND_URL)`);
   }
   const shots = process.env.SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "dala-smoke-"));
   log(`suite ${SUITE}, browser ${process.env.BROWSER === "webkit" ? "webkit" : "chromium"}, output ${shots}`);
@@ -197,7 +210,7 @@ async function main() {
   const suite = start("suite", process.execPath, [path.join(HERE, SUITE)], {
     cwd: FRONTEND,
     stdio: ["ignore", "inherit", "inherit"],
-    env: baseEnv({ BASE_URL: BASE, SHOT_DIR: shots, E2E_LOCAL_ONLY: "1", ...(process.env.BROWSER ? { BROWSER: process.env.BROWSER } : {}) }),
+    env: baseEnv({ BASE_URL: BASE, SHOT_DIR: shots, E2E_LOCAL_ONLY: "1", ...suiteOptions() }),
   });
   const code = await new Promise((resolve) => {
     const timer = setTimeout(() => {

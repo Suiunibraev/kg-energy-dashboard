@@ -23,13 +23,17 @@ Shared rules: [docs/SKILLS.md](../../../docs/SKILLS.md). Commands, fixtures and 
    | `energy_dashboard/`, `app.py`, `tests/` | `python -m pytest -q tests` (makes live calls with a packaged fallback) |
    | `frontend/` (any) | `cd frontend && npm ci && npm test && npm run lint && npx tsc --noEmit && npm run build` |
    | consent, analysis panel, API client, stale results | `cd frontend && npm run test:e2e:smoke` |
-   | map editing, undo, save and reload, import deduplication, failed writes, phone flow | `QA_NO_SHIM=1 node frontend/e2e/my-land.e2e.mjs` |
-   | languages, EN/RU/KY number entry | `node frontend/e2e/i18n.e2e.mjs` and `cd frontend && npx vitest run lib/i18n` |
-   | accessibility-relevant markup | `node frontend/e2e/a11y.e2e.mjs` |
-   | concurrency, cancel, double click | `node frontend/e2e/stress.e2e.mjs` |
+   | map editing, undo, save and reload, import deduplication, failed writes, phone flow | suite `my-land.e2e.mjs` |
+   | languages, EN/RU/KY number entry | suite `i18n.e2e.mjs` and `cd frontend && npx vitest run lib/i18n` |
+   | accessibility-relevant markup | suite `a11y.e2e.mjs` |
+   | concurrency, cancel, double click | suite `stress.e2e.mjs` |
    | maths | see the `dala-math` skill |
 
-   The suites other than the smoke runner need the fixture backend and the built frontend already running (`python scripts/fieldanalysis/fixture_backend.py --port 8000`, `cd frontend && npx next start -p 3200`). Set `SHOT_DIR` to a scratch directory, or run `git checkout -- docs/screenshots` afterwards. Kill `next-server` before a rebuild.
+   Run every browser suite through the runner, which starts its own fixture backend and frontend on loopback, writes screenshots to a new temporary directory and stops only the two servers it started:
+   `cd frontend && SMOKE_SUITE=i18n.e2e.mjs npm run test:e2e:smoke` (likewise `a11y.e2e.mjs`, `stress.e2e.mjs`; for My Land `QA_NO_SHIM=1 SMOKE_SUITE=my-land.e2e.mjs SMOKE_SUITE_MS=1500000 npm run test:e2e:smoke`).
+   - Do not run a suite directly without `SHOT_DIR` set to a new temporary directory: two of them default to `docs/screenshots` and would overwrite tracked files.
+   - Never clean up with `git checkout`, `git restore`, `git clean`, `git stash` or `rm` on tracked paths: uncommitted work may be there. If a run did change tracked files, stop and report `git status`.
+   - Never stop processes by name (`pkill`, `killall`). If the runner says a port is in use, a process this run did not start owns it: report it, or use another port (`SMOKE_FRONTEND_PORT`). Rebuild only after the runner from this run has exited.
 3. Browser engine: Chromium by default; `BROWSER=webkit` where WebKit can launch. WebKit on Linux is not Safari and not a physical iPhone. Phone layouts are emulation.
 4. For a bug fix, the regression test must fail on the old code and pass on the new. Show both.
 5. After a failure, re-run only what failed while fixing. Never weaken an assertion, skip a test or edit an expected value to get a pass.
