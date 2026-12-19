@@ -1,5 +1,12 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Morning review fixes (2026-12-19, PR #12, draft, not merged)
+
+Findings 1 and 2 of the 19 Dec review are fixed on this branch: per-day pump limits that include water
+already applied that day, and planned watering outside the modelled days reported instead of dropped. Start
+with `docs/REVIEW_HANDOFF.md` Entry 8 and `docs/reports/morning-review-2026-12-19/PR12.md`. Branches #13,
+#14 and #15 were refreshed on this branch, and #16 on #15.
+
 ## Audit 2 fixes (2026-12-18, branch `claude/fa-audit-fixes-1797608817`, draft PR, not merged)
 
 PR #11 is merged into main (`aec9887`). This branch fixes the second independent review: time
