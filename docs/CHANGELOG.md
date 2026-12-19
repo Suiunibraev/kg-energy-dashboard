@@ -13,6 +13,16 @@ and labelled as such.
 - Added pilot protocol, English consent draft, data dictionary, area comparison sheet and feedback questions in `docs/pilot/`; dry-run report in `docs/reports/pilot/`.
 - Tests: backend 172 → 204 (32 new in `tests/test_pilot.py`). Irrigation records must say whether the depth is gross or net (self-review fix).
 
+## 2026-12-19 · Morning review: daily pump limit, excluded events (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.
+- **Fixed:** the 24-hour pump check now covers all water on a calendar date, including water already recorded that day; refill rules and the experimental optimiser respect it.
+- **Fixed:** planned watering after the crop season (or after a missing weather day) is listed as not counted, the comparison is marked incomplete and no single amount is offered.
+- **Changed:** the scenario table shows net, gross, volume and pump hours *to add*, with water already applied today on its own line.
+- **Fixed:** remaining daily capacity is rounded down when shown.
+
+---
+
 ## 2026-12-18 · Boundary-case matrix; implausible soil guard (draft, branch `claude/fa-audit-fixes-1797608817`)
 
 - **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.

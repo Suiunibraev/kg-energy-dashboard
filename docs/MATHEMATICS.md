@@ -669,6 +669,15 @@ later rows never change earlier states. Root growth integrates each layer's slic
 Delivery feasibility per event: net ≤ cap; date is a rotation day (when given);
 hours = net/η · A · 10 / (3.6 · Q) ≤ 24.
 
+Daily delivery limit (2026-12-19, D-FA-12). For calendar date d with recorded net water R_d and additional
+net water a_d: hours_d = (R_d + a_d)/η · A · 10 / (3.6 · Q) ≤ 24, i.e. a_d ≤ C − R_d with the daily net
+capacity C = 24 · 3.6 · Q · η / (10 · A) mm. Worked example (reviewer): Q = 10 L/s (36 m³/h), η = 0.8,
+A = 2 ha: C = 24 × 36 × 0.8 / 20 = 34.56 mm; after R = 25 mm, 9.56 mm fit (9.57 mm would need 24.007 h).
+The per-event cap applies to a_d alone. The scheduler grid on date d is {0, s, …} ∩ [0, min(cap, C − R_d)];
+the brute-force validator builds its grid without C and filters each candidate by the hours sum, so the two
+do not share the daily-limit code. Amounts are reported as additional (a), recorded today (R) and total;
+volume and hours "to add" use a only.
+
 Rain-aware refill: on a day starting above RAW, apply max(0, D − ((P − RO) + I_rec + CR) − target)
 instead of max(0, D − target); "if forecast rain fails" replays the same events with projected rain 0.
 

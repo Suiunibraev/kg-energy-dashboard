@@ -246,6 +246,12 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-FA-11. Constrained scheduler is experimental and off — Accepted (audit 2)
 - Exact on a 5 mm grid (Pareto DP, brute-force verified) with a terminal requirement. Off unless the server sets `DALA_EXPERIMENTAL_OPTIMIZER=1` and the request asks. Not shown to growers because it trusts forecast rain (FA-15). Never called "optimal" without "on the grid".
 
+### D-FA-12. Pump hours are checked per calendar date, sharing the day with recorded water — Accepted (2026-12-19)
+- Recorded water on a date is assumed to come from the same supply (stated in `deliveryAssumptions`). The per-event cap applies to the new event alone. A date whose recorded water already exceeds 24 h gets no additional water; the recorded water itself is history and is not flagged. Hours over several days may exceed 24 in total. Shown capacities round down.
+
+### D-FA-13. Events outside the modelled days are reported, never simulated — Accepted (2026-12-19)
+- Chosen over rejecting the request: the grower still sees the rest of the comparison, and each excluded event with its reason. The season is never extended to include an event.
+
 ### D-FA-08. Fixture backend for browser tests — Accepted
 - `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.
 
