@@ -6,6 +6,36 @@ and labelled as such.
 
 ---
 
+## 2026-12-19 · Evaluation: verdict from compared rows, exact 240-hour baseline limit (draft, branch `claude/phase7-evaluation-1797630000`)
+
+- **Status:** IMPLEMENTED and TESTED on generated data; not merged; no ground truth.
+- **Fixed:** a report could say "scored" and adequate with nothing compared. The verdict now counts only rows where every model has a prediction, and says "not scored: insufficient data" otherwise.
+- **Fixed:** the persistence baseline accepted readings up to 263 hours old; the limit is now exactly 240 hours.
+- **Changed (report format):** new keys `comparison`, `pairs_dropped`, `dropped_because`, `issue_dates_common`, `fields_common`, `final_comparison`; `inadequate_because` wording now says "compared".
+
+## 2026-12-19 · Sequential-merge audit and branch conventions (draft, branches #15 and #16)
+
+- **Status:** #15 and #16 refreshed on `main` after #12–#14 merged; remaining merges simulated locally and fully TESTED; not merged; not deployed.
+- **Added:** `CLAUDE.md` with conventions for stacked PRs (consolidate, chain, simulate the order, report simulated and GitHub status separately).
+
+## 2026-12-19 · Final pre-merge integration audit of PRs #12–#16 (draft, branch `claude/phase7-evaluation-1797630000`)
+
+- **Status:** all five heads combined locally and TESTED (backend, Streamlit, maths scripts, unit, build, five browser suites); not merged; not deployed. Details and merge order: REVIEW_HANDOFF Entry 14.
+
+## 2026-12-19 · Morning review: honest evidence status and fixed past baselines (draft, branch `claude/phase7-evaluation-1797630000`)
+
+- **Status:** IMPLEMENTED and TESTED on synthetic data; not merged; no ground truth.
+- **Fixed:** unmatched or mixed records can no longer mark a report as evidence; synthetic + real together are refused; the data label can no longer be replaced.
+- **Fixed:** later corrections no longer change persistence baselines or training data from before they were recorded.
+- **Added:** split adequacy, minimum group size 10, leave-one-field-out needs 3 fields; withdrawn participants excluded.
+- Tests: 17 new in `tests/test_evaluation_review3.py`; backend 321 passed.
+
+## 2026-12-18 · Phase 7 offline evaluation pipeline (draft, branch `claude/phase7-evaluation-1797630000`)
+
+- **Status:** IMPLEMENTED and TESTED on synthetic data; draft PR; not merged; not deployed. **No ground truth exists; no accuracy result for DALA.** No farmer-facing ML.
+- Added `backend/app/evaluation/` (pairs, audit, leakage-safe splits with a sealed final period, persistence/climatology/FAO baselines, bias/MAE/RMSE/coverage), CLI `scripts/evaluation/evaluate.py`, synthetic pipeline test, `docs/evaluation/METHOD.md`, `docs/reports/evaluation/`.
+- Tests: backend 203 → 221 (18 new in `tests/test_evaluation.py`).
+
 ## 2026-12-19 · Morning review: observation history and withdrawals (draft, branch `claude/phase8-pilot-1797620000`)
 
 - **Status:** IMPLEMENTED and locally TESTED with fictional records; not merged; no field data.
