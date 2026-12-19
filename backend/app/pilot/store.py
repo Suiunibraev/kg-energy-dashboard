@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .records import (
-    SCHEMA_VERSION, Correction, FieldRecord, Observation, Participant, PredictionSnapshot, Record, parse_record, record_id,
+    SCHEMA_VERSION, Correction, FieldRecord, Observation, Participant, PredictionSnapshot, Record, Withdrawal, parse_record, record_id,
 )
 
 
@@ -93,7 +93,7 @@ class PilotStore:
             p = idx["participant"].get(r.participant_id)
             if p is None:
                 raise PilotError(f"unknown participant {r.participant_id}; add the participant (with consent) first")
-            self._active(p)
+            self._active(p, idx)
             if r.area_reference is not None and not p.consent_area_check:
                 raise PilotError("the participant did not agree to the area check; do not record an area reference")
             if p.synthetic != r.synthetic:
@@ -101,7 +101,7 @@ class PilotStore:
             return w
         if isinstance(r, Observation):
             f, p = self._participant_for_field(r.field_id, idx)
-            self._active(p)
+            self._active(p, idx)
             if f.synthetic != r.synthetic:
                 raise PilotError("synthetic and real records must not be mixed")
             if r.obs_kind == "soil_moisture" and not p.consent_moisture_readings:
@@ -118,18 +118,36 @@ class PilotStore:
             if r.obs_kind == "soil_moisture" and r.calibration and r.calibration.method == "none":
                 w.append(f"{r.observation_id}: uncalibrated sensor; use for timing and trend only, not absolute depletion")
             return w
+        if isinstance(r, Withdrawal):
+            p = idx["participant"].get(r.participant_id)
+            if p is None:
+                raise PilotError(f"unknown participant {r.participant_id}")
+            if p.synthetic != r.synthetic:
+                raise PilotError("synthetic and real records must not be mixed")
+            if r.withdrawn_at > now + timedelta(minutes=5):
+                raise PilotError("withdrawn_at is in the future")
+            return w
         if isinstance(r, Correction):
             o = idx["observation"].get(r.observation_id)
             if o is None:
                 raise PilotError(f"unknown observation {r.observation_id}")
             if r.corrected_at < o.entered_at:
                 raise PilotError("a correction cannot predate the observation it corrects")
+            # corrected_at is when the correction became known; it is used to rebuild what was known
+            # at any past time, so it must be the time of recording, not backdated.
+            if r.corrected_at > now + timedelta(minutes=5):
+                raise PilotError("corrected_at is in the future")
+            if now - r.corrected_at > timedelta(hours=1):
+                raise PilotError("corrected_at is more than 1 hour before it is recorded; a correction takes effect when it is recorded, so use the recording time")
+            for c in idx["correction"].values():
+                if c.observation_id == r.observation_id and c.retract:
+                    raise PilotError(f"{r.observation_id} was already retracted by {c.correction_id}")
             if o.synthetic != r.synthetic:
                 raise PilotError("synthetic and real records must not be mixed")
             return w
         if isinstance(r, PredictionSnapshot):
             f, p = self._participant_for_field(r.field_id, idx)
-            self._active(p)
+            self._active(p, idx)
             if not p.consent_prediction_followup:
                 raise PilotError("the participant did not agree to prediction follow-up")
             if f.synthetic != r.synthetic:
@@ -148,33 +166,65 @@ class PilotStore:
             return w
         raise PilotError(f"unsupported record {type(r).__name__}")
 
-    @staticmethod
-    def _active(p: Participant) -> None:
+    def _active(self, p: Participant, idx=None) -> None:
         if p.withdrawn_at is not None:
             raise PilotError(f"participant {p.participant_id} withdrew on {p.withdrawn_at.date()}; record nothing new")
+        for w in (idx or self._index())["withdrawal"].values():
+            if w.participant_id == p.participant_id:
+                raise PilotError(f"participant {p.participant_id} withdrew on {w.withdrawn_at.date()}; record nothing new")
 
     # ── derived views ──
-    def effective_observations(self) -> list[dict]:
-        """Observations with corrections applied (latest correction wins); retracted ones dropped.
-        Each row says whether it was corrected, so analyses can check sensitivity to corrections."""
+    def withdrawn_participants(self) -> set[str]:
         idx = self._index()
+        out = {p.participant_id for p in idx["participant"].values() if p.withdrawn_at is not None}
+        return out | {w.participant_id for w in idx["withdrawal"].values()}
+
+    def _excluded_fields(self, idx, respect_consent: bool) -> set[str]:
+        if not respect_consent:
+            return set()
+        gone = self.withdrawn_participants()
+        return {f.field_id for f in idx["field"].values() if f.participant_id in gone}
+
+    def observation_versions(self, *, respect_consent: bool = True) -> list[dict]:
+        """Every observation with its full version history, oldest first, for audit and for
+        rebuilding what was known at a past time. Version 0 is the original (available from
+        ``entered_at``); each correction adds a version available from ``corrected_at``. A
+        retraction is a version with ``retracted`` true. Observations of withdrawn participants are
+        left out unless ``respect_consent`` is False."""
+        idx = self._index()
+        skip = self._excluded_fields(idx, respect_consent)
         by_obs: dict[str, list[Correction]] = defaultdict(list)
         for c in idx["correction"].values():
             by_obs[c.observation_id].append(c)
         out = []
         for o in idx["observation"].values():
-            cs = sorted(by_obs.get(o.observation_id, []), key=lambda c: c.corrected_at)
-            row = _dump(o)
-            row["corrected"] = bool(cs)
-            if any(c.retract for c in cs):
+            if o.field_id in skip:
                 continue
-            for c in cs:
+            row = _dump(o)
+            cur = {"version": 0, "source": o.observation_id, "available_at": o.entered_at.isoformat(), "value": o.value,
+                   "observed_at": o.observed_at.isoformat(), "retracted": False}
+            versions = [cur]
+            for c in sorted(by_obs.get(o.observation_id, []), key=lambda c: (c.corrected_at, c.correction_id)):
+                cur = {**cur, "version": cur["version"] + 1, "source": c.correction_id, "available_at": c.corrected_at.isoformat()}
                 if c.new_value is not None:
-                    row["value"] = c.new_value
+                    cur["value"] = c.new_value
                 if c.new_observed_at is not None:
-                    row["observed_at"] = c.new_observed_at.isoformat()
+                    cur["observed_at"] = c.new_observed_at.isoformat()
+                if c.retract:
+                    cur["retracted"] = True
+                versions.append(cur)
+            row["versions"] = versions
             out.append(row)
-        return sorted(out, key=lambda x: (x["field_id"], x["observed_at"], x["observation_id"]))
+        return sorted(out, key=lambda x: (x["field_id"], x["observation_id"]))
+
+    def effective_observations(self, as_of: datetime | None = None, *, respect_consent: bool = True) -> list[dict]:
+        """Observations as known at ``as_of`` (default: now, i.e. every correction applied).
+
+        Only observations entered by ``as_of`` and corrections recorded by ``as_of`` count; later
+        corrections cannot change a view of the past. Retracted observations are dropped. Each row
+        carries ``corrected`` (a correction is applied), ``version`` and ``available_at`` (when this
+        version became known) and ``versions`` (the history up to ``as_of``)."""
+        return effective_as_of(self.observation_versions(respect_consent=respect_consent), as_of)
 
     def audit(self, *, now: datetime | None = None, moisture_gap_days: int = 10) -> dict:
         """Data-quality summary: counts, gaps and pending outcomes. No values are invented."""
@@ -248,7 +298,8 @@ class PilotStore:
             return ((isinstance(r, Participant) and r.participant_id == participant_id)
                     or (isinstance(r, FieldRecord) and r.field_id in fids)
                     or (isinstance(r, (Observation, PredictionSnapshot)) and r.field_id in fids)
-                    or (isinstance(r, Correction) and r.observation_id in oids))
+                    or (isinstance(r, Correction) and r.observation_id in oids)
+                    or (isinstance(r, Withdrawal) and r.participant_id == participant_id))
 
         keep, gone = [], defaultdict(int)
         for r in self.records():
@@ -310,3 +361,18 @@ class ContactBook:
         existed = self._data.pop(participant_id, None) is not None
         self._save()
         return existed
+
+
+def effective_as_of(rows: list[dict], as_of: datetime | None) -> list[dict]:
+    """Apply the version rule to rows from PilotStore.observation_versions()."""
+    out = []
+    for r in rows:
+        hist = [v for v in r["versions"] if as_of is None or datetime.fromisoformat(v["available_at"]) <= as_of]
+        if not hist or hist[-1]["retracted"]:
+            continue
+        v = hist[-1]
+        row = {k: x for k, x in r.items() if k != "versions"}
+        row.update(value=v["value"], observed_at=v["observed_at"], corrected=v["version"] > 0, version=v["version"],
+                   available_at=v["available_at"], versions=hist)
+        out.append(row)
+    return sorted(out, key=lambda x: (x["field_id"], x["observed_at"], x["observation_id"]))
