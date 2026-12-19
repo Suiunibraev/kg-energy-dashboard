@@ -2,7 +2,7 @@
  * Plain-language text built only from returned values. No value is invented: when a number is
  * missing, the sentence says it is missing and why.
  */
-import type { IndexResult, ObservationV2, WaterBalanceResponse, WeatherResponse } from "./types";
+import type { Branch, IndexResult, ObservationV2, WaterBalanceResponse, WeatherResponse } from "./types";
 
 export const REASON_TEXT: Record<string, string> = {
   no_valid_pixels: "No clear pixels over the field (cloud, shadow, snow or missing data).",
@@ -115,4 +115,30 @@ export function describeBalance(b: WaterBalanceResponse): string[] {
   const sens = b.sensitivity;
   if (sens && sens.status !== "unavailable" && sens.ranked.length) out.push(`The measurement that would most improve this estimate: ${sens.ranked[0].measurement}.`);
   return out;
+}
+
+/** One line per submitted event that the model did not simulate, so no event disappears silently. */
+export function describeExcluded(branchLabel: string, br: Branch): string[] {
+  return (br.excludedEvents ?? []).map((e) => e.reason === "after_season_end"
+    ? `${branchLabel}: the ${e.netMm.toFixed(0)} mm planned for ${e.date} was not counted. It is after the crop season ends (${e.seasonEnd}), and DALA does not model past the season. This comparison is incomplete.`
+    : `${branchLabel}: the ${e.netMm.toFixed(0)} mm planned for ${e.date} was not counted, because the weather for that day (or a day before it) is missing. This comparison is incomplete.`);
+}
+
+/** Plain-language delivery check: what was checked, and the daily pump arithmetic for each failing date. */
+export function describeDelivery(br: Branch): string {
+  const checks = br.deliveryChecks ?? [];
+  if (br.deliveryFeasible == null || checks.length === 0) return "not checked";
+  if (br.deliveryFeasible) return checks.includes("daily_pump_hours") ? "yes" : "yes (pump hours not checked: flow unknown)";
+  const parts = (br.deliveryIssues ?? []).map((x) => {
+    if (x.issue === "pump_hours_exceed_one_day") {
+      const rec = Number(x.recordedNetMm ?? 0), add = Number(x.additionalNetMm ?? 0), left = Number(x.remainingNetMm ?? 0);
+      return rec > 0
+        ? `${x.date}: ${rec.toFixed(1)} mm already applied + ${add.toFixed(1)} mm more needs ${Number(x.hours).toFixed(1)} pump hours; only ${left.toFixed(1)} mm more fits that day`
+        : `${x.date}: ${add.toFixed(1)} mm needs ${Number(x.hours).toFixed(1)} pump hours, more than one day`;
+    }
+    if (x.issue === "exceeds_max_net_per_event") return `${x.date}: above the per-watering limit`;
+    if (x.issue === "not_a_rotation_day") return `${x.date}: not a canal day`;
+    return `${x.date}: ${x.issue.replaceAll("_", " ")}`;
+  });
+  return `no: ${parts.join("; ")}`;
 }

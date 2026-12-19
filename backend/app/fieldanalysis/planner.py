@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from . import crops, scheduler
 from .fao56 import InputError
 from .waterbalance import (
-    BalanceParams, DayInput, DayResult, SoilLayer, depletion_from_theta, first_raw_crossing, irrigation_amount, net_refill,
+    BalanceParams, DayInput, DayResult, SoilLayer, daily_net_capacity_mm, depletion_from_theta, first_raw_crossing, irrigation_amount, net_refill,
     raw_mm, simulate, taw_mm, validate_profile,
 )
 
@@ -252,11 +252,13 @@ def _with_events(days: list[DayInput], events: dict[str, float]) -> list[DayInpu
 
 
 def _refill_rule(days: list[DayInput], params: BalanceParams, d0: float, zr0: float, target_frac: float,
-                 max_net: float | None, allowed: set[str] | None, rain_aware: bool) -> tuple[list[DayResult], dict[str, float]]:
+                 max_net: float | None, allowed: set[str] | None, rain_aware: bool,
+                 daily_cap: float | None = None) -> tuple[list[DayResult], dict[str, float]]:
     """Greedy rule: on a day that starts above RAW (and is allowed), irrigate early in the day to
     bring depletion to target_frac * RAW. ``rain_aware`` subtracts that day's known inflows
     (projected rain after runoff, recorded irrigation, capillary rise) before sizing the event.
-    Transparent benchmark, not an optimiser."""
+    ``daily_cap`` is the net depth one supply can deliver per calendar day; the event is limited to
+    what is left after water already recorded that day. Transparent benchmark, not an optimiser."""
     events: dict[str, float] = {}
     d, zr = d0, zr0
     rows: list[DayResult] = []
@@ -267,6 +269,8 @@ def _refill_rule(days: list[DayInput], params: BalanceParams, d0: float, zr0: fl
         if d > raw and (allowed is None or day.date in allowed):
             inflow = (day.rain * (1 - params.runoff_fraction) + day.irrigation_net + params.capillary_rise_mm) if rain_aware else 0.0
             amount = net_refill(max(0.0, d - inflow), target_frac * raw, max_net)
+            if daily_cap is not None:
+                amount = max(0.0, min(amount, daily_cap - day.irrigation_net))
         r = simulate([DayInput(**{**day.__dict__, "irrigation_net": day.irrigation_net + amount})], params, d, zr)[0]
         if amount > 0:
             events[day.date] = amount
@@ -275,26 +279,55 @@ def _refill_rule(days: list[DayInput], params: BalanceParams, d0: float, zr0: fl
     return rows, events
 
 
-def _delivery(events: dict[str, float], req: PlanRequest) -> tuple[bool | None, list[dict]]:
-    """Check scheduled events against the stated delivery limits. None when no limit is known."""
-    issues = []
-    known = False
+def _delivery(events: dict[str, float], req: PlanRequest, recorded: dict[str, float]) -> dict:
+    """Check additional events against the stated delivery limits.
+
+    * per-event cap (``max_net_per_event_mm``): the additional event alone; a recorded watering is a separate event.
+    * rotation days: the additional event's date must be a canal day.
+    * pump hours: per CALENDAR DATE, recorded water on that date + additional water <= 24 h at the stated flow.
+      Assumption (reported): recorded water on the same date used the same supply.
+    ``feasible`` is None when no limit is known (nothing was checked), else True only if every check that
+    could be made passed. ``checks`` lists what was checked; ``byDate`` gives the daily pump arithmetic."""
+    issues: list[dict] = []
+    checks: list[str] = []
+    assumptions: list[str] = []
     rot = set(req.rotation_dates)
+    if req.max_net_per_event_mm is not None:
+        checks.append("per_event_limit")
+    if rot:
+        checks.append("rotation_days")
+    cap = daily_net_capacity_mm(req.area_ha, req.efficiency, req.flow_l_s)
+    if cap is not None:
+        checks.append("daily_pump_hours")
+    by_date: list[dict] = []
     for date, net in sorted(events.items()):
-        if req.max_net_per_event_mm is not None:
-            known = True
-            if net > req.max_net_per_event_mm + 1e-9:
-                issues.append({"date": date, "issue": "exceeds_max_net_per_event", "netMm": net, "limitMm": req.max_net_per_event_mm})
-        if rot:
-            known = True
-            if date not in rot:
-                issues.append({"date": date, "issue": "not_a_rotation_day"})
-        if req.flow_l_s and req.efficiency:
-            known = True
-            hrs = irrigation_amount(net, req.area_ha, req.efficiency, req.flow_l_s).hours
-            if hrs is not None and hrs > 24.0 + 1e-9:
-                issues.append({"date": date, "issue": "pump_hours_exceed_one_day", "hours": hrs})
-    return (not issues) if known or issues else None, issues
+        if req.max_net_per_event_mm is not None and net > req.max_net_per_event_mm + 1e-9:
+            issues.append({"date": date, "issue": "exceeds_max_net_per_event", "netMm": net, "limitMm": req.max_net_per_event_mm})
+        if rot and date not in rot:
+            issues.append({"date": date, "issue": "not_a_rotation_day"})
+        if cap is not None:
+            rec = recorded.get(date, 0.0)
+            total = rec + net
+            hrs = irrigation_amount(total, req.area_ha, req.efficiency, req.flow_l_s).hours if total > 0 else 0.0
+            row = {"date": date, "recordedNetMm": rec, "additionalNetMm": net, "totalNetMm": total, "pumpHours": hrs,
+                   "capacityNetMm": cap, "remainingBeforeNetMm": max(0.0, cap - rec), "fits": hrs <= 24.0 + 1e-9}
+            by_date.append(row)
+            if rec > 0 and "recorded_water_same_supply" not in assumptions:
+                assumptions.append("recorded_water_same_supply")
+            if not row["fits"]:
+                issues.append({"date": date, "issue": "pump_hours_exceed_one_day", "hours": hrs, "recordedNetMm": rec,
+                               "additionalNetMm": net, "remainingNetMm": row["remainingBeforeNetMm"]})
+    feasible = (not issues) if checks else None
+    return {"feasible": feasible, "issues": issues, "checks": checks, "byDate": by_date, "assumptions": assumptions,
+            "dailyCapacityNetMm": cap}
+
+
+def _amounts(net: float, req: PlanRequest) -> dict:
+    eff = None if req.rain_fed else req.efficiency
+    if net <= 0:
+        return {"netMm": 0.0, "grossMm": 0.0 if eff else None, "volumeM3": 0.0 if eff else None, "pumpHours": 0.0 if (eff and req.flow_l_s) else None}
+    a = irrigation_amount(net, req.area_ha, eff, req.flow_l_s)
+    return {"netMm": net, "grossMm": a.gross_mm, "volumeM3": a.volume_m3, "pumpHours": a.hours}
 
 
 # --------------------------------------------------------------------------- plan
@@ -445,6 +478,7 @@ def plan(req: PlanRequest) -> dict:
         flags.add("snow_in_window_not_counted_as_liquid")
 
     results = {}
+    excluded_seen = False
     for init_name, d0 in inits.items():
         replay = simulate(hist_days, params, d0, zr_start) if hist_days else []
         state = {
@@ -467,8 +501,9 @@ def plan(req: PlanRequest) -> dict:
         rain_aware_fail = None
         if not req.rain_fed and req.refill_target_fraction_of_raw is not None and proj_days:
             tgt = req.refill_target_fraction_of_raw
-            branches["refill_at_raw"] = _refill_rule(proj_days, params, d_now, zr_now, tgt, req.max_net_per_event_mm, None, False)
-            rows_ra, ev_ra = _refill_rule(proj_days, params, d_now, zr_now, tgt, req.max_net_per_event_mm, None, True)
+            dcap = daily_net_capacity_mm(req.area_ha, req.efficiency, req.flow_l_s)
+            branches["refill_at_raw"] = _refill_rule(proj_days, params, d_now, zr_now, tgt, req.max_net_per_event_mm, None, False, dcap)
+            rows_ra, ev_ra = _refill_rule(proj_days, params, d_now, zr_now, tgt, req.max_net_per_event_mm, None, True, dcap)
             branches["refill_at_raw_rain_aware"] = (rows_ra, ev_ra)
             dry = [DayInput(**{**d.__dict__, "rain": 0.0 if d.kind != "model_past" else d.rain}) for d in proj_days]
             fail_rows = simulate(_with_events(dry, ev_ra), params, d_now, zr_now)
@@ -476,7 +511,7 @@ def plan(req: PlanRequest) -> dict:
                                "minKs": min((r.ks for r in fail_rows), default=None),
                                "note": "Same events, with every projected rain day set to zero (forecast rain fails)."}
             if rotation:
-                branches["refill_on_rotation_days"] = _refill_rule(proj_days, params, d_now, zr_now, tgt, req.max_net_per_event_mm, set(rotation), False)
+                branches["refill_on_rotation_days"] = _refill_rule(proj_days, params, d_now, zr_now, tgt, req.max_net_per_event_mm, set(rotation), False, dcap)
         opt_info = None
         if req.experimental_optimizer:
             if req.rain_fed or not horizon_complete or not proj_days:
@@ -491,23 +526,50 @@ def plan(req: PlanRequest) -> dict:
                     branches["optimized"] = (res["rows"], res["events"])
         out_br = {}
         recorded_today = log.get(today.isoformat(), 0.0)
+        excluded_any = False
         for name, (rows, events) in branches.items():
             tot = _totals(rows, req.area_ha, None if req.rain_fed else req.efficiency, req.flow_l_s)
-            applied = {k: v for k, v in events.items() if any(r.date == k for r in rows)}
+            row_dates = {r.date for r in rows}
+            applied = {k: v for k, v in events.items() if k in row_dates}
+            excluded = []
+            for k, v in sorted(events.items()):
+                if k in row_dates:
+                    continue
+                kd = _date(k, "")
+                if kd > season_end:
+                    excluded.append({"date": k, "netMm": v, "reason": "after_season_end", "seasonEnd": season_end.isoformat()})
+                else:
+                    excluded.append({"date": k, "netMm": v, "reason": "no_weather_for_date"})
+            if excluded:
+                excluded_any = True
             tot["additionalNetMm"] = sum(applied.values())
             tot["recordedTodayNetMm"] = recorded_today if rows and rows[0].date == today.isoformat() else 0.0
             recon = tot["netIrrigationMm"] - tot["additionalNetMm"] - tot["recordedTodayNetMm"]
             if abs(recon) > 1e-6:
                 raise AssertionError(f"event reconciliation failed for {name}: {recon}")
-            deliv, issues = _delivery(applied, req) if name not in ("no_additional_irrigation",) else (None, [])
+            # Already applied, additional and total are reported separately; volume and hours "to apply"
+            # are the additional amounts only (no double counting of water already on the field).
+            tot["additional"] = _amounts(tot["additionalNetMm"], req)
+            tot["recordedToday"] = _amounts(tot["recordedTodayNetMm"], req)
+            tot["total"] = _amounts(tot["netIrrigationMm"], req)
+            if name == "no_additional_irrigation":
+                dv = {"feasible": None, "issues": [], "checks": [], "byDate": [], "assumptions": [], "dailyCapacityNetMm": daily_net_capacity_mm(req.area_ha, req.efficiency, req.flow_l_s)}
+            else:
+                dv = _delivery(applied, req, {today.isoformat(): recorded_today} if recorded_today else {})
             out_br[name] = {
                 "rows": [r.to_dict() for r in rows],
                 "firstRawCrossing": first_raw_crossing(rows),
                 "totals": tot,
                 "events": applied,
+                "excludedEvents": excluded,
+                "comparisonComplete": not excluded and horizon_complete,
                 "feasibleWithoutStress": (tot["stressDays"] == 0) if (rows and horizon_complete) else None,
-                "deliveryFeasible": deliv,
-                "deliveryIssues": issues,
+                "deliveryFeasible": dv["feasible"],
+                "deliveryIssues": dv["issues"],
+                "deliveryChecks": dv["checks"],
+                "deliveryByDate": dv["byDate"],
+                "deliveryAssumptions": dv["assumptions"],
+                "dailyCapacityNetMm": dv["dailyCapacityNetMm"],
                 "kind": "benchmark_rule" if name.startswith("refill") else ("baseline" if name == "no_additional_irrigation" else ("experimental_optimizer" if name == "optimized" else "user_schedule")),
             }
             if name == "refill_at_raw_rain_aware":
@@ -520,6 +582,7 @@ def plan(req: PlanRequest) -> dict:
         )
         if opt_info is not None:
             state["optimizer"] = opt_info
+        excluded_seen = excluded_seen or excluded_any
         results[init_name] = state
 
     reasons = []
@@ -529,7 +592,10 @@ def plan(req: PlanRequest) -> dict:
         reasons.append("incomplete_projection")
     if low_awc:
         reasons.append("soil_capacity_implausible")
-    single = recorded and not req.rain_fed and history_complete and horizon_complete and not low_awc
+    if excluded_seen:
+        reasons.append("scheduled_events_not_simulated")
+        flags.add("scheduled_events_outside_simulated_days")
+    single = recorded and not req.rain_fed and history_complete and horizon_complete and not low_awc and not excluded_seen
     quality = {
         "historyComplete": history_complete, "missingHistoryDates": missing_history[:31], "missingHistoryCount": len(missing_history),
         "firstMissingHistoryDate": missing_history[0] if missing_history else None,

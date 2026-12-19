@@ -330,3 +330,14 @@ def irrigation_amount(net_mm: float, area_ha: float, efficiency: float | None, f
     else:
         notes.append("flow_unknown_no_duration")
     return IrrigationAmount(net_mm, gross, volume, hours, notes)
+
+
+def daily_net_capacity_mm(area_ha: float, efficiency: float | None, flow_l_s: float | None, hours: float = 24.0) -> float | None:
+    """Largest net depth (mm) one supply at ``flow_l_s`` can put on ``area_ha`` in ``hours`` on one calendar day.
+
+    net = hours x 3.6 m3/h per L/s x flow x efficiency / (area ha x 10 m3 per mm-ha). None when flow or
+    efficiency is unknown. Example: 10 L/s, efficiency 0.8, 2 ha, 24 h -> 24 x 36 x 0.8 / 20 = 34.56 mm."""
+    if not flow_l_s or not efficiency or area_ha <= 0:
+        return None
+    return hours * 3.6 * flow_l_s * efficiency / (area_ha * 10.0)
+

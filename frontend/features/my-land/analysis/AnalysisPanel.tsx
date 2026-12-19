@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Label } from "@/components/ui";
 import { AnalysisSession } from "@/lib/land/analysis/client";
-import { describeBalance, describeIndex, describeObservation, describeWeather, reasonText } from "@/lib/land/analysis/explain";
+import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, reasonText } from "@/lib/land/analysis/explain";
 import { defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
 import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
@@ -480,7 +480,7 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
       {states.recorded
         ? <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} />
         : <p className="text-[12px] text-faint">No irrigation amount is suggested while today&apos;s soil water is unknown. Measure soil moisture or enter the date of the last full watering to get one.</p>}
-      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{b.quality?.reasons?.includes("soil_capacity_implausible") ? "Amounts above are for comparison only: the soil values look wrong (almost no plant-available water), so DALA does not suggest a single amount." : "Amounts above are for comparison only: the weather record or forecast is incomplete, so DALA does not suggest a single amount."}</p>}
+      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{b.quality?.reasons?.includes("soil_capacity_implausible") ? "Amounts above are for comparison only: the soil values look wrong (almost no plant-available water), so DALA does not suggest a single amount." : b.quality?.reasons?.includes("scheduled_events_not_simulated") && b.status === "ok" ? "Amounts above are for comparison only: some planned watering falls outside the modelled days (see above), so DALA does not suggest a single amount." : "Amounts above are for comparison only: the weather record or forecast is incomplete, so DALA does not suggest a single amount."}</p>}
       {sens && sens.status !== "unavailable" && sens.ranked.length > 0 && (
         <div className="grid gap-1">
           <Label>What would improve this estimate most</Label>
@@ -494,25 +494,43 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
 
 function BranchTable({ branches, rainFed }: { branches: Record<string, Branch>; rainFed: boolean }) {
   const rainFail = branches.refill_at_raw_rain_aware?.ifForecastRainFails;
+  const base = branches.no_additional_irrigation;
+  const applied = base?.totals.recordedToday;
+  const excluded = Object.entries(branches).flatMap(([k, br]) => describeExcluded(BRANCH_LABEL[k] ?? k, br));
+  const cap = base?.dailyCapacityNetMm;
+  const vol = (a?: { volumeM3: number | null }) => (a?.volumeM3 == null ? "—" : `${a.volumeM3.toFixed(0)} m³`);
   return (
-    <table className="w-full text-[12px]">
-      <thead><tr className="text-left text-faint"><th>Scenario</th><th>Shortage from</th><th>Net water</th>{!rainFed && <><th>Gross</th><th>Volume</th><th>Hours</th><th>Deliverable</th></>}<th>Stress days</th></tr></thead>
-      <tbody>
-        {Object.entries(branches).map(([k, br]) => (
-          <tr key={k} className="border-t border-line">
-            <td>{BRANCH_LABEL[k] ?? k}</td>
-            <td>{br.firstRawCrossing ?? "none in window"}</td>
-            <td>{br.totals.netIrrigationMm.toFixed(0)} mm{Object.keys(br.events).length ? ` (${Object.entries(br.events).map(([d, v]) => `${d.slice(5)}: ${v.toFixed(0)}`).join(", ")})` : ""}</td>
-            {!rainFed && <><td>{br.totals.grossIrrigationMm == null ? "efficiency unknown" : `${br.totals.grossIrrigationMm.toFixed(0)} mm`}</td><td>{br.totals.grossVolumeM3 == null ? "—" : `${br.totals.grossVolumeM3.toFixed(0)} m³`}</td><td>{br.totals.pumpHours == null ? "—" : br.totals.pumpHours.toFixed(1)}</td>
-              <td>{br.deliveryFeasible == null ? "—" : br.deliveryFeasible ? "yes" : <span className="text-warn" title={(br.deliveryIssues ?? []).map((x) => `${x.date}: ${x.issue.replaceAll("_", " ")}`).join("; ")}>no: {(br.deliveryIssues ?? []).map((x) => x.issue.replaceAll("_", " ")).filter((v, i, a) => a.indexOf(v) === i).join(", ")}</span>}</td></>}
-            <td>{br.totals.stressDays}</td>
-          </tr>
-        ))}
-      </tbody>
-      <caption className="caption-bottom pt-1 text-left text-[10.5px] text-faint">
-        Volumes are what the field would need, not what the canal can deliver. Gross = net ÷ efficiency; volume = gross mm × area ha × 10. &quot;Deliverable&quot; checks the per-watering cap, rotation days and at most 24 pump hours a day.
-        {rainFail ? ` If the forecast rain does not come, the rain-aware plan gives ${rainFail.stressDays} stress day(s) and ends at ${rainFail.endDepletionMm == null ? "—" : rainFail.endDepletionMm.toFixed(0)} mm depletion.` : ""}
-      </caption>
-    </table>
+    <>
+      {applied && applied.netMm > 0 && (
+        <p className="text-[12px] text-muted" data-testid="applied-today">
+          Already applied today: {applied.netMm.toFixed(1)} mm net{applied.volumeM3 != null ? ` (${applied.volumeM3.toFixed(0)} m³ gross)` : ""}. It is already in the soil-water figures and is not counted again below.
+        </p>
+      )}
+      <table className="w-full text-[12px]">
+        <thead><tr className="text-left text-muted"><th>Scenario</th><th>Shortage from</th><th>Net to add</th>{!rainFed && <><th>Gross to add</th><th>Volume to add</th><th>Pump hours to add</th><th>Deliverable</th></>}<th>Stress days</th></tr></thead>
+        <tbody>
+          {Object.entries(branches).map(([k, br]) => {
+            const add = br.totals.additional;
+            const addNet = add?.netMm ?? br.totals.additionalNetMm ?? 0;
+            return (
+              <tr key={k} className="border-t border-line">
+                <td>{BRANCH_LABEL[k] ?? k}{br.comparisonComplete === false && (br.excludedEvents?.length ?? 0) > 0 ? " (incomplete)" : ""}</td>
+                <td>{br.firstRawCrossing ?? "none in window"}</td>
+                <td>{addNet.toFixed(1)} mm{Object.keys(br.events).length ? ` (${Object.entries(br.events).map(([d, v]) => `${d.slice(5)}: ${v.toFixed(1)}`).join(", ")})` : ""}</td>
+                {!rainFed && <><td>{add?.grossMm == null ? "efficiency unknown" : `${add.grossMm.toFixed(1)} mm`}</td><td>{vol(add)}</td><td>{add?.pumpHours == null ? "—" : add.pumpHours.toFixed(1)}</td>
+                  <td className={br.deliveryFeasible === false ? "text-warn" : undefined}>{k === "no_additional_irrigation" ? "—" : describeDelivery(br)}</td></>}
+                <td>{br.totals.stressDays}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <caption className="caption-bottom pt-1 text-left text-[10.5px] text-muted">
+          &quot;To add&quot; is water beyond what is already recorded. Volumes are what the field would need, not what the canal can deliver. Gross = net ÷ efficiency; volume = gross mm × area ha × 10.
+          {" "}&quot;Deliverable&quot; checks the per-watering cap, rotation days and, when the flow is known, at most 24 pump hours on each calendar day{cap != null ? ` (${cap.toFixed(1)} mm net a day at the stated flow)` : ""}, counting water already applied that day as the same supply. Hours over several days can add up to more than 24.
+          {rainFail ? ` If the forecast rain does not come, the rain-aware plan gives ${rainFail.stressDays} stress day(s) and ends at ${rainFail.endDepletionMm == null ? "—" : rainFail.endDepletionMm.toFixed(0)} mm depletion.` : ""}
+        </caption>
+      </table>
+      {excluded.map((t, i) => <p key={i} className="text-[12px] text-warn" role="status">{t}</p>)}
+    </>
   );
 }

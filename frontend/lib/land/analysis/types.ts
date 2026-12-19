@@ -184,6 +184,37 @@ export interface BranchTotals {
   additionalNetMm?: number;
   recordedTodayNetMm?: number;
   deepPercolationMm?: number;
+  /** Water still to apply (scenario events only). Volume and hours "to apply" come from here. */
+  additional?: WaterAmount;
+  /** Water already recorded for today (not to apply again). */
+  recordedToday?: WaterAmount;
+  /** additional + recordedToday. */
+  total?: WaterAmount;
+}
+
+export interface WaterAmount {
+  netMm: number;
+  grossMm: number | null;
+  volumeM3: number | null;
+  pumpHours: number | null;
+}
+
+export interface DeliveryDay {
+  date: string;
+  recordedNetMm: number;
+  additionalNetMm: number;
+  totalNetMm: number;
+  pumpHours: number;
+  capacityNetMm: number;
+  remainingBeforeNetMm: number;
+  fits: boolean;
+}
+
+export interface ExcludedEvent {
+  date: string;
+  netMm: number;
+  reason: "after_season_end" | "no_weather_for_date" | string;
+  seasonEnd?: string;
 }
 
 export interface Branch {
@@ -194,6 +225,14 @@ export interface Branch {
   feasibleWithoutStress: boolean | null;
   deliveryFeasible?: boolean | null;
   deliveryIssues?: { date: string; issue: string; [k: string]: unknown }[];
+  /** Which limits were actually checked: per_event_limit, rotation_days, daily_pump_hours. */
+  deliveryChecks?: string[];
+  deliveryByDate?: DeliveryDay[];
+  deliveryAssumptions?: string[];
+  dailyCapacityNetMm?: number | null;
+  /** Submitted events that were not simulated (after the crop season, or no weather for that day). */
+  excludedEvents?: ExcludedEvent[];
+  comparisonComplete?: boolean;
   kind?: "baseline" | "benchmark_rule" | "user_schedule";
   ifForecastRainFails?: { stressDays: number; endDepletionMm: number | null; minKs: number | null; note: string } | null;
 }
