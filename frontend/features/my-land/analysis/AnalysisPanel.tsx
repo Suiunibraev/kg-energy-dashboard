@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Label } from "@/components/ui";
 import { AnalysisSession } from "@/lib/land/analysis/client";
-import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, reasonText } from "@/lib/land/analysis/explain";
+import { describeBalance, describeDelivery, describeExcluded, describeIndex, floor1, describeObservation, describeWeather, reasonText } from "@/lib/land/analysis/explain";
 import { defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
 import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
@@ -526,7 +526,7 @@ function BranchTable({ branches, rainFed }: { branches: Record<string, Branch>; 
         </tbody>
         <caption className="caption-bottom pt-1 text-left text-[10.5px] text-muted">
           &quot;To add&quot; is water beyond what is already recorded. Volumes are what the field would need, not what the canal can deliver. Gross = net ÷ efficiency; volume = gross mm × area ha × 10.
-          {" "}&quot;Deliverable&quot; checks the per-watering cap, rotation days and, when the flow is known, at most 24 pump hours on each calendar day{cap != null ? ` (${cap.toFixed(1)} mm net a day at the stated flow)` : ""}, counting water already applied that day as the same supply. Hours over several days can add up to more than 24.
+          {" "}&quot;Deliverable&quot; checks the per-watering cap, rotation days and, when the flow is known, at most 24 pump hours on each calendar day{cap != null ? ` (${floor1(cap).toFixed(1)} mm net a day at the stated flow)` : ""}, counting water already applied that day as the same supply. Hours over several days can add up to more than 24.
           {rainFail ? ` If the forecast rain does not come, the rain-aware plan gives ${rainFail.stressDays} stress day(s) and ends at ${rainFail.endDepletionMm == null ? "—" : rainFail.endDepletionMm.toFixed(0)} mm depletion.` : ""}
         </caption>
       </table>
