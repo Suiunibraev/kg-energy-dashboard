@@ -269,3 +269,6 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-P6-04. Server sentences stay English for now; device sentences are matched by text — Accepted (temporary)
 - **Why:** moving every server message to codes touches the API contract under review in PR #12. Fixed device sentences (skip reasons, crop notes) are matched by exact English text so results stored before Phase 6 also display translated.
 
+### D-P6-05. Number entry is strict and locale-aware — Accepted (2026-12-19)
+- A value is accepted only when it has one reading. In Russian and Kyrgyz a comma is always the decimal sign; in English "1,234" could be either, so it is refused rather than guessed. Groups must be exactly three digits. Stored values are shown without grouping so that the shown text always parses back to the same number.
+

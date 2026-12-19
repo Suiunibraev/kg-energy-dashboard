@@ -3,6 +3,14 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Morning review fixes, PR #14 (2026-12-19)
+
+`cd frontend && npx vitest run` → 264 passed (`lib/i18n/__tests__/numbers.test.ts` new). Browser, Chromium
+1243 headless, fixture backend + `next start -p 3200`: `node e2e/i18n.e2e.mjs` 12/12 (check 6b: entry, paste,
+reload, language switch, Kyrgyz decimal commas; screenshot `docs/screenshots/phase6/ky-delivery-table.png`);
+`node e2e/a11y.e2e.mjs` 27 states, 0 serious/critical. Not run: WebKit (browser not installable here), real
+phones, screen readers.
+
 ## Morning review fixes, PR #12 (2026-12-19)
 
 `cd backend && python -m pytest -q tests/test_fa_review3.py` → 59 passed (32 failed on the reviewed head

@@ -5,6 +5,38 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 10 (PR #14) — 2026-12-19, morning review finding 6: number entry; Kyrgyz number format
+
+| | |
+| --- | --- |
+| Branch | `claude/phase6-i18n-1797612127` (PR #14), base PR #12 branch |
+| Reviewed head | `ea8c59b` |
+| Commits | `d549acb` refresh on #12 (delivery table translated), `ed1d447` parser, `bcad25b` refresh on corrected #12, `d8af844` Kyrgyz numbers + scans, this docs commit |
+| Merged / deployed | **No.** Russian and Kyrgyz remain drafts pending native review (P6-01). |
+| Report | `docs/reports/morning-review-2026-12-19/PR14.md` |
+
+Reproduced on `ea8c59b` (helper run in Node): `parseLocaleNumber("1 2")` → 12, `"1 2,3 4"` → 12.34,
+`"1,234.56"` (what English `formatNumber` shows) → null, `"1,234"` → 1.234 in every language.
+
+Fix: the parser takes the active locale. Digit groups must be exactly three digits, separated by a space,
+no-break space or narrow no-break space (or by commas in English, with a decimal point). Malformed groups,
+mixed separators, exponents, NaN/Infinity and non-finite results are refused. `"1,234"` is 1.234 in Russian and
+Kyrgyz (comma is always decimal there) and refused as ambiguous in English. Inputs show stored values without
+grouping or exponent (`inputText`), so every value parses back unchanged in all three languages.
+
+Verified in the browser (i18n e2e check 6b, Chromium 1243, fixture backend): typed and pasted values, refusal
+of `"1 2"`, `"0,8,1"`, `"1e1"`, `"NaN"`, `"1 2,3 4"`; the water-balance request carried efficiency 0.8, flow 10,
+irrigation 12.5 and the plan 25 unchanged; after reload the inputs showed `0,8` / `12,5`; English showed `0.8` /
+`12.5` and Russian `12,5`. Field area is not a typed input (it is measured from the boundary), so it was not part
+of this check.
+
+Separate review finding: Chromium has no Kyrgyz number data, so the new delivery sentences showed `12.5 мм` in
+Kyrgyz. `formatNumber` now uses the Russian pattern for Kyrgyz (as `lib/land/format.ts` already did); the
+browser check asserts decimal commas. The accessibility scan adds a "delivery table" state (27 states, 0
+serious or critical violations).
+
+---
+
 ## Entry 5a — 2026-12-18, automated accessibility scan (added to the Phase 6 branch)
 
 **What:** `frontend/e2e/a11y.e2e.mjs` runs axe-core 4.14 (WCAG 2.0/2.1 A + AA tags) on 8 states (home, My

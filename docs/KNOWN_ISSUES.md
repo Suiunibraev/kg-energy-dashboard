@@ -341,6 +341,12 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### P6-06 · Medium · Not tested in Safari, on real phones or with a screen reader
 - **Description:** all browser checks ran in Chromium in the container (WebKit download blocked, FA-10). Screen-reader output was not listened to; only labels were checked programmatically. **Status:** Open.
 
+### P6-08 · Medium · Number entry accepted malformed groups (found 2026-12-19, fixed)
+- **Description:** "1 2" became 12 and "1 2,3 4" became 12.34; English "1,234.56" was refused. **Fix:** strict, locale-aware parser; inputs show unformatted values. **Status:** Resolved (pending review). English users cannot type "1,234" (ambiguous); they get the "not a number" marker and can type 1234 or 1.234.
+
+### P6-09 · Low · Kyrgyz decimal point in Chromium (found 2026-12-19, fixed)
+- **Description:** `Intl` in Chromium has no Kyrgyz number data and formatted "12.5". **Fix:** Russian number pattern for Kyrgyz. **Status:** Resolved (pending native review of whether this matches Kyrgyz usage everywhere).
+
 ### P6-07 · Low (accessibility) · `--color-faint` fails contrast for text
 - **Description:** #64748b on the dark surfaces is 3.38–3.98 : 1. The analysis panel no longer uses it for text (axe clean), but other pages (Explore, Water, Electricity) still do. **Proposed solution:** lighten the token to ≥ #7c8aa0 or reserve it for borders. **Status:** Open (not changed globally to avoid restyling pages outside this phase).
 

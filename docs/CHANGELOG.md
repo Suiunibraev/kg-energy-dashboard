@@ -6,6 +6,15 @@ and labelled as such.
 
 ---
 
+## 2026-12-19 · Morning review: number entry, Kyrgyz numbers (draft, branch `claude/phase6-i18n-1797612127`)
+
+- **Status:** IMPLEMENTED and locally TESTED (Chromium only); not merged; not deployed; ru/ky drafts pending native review.
+- **Fixed:** malformed or ambiguous numbers ("1 2", "1 2,3 4", "1e1") are refused; English "1,234.56" is accepted; values survive reload and language switches unchanged.
+- **Fixed:** Kyrgyz analysis sentences show decimal commas in Chromium.
+- **Added:** translated per-day delivery table, already-applied line and excluded-event notices (drafts).
+
+---
+
 ## 2026-12-18 · Accessibility scan fixes (draft, branch `claude/phase6-i18n-1797612127`)
 
 - **Status:** IMPLEMENTED and locally TESTED (Chromium, axe-core); not merged; not deployed.

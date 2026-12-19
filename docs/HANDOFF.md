@@ -1,5 +1,11 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Morning review fixes (2026-12-19, PR #14, draft, not merged)
+
+Finding 6 is fixed on this branch (strict, locale-aware number entry), plus Kyrgyz decimal commas in Chromium
+and translated delivery texts from #12. See `docs/REVIEW_HANDOFF.md` Entry 10 and
+`docs/reports/morning-review-2026-12-19/PR14.md`. Russian and Kyrgyz still need a native reviewer.
+
 ## Phase 6 interface languages (2026-12-18, branch `claude/phase6-i18n-1797612127`, draft PR, not merged)
 
 Built on the audit-2 fix branch (PR #12). My Land and field analysis now switch between English,
