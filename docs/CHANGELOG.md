@@ -6,6 +6,10 @@ and labelled as such.
 
 ---
 
+## 2026-12-19 · Final pre-merge integration audit of PRs #12–#16 (draft, branch `claude/phase7-evaluation-1797630000`)
+
+- **Status:** all five heads combined locally and TESTED (backend, Streamlit, maths scripts, unit, build, five browser suites); not merged; not deployed. Details and merge order: REVIEW_HANDOFF Entry 14.
+
 ## 2026-12-19 · Morning review: honest evidence status and fixed past baselines (draft, branch `claude/phase7-evaluation-1797630000`)
 
 - **Status:** IMPLEMENTED and TESTED on synthetic data; not merged; no ground truth.

@@ -3,6 +3,13 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Final integration audit, PRs #12–#16 (2026-12-19)
+
+Combined tree: backend 339, root 29, vitest 288 (+3 skipped), tsc/eslint/build clean, my-land 22/22,
+field-analysis 6/6, i18n 12/12, a11y 0 serious (27 states), stress PASS; reviewer cases identical, maths audit
+15/15, strategies and boundary matrix byte-identical. main's own e2e on the combined build: 2 intended text
+changes only. Full table: REVIEW_HANDOFF Entry 14.
+
 ## Phase 7 evaluation pipeline (branch `claude/phase7-evaluation-1797630000`, 2026-12-18)
 
 | Suite | Command | Result |

@@ -1,5 +1,10 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Before merging PRs #12–#16 (2026-12-19)
+
+Read REVIEW_HANDOFF Entry 14: merge #12, then #13/#14/#15, then #16, with merge commits (not squash), and roll
+out the backend before relying on the new page (`docs/DEPLOYMENT.md`).
+
 ## Phase 7 evaluation pipeline (2026-12-18, branch `claude/phase7-evaluation-1797630000`, draft PR, not merged)
 
 Offline scoring of frozen forecasts against pilot moisture readings. No real data yet, so only the
