@@ -5,6 +5,41 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 12 (PR #16) — 2026-12-19, morning review findings 3 and 4 (evaluation part), and the combined table
+
+| | |
+| --- | --- |
+| Branch | `claude/phase7-evaluation-1797630000` (PR #16), base PR #15 branch |
+| Reviewed head | `c0cff2a` |
+| Commits | `15f73fb` refresh on #15, `7f4b9ab` fix, `e79677d` refresh on corrected #15, this docs commit |
+| Merged / deployed | **No.** Synthetic data only; no ground truth; no accuracy claim. |
+| Report | `docs/reports/morning-review-2026-12-19/PR16.md` |
+
+Cause of finding 3: eligibility counted records rather than matched pairs, so one unmatched snapshot marked real
+turned a synthetic run into "evidence ready" with a FORECAST label, and a custom label replaced the data label.
+Fix: synthetic and real inputs together raise `EvidenceError`; eligibility counts only matched, calibrated real
+pairs (≥ 2 fields, ≥ 30 test pairs, ≥ 5 issue dates); the label always starts with what the data is; splits
+report adequacy (training ≥ 30 pairs); metric groups with n < 10 report no value; leave-one-field-out needs ≥ 3 fields.
+
+Cause of finding 4 (evaluation part): persistence and training used the latest corrected observation. Fix:
+persistence uses versions known at issue time, training uses outcomes as known at `train_end`, scoring uses the
+latest corrected outcome and records `outcome_version` / `outcome_history`; withdrawn participants are left out.
+
+Tests: `backend/tests/test_evaluation_review3.py` (17; on `c0cff2a` the file fails to import `EvidenceError`).
+Backend 321 passed after the merge. Reproduced: unmatched real copy → evidence ready True before, `EvidenceError`
+after; correction changed 2 persistence values (23.4 → 102.0 mm) before, 0 after.
+
+### Combined table, all six findings
+
+| # | PR | Failing result (reviewed head) | Corrected result | Test path | Fix commit | Remaining risk |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | #12 | 25 mm recorded + 25 mm plan on 20 Jul: 34.72 h, `deliveryFeasible` true (`520090b`) | false; `pump_hours_exceed_one_day`, 9.5 mm more fits; to add 625 m³ / 17.36 h | `backend/tests/test_fa_review3.py`, `frontend/lib/land/analysis/__tests__/review3.test.ts` | `7bc930a`, `65bd555` | assumes recorded water used the same pump (`recorded_water_same_supply`); no field data |
+| 2 | #12 | plan on 26 Jul after season end 22 Jul: dropped, single amount allowed | `excludedEvents` after_season_end; `comparisonComplete` false; single amount withheld | same as 1 | `7bc930a` | none known beyond FA-01 |
+| 3 | #16 | one unmatched "real" snapshot: evidence ready true, FORECAST, scored (`c0cff2a`) | `EvidenceError`; real-only unmatched → 0 pairs, not evidence | `backend/tests/test_evaluation_review3.py` | `7f4b9ab` | thresholds are judgement calls; no ground truth |
+| 4 | #15, #16 | correction in Oct 2026 changed past persistence 23.4 → 102.0 mm; no "as of" view (`3b256d8`, `c0cff2a`) | 0 persistence changes; `effective_observations(as_of)`; backdated corrections refused | `backend/tests/test_pilot_versions.py`, `backend/tests/test_evaluation_review3.py` | `e49e02b`, `7f4b9ab` | relies on honest `corrected_at` (1 h tolerance) |
+| 5 | #13 | 501 empty farms sent in one request (cap 500 → 422) (`f9fa0e1`) | 500 + 1; lost response recovered; version-guarded, repeatable undo | `frontend/lib/land/sync/__tests__/migration.test.ts`, `backend/tests/test_land_sync.py` | `8a60ffd` | real identity provider and hosted DB untested; dialog English only |
+| 6 | #14 | "1 2" → 12, "1 2,3 4" → 12.34, "1,234.56" refused (`ea8c59b`) | refused / refused / 1234.56; Kyrgyz shows commas | `frontend/lib/i18n/__tests__/numbers.test.ts`, `frontend/e2e/i18n.e2e.mjs` (6b) | `ed1d447`, `d8af844` | ru/ky wording not natively reviewed; WebKit and phones untested |
+
 ## Entry 7 — 2026-12-18, Phase 7 offline evaluation pipeline (no ground truth yet)
 
 **Branch:** `claude/phase7-evaluation-1797630000`, cut from the Phase 8 branch (draft PR #15), which is cut from #12.

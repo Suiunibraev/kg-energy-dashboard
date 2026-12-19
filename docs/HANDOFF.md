@@ -8,6 +8,12 @@ synthetic pipeline test has been run. Start with `docs/evaluation/METHOD.md` and
 - Open the final period only once (`--open-final --seal FILE`); do not re-tune after.
 - Hindcasts (replays) must use `--hindcast` and are reported separately.
 
+## Morning review fixes (2026-12-19, PR #16, draft, not merged)
+
+The evaluation now refuses mixed synthetic/real inputs, counts only matched real pairs toward evidence, and
+rebuilds past baselines from what was known at the time (findings 3 and 4). See REVIEW_HANDOFF Entry 12, which
+also holds the table for all six findings, and `docs/reports/morning-review-2026-12-19/PR16.md`.
+
 ## Morning review fixes (2026-12-19, PR #15, draft, not merged)
 
 The pilot store now keeps each observation's correction history and can rebuild what was known at any time

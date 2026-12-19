@@ -303,6 +303,11 @@ Prevents test outcomes leaking into training; the open-once seal prevents tuning
 ### D-P7-04 Forecasts and hindcasts never pooled — Accepted
 A replay knows the outcome period's weather; it is labelled HINDCAST and reported separately.
 
+### D-P7-05 Evidence status comes from matched real pairs only — Accepted (2026-12-19)
+Synthetic and real records are never evaluated together. A report is evidence ready only with matched,
+calibrated real pairs from ≥ 2 fields, ≥ 30 test pairs and ≥ 5 issue dates. The data label is always first;
+a custom label can only be appended. Training and scoring use the version of each outcome known at the time.
+
 ### D-P8-07 Corrections are versions with an availability time — Accepted (2026-12-19)
 Any view of the past (baselines, training data) is rebuilt from what was recorded by then. A correction is
 available from `corrected_at`, which must be its recording time; backdating is refused. Withdrawal is its own

@@ -18,6 +18,12 @@ cut-off, uncalibrated exclusion, purging, sealed final, leave-one-field-out, int
 4 kinds of leak, training-only climatology, common-pair scoring, coverage, open-once seal, empty data,
 hindcast labelling, synthetic recovery for two seeds.
 
+## Morning review fixes, PR #16 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_evaluation_review3.py tests/test_evaluation.py` → all passed (17 new).
+On `c0cff2a` the new file fails at import (`EvidenceError` missing). Full backend 321 passed after merging the
+corrected #15. Synthetic report regenerated: metric values unchanged.
+
 ## Morning review fixes, PR #15 (2026-12-19)
 
 `cd backend && python -m pytest -q tests/test_pilot_versions.py tests/test_pilot.py` → 40 passed. Full backend

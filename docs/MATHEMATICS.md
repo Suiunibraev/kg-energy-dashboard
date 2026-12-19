@@ -746,4 +746,6 @@ IMPLEMENTED and tested on synthetic data; no real data.
 - Errors e = pred − obs. bias = Σe/n; MAE = Σ|e|/n; RMSE = √(Σe²/n). Skill = 1 − MAE/MAE_persistence.
 - Interval: [pred + q_{0.1}, pred + q_{0.9}] of training residuals r = obs − pred (Hyndman–Fan type 7 quantile: h = (n−1)q, x_⌊h⌋ + (h−⌊h⌋)(x_⌊h⌋+1 − x_⌊h⌋)); coverage = share of test outcomes inside.
 - Synthetic check: with e = b₀ + b₁L + ε_m − ε_s, E[bias | L] = b₀ + b₁L and E[RMSE² | L] = (b₀ + b₁L)² + σ_m² + σ_s².
+- Availability rule (2026-12-19): each observation o has versions v_k with availability times t_k (entry, then each correction's recording time). The value known at time t is v_k with the largest t_k ≤ t. Persistence for a snapshot issued at t_i uses values known at t_i; training pairs use outcomes known at `train_end`; the scored outcome is the latest version, and its index is recorded.
+- Groups with n < 10 report no bias/MAE/RMSE/coverage (status `insufficient`); no standard error is reported for them.
 

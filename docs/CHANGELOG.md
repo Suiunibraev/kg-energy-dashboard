@@ -6,6 +6,14 @@ and labelled as such.
 
 ---
 
+## 2026-12-19 · Morning review: honest evidence status and fixed past baselines (draft, branch `claude/phase7-evaluation-1797630000`)
+
+- **Status:** IMPLEMENTED and TESTED on synthetic data; not merged; no ground truth.
+- **Fixed:** unmatched or mixed records can no longer mark a report as evidence; synthetic + real together are refused; the data label can no longer be replaced.
+- **Fixed:** later corrections no longer change persistence baselines or training data from before they were recorded.
+- **Added:** split adequacy, minimum group size 10, leave-one-field-out needs 3 fields; withdrawn participants excluded.
+- Tests: 17 new in `tests/test_evaluation_review3.py`; backend 321 passed.
+
 ## 2026-12-18 · Phase 7 offline evaluation pipeline (draft, branch `claude/phase7-evaluation-1797630000`)
 
 - **Status:** IMPLEMENTED and TESTED on synthetic data; draft PR; not merged; not deployed. **No ground truth exists; no accuracy result for DALA.** No farmer-facing ML.

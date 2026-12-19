@@ -342,6 +342,9 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 | P7-03 | Medium | Open | With 2–3 fields, metrics have wide uncertainty; no confidence intervals on the metrics themselves yet (bootstrap by field is the next step). |
 | P7-04 | Low | Open | Public in-situ soil-moisture data (e.g. ISMN) not searched; a labelled hindcast could use it. |
 | P7-05 | Low | By design | The synthetic test's forecaster sits in the "dala_fao56" slot but is a generator with an injected error, not DALA. |
+| P7-06 | High | Fixed 2026-12-19 | Unmatched or mixed synthetic/real records could mark a report "evidence ready" and a custom label replaced the data label (morning review finding 3). |
+| P7-07 | High | Fixed 2026-12-19 | Later corrections changed past persistence baselines and training outcomes (finding 4, evaluation part). |
+| P7-08 | Medium | Open | Eligibility thresholds (2 fields, 30 test pairs, 5 issue dates, n ≥ 10 per group, 3 fields for leave-one-out) are judgement calls. |
 
 | P8-08 | High | Resolved (pending review) | Later corrections changed what the store reported as known in the past (found 2026-12-19). Observations now keep versions; `effective_observations(as_of=…)`. |
 | P8-09 | Medium | Resolved (pending review) | There was no way to record a consent withdrawal (only a field on the participant that could not be changed). New `Withdrawal` record. |
