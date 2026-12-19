@@ -230,8 +230,9 @@ def test_planner_rain_fed_has_no_volumes_and_out_of_season():
 
 def test_sensitivity_ranks_inputs():
     req = demo_plan_request(initial_kind="depletion", initial_depletion_mm=30.0)
-    res = planner.sensitivity(req, 30.0)
-    assert len(res) == 5 and res[0]["spread"] >= res[-1]["spread"]
+    out = planner.sensitivity(req, 30.0, "2025-07-20")
+    res = out["ranked"]
+    assert out["status"] == "ok" and len(res) == 5 and res[0]["spread"] >= res[-1]["spread"]
     assert {r["measurement"] for r in res} >= {"rain gauge at the field"}
 
 

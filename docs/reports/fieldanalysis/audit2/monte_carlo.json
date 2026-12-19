@@ -1,0 +1,539 @@
+{
+ "ranges": {
+  "fc": [
+   "uniform",
+   0.22,
+   0.36,
+   "field capacity m3/m3, loam-to-clay-loam band around the 0.30 control"
+  ],
+  "wp_ratio": [
+   "uniform",
+   0.4,
+   0.6,
+   "wilting point as a fraction of FC (joint with FC)"
+  ],
+  "zr_scale": [
+   "uniform",
+   0.8,
+   1.2,
+   "root depth +-20%"
+  ],
+  "et_scale": [
+   "triangular",
+   0.85,
+   1.15,
+   "ET0 x Kc error, mode 1"
+  ],
+  "rain_scale": [
+   "uniform",
+   0.5,
+   1.5,
+   "projected rain amount, same days"
+  ],
+  "d0_frac_raw": [
+   "uniform",
+   0.0,
+   1.2,
+   "start-of-today depletion as a fraction of the control RAW"
+  ]
+ },
+ "checkpoints": [
+  1000,
+  4000,
+  10000
+ ],
+ "seeds": [
+  1,
+  2,
+  3
+ ],
+ "cases": {
+  "maize_mid_dry": {
+   "perSeed": {
+    "1": {
+     "checkpoints": {
+      "1000": {
+       "n": 1000,
+       "P10": 0.7552818868996086,
+       "P50": 1.2784645363354021,
+       "P90": 1.760014069354511,
+       "shareCrossingRaw": 0.729,
+       "shareWithStressDays": 0.647,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      },
+      "4000": {
+       "n": 4000,
+       "P10": 0.7629953882286961,
+       "P50": 1.2889251103202217,
+       "P90": 1.7732976594934793,
+       "shareCrossingRaw": 0.736,
+       "shareWithStressDays": 0.664,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      },
+      "10000": {
+       "n": 10000,
+       "P10": 0.761763441703184,
+       "P50": 1.293347693243,
+       "P90": 1.7829225838636138,
+       "shareCrossingRaw": 0.735,
+       "shareWithStressDays": 0.6656,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      }
+     },
+     "spearmanWithEndOverRaw": {
+      "fc": -0.36823381556233814,
+      "wp_ratio": 0.28191745513117455,
+      "zr_scale": -0.27940212615402127,
+      "et_scale": 0.20746522456665226,
+      "rain_scale": -0.034065829576658296,
+      "d0_frac_raw": 0.7925462824254629
+     },
+     "sensitivityRank": [
+      "d0_frac_raw",
+      "fc",
+      "wp_ratio",
+      "zr_scale",
+      "et_scale",
+      "rain_scale"
+     ]
+    },
+    "2": {
+     "checkpoints": {
+      "1000": {
+       "n": 1000,
+       "P10": 0.7502757941437519,
+       "P50": 1.2816036313196633,
+       "P90": 1.786442774533264,
+       "shareCrossingRaw": 0.724,
+       "shareWithStressDays": 0.654,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      },
+      "4000": {
+       "n": 4000,
+       "P10": 0.758168005746791,
+       "P50": 1.2909518494005523,
+       "P90": 1.7715449995551427,
+       "shareCrossingRaw": 0.7365,
+       "shareWithStressDays": 0.66825,
+       "crossDayP50": 2.0,
+       "rejected": 0
+      },
+      "10000": {
+       "n": 10000,
+       "P10": 0.7616541834286535,
+       "P50": 1.297906565690564,
+       "P90": 1.777505390500122,
+       "shareCrossingRaw": 0.7396,
+       "shareWithStressDays": 0.6703,
+       "crossDayP50": 2.0,
+       "rejected": 0
+      }
+     },
+     "spearmanWithEndOverRaw": {
+      "fc": -0.36070246950702467,
+      "wp_ratio": 0.28968004464480046,
+      "zr_scale": -0.2852068208360682,
+      "et_scale": 0.18898081758580818,
+      "rain_scale": -0.025534992447349924,
+      "d0_frac_raw": 0.7958249718022498
+     },
+     "sensitivityRank": [
+      "d0_frac_raw",
+      "fc",
+      "wp_ratio",
+      "zr_scale",
+      "et_scale",
+      "rain_scale"
+     ]
+    },
+    "3": {
+     "checkpoints": {
+      "1000": {
+       "n": 1000,
+       "P10": 0.7722246128654566,
+       "P50": 1.28344232332319,
+       "P90": 1.7892196824496487,
+       "shareCrossingRaw": 0.746,
+       "shareWithStressDays": 0.689,
+       "crossDayP50": 2.0,
+       "rejected": 0
+      },
+      "4000": {
+       "n": 4000,
+       "P10": 0.7638590283339398,
+       "P50": 1.3069527889874757,
+       "P90": 1.7886285620699263,
+       "shareCrossingRaw": 0.73625,
+       "shareWithStressDays": 0.6735,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      },
+      "10000": {
+       "n": 10000,
+       "P10": 0.7657680169720338,
+       "P50": 1.3041439809020714,
+       "P90": 1.7899979207973116,
+       "shareCrossingRaw": 0.7409,
+       "shareWithStressDays": 0.6747,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      }
+     },
+     "spearmanWithEndOverRaw": {
+      "fc": -0.34507873365078734,
+      "wp_ratio": 0.2918924189069242,
+      "zr_scale": -0.28914878260748783,
+      "et_scale": 0.20940810591008105,
+      "rain_scale": -0.02813962681739627,
+      "d0_frac_raw": 0.7964082267560822
+     },
+     "sensitivityRank": [
+      "d0_frac_raw",
+      "fc",
+      "wp_ratio",
+      "zr_scale",
+      "et_scale",
+      "rain_scale"
+     ]
+    }
+   },
+   "converged": true,
+   "seedSpreadP50": 0.01079628765907148,
+   "seedSpreadShare": 0.005900000000000016
+  },
+  "potato_shallow": {
+   "perSeed": {
+    "1": {
+     "checkpoints": {
+      "1000": {
+       "n": 1000,
+       "P10": 1.6953221184000211,
+       "P50": 2.1291523599178284,
+       "P90": 2.5866417075176718,
+       "shareCrossingRaw": 1.0,
+       "shareWithStressDays": 1.0,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      },
+      "4000": {
+       "n": 4000,
+       "P10": 1.7105572447961397,
+       "P50": 2.1473788280474544,
+       "P90": 2.5865746320335368,
+       "shareCrossingRaw": 1.0,
+       "shareWithStressDays": 1.0,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      },
+      "10000": {
+       "n": 10000,
+       "P10": 1.7034986135187933,
+       "P50": 2.1506131775671857,
+       "P90": 2.589725185860343,
+       "shareCrossingRaw": 1.0,
+       "shareWithStressDays": 0.9996,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      }
+     },
+     "spearmanWithEndOverRaw": {
+      "fc": -0.5198843290588433,
+      "wp_ratio": 0.40386949565469493,
+      "zr_scale": -0.39913037619130376,
+      "et_scale": 0.38562781698427817,
+      "rain_scale": -0.041625550544255506,
+      "d0_frac_raw": 0.4669077601210776
+     },
+     "sensitivityRank": [
+      "fc",
+      "d0_frac_raw",
+      "wp_ratio",
+      "zr_scale",
+      "et_scale",
+      "rain_scale"
+     ]
+    },
+    "2": {
+     "checkpoints": {
+      "1000": {
+       "n": 1000,
+       "P10": 1.685067129580094,
+       "P50": 2.156977669048321,
+       "P90": 2.5911974525949586,
+       "shareCrossingRaw": 1.0,
+       "shareWithStressDays": 1.0,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      },
+      "4000": {
+       "n": 4000,
+       "P10": 1.7000001347880462,
+       "P50": 2.157520356125483,
+       "P90": 2.578236630140075,
+       "shareCrossingRaw": 1.0,
+       "shareWithStressDays": 0.9995,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      },
+      "10000": {
+       "n": 10000,
+       "P10": 1.702396110615252,
+       "P50": 2.155911382508372,
+       "P90": 2.5817659645637447,
+       "shareCrossingRaw": 1.0,
+       "shareWithStressDays": 0.9996,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      }
+     },
+     "spearmanWithEndOverRaw": {
+      "fc": -0.5097134569651346,
+      "wp_ratio": 0.407935903415359,
+      "zr_scale": -0.40282160777621606,
+      "et_scale": 0.36869475398694757,
+      "rain_scale": -0.03127121698871217,
+      "d0_frac_raw": 0.472250602494506
+     },
+     "sensitivityRank": [
+      "fc",
+      "d0_frac_raw",
+      "wp_ratio",
+      "zr_scale",
+      "et_scale",
+      "rain_scale"
+     ]
+    },
+    "3": {
+     "checkpoints": {
+      "1000": {
+       "n": 1000,
+       "P10": 1.7126352830893157,
+       "P50": 2.1450223240255952,
+       "P90": 2.595490029384957,
+       "shareCrossingRaw": 1.0,
+       "shareWithStressDays": 1.0,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      },
+      "4000": {
+       "n": 4000,
+       "P10": 1.7088448340259883,
+       "P50": 2.1538709201670265,
+       "P90": 2.590424028837014,
+       "shareCrossingRaw": 1.0,
+       "shareWithStressDays": 1.0,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      },
+      "10000": {
+       "n": 10000,
+       "P10": 1.7125149303882734,
+       "P50": 2.1569605522794113,
+       "P90": 2.595806911892727,
+       "shareCrossingRaw": 1.0,
+       "shareWithStressDays": 0.9999,
+       "crossDayP50": 1.0,
+       "rejected": 0
+      }
+     },
+     "spearmanWithEndOverRaw": {
+      "fc": -0.49103402183034023,
+      "wp_ratio": 0.40862044144220444,
+      "zr_scale": -0.40701270410612705,
+      "et_scale": 0.38942562712225626,
+      "rain_scale": -0.026795228415952284,
+      "d0_frac_raw": 0.47487481702474815
+     },
+     "sensitivityRank": [
+      "fc",
+      "d0_frac_raw",
+      "wp_ratio",
+      "zr_scale",
+      "et_scale",
+      "rain_scale"
+     ]
+    }
+   },
+   "converged": true,
+   "seedSpreadP50": 0.006347374712225573,
+   "seedSpreadShare": 0.0
+  },
+  "wheat_forecast_rain": {
+   "perSeed": {
+    "1": {
+     "checkpoints": {
+      "1000": {
+       "n": 1000,
+       "P10": 0.30855511357924675,
+       "P50": 0.7077335500302331,
+       "P90": 1.2781550204209804,
+       "shareCrossingRaw": 0.285,
+       "shareWithStressDays": 0.249,
+       "crossDayP50": 0.0,
+       "rejected": 0
+      },
+      "4000": {
+       "n": 4000,
+       "P10": 0.31849085295976226,
+       "P50": 0.7271104710727506,
+       "P90": 1.2971125579506477,
+       "shareCrossingRaw": 0.299,
+       "shareWithStressDays": 0.2575,
+       "crossDayP50": 0.0,
+       "rejected": 0
+      },
+      "10000": {
+       "n": 10000,
+       "P10": 0.318267080814723,
+       "P50": 0.728395180942013,
+       "P90": 1.3066841003090544,
+       "shareCrossingRaw": 0.3039,
+       "shareWithStressDays": 0.2638,
+       "crossDayP50": 0.0,
+       "rejected": 0
+      }
+     },
+     "spearmanWithEndOverRaw": {
+      "fc": -0.2590078142980781,
+      "wp_ratio": 0.19643561840035617,
+      "zr_scale": -0.19574830432948304,
+      "et_scale": 0.1066297696422977,
+      "rain_scale": -0.19171380494113804,
+      "d0_frac_raw": 0.8830018786900188
+     },
+     "sensitivityRank": [
+      "d0_frac_raw",
+      "fc",
+      "wp_ratio",
+      "zr_scale",
+      "rain_scale",
+      "et_scale"
+     ]
+    },
+    "2": {
+     "checkpoints": {
+      "1000": {
+       "n": 1000,
+       "P10": 0.3111978691704721,
+       "P50": 0.7102878748652011,
+       "P90": 1.289647781184579,
+       "shareCrossingRaw": 0.322,
+       "shareWithStressDays": 0.283,
+       "crossDayP50": 0.0,
+       "rejected": 0
+      },
+      "4000": {
+       "n": 4000,
+       "P10": 0.3147531823270025,
+       "P50": 0.7270715678703352,
+       "P90": 1.2979707602631012,
+       "shareCrossingRaw": 0.30475,
+       "shareWithStressDays": 0.267,
+       "crossDayP50": 0.0,
+       "rejected": 0
+      },
+      "10000": {
+       "n": 10000,
+       "P10": 0.31709572695588667,
+       "P50": 0.7278282046902362,
+       "P90": 1.293741102700987,
+       "shareCrossingRaw": 0.3057,
+       "shareWithStressDays": 0.2667,
+       "crossDayP50": 0.0,
+       "rejected": 0
+      }
+     },
+     "spearmanWithEndOverRaw": {
+      "fc": -0.25855672423756726,
+      "wp_ratio": 0.2018051804900518,
+      "zr_scale": -0.20410360174903602,
+      "et_scale": 0.09111906767919067,
+      "rain_scale": -0.18474148355941483,
+      "d0_frac_raw": 0.8828053572080535
+     },
+     "sensitivityRank": [
+      "d0_frac_raw",
+      "fc",
+      "zr_scale",
+      "wp_ratio",
+      "rain_scale",
+      "et_scale"
+     ]
+    },
+    "3": {
+     "checkpoints": {
+      "1000": {
+       "n": 1000,
+       "P10": 0.31952930101279786,
+       "P50": 0.7230601638351437,
+       "P90": 1.3202009440644566,
+       "shareCrossingRaw": 0.302,
+       "shareWithStressDays": 0.259,
+       "crossDayP50": 0.0,
+       "rejected": 0
+      },
+      "4000": {
+       "n": 4000,
+       "P10": 0.31564595375206417,
+       "P50": 0.7383081220567072,
+       "P90": 1.3034542943023792,
+       "shareCrossingRaw": 0.30925,
+       "shareWithStressDays": 0.26675,
+       "crossDayP50": 0.0,
+       "rejected": 0
+      },
+      "10000": {
+       "n": 10000,
+       "P10": 0.3186055663307429,
+       "P50": 0.7395162977343639,
+       "P90": 1.299993935523442,
+       "shareCrossingRaw": 0.3097,
+       "shareWithStressDays": 0.269,
+       "crossDayP50": 0.0,
+       "rejected": 0
+      }
+     },
+     "spearmanWithEndOverRaw": {
+      "fc": -0.240639697722397,
+      "wp_ratio": 0.20868444629884447,
+      "zr_scale": -0.20810702671707026,
+      "et_scale": 0.10701608072616081,
+      "rain_scale": -0.18754122524741226,
+      "d0_frac_raw": 0.8850336588423365
+     },
+     "sensitivityRank": [
+      "d0_frac_raw",
+      "fc",
+      "wp_ratio",
+      "zr_scale",
+      "rain_scale",
+      "et_scale"
+     ]
+    }
+   },
+   "converged": true,
+   "seedSpreadP50": 0.011688093044127656,
+   "seedSpreadShare": 0.005799999999999972
+  }
+ },
+ "convergenceCriterion": "|P50(10k) - P50(4k)| < 0.01 and |share(10k) - share(4k)| < 0.01 for every seed; seed spread at 10k < 0.02",
+ "labelling": "illustrative parameter sweep, not a calibrated probability",
+ "thresholdReversal": {
+  "case": "maize_mid_dry",
+  "startDepletionFractionOfRaw": 0.3387448773555559,
+  "control": {
+   "crossed": false,
+   "crossDay": null
+  },
+  "fcMinus5pct": {
+   "crossed": true,
+   "crossDay": 7
+  },
+  "note": "a 5% lower field capacity reverses 'no shortage within 7 days' at this start state"
+ },
+ "seconds": 6.574378792000061
+}

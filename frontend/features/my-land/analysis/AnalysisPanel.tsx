@@ -5,9 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Label } from "@/components/ui";
 import { AnalysisSession } from "@/lib/land/analysis/client";
-import { describeBalance, describeIndex, describeObservation, describeWeather, reasonText } from "@/lib/land/analysis/explain";
-import { defaultInputs, inputsHash, modelCropFor } from "@/lib/land/analysis/payload";
-import { runAnalysis } from "@/lib/land/analysis/run";
+import { describeBalance, describeDelivery, describeExcluded, describeIndex, floor1, describeObservation, describeWeather, reasonText } from "@/lib/land/analysis/explain";
+import { defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
+import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
 import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
 import { MODEL_CROP_LABEL, MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
 import type { Field, FieldMeasurement } from "@/lib/land/types";
@@ -49,18 +49,27 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   const [consentOpen, setConsentOpen] = useState(false);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
-  const [progress, setProgress] = useState<string[]>([]);
+  const [live, setLive] = useState<Partial<Record<SectionName, Section<unknown>>>>({});
+  const [storageNote, setStorageNote] = useState<string | null>(null);
+  const clearGen = useRef(0);
 
   useEffect(() => {
     let alive = true;
     const s = session.current;
-    store.get(field.id).then((r) => {
-      if (!alive) return;
-      const base = r?.inputs ?? defaultInputs(field);
-      setRec(r ?? { fieldId: field.id });
-      setInputs(base);
-      setResult(freshResult(r, inputsHash(field, base)) ?? null);
-    });
+    store.get(field.id).then(
+      (r) => {
+        if (!alive) return;
+        const base = r?.inputs ?? defaultInputs(field);
+        setRec(r ?? { fieldId: field.id });
+        setInputs(base);
+        setResult(freshResult(r, inputsHash(field, base)) ?? null);
+      },
+      () => {
+        if (!alive) return;
+        setRec({ fieldId: field.id });
+        setStorageNote("Stored analyses could not be read on this device (browser storage unavailable). New results are shown but may not be kept.");
+      },
+    );
     return () => { alive = false; s.cancel(); };
   }, [field, store]);
 
@@ -89,28 +98,47 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     setConsentOpen(false);
     const consentAt = new Date().toISOString();
     const { token, signal } = session.current.begin(field.id);
+    const gen = clearGen.current;
     setRunning(true);
-    setProgress([]);
+    setLive({});
+    setStorageNote(null);
     try {
-      const res = await runAnalysis(field, m, inputs, { signal, onSection: (name, s) => setProgress((p) => [...p, `${name}: ${s.status}`]) });
-      if (!session.current.isCurrent(token, field.id)) return; // field switched, edited or deleted meanwhile
+      const res = await runAnalysis(field, m, inputs, {
+        signal,
+        onSection: (name, s) => { if (session.current.isCurrent(token, field.id)) setLive((p) => ({ ...p, [name]: s })); },
+      });
+      if (!session.current.isCurrent(token, field.id) || gen !== clearGen.current) return; // field switched, edited, cleared or deleted meanwhile
       const next = { fieldId: field.id, inputs, consentAt, result: res };
-      await store.put(next);
       setRec(next);
       setResult(res);
+      try {
+        await store.put(next);
+        // A clear that started while the write was in flight wins: remove what was just written.
+        if (gen !== clearGen.current) await store.remove(field.id);
+      } catch {
+        setStorageNote("This result could not be saved on this device (browser storage is full or unavailable). It is shown now but will be gone after you close the panel.");
+      }
     } catch {
-      /* aborted: nothing to show */
+      /* cancelled: nothing to show */
     } finally {
       if (session.current.isCurrent(token, field.id)) setRunning(false);
+      setLive({});
     }
   }, [field, m, inputs, store]);
 
   const clear = async () => {
+    clearGen.current += 1;
     session.current.cancel();
-    await store.remove(field.id);
     setRec({ fieldId: field.id });
     setResult(null);
     setRunning(false);
+    setLive({});
+    try {
+      await store.remove(field.id);
+      setStorageNote(null);
+    } catch {
+      setStorageNote("The stored analysis could not be removed from this device's storage. Try again, or clear site data in the browser settings.");
+    }
   };
 
   const cropInfo = modelCropFor(field.crop);
@@ -136,13 +164,16 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
             <ActionButton tone="primary" onClick={() => setConsentOpen(true)} disabled={running}>
               {running ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}{result ? "Analyze again" : "Analyze field"}
             </ActionButton>
-            {running && <ActionButton tone="ghost" onClick={() => { session.current.cancel(); setRunning(false); }}>Cancel</ActionButton>}
+            {running && <ActionButton tone="ghost" onClick={() => { session.current.cancel(); setRunning(false); setLive({}); }}>Cancel</ActionButton>}
             {(result || rec?.consentAt) && <ActionButton tone="ghost" onClick={clear}><Trash2 size={13} />Clear stored analysis</ActionButton>}
             {stale && <span className="chip" role="status">Inputs changed since the last analysis: results are hidden until you analyze again</span>}
           </div>
-          {running && <p className="text-[12px] text-muted" role="status">Working… {progress.join(" · ")}</p>}
+          {m.areaHa > MAX_ANALYSIS_AREA_HA && <p role="status" className="text-[12px] text-warn">This field is {m.areaHa.toFixed(0)} ha. Water use is modelled only for fields up to {MAX_ANALYSIS_AREA_HA} ha; split it into smaller fields for a water estimate.</p>}
+          {storageNote && <p role="status" className="text-[12px] text-warn">{storageNote}</p>}
+          {running && <p className="text-[12px] text-muted" role="status" aria-live="polite">Working… {SECTION_ORDER.map((n) => `${SECTION_LABEL[n]}: ${live[n] ? (live[n]!.status === "ok" ? "done" : live[n]!.status === "skipped" ? "skipped" : "unavailable") : "waiting"}`).join(" · ")}</p>}
+          {running && Object.keys(live).length > 0 && <Results r={provisional(field.id, hash, live)} inputs={inputs} partial />}
 
-          {result && !stale && <Results r={result} inputs={inputs} />}
+          {!running && result && !stale && <Results r={result} inputs={inputs} />}
           {!result && !running && <p className="text-[12.5px] text-faint">No analysis yet. Nothing about this field has left your device.</p>}
         </div>
       </div>
@@ -151,6 +182,16 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     </div>,
     document.body,
   );
+}
+
+const SECTION_ORDER: SectionName[] = ["weather", "soil", "balance", "observations", "history"];
+const SECTION_LABEL: Record<SectionName, string> = { observations: "satellite", history: "earlier seasons", weather: "weather", soil: "soil", balance: "water model" };
+
+/** Sections that have arrived so far; the rest show as pending. Never stored. */
+function provisional(fieldId: string, hash: string, live: Partial<Record<SectionName, Section<unknown>>>): AnalysisResult {
+  const pending = { status: "skipped", reason: "Still working…" } as const;
+  const g = <T,>(n: SectionName) => (live[n] ?? pending) as Section<T>;
+  return { fieldId, inputsHash: hash, createdAt: new Date().toISOString(), observations: g("observations"), history: g("history"), weather: g("weather"), soil: g("soil"), balance: g("balance") };
 }
 
 function ConsentDialog({ onCancel, onAccept }: { onCancel: () => void; onAccept: () => void }) {
@@ -230,7 +271,7 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
         <NumberInput label="Max root depth" unit="m" value={inputs.rootDepthMaxM} min={0.1} max={3} step="0.1" onChange={(v) => update({ rootDepthMaxM: v })} hint="Blank = FAO-56 typical" />
         <label className="grid gap-1 text-[11.5px] text-muted">
           <span>Soil water at the start</span>
-          <select value={inputs.initial.kind} onChange={(e) => update({ initial: e.target.value === "depletion" ? { kind: "depletion", date: new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10), depletionMm: 0 } : { kind: "unknown" } })} className="border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
+          <select value={inputs.initial.kind} onChange={(e) => update({ initial: e.target.value === "depletion" ? { kind: "depletion", date: bishkekDate(new Date(Date.now() - 20 * 864e5)), depletionMm: 0 } : { kind: "unknown" } })} className="border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
             <option value="unknown">Unknown (show scenarios)</option>
             <option value="depletion">I know it on a date</option>
           </select>
@@ -243,7 +284,7 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
             <NumberInput label="Depletion" unit="mm below field capacity" value={inputs.initial.depletionMm} min={0} step="1" onChange={(v) => update({ initial: { ...(inputs.initial as { kind: "depletion"; date: string; depletionMm: number }), depletionMm: v ?? 0 } })} hint="0 = soil at field capacity (e.g. the day after a full watering)" />
           </>
         )}
-        <label className="flex items-center gap-2 text-[11.5px] text-muted"><input type="checkbox" checked={inputs.rainFed} onChange={(e) => update({ rainFed: e.target.checked })} />Rain-fed (no irrigation)</label>
+        <label className="flex items-center gap-2 text-[11.5px] text-muted"><input type="checkbox" checked={inputs.rainFed} onChange={(e) => update(e.target.checked ? { rainFed: true, candidate: null } : { rainFed: false })} />Rain-fed (no irrigation)</label>
         {!inputs.rainFed && (
           <>
             <NumberInput label="Irrigation efficiency" unit="0–1" value={inputs.efficiency} min={0.1} max={1} step="0.05" onChange={(v) => update({ efficiency: v })} hint={`Blank = show net depth only. Field irrigation: ${field.irrigation}.`} />
@@ -262,7 +303,7 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
               <button type="button" className="text-faint hover:text-fg" onClick={() => update({ irrigationLog: inputs.irrigationLog.filter((_, j) => j !== k) })} aria-label="Remove">×</button>
             </div>
           ))}
-          <button type="button" className="w-fit text-[12px] text-agri" onClick={() => update({ irrigationLog: [...inputs.irrigationLog, { date: new Date().toISOString().slice(0, 10), netMm: 30 }] })}>+ Add a watering</button>
+          <button type="button" className="w-fit text-[12px] text-agri" onClick={() => update({ irrigationLog: [...inputs.irrigationLog, { date: bishkekDate(new Date()), netMm: 30 }] })}>+ Add a watering</button>
           <span className="text-[11.5px] text-muted">Planned watering to compare (future date)</span>
           <div className="flex items-center gap-2 text-[12px]">
             <input type="date" value={inputs.candidate?.date ?? ""} onChange={(e) => update({ candidate: e.target.value ? { date: e.target.value, netMm: inputs.candidate?.netMm ?? 30 } : null })} className="border border-line bg-transparent px-2 py-1" />
@@ -275,10 +316,10 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
   );
 }
 
-function Results({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs }) {
+function Results({ r, inputs, partial }: { r: AnalysisResult; inputs: AnalysisInputs; partial?: boolean }) {
   return (
-    <div className="grid gap-3">
-      <p className="text-[11px] text-faint">Analysed {new Date(r.createdAt).toLocaleString("en-GB")} · stored on this device</p>
+    <div className="grid gap-3" aria-busy={partial || undefined}>
+      <p className="text-[11px] text-faint">{partial ? "Partial results, still working" : `Analysed ${new Date(r.createdAt).toLocaleString("en-GB")}`}</p>
       <SatelliteBlock r={r} />
       <HistoryBlock r={r} />
       <WeatherBlock r={r} />
@@ -397,32 +438,54 @@ function SoilBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs })
   );
 }
 
-const BRANCH_LABEL: Record<string, string> = { no_additional_irrigation: "No more water", refill_at_raw: "Refill when stress starts", your_plan: "Your planned watering", refill_on_rotation_days: "Refill on rotation days" };
-const BRANCH_COLOR: Record<string, string> = { no_additional_irrigation: "#e07a5f", refill_at_raw: "#a3c98b", your_plan: "#7fb3d5", refill_on_rotation_days: "#c8d48a" };
+const BRANCH_LABEL: Record<string, string> = {
+  no_additional_irrigation: "No more water",
+  refill_at_raw: "Refill when stress starts",
+  refill_at_raw_rain_aware: "Refill when stress starts, counting forecast rain",
+  your_plan: "Your planned watering",
+  refill_on_rotation_days: "Refill on rotation days",
+};
+const BRANCH_COLOR: Record<string, string> = { no_additional_irrigation: "#e07a5f", refill_at_raw: "#a3c98b", refill_at_raw_rain_aware: "#6fb38a", your_plan: "#7fb3d5", refill_on_rotation_days: "#c8d48a" };
+const BALANCE_TITLE = "Root-zone water, today and the next 7 days";
 
 function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs }) {
   const s = r.balance;
-  if (s.status !== "ok") return <Block title="Root-zone water, next 7 days" kind="estimate"><SectionError s={s} /></Block>;
+  if (s.status !== "ok") return <Block title={BALANCE_TITLE} kind="estimate"><SectionError s={s} /></Block>;
   const b = s.data;
-  if (b.status !== "ok" || !b.initialStates) return <Block title="Root-zone water, next 7 days" kind="estimate"><p className="text-[12.5px]">{b.reason}</p></Block>;
+  if (b.status === "out_of_season" || !b.initialStates) return <Block title={BALANCE_TITLE} kind="estimate"><p className="text-[12.5px]">{b.reason}</p></Block>;
   const states = b.initialStates;
-  const keyState = states.recorded ?? states.intermediate;
+  const keyState = states.recorded ?? states.intermediate ?? Object.values(states)[0];
+  const today = b.window?.today ?? (r.weather.status === "ok" ? r.weather.data.today : undefined);
+  const q = b.quality;
+  if (b.status === "incomplete_history" || !keyState?.branches?.no_additional_irrigation) {
+    return (
+      <Block title={BALANCE_TITLE} kind="estimate">
+        {describeBalance(b).map((t, k) => <p key={k} role={k === 0 ? "status" : undefined} className={`text-[12.5px] ${k === 0 ? "text-warn" : ""}`}>{t}</p>)}
+        {q && q.missingHistoryDates.length > 0 && <p className="text-[11px] text-faint">Missing days: {q.missingHistoryDates.slice(0, 10).join(", ")}{q.missingHistoryCount > 10 ? ` and ${q.missingHistoryCount - 10} more` : ""}.</p>}
+      </Block>
+    );
+  }
   const xs = [...keyState.replay.map((x) => x.date), ...keyState.branches.no_additional_irrigation.rows.map((x) => x.date)];
-  const today = r.weather.status === "ok" ? r.weather.data.today : undefined;
   const lines = states.recorded
     ? Object.entries(states.recorded.branches).map(([k, br]) => ({ label: BRANCH_LABEL[k] ?? k, color: BRANCH_COLOR[k] ?? "#aaa", dashed: k !== "no_additional_irrigation", points: [...states.recorded.replay, ...br.rows].map((x) => ({ x: x.date, y: x.d_end })) }))
-    : Object.entries(states).map(([k, st]) => ({ label: `start ${k}`, color: k === "wet" ? "#7fb3d5" : k === "dry" ? "#e07a5f" : "#c8d48a", points: [...st.replay, ...st.branches.no_additional_irrigation.rows].map((x) => ({ x: x.date, y: x.d_end })) }));
+    : Object.entries(states).map(([k, st]) => ({ label: `start ${k}`, color: k === "wet" ? "#7fb3d5" : k === "dry" ? "#e07a5f" : "#c8d48a", points: [...st.replay, ...(st.branches.no_additional_irrigation?.rows ?? [])].map((x) => ({ x: x.date, y: x.d_end })) }));
   const raw = [...keyState.replay, ...keyState.branches.no_additional_irrigation.rows].map((x) => ({ x: x.date, y: x.raw }));
+  const withheld = !b.singlePrescriptionAllowed;
+  const sens = b.sensitivity;
   return (
-    <Block title="Root-zone water, next 7 days" kind="estimate"
-      source={<>FAO-56 single crop coefficient model (ETa ≈ Ks·Kc·ET₀), {b.crop?.label}, Kc mid {fmt(b.crop?.kcMid)} ({b.crop?.sources.join(", ")}; global values, provisional for Kyrgyzstan). Rain and irrigation count early in the day; snow is not counted as water. Runoff {inputs.runoffFraction * 100}% and capillary rise 0 assumed.</>}>
-      {describeBalance(b).map((t, k) => <p key={k} className="text-[12.5px]">{t}</p>)}
+    <Block title={BALANCE_TITLE} kind="estimate"
+      source={<>FAO-56 single crop coefficient model (ETa ≈ Ks·Kc·ET₀), {b.crop?.label}, Kc mid {fmt(b.crop?.kcMid)} ({b.crop?.sources.join(", ")}; global values, provisional for Kyrgyzstan). Days are Bishkek local days; today&apos;s soil water is the start of today, and today itself is a projected (partial) day. Rain and irrigation count early in the day; snow is not counted as water. Runoff {inputs.runoffFraction * 100}% and capillary rise 0 assumed. Refill rows are benchmark rules, not recommendations.</>}>
+      {describeBalance(b).map((t, k) => <p key={k} className={`text-[12.5px] ${b.status === "partial_projection" && k === 0 ? "text-warn" : ""}`} role={b.status === "partial_projection" && k === 0 ? "status" : undefined}>{t}</p>)}
       <LineChart xs={xs} lines={lines} threshold={raw} thresholdLabel="Stress starts (RAW)" todayX={today} yLabel="Root-zone depletion, mm below field capacity (higher = drier)" />
-      {states.recorded ? <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} /> : <p className="text-[12px] text-faint">No irrigation amount is suggested while today&apos;s soil water is unknown. Measure soil moisture or enter the date of the last full watering to get one.</p>}
-      {b.sensitivity && (
+      {states.recorded
+        ? <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} />
+        : <p className="text-[12px] text-faint">No irrigation amount is suggested while today&apos;s soil water is unknown. Measure soil moisture or enter the date of the last full watering to get one.</p>}
+      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{b.quality?.reasons?.includes("soil_capacity_implausible") ? "Amounts above are for comparison only: the soil values look wrong (almost no plant-available water), so DALA does not suggest a single amount." : b.quality?.reasons?.includes("scheduled_events_not_simulated") && b.status === "ok" ? "Amounts above are for comparison only: some planned watering falls outside the modelled days (see above), so DALA does not suggest a single amount." : "Amounts above are for comparison only: the weather record or forecast is incomplete, so DALA does not suggest a single amount."}</p>}
+      {sens && sens.status !== "unavailable" && sens.ranked.length > 0 && (
         <div className="grid gap-1">
           <Label>What would improve this estimate most</Label>
-          <ol className="list-decimal pl-5 text-[12px] text-muted">{b.sensitivity.slice(0, 3).map((x) => <li key={x.input}>{x.measurement} <span className="text-faint">({x.input})</span></li>)}</ol>
+          <ol className="list-decimal pl-5 text-[12px] text-muted">{sens.ranked.slice(0, 3).map((x) => <li key={x.input}>{x.measurement} <span className="text-faint">({x.input})</span></li>)}</ol>
+          {sens.skipped.length > 0 && <p className="text-[10.5px] text-faint">Not tested for this field: {sens.skipped.map((x) => `${x.input} ${x.side} (${reasonText(x.reason)})`).join("; ")}.</p>}
         </div>
       )}
     </Block>
@@ -430,21 +493,44 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
 }
 
 function BranchTable({ branches, rainFed }: { branches: Record<string, Branch>; rainFed: boolean }) {
+  const rainFail = branches.refill_at_raw_rain_aware?.ifForecastRainFails;
+  const base = branches.no_additional_irrigation;
+  const applied = base?.totals.recordedToday;
+  const excluded = Object.entries(branches).flatMap(([k, br]) => describeExcluded(BRANCH_LABEL[k] ?? k, br));
+  const cap = base?.dailyCapacityNetMm;
+  const vol = (a?: { volumeM3: number | null }) => (a?.volumeM3 == null ? "—" : `${a.volumeM3.toFixed(0)} m³`);
   return (
-    <table className="w-full text-[12px]">
-      <thead><tr className="text-left text-faint"><th>Scenario</th><th>Shortage from</th><th>Net water</th>{!rainFed && <><th>Gross</th><th>Volume</th><th>Hours</th></>}<th>Stress days</th></tr></thead>
-      <tbody>
-        {Object.entries(branches).map(([k, br]) => (
-          <tr key={k} className="border-t border-line">
-            <td>{BRANCH_LABEL[k] ?? k}</td>
-            <td>{br.firstRawCrossing ?? "none in window"}</td>
-            <td>{br.totals.netIrrigationMm.toFixed(0)} mm{Object.keys(br.events).length ? ` (${Object.entries(br.events).map(([d, v]) => `${d.slice(5)}: ${v.toFixed(0)}`).join(", ")})` : ""}</td>
-            {!rainFed && <><td>{br.totals.grossIrrigationMm == null ? "efficiency unknown" : `${br.totals.grossIrrigationMm.toFixed(0)} mm`}</td><td>{br.totals.grossVolumeM3 == null ? "—" : `${br.totals.grossVolumeM3.toFixed(0)} m³`}</td><td>{br.totals.pumpHours == null ? "—" : br.totals.pumpHours.toFixed(1)}</td></>}
-            <td>{br.totals.stressDays}</td>
-          </tr>
-        ))}
-      </tbody>
-      <caption className="caption-bottom pt-1 text-left text-[10.5px] text-faint">Volumes are what the field would need, not what the canal can deliver. Gross = net ÷ efficiency; volume = gross mm × area ha × 10.</caption>
-    </table>
+    <>
+      {applied && applied.netMm > 0 && (
+        <p className="text-[12px] text-muted" data-testid="applied-today">
+          Already applied today: {applied.netMm.toFixed(1)} mm net{applied.volumeM3 != null ? ` (${applied.volumeM3.toFixed(0)} m³ gross)` : ""}. It is already in the soil-water figures and is not counted again below.
+        </p>
+      )}
+      <table className="w-full text-[12px]">
+        <thead><tr className="text-left text-muted"><th>Scenario</th><th>Shortage from</th><th>Net to add</th>{!rainFed && <><th>Gross to add</th><th>Volume to add</th><th>Pump hours to add</th><th>Deliverable</th></>}<th>Stress days</th></tr></thead>
+        <tbody>
+          {Object.entries(branches).map(([k, br]) => {
+            const add = br.totals.additional;
+            const addNet = add?.netMm ?? br.totals.additionalNetMm ?? 0;
+            return (
+              <tr key={k} className="border-t border-line">
+                <td>{BRANCH_LABEL[k] ?? k}{br.comparisonComplete === false && (br.excludedEvents?.length ?? 0) > 0 ? " (incomplete)" : ""}</td>
+                <td>{br.firstRawCrossing ?? "none in window"}</td>
+                <td>{addNet.toFixed(1)} mm{Object.keys(br.events).length ? ` (${Object.entries(br.events).map(([d, v]) => `${d.slice(5)}: ${v.toFixed(1)}`).join(", ")})` : ""}</td>
+                {!rainFed && <><td>{add?.grossMm == null ? "efficiency unknown" : `${add.grossMm.toFixed(1)} mm`}</td><td>{vol(add)}</td><td>{add?.pumpHours == null ? "—" : add.pumpHours.toFixed(1)}</td>
+                  <td className={br.deliveryFeasible === false ? "text-warn" : undefined}>{k === "no_additional_irrigation" ? "—" : describeDelivery(br)}</td></>}
+                <td>{br.totals.stressDays}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <caption className="caption-bottom pt-1 text-left text-[10.5px] text-muted">
+          &quot;To add&quot; is water beyond what is already recorded. Volumes are what the field would need, not what the canal can deliver. Gross = net ÷ efficiency; volume = gross mm × area ha × 10.
+          {" "}&quot;Deliverable&quot; checks the per-watering cap, rotation days and, when the flow is known, at most 24 pump hours on each calendar day{cap != null ? ` (${floor1(cap).toFixed(1)} mm net a day at the stated flow)` : ""}, counting water already applied that day as the same supply. Hours over several days can add up to more than 24.
+          {rainFail ? ` If the forecast rain does not come, the rain-aware plan gives ${rainFail.stressDays} stress day(s) and ends at ${rainFail.endDepletionMm == null ? "—" : rainFail.endDepletionMm.toFixed(0)} mm depletion.` : ""}
+        </caption>
+      </table>
+      {excluded.map((t, i) => <p key={i} className="text-[12px] text-warn" role="status">{t}</p>)}
+    </>
   );
 }

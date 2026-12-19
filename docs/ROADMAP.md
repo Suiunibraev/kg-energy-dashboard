@@ -64,6 +64,7 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Technical dependencies:** candidate public sources such as Open-Meteo weather APIs or ERA5-Land (a "spring water outlook" combining ERA5-Land snow and GloFAS flow was proposed in an earlier site review in December 2026; not started); backend scheduling and caching.
 - **Completion criteria:** every alert cites its source and timestamp; thresholds documented in `docs/MATHEMATICS.md`.
 - **Current status (2026-12-18):** IMPLEMENTED in the release candidate: Open-Meteo weather (60 past + 7 forecast days), own FAO-56 ET₀ (Example 18 reproduced), 30-day rainfall and climatic-water-balance percentiles vs ERA5 1991–(Y−1), SoilGrids soil prior, 7-day root-zone balance with scenarios and irrigation comparison, sensitivity ranking. No alerts or notifications (out of scope). NOT field-validated.
+- **Audit 2 (2026-12-18, draft PR):** reviewer fixes, time convention v2, experimental constrained scheduler (off). See REVIEW_HANDOFF Entry 3.
 - **Remaining work:** winter wheat and GDD staging; forecast ensembles; the spring water outlook; a field pilot (docs/reports/fieldanalysis/VALIDATION.md §8).
 - **Recommended next steps:** run the pilot protocol on 3–5 fields before showing irrigation numbers to farmers as advice.
 

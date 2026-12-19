@@ -297,5 +297,29 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-11 · Low · Single crop coefficient only
 - **Description:** no dual Kc (no separate soil evaporation), linear root growth, runoff and capillary rise default to 0. Early-season water use after rain is therefore approximate. **Status:** Deferred.
 
+### FA-13 · Low · Example 38 gap explained (added and closed in audit 2)
+- **Description:** the engine differed from the printed FAO-56 Example 38 column by up to 0.75 mm (day 10). Cause: the table's day-10 irrigation is a full refill of the unrounded 27.46 mm depletion, printed as 27. With that, all days are within 0.505 mm (display rounding). **Status:** Resolved; check `ex38_day10_full_refill_explains_largest_gap` in `run_audit.py`.
+
+### FA-14 · Low · Water-balance response is about 130 KB
+- **Description:** replay rows for three scenarios over the season dominate the body; slow on 2G/3G. Proposed: send replay only for the last 14 days unless asked. **Status:** Open.
+
+### FA-15 · Medium · Constrained scheduler trusts forecast rain
+- **Description:** the experimental scheduler minimises water using forecast rain; when the rain fails its plan can be worse than greedy refill (4 vs 2 stress days in the wheat case). It is disabled and not in the UI. **Status:** By design until a risk-aware version exists.
+
+### FA-16 · Medium · Live providers not re-verified with the new request
+- **Description:** the frontend now asks for 8 forecast days (today + 7). Fixture and unit tests pass; the live Open-Meteo call was not repeated because the container blocks it. **Status:** Open (check in the owner's browser or after deploy).
+
+### FA-17 · Medium · Implausible soil capacity was accepted silently (found and fixed 2026-12-18)
+- **Description:** the boundary-case matrix found that θFC 0.150 / θWP 0.149 (a likely typing error) gave status "ok", TAW ≈ 1–2 mm and daily refill amounts with no warning. **Fix:** a rooted layer with θFC − θWP < 0.02 m³/m³ adds flag `implausibly_low_water_holding_capacity`, reason `soil_capacity_implausible`, and withholds the single amount; the panel explains it. **Status:** Resolved (pending review). Threshold is a judgement (below FAO-56 Table 19 sand 0.05–0.11 with room for stony layers); see MATHEMATICS §15.8.
+
+### FA-18 · High · Daily pump limit ignored water already applied that day (found 2026-12-19, fixed)
+- **Description:** the 24-hour check looked at each planned event alone, so 25 mm recorded + 25 mm planned on one day at 10 L/s on 2 ha (34.7 h) was shown as deliverable. **Fix:** per calendar date, recorded + additional water; generated schedules and the optimiser use what is left. **Status:** Resolved (pending review). **Assumption:** recorded water used the same supply; if it came from another source the check is conservative.
+
+### FA-19 · Medium · Planned watering outside the modelled days vanished (found 2026-12-19, fixed)
+- **Description:** events after the season end (or after a missing weather day) were dropped silently while a single amount was still offered. **Fix:** `excludedEvents` with reasons, comparison marked incomplete, single amount withheld. **Status:** Resolved (pending review).
+
+### FA-20 · High (deployment) · New page could not read the old backend's water balance (found 2026-12-19, fixed)
+- **Description:** a v2 frontend with the v1 backend on main showed "incomplete result". **Fix:** version checked first, explained as `service_version`; v1 is never rendered; `/status` reports `waterBalanceSchema`; contract test. **Status:** Resolved (pending review). Rollout steps in `docs/DEPLOYMENT.md`.
+
 ### FA-12 · Low · Container cannot reach several providers
 - **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.

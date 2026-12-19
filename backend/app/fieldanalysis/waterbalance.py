@@ -48,38 +48,81 @@ class SoilLayer:
             )
 
 
-def taw_mm(layers: list[SoilLayer], zr_m: float) -> float:
-    """TAW = 1000 sum((theta_FC - theta_WP) h_j) over the rooted part of each layer (eq. 82 generalised)."""
+PROFILE_TOLERANCE_M = 1e-6  # layer boundaries must meet within 1 micrometre
+
+
+def validate_profile(layers: list[SoilLayer]) -> list[SoilLayer]:
+    """Return the layers sorted by depth after checking they form one continuous profile from the
+    surface: first top at 0, each top equal to the previous bottom (no gaps, overlaps or repeats).
+    Ambiguous profiles are rejected rather than guessed (an overlap would count water twice)."""
     if not layers:
         raise InputError("soil_missing", "no soil layers")
+    ordered = sorted(layers, key=lambda x: (x.top_m, x.bottom_m))
+    for layer in ordered:
+        layer.validate()
+    if abs(ordered[0].top_m) > PROFILE_TOLERANCE_M:
+        raise InputError("soil_profile_gap", f"the first soil layer must start at 0 m, not {ordered[0].top_m} m")
+    for a, b in zip(ordered, ordered[1:]):
+        if b.top_m < a.bottom_m - PROFILE_TOLERANCE_M:
+            raise InputError("soil_profile_overlap", f"soil layers {a.top_m}-{a.bottom_m} m and {b.top_m}-{b.bottom_m} m overlap")
+        if b.top_m > a.bottom_m + PROFILE_TOLERANCE_M:
+            raise InputError("soil_profile_gap", f"no soil described between {a.bottom_m} m and {b.top_m} m")
+    return ordered
+
+
+def taw_mm(layers: list[SoilLayer], zr_m: float) -> float:
+    """TAW = 1000 sum((theta_FC - theta_WP) h_j) over the rooted part of each layer (eq. 82 generalised)."""
+    ordered = validate_profile(layers)
     if not (0 < zr_m <= 5.0):
         raise InputError("root_depth", f"root depth {zr_m} m is not plausible")
-    total = 0.0
-    covered = 0.0
-    for layer in sorted(layers, key=lambda x: x.top_m):
-        layer.validate()
-        h = max(0.0, min(layer.bottom_m, zr_m) - layer.top_m)
-        total += (layer.theta_fc - layer.theta_wp) * h
-        covered += h
-    if covered + 1e-9 < zr_m:
-        raise InputError("soil_too_shallow", f"soil layers cover {covered:.2f} m but roots reach {zr_m:.2f} m")
+    if ordered[-1].bottom_m + PROFILE_TOLERANCE_M < zr_m:
+        raise InputError("soil_too_shallow", f"soil layers cover {ordered[-1].bottom_m:.2f} m but roots reach {zr_m:.2f} m")
+    total = capacity_between(ordered, 0.0, zr_m)
     if total <= 0:
         raise InputError("zero_capacity", "total available water is zero")
+    return total
+
+
+def capacity_between(layers: list[SoilLayer], z0: float, z1: float) -> float:
+    """1000 sum((theta_FC - theta_WP) * overlap) for the slice z0..z1 m, layer by layer (mm)."""
+    total = 0.0
+    for layer in layers:
+        h = max(0.0, min(layer.bottom_m, z1) - max(layer.top_m, z0))
+        total += (layer.theta_fc - layer.theta_wp) * h
     return 1000.0 * total
 
 
-def depletion_from_theta(layers: list[SoilLayer], zr_m: float, theta_measured: list[float]) -> float:
+THETA_MAX_PLAUSIBLE = 0.65  # m3/m3; above this a reading is almost certainly a unit or sensor error
+
+
+def depletion_from_theta(layers: list[SoilLayer], zr_m: float, theta_measured: list[float]) -> tuple[float, list[str]]:
     """Initial depletion from measured volumetric water content per layer, same geometry as TAW:
-    D = 1000 sum((theta_FC - theta) h_j), floored at 0 (wetter than FC drains)."""
+    D = 1000 sum((theta_FC - theta) h_j). Readings are paired with layers *before* sorting, so the
+    order in which layers are listed cannot change the result. A reading below the wilting point is
+    outside the model (TAW assumes theta >= theta_WP) and is rejected; a reading above field
+    capacity is allowed (that water drains) and D is floored at 0 with a flag."""
     if len(theta_measured) != len(layers):
         raise InputError("theta_layers", "one measured theta per soil layer is required")
+    pairs = sorted(zip(layers, theta_measured), key=lambda p: (p[0].top_m, p[0].bottom_m))
+    validate_profile([p[0] for p in pairs])
+    flags: list[str] = []
     d = 0.0
-    for layer, th in zip(sorted(layers, key=lambda x: x.top_m), theta_measured):
-        if not 0 <= th <= 1:
+    for layer, th in pairs:
+        if th is None or not math.isfinite(th) or not 0 <= th <= 1:
             raise InputError("theta_units", "measured theta must be m3/m3 (0..1); convert percent first")
         h = max(0.0, min(layer.bottom_m, zr_m) - layer.top_m)
+        if h <= 0:
+            continue
+        if th < layer.theta_wp - 1e-9:
+            raise InputError("theta_below_wilting_point", f"measured theta {th} is below the wilting point {layer.theta_wp} of layer {layer.top_m}-{layer.bottom_m} m; check the reading or the soil values")
+        if th > THETA_MAX_PLAUSIBLE:
+            raise InputError("theta_implausible", f"measured theta {th} m3/m3 is above {THETA_MAX_PLAUSIBLE}; check units")
+        if th > layer.theta_fc:
+            flags.append("theta_above_field_capacity")
         d += (layer.theta_fc - th) * h
-    return max(0.0, 1000.0 * d)
+    if d < 0:
+        flags.append("initial_depletion_floored_at_zero")
+    return max(0.0, 1000.0 * d), flags
 
 
 def raw_mm(p: float, taw: float) -> float:
@@ -157,18 +200,11 @@ class BalanceParams:
             raise InputError("subsoil", "subsoil depletion fraction must be in [0, 1]")
 
 
-def theta_fc_at(layers: list[SoilLayer], depth_m: float) -> tuple[float, float]:
-    for layer in layers:
-        if layer.top_m <= depth_m < layer.bottom_m or math.isclose(depth_m, layer.bottom_m):
-            return layer.theta_fc, layer.theta_wp
-    last = max(layers, key=lambda x: x.bottom_m)
-    return last.theta_fc, last.theta_wp
-
-
 def simulate(days: list[DayInput], params: BalanceParams, d_initial: float, zr_initial: float | None = None) -> list[DayResult]:
     """Run the daily balance. An unknown day (et0 or rain None) stops the run: later states would
     be unknown, so they are not invented. Callers decide whether to fill with scenarios."""
     params.validate()
+    ordered = validate_profile(params.layers)
     if d_initial < 0:
         raise InputError("initial_depletion", "initial depletion must be >= 0")
     out: list[DayResult] = []
@@ -181,20 +217,25 @@ def simulate(days: list[DayInput], params: BalanceParams, d_initial: float, zr_i
         seen.add(day.date)
         if day.et0 is None or day.rain is None or not math.isfinite(day.kc) or not math.isfinite(day.zr_m):
             break
-        if day.et0 < 0 or day.rain < 0 or day.irrigation_net < 0 or day.snow_we < 0:
+        vals = (day.et0, day.rain, day.irrigation_net, day.snow_we)
+        if any(not math.isfinite(v) for v in vals):
+            raise InputError("non_finite_input", f"non-finite input on {day.date}")
+        if any(v < 0 for v in vals):
             raise InputError("negative_flux", f"negative input on {day.date}")
         flags: list[str] = []
         d_start = d
         taw = taw_mm(params.layers, day.zr_m)
-        # 1. root growth: newly rooted soil brings its own water (subsoil at FC -> no change in D)
+        # 1. root growth: newly rooted soil brings its own water. Integrated layer by layer over the
+        #    newly rooted slice (a slice can span a layer boundary).
+        if d > taw_mm(ordered, zr_prev) + MASS_BALANCE_TOLERANCE_MM:
+            raise InputError("initial_depletion" if not out else "depletion_exceeds_taw",
+                             f"depletion {d:.3f} mm exceeds TAW at the start of {day.date}")
         growth = 0.0
-        if day.zr_m > zr_prev:
-            fc, wp = theta_fc_at(params.layers, zr_prev)
-            growth = 1000.0 * (fc - wp) * params.subsoil_depletion_fraction * (day.zr_m - zr_prev)
-        elif day.zr_m < zr_prev:
-            flags.append("root_depth_decreased")
+        if day.zr_m > zr_prev + 1e-12:
+            growth = capacity_between(ordered, zr_prev, day.zr_m) * params.subsoil_depletion_fraction
+        elif day.zr_m < zr_prev - 1e-12:
+            raise InputError("root_depth_decreased", f"root depth decreases on {day.date}; the model needs non-decreasing roots")
         d = d + growth
-        d = min(d, taw)  # cannot be drier than wilting point over the new depth
         # 2. inputs early in the day, then drainage of any excess
         runoff = day.rain * params.runoff_fraction
         inflow = (day.rain - runoff) + day.irrigation_net + params.capillary_rise_mm
@@ -289,3 +330,14 @@ def irrigation_amount(net_mm: float, area_ha: float, efficiency: float | None, f
     else:
         notes.append("flow_unknown_no_duration")
     return IrrigationAmount(net_mm, gross, volume, hours, notes)
+
+
+def daily_net_capacity_mm(area_ha: float, efficiency: float | None, flow_l_s: float | None, hours: float = 24.0) -> float | None:
+    """Largest net depth (mm) one supply at ``flow_l_s`` can put on ``area_ha`` in ``hours`` on one calendar day.
+
+    net = hours x 3.6 m3/h per L/s x flow x efficiency / (area ha x 10 m3 per mm-ha). None when flow or
+    efficiency is unknown. Example: 10 L/s, efficiency 0.8, 2 ha, 24 h -> 24 x 36 x 0.8 / 20 = 34.56 mm."""
+    if not flow_l_s or not efficiency or area_ha <= 0:
+        return None
+    return hours * 3.6 * flow_l_s * efficiency / (area_ha * 10.0)
+

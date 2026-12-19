@@ -1,0 +1,29 @@
+{
+ "base": "http://127.0.0.1:8000/api/v1/fields/analysis",
+ "note": "fixture providers, local machine; cold = first request after start is not separately isolated here",
+ "water_balance_sensitivity_on": {
+  "n": 30,
+  "p50_ms": 46.690732500110244,
+  "p95_ms": 52.05297499992412,
+  "max_ms": 54.38183299997945,
+  "bytes": 131740
+ },
+ "water_balance_sensitivity_off": {
+  "n": 30,
+  "p50_ms": 9.054229000071246,
+  "p95_ms": 12.260563999916485,
+  "max_ms": 14.511854999909701,
+  "bytes": 129634
+ },
+ "weather": {
+  "n": 30,
+  "p50_ms": 2.7391579999402893,
+  "p95_ms": 3.9692489999652025,
+  "max_ms": 6.82822099997793,
+  "bytes": 24451
+ },
+ "status_idle_p50_ms": 0.9343149999949674,
+ "status_during_8_parallel_balances_p50_ms": 115.85564899996825,
+ "status_during_8_parallel_balances_max_ms": 261.7374120000022,
+ "status_samples_during_load": 3
+}

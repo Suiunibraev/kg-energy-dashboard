@@ -5,6 +5,231 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 13 (PR #12) — 2026-12-19, deployment compatibility: v2 page with the v1 backend
+
+| | |
+| --- | --- |
+| Branch | `claude/fa-audit-fixes-1797608817` (PR #12), base `main` `aec9887` |
+| Reported by | independent reviewer: the new frontend rejects `dala.waterbalance.v1` with `invalid_response` |
+| Commit | `2dd0ca4` fix, this docs commit |
+| Merged / deployed | **No.** |
+
+Reproduced: main's backend (`aec9887`, fixture providers, port 8001) called by this branch's `runAnalysis`:
+observations, history, weather and soil `ok`; balance `error invalid_response` ("incomplete water balance
+result"). Cause: v1 bodies have no `quality` block, which `checkBalance` requires.
+
+Decision (D-FA-14): do not render v1. It lacks the per-day pump limit and excluded-event report fixed in this
+PR, so showing it would bring the morning-review findings back. Instead:
+
+- `checkBalance` checks `schema` first; anything but `dala.waterbalance.v2` → `service_version` with a plain
+  explanation ("different version … try again later") plus the received and expected versions.
+- `freshResult` never re-shows a stored balance of another version (stored v1 results were already
+  invalidated by `ANALYSIS_MODEL_VERSION` 0.1.0 → 0.2.0).
+- `/api/v1/fields/analysis/status` adds `waterBalanceSchema` so a rollout can be checked with one `curl`.
+- Contract test: frontend `BALANCE_SCHEMA` and `WaterBalanceResponse.schema` equal backend `PLAN_SCHEMA`.
+
+Verified (Chromium, fixture backends):
+
+| Frontend | Backend | Result |
+| --- | --- | --- |
+| this branch | main v1 | field-analysis e2e 5/6: only check 2 (water balance content) fails, as intended; the section reads "Unavailable: The analysis service is on a different version from this page … (The analysis service answered with dala.waterbalance.v1; this page needs dala.waterbalance.v2.)" |
+| main | this branch v2 | main's field-analysis e2e 6/6 |
+| this branch | this branch | see the final integration entry (PR #16 branch) |
+
+Tests: `frontend/lib/land/analysis/__tests__/audit2.test.ts` "response version" (4; uses a real v1 body from
+main, trimmed, `__tests__/fixtures/waterbalance_v1_main.json`); one older test now sends a v2 body so it still
+tests a malformed v2 shape. `backend/tests/test_schema_contract.py` (3). Backend 248 passed; vitest 224 passed.
+
+Rollout steps: `docs/DEPLOYMENT.md` "Rolling out field analysis v2". Remaining risk: the Render build of
+the new dependencies is unverified (FA-06); a stored result with the version error stays until the user
+runs the analysis again.
+
+## Entry 8 (PR #12) — 2026-12-19, morning review findings 1 and 2, plus the rounding review
+
+| | |
+| --- | --- |
+| Branch | `claude/fa-audit-fixes-1797608817` (PR #12), base `main` at `aec9887` |
+| Reviewed head | `520090b` |
+| Commits | `7bc930a` daily limit + excluded events, `65bd555` round remaining capacity down, this docs commit |
+| Merged / deployed | **No.** |
+| Report | `docs/reports/morning-review-2026-12-19/PR12.md` |
+
+**Finding 1 — daily pumping limit.** Reproduced on `520090b` with the reviewer's request
+(`control(area_ha=2, efficiency=0.8, flow_l_s=10, irrigation_log={"2025-07-20": 25}, schedules={"your_plan": {"2025-07-20": 25}})`):
+`your_plan` 50 mm net, 1,250 m³, 34.7222 h, `deliveryFeasible` true, no issues. Cause: `_delivery` checked the
+additional event alone. Fix: the pump check is per calendar date on recorded + additional water (assumption
+`recorded_water_same_supply` is reported); per-event caps stay per event; refill rules and the experimental
+optimiser use what is left of the day; the brute-force check no longer calls `day_cap` (its own grid, then an
+hours sum through `irrigation_amount`). Totals now carry `additional`, `recordedToday` and `total` amounts; the
+table's volume and hours are "to add" only. After: `deliveryFeasible` false, issue
+`pump_hours_exceed_one_day` with 34.72 h and 9.56 mm remaining; 9.55 and 9.56 mm fit, 9.57 and 25 mm do not;
+the baseline shows 0 m³ to add while 625 m³ were applied.
+
+**Finding 2 — water scheduled after the season.** Reproduced: season end 22 Jul, event 26 Jul, empty
+`your_plan`, `singlePrescriptionAllowed` true. Fix: every submitted event that is not simulated is returned
+in `excludedEvents` with `after_season_end` (with the season end) or `no_weather_for_date`; the branch has
+`comparisonComplete: false`; the quality reason `scheduled_events_not_simulated` withholds the single amount;
+the panel lists each excluded event. Nothing is simulated past the season.
+
+**Rounding review.** The remaining capacity (9.56 mm) was displayed as 9.6 mm; entering 9.6 would fail. Shown
+capacities now round down to 0.1 mm.
+
+Tests: `backend/tests/test_fa_review3.py` (59; 32 failed on `520090b`), vitest
+`lib/land/analysis/__tests__/review3.test.ts`. Unchanged after the fix: the 21 reviewer cases
+(identical to `reviewer_cases_after.json`), math audit (15/15), strategy comparison (all values identical; only
+timings differ), boundary matrix (0 invariant failures). The uncertainty run sets no flow, so it is unaffected.
+
+---
+
+## Entry 3c — 2026-12-18, boundary-case matrix
+
+`scripts/fieldanalysis/audit/boundary_matrix.py` sends 343 water-balance requests through the API (no
+network): an all-pairs design over 8 factors (3 crops × 6 season points × 3 calendars incl. 29 Feb 2028 and
+the 2026→2027 year end × 4 soils × 5 initial states × 6 weather patterns × 4 water-access set-ups × 3 climates;
+41 cases cover all 500 level pairs), 300 seeded random cases and 2 single-fault cases (unsupported crops).
+Invariants: never 5xx; 0 ≤ D ≤ TAW; 0 ≤ Ks ≤ 1; ETa ≤ ETc; residual < 1e-6 mm; consecutive dates; single
+prescription only when status is ok; no recommendation when history or projection is incomplete.
+
+**Finding (FA-17, fixed here):** an implausible profile (θFC 0.150, θWP 0.149) was accepted with status ok
+and daily refill amounts. Now flagged and the single amount is withheld (invariant I6). Before the fix the
+matrix reports I6 failures; after it, 0 invariant failures. Outcomes: ok 74, out_of_season 82,
+incomplete_history 18, partial_projection 19, 422 refusals 150 (initial date before planting 73, initial
+depletion above TAW 75, unsupported crop 2). Output: `docs/reports/fieldanalysis/audit2/boundary_matrix.json`.
+Tests: `test_implausible_soil_capacity_is_flagged_and_withholds_the_single_amount`, vitest
+`implausible soil capacity is explained`. Backend 186 passed, vitest 214 passed, field-analysis e2e 6/6.
+
+Not covered by the matrix: satellite statistics, live providers, regions other than through climate inputs
+(the balance takes weather as input; region only matters through it).
+
+---
+
+## Entry 3b — 2026-12-18, mutation check (later the same night)
+
+27 deliberate one-line bugs across field analysis, pilot capture, evaluation and the frontend were applied one
+at a time in a disposable worktree with all five draft PRs merged locally. 18 of the first 24 were caught.
+Of the 6 survivors, 2 were equivalent mutants (no behaviour change) and 4 were real test gaps (percentile ties,
+Theil–Sen with an outlier, the five-season history request, and the evaluation bias sign in PR #16). Replacing
+one equivalent mutant with a non-equivalent one exposed a fifth gap (cloud-buffer classes). New tests: `backend/tests/test_fa_mutation_gaps.py` (13), one vitest in `audit2.test.ts`.
+Every non-equivalent mutation tried is now detected. Report: `docs/reports/fieldanalysis/audit2/MUTATION.md`.
+
+---
+
+## Entry 3 — 2026-12-18, audit 2 fixes (milestone 1 of the eight-hour assignment)
+
+| | |
+| --- | --- |
+| Branch | `claude/fa-audit-fixes-1797608817` |
+| Base | `main` at `aec9887` (PR #11 merge). No dependency on other open work. |
+| Commits | `1c01495` planner/soil/sensitivity, `5058198` frontend, this commit (scheduler, audit, docs) |
+| Merged / deployed | **No.** Needs the owner's authorization. |
+| Evidence | `docs/reports/fieldanalysis/audit2/` (README.md + JSON outputs) |
+
+### 1. What changed
+
+- **Time convention v2** (D-FA-09): local Bishkek days; the current depletion is the state at the
+  start of today; today is the first, partial, projected day; the projection is today + 7 future
+  days (8 rows). The initial observation describes the start of its date and must not be after today.
+  Rows before the start are discarded. Kc climate adjustment uses a trailing mean (≤ 30 days) from the
+  start to each day, so future wind or humidity can no longer change past states.
+- **Completeness is a status, not a footnote**: `incomplete_history` (no current state, no branches,
+  last reliable date given), `partial_projection` (branches up to the first gap, coverage reported,
+  single amount withheld), `ok`. `quality` lists missing dates.
+- **Validation instead of silent repair**: soil profile must be continuous from 0 with no overlap,
+  gap or repeat (1e-6 m); theta below WP or > 0.65 refused; theta readings paired and sorted with
+  their layers; initial depletion must be within 0..TAW at its date; root depth may not decrease;
+  schedules must be inside today..horizon, finite, ≤ 300 mm and not use reserved names; recorded
+  irrigation may not be in the future; rain-fed fields cannot carry irrigation.
+- **Delivery feasibility** reported separately from stress feasibility (per-event cap, rotation days,
+  ≤ 24 pump hours per day).
+- **Rain-aware refill benchmark** next to the original greedy rule, with "if forecast rain fails".
+- **Sensitivity** can no longer break a valid base result; variants that are impossible for their own
+  soil are skipped with reasons; output is `{status, ranked, skipped, parameterization}`.
+- **Root growth across a layer boundary** integrates each layer's slice (40 mm, not 30).
+- **API**: blocking work runs in the thread pool (`run_in_threadpool`).
+- **Frontend**: > 500 ha refused (no clamp); 2 m wind passed; plan and log dropped for rain-fed;
+  hash includes land class and irrigation; same-date waterings summed, contradictory rain refused;
+  Bishkek dates, strict ISO parsing, window ≤ 120 days, history window inside the chosen window;
+  zero requests after cancel; satellite and water chains in parallel; malformed bodies become section
+  errors; partial results shown as sections arrive; storage read/write/remove failures explained;
+  a clear during an in-flight write removes the late record.
+- **Experimental constrained scheduler** (off by default, server flag + request flag), exact on its
+  grid, brute-force verified. Not shown in the UI.
+- **Independent oracle**, 10k Monte Carlo, strategy comparison and local performance measurement.
+
+### 2. Requirement → code → test → evidence
+
+| Reviewer case | Code | Test | Evidence |
+| --- | --- | --- | --- |
+| A: null rain / missing day / null ET0 in forecast | `planner.plan` history + projection loops | `test_fa_audit2.py::test_history_gap_withholds_current_state`, `test_projection_gap_at_every_position` | `reviewer_cases_after.json` missing_jul19, null_rain_jul19, null_et0_jul23 |
+| A: future wind / humidity rewrite past | `planner._climate_means` (trailing) | `test_future_weather_cannot_rewrite_current_state`, `test_adding_future_rows_never_changes_history` | future_wind/humidity: changed false |
+| A: future initial date; old initialisation | `plan` validation, history completeness | `test_future_initial_date_rejected_and_today_allowed`, `test_old_observation_without_weather_is_incomplete_not_silent` | future_init_date rejected; old_init_small incomplete_history |
+| A: rotation events empty | `_refill_rule` events + reconciliation assert | `test_rotation_branch_events_reconcile_with_rows` | rotation_events sum = applied |
+| A: reserved schedule name; rain-fed with schedule | `plan` validation | `test_reserved_names_rejected`, `test_rain_fed_contradictions_rejected` | rejected |
+| 1 Sensitivity breaks base result | `planner.sensitivity`, API try/except | `test_sensitivity_never_breaks_and_respects_variant_capacity`, `test_api_sensitivity_on_and_off_keeps_base` | sensitivity_breaks_base: base kept |
+| 2 Layer overlap / gap / repeat | `waterbalance.validate_profile` | `test_layer_overlap_gap_and_duplicate_rejected` | layer_overlap rejected |
+| 3 Layer order with theta | `depletion_from_theta` pairs + sorts | `test_theta_pairs_follow_their_layers` | 152.5 both orders |
+| 4 Root growth across a boundary | `capacity_between` in `simulate` | `test_root_growth_across_layer_boundary` | 40.0 mm |
+| 5 Theta below WP; root decrease | `depletion_from_theta`, `simulate` | `test_theta_below_wilting_point_rejected_not_clipped`, `test_root_decrease_and_too_small_max_rejected` | rejected |
+| 6 Old initialisation | history completeness | `test_old_observation_without_weather_is_incomplete_not_silent` | incomplete_history |
+| 7 Contradictory schedules and caps; 1736 h | schedule validation, `_delivery` | `test_schedule_domain_amounts_and_delivery_limits` | event_outside rejected; hours 1736.1 |
+| 8 Refill + rain same day | `_refill_rule(rain_aware=True)` | `test_refill_benchmark_and_rain_aware_variant` | 147.33 → 107.33 mm, same end state, no drainage |
+| 9 Lost applications | `payload.sumByDate`, `rainByDate` | `audit2.test.ts` lost applications | vitest |
+| 10 600 ha; u2; rain-fed candidate; hash | `payload.waterBalanceRequest`, `inputsHash` | `audit2.test.ts` area, wind, stale settings | vitest |
+| 11 Calendar (Jan 10 2027, year-long window, Feb 29, 01:30 Bishkek, 7 future days) | `run.ts` date helpers, `FORECAST_DAYS = 8` | `audit2.test.ts` calendar and horizon | vitest; e2e forecastDays = 8 |
+| 12 Cancellation, soil `{}`, IndexedDB failures | `run.ts` halt/sec/check*, `AnalysisPanel` storage handling | `audit2.test.ts` cancellation; e2e 6/6 | vitest, e2e |
+| Five-season trend reachable | `HISTORY_YEARS_BACK = 5` (+ current = 6) | `run.ts` constant | — |
+| Async endpoints blocking | `fields._run` thread pool | `perf.py` | `perf.json` |
+
+### 3. Commands and results (this tree)
+
+```
+python -m pytest -q                              # repo root: 201 passed (backend 172 + core 29; the root run includes backend)
+cd backend && python -m pytest -q                # 172 passed
+cd frontend && npx vitest run                    # 212 passed (191 before + 21 audit2)
+cd frontend && npx tsc --noEmit && npx eslint lib features/my-land   # clean
+cd frontend && npm run build                     # ok
+python scripts/fieldanalysis/fixture_backend.py --port 8000 & npx next start -p 3200 &
+node frontend/e2e/field-analysis.e2e.mjs         # 6/6 (Chromium)
+QA_NO_SHIM=1 node frontend/e2e/my-land.e2e.mjs   # 22/22 (Chromium)
+python scripts/fieldanalysis/reviewer_cases.py --json docs/reports/fieldanalysis/audit2/reviewer_cases_after.json
+python scripts/fieldanalysis/audit/run_audit.py  # 0 failures
+python scripts/fieldanalysis/audit/monte_carlo.py      # 3/3 cases converged, 6.6 s
+python scripts/fieldanalysis/audit/compare_strategies.py
+python scripts/fieldanalysis/audit/perf.py       # needs the fixture backend
+```
+
+PR #11 reported 81 backend and 110 repo tests: the 110 included the 81 backend tests (the root run
+collects `backend/tests`), so the comparable numbers are 172 and 201 now. WebKit/Safari and a
+physical iPhone were **not** tested (container cannot download WebKit).
+
+### 4. Status of each feature
+
+| Feature | Status |
+| --- | --- |
+| Planner fixes and time convention v2 | locally tested (unit + API + fixture browser) |
+| Frontend fixes | locally tested (vitest + Chromium e2e on fixtures) |
+| Live providers with the new request (8 forecast days) | **unverified** (blocked in container) |
+| Constrained scheduler | locally tested, experimental, disabled, not in UI |
+| Monte Carlo, strategy comparison | offline synthetic analysis, illustrative only |
+| Field accuracy | **not validated** |
+
+### 5. Checks for the reviewer
+
+1. `python scripts/fieldanalysis/reviewer_cases.py` and compare with `reviewer_cases_before_aec9887.json`.
+2. `python scripts/fieldanalysis/audit/run_audit.py`: oracle imports nothing from `backend/`; confirm
+   by reading `oracle.py`. Expect 0 failures, the round-and-carry hypothesis marked unsupported and the day-10 full-refill check passing.
+3. `pytest backend/tests/test_fa_scheduler.py -k brute` — scheduler equals brute force on 30 instances.
+4. Strategy table in `audit2/README.md` §3: check the wheat case (15 mm vs 60 mm, 4 vs 2 stress days if rain fails).
+5. In the browser (fixture stack), set a weather gap (edit the fixture) and confirm the water section
+   shows the missing dates and no amounts.
+
+### 6. Known issues added
+
+FA-13 (Example 38 day-10 gap explained by full-refill irrigation; closed), FA-14 (130 KB water-balance body), FA-15 (scheduler trusts
+forecast rain), FA-16 (live providers not re-verified with the 8-day request). See KNOWN_ISSUES §4.
+
+---
+
 ## Entry 2 — 2026-12-18, end of overnight session (release candidate, draft)
 
 | | |

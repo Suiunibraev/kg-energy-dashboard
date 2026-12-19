@@ -32,6 +32,35 @@ outbound HTTPS to `raw.githubusercontent.com` (OWID), `api.worldbank.org` and
 2. Add the environment variable `BACKEND_URL` = your API URL (for example `https://kg-energy-api.onrender.com`).
 3. Deploy. The browser calls `/api/v1/*` on the Vercel domain and Next.js forwards it to the backend, so no CORS setup is needed.
 
+## Rolling out field analysis v2 (PRs #12–#16, 2026-12-19)
+
+The frontend from PR #12 onward shows water balances only for `dala.waterbalance.v2`; the backend on main
+before that answers `dala.waterbalance.v1`. Tested combinations (fixture backend, Chromium):
+
+| Frontend | Backend | Result |
+| --- | --- | --- |
+| main `aec9887` | main | works (current production) |
+| main `aec9887` | v2 | field-analysis e2e 6/6; the old page ignores the new fields (no worse than today) |
+| v2 | main (v1) | other sections work; water balance shows "on a different version … try again later" (`service_version`) |
+| v2 | v2 | all suites pass |
+
+So either order is safe, and **backend first** avoids the message entirely:
+
+1. Merge in the order in `docs/REVIEW_HANDOFF.md` (latest entry). If Vercel and Render both deploy from
+   `main` automatically, the Vercel build usually finishes first and the water balance shows the version
+   message until Render is live; nothing wrong is displayed.
+2. Check the backend: `curl -s https://<render-host>/api/v1/fields/analysis/status` must show
+   `"waterBalanceSchema":"dala.waterbalance.v2"` and `"engineVersion":"dala-fa-0.2.0"`. A v1 backend
+   has no `waterBalanceSchema` and shows `dala-fa-0.1.0`.
+3. Then check the site: open `/my-land`, run one analysis, and confirm the "Root-zone water" section shows
+   numbers, not "Unavailable".
+4. Rollback: redeploy the previous Render image and Vercel deployment together; a v2 page with a v1
+   backend degrades to the version message, never to wrong numbers.
+
+The Render build of the new backend dependencies (rasterio, shapely, pyproj) has not been verified
+(KNOWN_ISSUES FA-06). Vercel PR previews call the production backend, so until it is v2 they show the
+version message in the water-balance section; that is expected.
+
 ## Environment variables
 
 See `.env.example`. No API keys or paid services are required.

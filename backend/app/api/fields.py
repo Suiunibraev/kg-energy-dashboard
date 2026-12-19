@@ -7,9 +7,11 @@ validated and never logged or stored. Responses carry ``Cache-Control: no-store`
 from __future__ import annotations
 
 import logging
+import os
 from typing import Literal
 
 from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -110,15 +112,19 @@ class WaterBalanceRequest(BaseModel):
     maxNetPerEventMm: float | None = Field(None, gt=0, le=300)
     rotationDates: list[str] = Field(default_factory=list, max_length=60)
     sensitivity: bool = True
+    experimentalOptimizer: bool = False
+    optimizerStepMm: float = Field(5.0, ge=1, le=50)
 
 
 def _err(status: int, code: str, message: str, **extra) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": {"code": code, "message": message, **extra}}, headers=NO_STORE)
 
 
-def _run(fn):
+async def _run(fn):
+    """Run blocking work (provider I/O, raster reads, planning) in the thread pool so one slow
+    request cannot stall the event loop for every other request."""
     try:
-        data = fn()
+        data = await run_in_threadpool(fn)
     except InputError as e:
         return _err(422, e.code, str(e))
     except ProviderError as e:
@@ -138,28 +144,28 @@ async def _guard(request: Request) -> JSONResponse | None:
 async def observations(body: ObservationsRequest, request: Request):
     if (g := await _guard(request)) is not None:
         return g
-    return _run(lambda: service.observations(body.boundary.model_dump(), body.from_, body.to, body.maxScenes, with_layers=body.layers))
+    return await _run(lambda: service.observations(body.boundary.model_dump(), body.from_, body.to, body.maxScenes, with_layers=body.layers))
 
 
 @router.post("/history")
 async def history(body: HistoryRequest, request: Request):
     if (g := await _guard(request)) is not None:
         return g
-    return _run(lambda: service.field_history(body.boundary.model_dump(), body.from_, body.to, body.yearsBack, body.scenesPerSeason))
+    return await _run(lambda: service.field_history(body.boundary.model_dump(), body.from_, body.to, body.yearsBack, body.scenesPerSeason))
 
 
 @router.post("/weather")
 async def weather(body: PointRequest, request: Request):
     if (g := await _guard(request)) is not None:
         return g
-    return _run(lambda: service.weather_summary(body.lat, body.lon, body.pastDays, body.forecastDays, field_elevation_m=body.fieldElevationM))
+    return await _run(lambda: service.weather_summary(body.lat, body.lon, body.pastDays, body.forecastDays, field_elevation_m=body.fieldElevationM))
 
 
 @router.post("/soil")
 async def soil(body: SoilRequest, request: Request):
     if (g := await _guard(request)) is not None:
         return g
-    return _run(lambda: service.soil_prior(body.lat, body.lon))
+    return await _run(lambda: service.soil_prior(body.lat, body.lon))
 
 
 def to_plan_request(b: WaterBalanceRequest) -> planner.PlanRequest:
@@ -173,13 +179,22 @@ def to_plan_request(b: WaterBalanceRequest) -> planner.PlanRequest:
         stage_override=b.stageOverride, kc_climate_adjust=b.kcClimateAdjust, user_rain=b.userRain,
         irrigation_log=b.irrigationLog, schedules=b.schedules, refill_target_fraction_of_raw=b.refillTargetFractionOfRaw,
         max_net_per_event_mm=b.maxNetPerEventMm, rotation_dates=b.rotationDates,
+        experimental_optimizer=b.experimentalOptimizer, optimizer_step_mm=b.optimizerStepMm,
     )
+
+
+def optimizer_enabled() -> bool:
+    """The constrained scheduler is experimental: a request may ask for it only when the server
+    operator has switched it on (DALA_EXPERIMENTAL_OPTIMIZER=1). Off in every deployment by default."""
+    return os.environ.get("DALA_EXPERIMENTAL_OPTIMIZER", "") == "1"
 
 
 @router.post("/water-balance")
 async def water_balance(body: WaterBalanceRequest, request: Request):
     if (g := await _guard(request)) is not None:
         return g
+    if body.experimentalOptimizer and not optimizer_enabled():
+        return _err(422, "feature_disabled", "the experimental scheduler is not enabled on this server")
 
     def go():
         req = to_plan_request(body)
@@ -187,11 +202,16 @@ async def water_balance(body: WaterBalanceRequest, request: Request):
         if body.sensitivity and out.get("status") == "ok":
             states = out["initialStates"]
             base = states.get("recorded", states.get("intermediate"))
-            out["sensitivity"] = planner.sensitivity(req, base["initialDepletionMm"])
+            try:  # optional: a failure here must never remove a valid base result
+                out["sensitivity"] = planner.sensitivity(req, base["initialDepletionMm"], out["window"]["start"])
+            except InputError as e:
+                out["sensitivity"] = {"status": "unavailable", "reason": e.code, "ranked": [], "skipped": []}
+        elif body.sensitivity:
+            out["sensitivity"] = {"status": "unavailable", "reason": f"plan_{out.get('status')}", "ranked": [], "skipped": []}
         out["engineVersion"] = ENGINE_VERSION
         return out
 
-    return _run(go)
+    return await _run(go)
 
 
 @router.get("/status")
@@ -199,6 +219,8 @@ def status():
     return JSONResponse(
         content={
             "engineVersion": ENGINE_VERSION,
+            # Checked during a rollout: the frontend shows water balances only for this version.
+            "waterBalanceSchema": planner.PLAN_SCHEMA,
             "providers": [
                 {"id": "earth-search", "use": "Sentinel-2 L2A scenes (STAC API, S3 inventory fallback)", "account": False},
                 {"id": "open-meteo", "use": "weather, ET0, ERA5 baseline", "account": False, "terms": "non-commercial free tier"},
@@ -206,6 +228,7 @@ def status():
             ],
             "limits": {"maxAreaHa": 500, "maxScenes": service.MAX_SCENES, "maxDateRangeDays": service.MAX_DATE_RANGE_DAYS,
                        "maxHistoryYears": service.MAX_HISTORY_YEARS, "maxBodyBytes": MAX_BODY_BYTES},
+            "experimentalOptimizer": optimizer_enabled(),
             "privacy": "Boundaries are processed in memory for one request and not stored or logged.",
         },
         headers=NO_STORE,

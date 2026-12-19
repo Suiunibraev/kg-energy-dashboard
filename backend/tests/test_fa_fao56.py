@@ -113,7 +113,7 @@ def test_taw_partial_layers_and_validation():
         taw_mm([SoilLayer(0, 0.3, 0.3, 0.1)], 0.6)  # roots deeper than described soil
     with pytest.raises(f.InputError):
         taw_mm([SoilLayer(0, 1, 30, 15)], 0.5)  # percent instead of m3/m3
-    d = depletion_from_theta(layers, 0.5, [0.25, 0.20])
+    d, _ = depletion_from_theta(layers, 0.5, [0.25, 0.20])
     assert d == pytest.approx(1000 * (0.07 * 0.3 + 0.08 * 0.2))
 
 

@@ -1,0 +1,209 @@
+{
+ "tolerances": {
+  "published_half_last_digit": "half of the last printed digit of each published value",
+  "engine_vs_oracle_mm": 1e-09,
+  "engine_vs_oracle_rel": 1e-12,
+  "example38_exact_vs_table_mm": 1.0
+ },
+ "results": {
+  "ex18_intermediates_pre_radiation": {
+   "pass": true,
+   "intermediates": {
+    "P": {
+     "oracle": 100.12350828341812,
+     "published": 100.1,
+     "diff": 0.023508283418124165,
+     "tol": 0.05
+    },
+    "gamma": {
+     "oracle": 0.06658213300847304,
+     "published": 0.0666,
+     "diff": -1.7866991526963028e-05,
+     "tol": 5e-05
+    },
+    "es": {
+     "oracle": 1.9974855625338357,
+     "published": 1.997,
+     "diff": 0.0004855625338355818,
+     "tol": 0.0005
+    },
+    "ea": {
+     "oracle": 1.4086238018595982,
+     "published": 1.409,
+     "diff": -0.00037619814040179556,
+     "tol": 0.0005
+    },
+    "delta": {
+     "oracle": 0.12211265844598747,
+     "published": 0.122,
+     "diff": 0.00011265844598747077,
+     "tol": 0.0005
+    },
+    "Ra": {
+     "oracle": 41.08837556354228,
+     "published": 41.09,
+     "diff": -0.0016244364577246984,
+     "tol": 0.005
+    },
+    "Rs": {
+     "oracle": 22.07205161436855,
+     "published": 22.07,
+     "diff": 0.002051614368550503,
+     "tol": 0.005
+    },
+    "Rso": {
+     "oracle": 30.898458423783794,
+     "published": 30.9,
+     "diff": -0.0015415762162049873,
+     "tol": 0.005
+    },
+    "Rns": {
+     "oracle": 16.995479743063786,
+     "published": 17.0,
+     "diff": -0.00452025693621394,
+     "tol": 0.005
+    },
+    "Rnl": {
+     "oracle": 3.712294570431445,
+     "published": 3.71,
+     "diff": 0.0022945704314452087,
+     "tol": 0.005
+    },
+    "Rn": {
+     "oracle": 13.28318517263234,
+     "published": 13.28,
+     "diff": 0.003185172632340638,
+     "tol": 0.005
+    },
+    "u2": {
+     "oracle": 2.077641875466511,
+     "published": 2.078,
+     "diff": -0.00035812453348871287,
+     "tol": 0.0005
+    }
+   }
+  },
+  "ex18_et0_vs_published": {
+   "pass": true,
+   "oracle": 3.8802594471140064,
+   "published": 3.88,
+   "note": "Published 3.88 mm/day is computed with N = 16.3 h (printed 16.1); oracle uses N from eq. 34 = 16.105 h"
+  },
+  "ex18_engine_vs_oracle": {
+   "pass": true,
+   "engine": 3.880259447114007,
+   "oracle": 3.8802594471140064,
+   "tol": 1e-06,
+   "note": "engine is given the oracle's Rs (the engine takes Rs, not sunshine hours, as input)"
+  },
+  "ex38_exact_vs_table": {
+   "pass": true,
+   "diffs": [
+    0.4450000000000003,
+    -0.504999999999999,
+    -0.44899999999999807,
+    0.4910000000000032,
+    -0.012999999999998124,
+    -0.31299999999999883,
+    0.4430000000000014,
+    0.2480000000000011,
+    0.45700000000000074,
+    0.7490000000000006
+   ],
+   "note": "exact (unrounded) oracle vs printed whole-mm table"
+  },
+  "ex38_hypothesis_round_and_carry": {
+   "pass": true,
+   "informational": true,
+   "hypothesisSupported": false,
+   "diffs": [
+    0.0,
+    -1.0,
+    -1.0,
+    0.0,
+    -1.0,
+    -1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "note": "Hypothesis: the table rounds D to whole mm each day and carries the rounded value. Rejected if diffs are non-zero. The exact calculation stays within 0.75 mm of every printed value with no trend, which is consistent with printing rounded values of an unrounded calculation (|diff| <= 0.5 would be expected for pure display rounding; days 2 and 10 exceed 0.5, so the table's own inputs (e.g. Kc or ET0 shown to 2 or 1 decimals) are likely rounded too). Not resolved without the original spreadsheet."
+  },
+  "ex38_day10_full_refill_explains_largest_gap": {
+   "pass": true,
+   "diffs": [
+    0.4450000000000003,
+    -0.504999999999999,
+    -0.44899999999999807,
+    0.4910000000000032,
+    -0.012999999999998124,
+    -0.31299999999999883,
+    0.4430000000000014,
+    0.2480000000000011,
+    0.45700000000000074,
+    0.2919999999999998
+   ],
+   "applied_day10_mm": 27.457,
+   "note": "with day-10 irrigation equal to the day-9 depletion (27.46 mm, printed 27) every day is within 0.505 mm of the printed whole-mm value; the remaining gaps (max 0.505) are display rounding of values the table carries with unprinted precision. Source: https://www.fao.org/4/x0490e/x0490e0e.htm, Example 38, read 2026-12-18."
+  },
+  "ex38_engine_vs_oracle": {
+   "pass": true,
+   "maxdiff": 0.0
+  },
+  "ex38_gap_does_not_accumulate": {
+   "pass": true,
+   "slope_mm_per_day": 0.054783333333333316,
+   "max_abs_days_1_9": 0.504999999999999
+  },
+  "random_engine_vs_oracle": {
+   "pass": true,
+   "sequences": 3000,
+   "worst": {
+    "d_end": 2.842170943040401e-14,
+    "residual": 2.1316282072803006e-14,
+    "dp": 2.842170943040401e-14,
+    "eta": 6.661338147750939e-15
+   }
+  },
+  "kc_curve_eq66": {
+   "pass": true,
+   "worst": 0.0,
+   "note": "day index convention: dap 0 = season day 1"
+  },
+  "p_adjustment_table22": {
+   "pass": true,
+   "worst": 0.0
+  },
+  "kc_mid_eq62_in_range": {
+   "pass": true,
+   "worst": 0.0
+  },
+  "irrigation_30mm_75pct_2ha_15lps": {
+   "pass": true,
+   "oracle": {
+    "gross": 40.0,
+    "volume": 800.0,
+    "hours": 14.814814814814815
+   },
+   "engine": {
+    "gross": 40.0,
+    "volume": 800.0,
+    "hours": 14.814814814814815
+   }
+  },
+  "irrigation_reviewer_1736h": {
+   "pass": true,
+   "hours": 1736.1111111111109
+  },
+  "drainage_order_effect": {
+   "pass": true,
+   "cases": 2000,
+   "firstRawCrossingChanged": 16,
+   "share": 0.008,
+   "maxEndDepletionDiffMm": 8.789912114751978,
+   "note": "informational: share of random 8-day cases whose first RAW crossing day differs between orders"
+  }
+ },
+ "failures": []
+}

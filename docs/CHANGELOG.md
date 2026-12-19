@@ -6,6 +6,41 @@ and labelled as such.
 
 ---
 
+## 2026-12-19 · Deployment compatibility of the water balance (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and TESTED locally (unit, contract, Chromium against main's backend); not merged; not deployed.
+- **Fixed:** with the old backend, the water balance now says the service is on a different version instead of "incomplete result"; v1 results are never shown.
+- **Added:** `waterBalanceSchema` in `/api/v1/fields/analysis/status`; rollout steps in `docs/DEPLOYMENT.md`.
+
+## 2026-12-19 · Morning review: daily pump limit, excluded events (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.
+- **Fixed:** the 24-hour pump check now covers all water on a calendar date, including water already recorded that day; refill rules and the experimental optimiser respect it.
+- **Fixed:** planned watering after the crop season (or after a missing weather day) is listed as not counted, the comparison is marked incomplete and no single amount is offered.
+- **Changed:** the scenario table shows net, gross, volume and pump hours *to add*, with water already applied today on its own line.
+- **Fixed:** remaining daily capacity is rounded down when shown.
+
+---
+
+## 2026-12-18 · Boundary-case matrix; implausible soil guard (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.
+- **Fixed:** a soil profile with almost no plant-available water (θFC − θWP < 0.02 m³/m³, e.g. a typing error) is now flagged and gets no single watering amount (FA-17).
+- **Added:** `scripts/fieldanalysis/audit/boundary_matrix.py` (343 API cases, all level pairs of 8 factors, 6 invariants) and its JSON report.
+
+## 2026-12-18 · Mutation check and test gaps (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** tests only; no production code changed. 27 deliberate bugs tried in a disposable copy; 5 real test gaps closed (percentile ties, Theil–Sen outlier, cloud buffer classes, five-season history request here; bias sign in PR #16), 2 equivalent mutants recorded.
+
+## 2026-12-18 · Field analysis audit 2 fixes (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and locally TESTED; draft PR; not merged; not deployed; not field-validated.
+- **Changed:** water-balance time convention (start of today; today + 7 future days); schema `dala.waterbalance.v2`; engine `dala-fa-0.2.0`.
+- **Fixed:** every planner and frontend case in the second review (REVIEW_HANDOFF Entry 3 §2): history/projection gaps, future weather rewriting the past, layer overlap/order, root growth across layers, theta below WP, old initialisation, contradictory schedules and caps, refill + rain, sensitivity breaking the base result, lost same-date waterings, 600 ha clamp, missing u₂, rain-fed candidate, hash gaps, calendar bugs, cancellation, malformed responses, storage failures, blocking async endpoints.
+- **Added:** delivery feasibility, rain-aware refill benchmark, partial results while running, experimental constrained scheduler (off), independent oracle, 10k Monte Carlo, strategy comparison, performance script.
+- **Correction to the Phases 2–4 entry:** the Example 38 gap was attributed to table rounding; a round-and-carry test does not reproduce the table. The largest gap (day 10) comes from the table's full-refill irrigation of 27.46 mm, printed as 27 (KNOWN_ISSUES FA-13, resolved).
+- Tests: backend 133 → 172, frontend unit 191 → 212, e2e 6/6 and 22/22.
+
 ## 2026-12-18 · DALA Phases 2–4 field analysis (draft, branch `claude/project-thread-1o3852`)
 
 - **Status:** IMPLEMENTED and TESTED as a release candidate; draft PR; not merged; not deployed; not field-validated.

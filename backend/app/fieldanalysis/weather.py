@@ -36,6 +36,7 @@ class WeatherDay:
     precip_mm: float | None
     et0_provider_mm: float | None
     et0_mm: float | None = None
+    u2_ms: float | None = None  # wind at 2 m from wind10 (eq. 47), converted once here; unclamped
     et0_flags: list[str] = field(default_factory=list)
     et0_error: str | None = None
 
@@ -100,6 +101,7 @@ def parse_daily(resp: dict, *, source: str, today: str | None = None) -> tuple[l
 def compute_et0(days: list[WeatherDay], lat: float, elevation_m: float) -> None:
     """Fill ``et0_mm`` with the independent FAO-56 daily computation (in place)."""
     for day in days:
+        day.u2_ms = fao56.wind_2m(day.wind10, WIND_HEIGHT_M) if day.wind10 is not None else None
         try:
             doy = dt.date.fromisoformat(day.date).timetuple().tm_yday
             tr = fao56.et0_penman_monteith(

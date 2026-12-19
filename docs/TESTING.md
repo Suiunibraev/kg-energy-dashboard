@@ -3,6 +3,58 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Deployment compatibility, PR #12 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_schema_contract.py` → 3 passed; full backend 248. vitest 224 (4 new
+"response version" tests in `audit2.test.ts`). Cross-version browser runs: start main's fixture backend from a
+worktree of `aec9887` on port 8001, build this frontend with `BACKEND_URL=http://127.0.0.1:8001`, run
+`node e2e/field-analysis.e2e.mjs` → 5/6 (only the water-balance content check fails, by design; the section
+shows the version message). Main's frontend built with `BACKEND_URL` pointing at this backend → main's
+field-analysis e2e 6/6.
+
+## Morning review fixes, PR #12 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_fa_review3.py` → 59 passed (32 failed on the reviewed head
+`520090b`). Full backend 245 passed; vitest 220 passed (`review3.test.ts` 6); tsc and eslint clean.
+`python scripts/fieldanalysis/reviewer_cases.py --json /tmp/x.json` → identical to `reviewer_cases_after.json`
+(21 cases). `run_audit.py` 15/15 PASS; `compare_strategies.py` values unchanged; `boundary_matrix.py` 0
+invariant failures. Browser suites on all five branches merged locally: see the Phase 7 branch TESTING entry
+of the same date.
+
+## Stress sequence (2026-12-18)
+
+`node frontend/e2e/stress.e2e.mjs` (fixture backend + `next start`; `STEPS`, `SEED`). 30 seeded steps of
+analyze, cancel, close mid-run, switch field mid-run, double-click send and reload on 3 fictional fields, with
+random 150–1350 ms server delays. Run on all five PRs merged locally: PASS. 17 water-balance requests, no
+duplicate run from double-clicks, 3 stored analyses (one per field, each with its own crop), no request left
+running after close, no page errors, JS heap after GC 17.5 → 21.1 MB. Bounded run only; not a soak test.
+
+## Boundary-case matrix (2026-12-18)
+
+`python scripts/fieldanalysis/audit/boundary_matrix.py` → 343 cases, 0 invariant failures (exits 1 on any).
+With the FA-17 fix stashed it reports I6 failures, so the check detects the bug it was added for.
+
+## Mutation check (2026-12-18)
+
+See `docs/reports/fieldanalysis/audit2/MUTATION.md`. New tests on this branch: `backend/tests/test_fa_mutation_gaps.py`
+(13 passed) and vitest `asks for five earlier seasons…` in `audit2.test.ts`. Backend on this branch: 185 passed.
+
+## Field analysis audit 2 (branch `claude/fa-audit-fixes-1797608817`, 2026-12-18)
+
+Container, Linux, Python 3.13.18, Node 22.23.5, Chromium from Playwright. Full commands in
+`docs/REVIEW_HANDOFF.md` Entry 3 §3.
+
+| Suite | Result |
+| --- | --- |
+| Repo pytest (`python -m pytest -q`, includes backend) | 201 passed |
+| Backend pytest | 172 passed (new: `test_fa_audit2.py` 52 cases incl. parametrised, `test_fa_scheduler.py` 39) |
+| Frontend vitest | 212 passed (new: `lib/land/analysis/__tests__/audit2.test.ts` 21) |
+| Typecheck, lint, build | clean, clean, success |
+| Analysis e2e (fixtures) | 6/6; now also checks forecastDays = 8, u₂ in the request and the time-convention text |
+| Phase 1 e2e | 22/22 |
+| Reviewer cases, oracle audit, Monte Carlo, strategies, perf | scripts in `scripts/fieldanalysis/`, outputs in `docs/reports/fieldanalysis/audit2/` |
+| WebKit / Safari / physical iPhone | NOT RUN |
+
 ## Field analysis (Phases 2–4, branch `claude/project-thread-1o3852`, 2026-12-18)
 
 Results below are from runs in the development container (Linux, Python 3.11, Node 22, Chromium from

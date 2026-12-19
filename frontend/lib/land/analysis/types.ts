@@ -116,6 +116,8 @@ export interface WeatherDay {
   et0_provider_mm: number | null;
   et0_mm: number | null;
   et0_error: string | null;
+  /** Wind at 2 m (m/s), converted once on the server from wind10 (FAO-56 eq. 47). */
+  u2_ms?: number | null;
 }
 
 export interface WeatherResponse {
@@ -178,22 +180,99 @@ export interface BranchTotals {
   stressDays: number;
   minKs: number | null;
   maxAbsResidualMm: number;
+  endDepletionMm?: number | null;
+  additionalNetMm?: number;
+  recordedTodayNetMm?: number;
+  deepPercolationMm?: number;
+  /** Water still to apply (scenario events only). Volume and hours "to apply" come from here. */
+  additional?: WaterAmount;
+  /** Water already recorded for today (not to apply again). */
+  recordedToday?: WaterAmount;
+  /** additional + recordedToday. */
+  total?: WaterAmount;
 }
 
-export interface Branch { rows: BalanceRow[]; firstRawCrossing: string | null; totals: BranchTotals; events: Record<string, number>; feasibleWithoutStress: boolean | null }
+export interface WaterAmount {
+  netMm: number;
+  grossMm: number | null;
+  volumeM3: number | null;
+  pumpHours: number | null;
+}
+
+export interface DeliveryDay {
+  date: string;
+  recordedNetMm: number;
+  additionalNetMm: number;
+  totalNetMm: number;
+  pumpHours: number;
+  capacityNetMm: number;
+  remainingBeforeNetMm: number;
+  fits: boolean;
+}
+
+export interface ExcludedEvent {
+  date: string;
+  netMm: number;
+  reason: "after_season_end" | "no_weather_for_date" | string;
+  seasonEnd?: string;
+}
+
+export interface Branch {
+  rows: BalanceRow[];
+  firstRawCrossing: string | null;
+  totals: BranchTotals;
+  events: Record<string, number>;
+  feasibleWithoutStress: boolean | null;
+  deliveryFeasible?: boolean | null;
+  deliveryIssues?: { date: string; issue: string; [k: string]: unknown }[];
+  /** Which limits were actually checked: per_event_limit, rotation_days, daily_pump_hours. */
+  deliveryChecks?: string[];
+  deliveryByDate?: DeliveryDay[];
+  deliveryAssumptions?: string[];
+  dailyCapacityNetMm?: number | null;
+  /** Submitted events that were not simulated (after the crop season, or no weather for that day). */
+  excludedEvents?: ExcludedEvent[];
+  comparisonComplete?: boolean;
+  kind?: "baseline" | "benchmark_rule" | "user_schedule";
+  ifForecastRainFails?: { stressDays: number; endDepletionMm: number | null; minKs: number | null; note: string } | null;
+}
 
 export interface InitialState {
   initialDepletionMm: number;
+  initialDate?: string;
+  initialTawMm?: number;
   replay: BalanceRow[];
-  currentDepletionMm: number;
-  currentTawMm: number;
+  /** null when history has a gap: the current state is unknown. */
+  currentDepletionMm: number | null;
+  currentTawMm: number | null;
   currentRawMm: number | null;
+  lastReliableStateDate?: string | null;
   branches: Record<string, Branch>;
 }
 
+export interface BalanceQuality {
+  historyComplete: boolean;
+  missingHistoryDates: string[];
+  missingHistoryCount: number;
+  firstMissingHistoryDate: string | null;
+  projectionDaysExpected: number;
+  projectionDaysCovered: number;
+  missingProjectionDates: string[];
+  horizonDays: number;
+  projectionStart: string;
+  projectionEnd: string | null;
+  todayIsPartial: boolean;
+  recommendationWithheld: boolean;
+  reasons: string[];
+}
+
+export interface SensitivityItem { input: string; measurement: string; spread: number | null; lowRatio: number | null; highRatio: number | null; lowCrossingDay: number | null; highCrossingDay: number | null; notes?: string[] }
+
 export interface WaterBalanceResponse {
-  schema: "dala.waterbalance.v1";
-  status: "ok" | "out_of_season";
+  schema: "dala.waterbalance.v2";
+  status: "ok" | "out_of_season" | "incomplete_history" | "partial_projection";
+  quality?: BalanceQuality;
+  window?: { start: string; today: string; horizonEnd: string; seasonEnd: string };
   reason?: string;
   crop?: { key: string; label: string; kcIni: number; kcMid: number; kcEnd: number; pTable: number; stages: number[]; sources: string[]; notes: string[]; provisional: boolean };
   initialStates?: Record<string, InitialState>;
@@ -201,7 +280,7 @@ export interface WaterBalanceResponse {
   rainFed?: boolean;
   flags: string[];
   assumptions?: Record<string, unknown>;
-  sensitivity?: { input: string; measurement: string; spread: number; lowCrossingDay: number | null; highCrossingDay: number | null }[];
+  sensitivity?: { status: "ok" | "partial" | "unavailable"; reason?: string; ranked: SensitivityItem[]; skipped: { input: string; side: string; reason: string }[]; parameterization?: string };
   engineVersion?: string;
 }
 
