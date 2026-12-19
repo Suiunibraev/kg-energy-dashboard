@@ -318,5 +318,8 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-19 · Medium · Planned watering outside the modelled days vanished (found 2026-12-19, fixed)
 - **Description:** events after the season end (or after a missing weather day) were dropped silently while a single amount was still offered. **Fix:** `excludedEvents` with reasons, comparison marked incomplete, single amount withheld. **Status:** Resolved (pending review).
 
+### FA-20 · High (deployment) · New page could not read the old backend's water balance (found 2026-12-19, fixed)
+- **Description:** a v2 frontend with the v1 backend on main showed "incomplete result". **Fix:** version checked first, explained as `service_version`; v1 is never rendered; `/status` reports `waterBalanceSchema`; contract test. **Status:** Resolved (pending review). Rollout steps in `docs/DEPLOYMENT.md`.
+
 ### FA-12 · Low · Container cannot reach several providers
 - **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.
