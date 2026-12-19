@@ -19,6 +19,16 @@ and labelled as such.
 - Added pilot protocol, English consent draft, data dictionary, area comparison sheet and feedback questions in `docs/pilot/`; dry-run report in `docs/reports/pilot/`.
 - Tests: backend 172 → 204 (32 new in `tests/test_pilot.py`). Irrigation records must say whether the depth is gross or net (self-review fix).
 
+## 2026-12-18 · Boundary-case matrix; implausible soil guard (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.
+- **Fixed:** a soil profile with almost no plant-available water (θFC − θWP < 0.02 m³/m³, e.g. a typing error) is now flagged and gets no single watering amount (FA-17).
+- **Added:** `scripts/fieldanalysis/audit/boundary_matrix.py` (343 API cases, all level pairs of 8 factors, 6 invariants) and its JSON report.
+
+## 2026-12-18 · Mutation check and test gaps (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** tests only; no production code changed. 27 deliberate bugs tried in a disposable copy; 5 real test gaps closed (percentile ties, Theil–Sen outlier, cloud buffer classes, five-season history request here; bias sign in PR #16), 2 equivalent mutants recorded.
+
 ## 2026-12-18 · Field analysis audit 2 fixes (draft, branch `claude/fa-audit-fixes-1797608817`)
 
 - **Status:** IMPLEMENTED and locally TESTED; draft PR; not merged; not deployed; not field-validated.

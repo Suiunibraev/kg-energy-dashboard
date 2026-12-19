@@ -32,6 +32,7 @@ ID_RE = {
     "observation": re.compile(r"^(SYN-)?O-[A-Z0-9]{4,16}$"),
     "correction": re.compile(r"^(SYN-)?C-[A-Z0-9]{4,16}$"),
     "snapshot": re.compile(r"^(SYN-)?S-[A-Z0-9]{4,16}$"),
+    "withdrawal": re.compile(r"^(SYN-)?W-[A-Z0-9]{4,16}$"),
 }
 CROPS = ("maize", "potato", "spring_wheat", "winter_wheat", "barley", "alfalfa", "vegetables", "other")
 STAGES = ("pre_planting", "initial", "development", "mid", "late", "harvested", "unknown")
@@ -265,8 +266,24 @@ class PredictionSnapshot(_Base):
         return v
 
 
-Record = Participant | FieldRecord | Observation | Correction | PredictionSnapshot
+class Withdrawal(_Base):
+    """A participant withdrew consent. Nothing new is recorded for them afterwards, and their records
+    leave every evaluation view (dataset building, baselines, scores). Removing their data is a
+    separate, explicit step (PilotStore.delete_participant)."""
+
+    kind: Literal["withdrawal"] = "withdrawal"
+    withdrawal_id: str
+    participant_id: str
+    withdrawn_at: datetime
+    note: str | None = Field(default=None, max_length=300)
+
+    _t = field_validator("withdrawn_at")(lambda v: _aware(v))
+    _n = field_validator("note")(lambda v: _no_contact(v))
+
+
+Record = Participant | FieldRecord | Observation | Correction | PredictionSnapshot | Withdrawal
 KINDS: dict[str, type[_Base]] = {
+    "withdrawal": Withdrawal,
     "participant": Participant,
     "field": FieldRecord,
     "observation": Observation,
