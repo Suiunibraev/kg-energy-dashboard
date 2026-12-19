@@ -9,7 +9,7 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 | --- | --- |
 | Branch | `claude/project-thread-9p7m0n` (draft PR #17), base `main` `863d15a` |
 | Depends on | nothing. Independent of #15 and #16 (no shared code files) |
-| Commits | `1ce757f` tooling; `3710599` review fixes and records (**tested revision**); then one documentation-only commit that adds these results |
+| Commits | `1ce757f` tooling; `3710599` review fixes and records (**tested revision**); then documentation-only commits that add these results |
 | Merged / deployed | **No.** Tooling only; no product code changed |
 | Report | `docs/reports/tooling-2026-12-19/REPORT.md` (integration table, plugin table, negative cases) |
 
@@ -51,7 +51,7 @@ python scripts/dala/merge_check.py --order 15,16 --also origin/claude/project-th
 | On `1ce757f`, local Chromium: `a11y`, `i18n`, `my-land` | 27 states 0 serious or critical; 12/12; 22/22. Not re-run on `3710599` (no file they use changed) |
 | Negative cases (broken assertion, leaked request, non-local build, busy port, stale head) | all fail as intended; see the report §4 |
 
-**Integration with the open stack** (read 2026-12-19 09:30 UTC; rehearsed with `scripts/dala/merge_check.py`,
+**Integration with the open stack** (read 2026-12-19 09:16 UTC; rehearsed with `scripts/dala/merge_check.py`,
 merge commits, throwaway worktree, nothing pushed).
 
 | PR | Draft | Base @ SHA | Head | GitHub mergeable (own base) | Rehearsed in order |

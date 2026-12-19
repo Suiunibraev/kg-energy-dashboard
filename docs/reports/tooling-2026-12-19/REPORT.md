@@ -12,7 +12,7 @@ named; nothing is estimated. Self-review by the authoring model is labelled as s
 | `main` | `863d15a` (merge of #14) | `git fetch` and the API agree |
 | Working tree | clean, on `main` at `863d15a`; branch created from it | `git status` |
 | #15 | draft, base `main` @ `863d15a`, head `626ba0d` | API |
-| #16 | draft, base `claude/phase8-pilot-1797620000` @ `626ba0d`, head `5377419` at 08:44; **moved to `4f9944d` by 09:10** (another session) | API |
+| #16 | draft, base `claude/phase8-pilot-1797620000` @ `626ba0d`, head `5377419` at 08:44; **moved to `4f9944d` during this session** (another session pushed) | API |
 | `CLAUDE.md` | not on `main`; arrives with #15. Not added here, to avoid a duplicate | `git show` |
 | CI before | two jobs on pull requests and pushes to `main`: `backend` (Python 3.12, `backend` pytest, root pytest) and `frontend` (Node 22, `npm ci`, vitest, eslint, `tsc --noEmit`, build). No browser test | `.github/workflows/ci.yml` |
 | Manual only before | all five `frontend/e2e/*.e2e.mjs` suites; maths audit scripts | `docs/TESTING.md` |
@@ -63,7 +63,7 @@ Code discovered and loaded the skill by name.
 | `dala-math` | pass | yes | 1 ha, 10 mm, 0.8, 10 m³/h → 100 m³ net, 125 m³ gross, 12.5 h, feasible. At 1 L/s → 34.72 h, **not feasible**, exit code 1. FAO-56 tests 13 passed. Engine and independent script agree to 1e-12 on 5 cases | unverified |
 | `dala-test` | pass | yes | §4 table | unverified |
 | `dala-merge-check` | pass | yes, including a real negative case | `--expect 16=5377419` was refused because #16's live head had moved to `4f9944d` during this session; rehearsal in §7 | unverified |
-| `dala-release` | pass | yes, read-only | §9 table: one UNKNOWN (Render commit), so not "ready" | unverified |
+| `dala-release` | pass | yes, read-only | §8 table: one UNKNOWN (Render commit), so not "ready" | unverified |
 | `dala-debug` | pass | yes, on a deliberately broken copy of the suite | expected 0 requests after declining, assertion changed to 1 in a disposable copy → FAIL [1], exit 1; copy deleted, never committed | unverified |
 | `dala-data` | pass | partly | `test_all_cloud_scene_returns_reason_not_value` passes; mask, alignment and gate tests 33 passed (`test_fa_indices.py`, `test_fa_service.py`). Pilot and evaluation steps are conditional: that code is not on `main` | unverified |
 | `dala-review` | pass | yes | §6 and the `docs/REVIEW_HANDOFF.md` entry | unverified |
@@ -161,7 +161,7 @@ running a suite directly against another `BASE_URL` remains possible, as before.
 
 Diff review: 0 files under `frontend/app`, `frontend/components`, `frontend/features`, `frontend/lib`,
 `backend/app` or `energy_dashboard`; no secrets, no absolute local paths in committed files, no
-generated files; no file touched by #15 or #16 except the shared docs listed in §8.
+generated files; no file touched by #15 or #16 except shared documents, which merge without conflict (§7).
 
 ## 7. Final verification and integration
 
