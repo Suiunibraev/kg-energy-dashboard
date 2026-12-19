@@ -74,7 +74,7 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Required features (PROPOSED):** authentication; PostgreSQL/PostGIS storage with row-level security; REST endpoints mapping `LandRepository`; one-time upload of local IndexedDB data; "delete my data".
 - **Technical dependencies:** an auth provider; a managed Postgres with PostGIS; FastAPI write endpoints (CORS currently allows GET only); `createHttpRepository()` implementing `LandRepository`.
 - **Completion criteria:** a user's data is visible only to that user (tested); local → server migration idempotent; data export and deletion work.
-- **Current status:** NOT STARTED. Schema and endpoints PROPOSED in `docs/ARCHITECTURE.md` §8 and `docs/API_REFERENCE.md` §6.2.
+- **Current status (2026-12-18):** IMPLEMENTED behind a development flag on branch `claude/phase5-accounts-*` (draft PR): migrations with row-level security, OIDC token verification, land API, HTTP repository, opt-in copy with backup, cancel, retry and undo. Locally tested on a disposable PostgreSQL/PostGIS. NOT deployable: no provider, database or privacy policy chosen (KNOWN_ISSUES P5-01).
 - **Remaining work:** all; privacy policy and consent text.
 - **Recommended next steps:** decide whether accounts are needed at all for the pilot, or whether export/import is enough.
 

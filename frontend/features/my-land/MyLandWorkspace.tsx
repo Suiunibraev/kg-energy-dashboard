@@ -39,6 +39,7 @@ import { useApp } from "@/lib/store";
 import { type CropType, type Farm, type Field, type FieldMeasurement, type LngLat, type PolygonGeometry, type ValidationIssue } from "@/lib/land/types";
 import type { BasemapId, DrawMode, LandMapHandle, MapView } from "./map/LandMap";
 import { AnalysisPanel } from "./analysis/AnalysisPanel";
+import { CloudSyncButton } from "./sync/CloudSync";
 import { getAnalysisStore } from "@/lib/land/analysis/store";
 import { DRAFT_FIELD_ID } from "./map/constants";
 import type { PlaceResult } from "./map/search";
@@ -963,6 +964,7 @@ function FarmPanel(props: {
           </div>
           <ActionButton onClick={props.onExportAll} disabled={!props.fieldCount} tone="ghost" title={t.myLand.exportAllTitle}><Download size={14} />{t.myLand.exportAll}</ActionButton>
         </div>
+        <CloudSyncButton farms={farms} fields={[...fieldsByFarm.values()].flat()} onExportAll={props.onExportAll} />
         <DeviceNotice persistent={props.persistent} />
       </div>
     </div>

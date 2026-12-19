@@ -19,6 +19,18 @@ Continuity notes:
   with `formatDate` from `lib/i18n/core.ts`. Never format coordinates with a comma.
 - Russian and Kyrgyz are drafts (P6-01). Do not show them to growers as final.
 
+## Morning review fixes (2026-12-19, PR #13, draft, not merged)
+
+Finding 5 is fixed on this branch: account copies and undo stay within the API limits and keep an exact
+receipt through retries and lost responses; undo keeps records edited later. See `docs/REVIEW_HANDOFF.md`
+Entry 9 and `docs/reports/morning-review-2026-12-19/PR13.md`. Sync is still off by default.
+
+## Phase 5 accounts and sync (2026-12-18, branch `claude/phase5-accounts-*`, draft PR, based on the audit-2 branch)
+
+Opt-in, off by default. Backend `backend/app/land/` + `api/land.py`, browser `lib/land/storage/http.ts`,
+`lib/land/sync/`, `features/my-land/sync/CloudSync.tsx`. Start with `docs/REVIEW_HANDOFF.md` Entry 4.
+To try locally: `python scripts/land/dev_stack.py` (disposable DB + test identities, never production).
+
 ## Deployment compatibility (2026-12-19, PR #12, draft, not merged)
 
 The page refuses any water-balance version other than v2 with a clear message, so it can go live before or
