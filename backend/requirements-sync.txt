@@ -1,0 +1,3 @@
+# Optional Phase 5 land sync (off by default; DALA_LAND_SYNC=1). Not needed for the public API.
+psycopg[binary]>=3.2,<4
+PyJWT[crypto]>=2.8,<3

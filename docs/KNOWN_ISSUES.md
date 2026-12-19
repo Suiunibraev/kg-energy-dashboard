@@ -261,6 +261,29 @@ reproduced in `docs/MATHEMATICS.md` (formulas and limitations), `docs/API_REFERE
 behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 
+## 5. Phase 5 accounts and sync (development flag, added 2026-12-18)
+
+### P5-01 · High (product/privacy) · Not deployable yet
+- **Description:** no managed database, no identity provider, no privacy policy or data-processing terms. Everything was tested on a disposable local PostgreSQL 16 + PostGIS 3.4 cluster with locally generated test identities. **Status:** Open (owner decision: provider, hosting, policy).
+
+### P5-02 · Medium · Browser sign-in not exercised against a real provider
+- **Description:** the OIDC authorization-code + PKCE adapter (`lib/land/sync/oidc.ts`) is unit-tested with a fake provider only. Token audience/claims of a real provider (e.g. access token vs ID token) must be checked. **Status:** Open.
+
+### P5-03 · Medium · Copy only, no two-way sync
+- **Description:** the opt-in flow copies device → account and the HTTP repository can work against the account, but the app does not switch repositories or merge changes between devices; differing records are reported as conflicts and left alone. **Status:** By design for this increment.
+
+### P5-04 · Low · One connection per request
+- **Description:** no connection pool; fine for a development flag, not for production load. **Status:** Open.
+
+### P5-05 · Low · Sign-out is per tab
+- **Description:** the session lives in sessionStorage; "Sign out" clears it but does not end the provider session (no RP-initiated logout yet). On a shared device the user should also sign out at the provider. **Status:** Open.
+
+### P5-06 · Medium · Copies over 500 farms or with lost responses were mishandled (found 2026-12-19, fixed)
+- **Description:** one request could carry more than 500 farms or ids (refused by the API); a lost response dropped created records from the undo receipt; undo deleted records edited after the copy. **Fix:** chunked requests, pre-copy id read and in-flight ids, version-guarded undo. **Status:** Resolved (pending review).
+
+### P5-07 · Low · Cloud sync dialog is English only
+- **Description:** the Phase 5 dialog (including the new "kept" message) is not in the Phase 6 catalogues because the branches are separate. **Status:** Open; translate when #13 and #14 are combined.
+
 ## 4. Field analysis (Phases 2–4, branch `claude/project-thread-1o3852`, added 2026-12-18)
 
 ### FA-01 · High (product) · No field validation

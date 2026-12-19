@@ -225,6 +225,91 @@ water balance takes net depth; without the label a furrow field's irrigation cou
 - No sensor has been chosen or bought; calibration rules are generic (P8-05).
 - No farmer-facing change: the pilot tools are for the field team only.
 
+## Entry 9 (PR #13) — 2026-12-19, morning review finding 5: large account copies
+
+| | |
+| --- | --- |
+| Branch | `claude/phase5-accounts-1797610894` (PR #13), base PR #12 branch |
+| Reviewed head | `f9fa0e1` (GitHub reported it unmergeable: doc conflicts with later #12 commits) |
+| Commits | `ee13290` refresh on #12, `8a60ffd` fix, `97bd91a` refresh on corrected #12, this docs commit |
+| Merged / deployed | **No.** Sync stays off by default and is not deployable (P5-01). |
+| Report | `docs/reports/morning-review-2026-12-19/PR13.md` |
+
+Reproduced on `f9fa0e1`: 501 empty farms went in one import request (501 farms) and a rollback with 501
+created farms sent 501 ids in one request; the API caps each array at 500, so both would be refused. Also found
+while fixing: a farm whose fields spanned two batches was sent twice and counted once as "unchanged"; a lost
+import response left created records out of the receipt, so undo could not remove them; rollback deleted a
+record even if it had been edited in the account after the copy, and refused (409) the whole request when a farm
+still had other fields.
+
+Fix: farms without fields go in chunks of ≤ 500; each farm is sent once, in the first batch with one of its
+fields (≤ 100 fields per batch); rollback deletes every field first, then farms, in chunks of ≤ 500. The copy reads
+the account's ids first and saves in-flight ids before each request, so a retry after a lost response still claims
+its own records and never claims pre-existing ones; an interrupted copy continues from its receipt. Rollback sends
+each record's copied `updatedAt`; the server keeps records edited since and farms that still have other fields,
+reports both, and a repeated rollback is harmless.
+
+Tests: vitest `migration.test.ts` (499/500/501/1,001 farms, mixed, interrupted, lost response, edited, interrupted
+rollback: 10 failed on `f9fa0e1`), PostGIS API tests (`test_land_sync.py`, 15 passed), and against the disposable
+stack (`scripts/land/dev_stack.py`): 1,001 farms + 250 fields copied and rolled back with an edited field kept
+(23 passed with `LAND_IT_TOKENS`). Sync stays off by default.
+
+---
+
+## Entry 4 — 2026-12-18, Phase 5 accounts and optional sync (development flag)
+
+| | |
+| --- | --- |
+| Branch | `claude/phase5-accounts-1797610894` |
+| Base | `claude/fa-audit-fixes-1797608817` at `38018e9` (PR #12). Retarget to `main` after #12 merges. |
+| Depends on | PR #12 only for history; no code dependency on its changes. |
+| Merged / deployed | **No.** Off by default; not deployable (KNOWN_ISSUES P5-01). |
+
+### 1. What exists now
+
+- **Database:** reversible migrations `0001_land_schema`, `0002_row_level_security` (runner
+  `python -m app.land.migrate`). Users keyed on verified (issuer, subject). Composite owner foreign
+  key so a field cannot reference another owner's farm. Non-owner role `dala_app` with policies on
+  farm/field (`FORCE ROW LEVEL SECURITY`) and no right to change `owner_id`.
+- **Auth:** OIDC JWT verification against a JWKS (RS256/ES256, issuer, audience, expiry, subject).
+  Test identities only via inline JWKS and only when `DALA_ENV` is development/test.
+- **API:** `/api/v1/land/*` (API_REFERENCE §6.2a): CRUD, move with a new farm in one transaction,
+  412 on stale edits, all-or-nothing idempotent import with conflict reporting, rollback by ids,
+  export, delete my data. 503 `sync_unavailable` whenever anything is missing; the API starts without
+  the optional packages.
+- **Browser:** `createHttpRepository` (same `LandRepository` interface), opt-in copy
+  (`lib/land/sync/migration.ts`: preview with counts/areas and exclusions, backup first, batches of
+  100, cancel between batches, safe retry, undo by receipt), OIDC PKCE sign-in adapter, and a
+  "Cloud sync" dialog rendered only with `NEXT_PUBLIC_LAND_SYNC=1`.
+
+### 2. Evidence
+
+| Requirement | Test |
+| --- | --- |
+| Two owners + signed out: list, create, read, update, move, export, import, delete | `test_land_sync.py::test_owner_b_cannot_see_or_touch_owner_a`, `test_crud_move_conflict_and_cascade`, `test_signed_out_expired_and_forged_tokens` |
+| Real DB policy tests as non-owner role | `test_database_policies_as_application_role` |
+| Expired sessions, forged/none-alg tokens, test identities refused in production | `test_signed_out_expired_and_forged_tokens`, `test_test_identities_refused_in_production` |
+| Interrupted writes leave nothing | `test_import_is_atomic_idempotent_and_reports_conflicts`, `test_move_into_new_farm_is_one_transaction` |
+| Stale edits / conflicts | 412 in `test_crud_move_conflict_and_cascade`; import conflicts not overwritten |
+| Reversible migrations | `test_migrations_are_reversible` |
+| Geometry revalidated on the server | `test_server_revalidates_geometry`, `test_coordinates_normalised_so_retry_is_unchanged` |
+| Preview, backup first, cancel, retry, rollback, local original kept, nothing sent before consent | `lib/land/sync/__tests__/migration.test.ts` |
+| Second empty profile gets the right fields (Kyrgyz letters, notes excluded), other owner sees none | integration block of the same file against `scripts/land/dev_stack.py` |
+| Sign-in adapter (PKCE S256, state, issuer mix-up, expiry, sign-out) | `lib/land/sync/__tests__/oidc.test.ts` |
+| Fail closed in the UI | `docs/screenshots/phase5/cloud-sync-fail-closed.png` |
+
+### 3. What is untested or missing
+
+A real identity provider and hosted database; RP-initiated logout; two-way sync; connection pooling;
+WebKit. Deletion was exercised only on fictional records in a disposable database.
+
+### 4. Checks for the reviewer
+
+1. Read `0002_row_level_security.up.sql`: can `dala_app` see or write another owner's rows by any path
+   (FK, function, column)? 2. Run `pytest backend/tests/test_land_sync.py` with PostGIS installed.
+3. Confirm `DALA_ENV` unset refuses `DALA_AUTH_TEST_JWKS`. 4. Confirm `app.main` imports without
+psycopg/PyJWT. 5. Run the integration block against `dev_stack.py`.
+
 ## Entry 13 (PR #12) — 2026-12-19, deployment compatibility: v2 page with the v1 backend
 
 | | |
