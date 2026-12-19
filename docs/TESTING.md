@@ -19,6 +19,24 @@ the PostgreSQL minor version must match the one PostGIS was built for). Tests sk
 Not tested: a real identity provider, a hosted database, connection pooling, concurrent writers beyond
 the 412 precondition, WebKit.
 
+## Stress sequence (2026-12-18)
+
+`node frontend/e2e/stress.e2e.mjs` (fixture backend + `next start`; `STEPS`, `SEED`). 30 seeded steps of
+analyze, cancel, close mid-run, switch field mid-run, double-click send and reload on 3 fictional fields, with
+random 150–1350 ms server delays. Run on all five PRs merged locally: PASS. 17 water-balance requests, no
+duplicate run from double-clicks, 3 stored analyses (one per field, each with its own crop), no request left
+running after close, no page errors, JS heap after GC 17.5 → 21.1 MB. Bounded run only; not a soak test.
+
+## Boundary-case matrix (2026-12-18)
+
+`python scripts/fieldanalysis/audit/boundary_matrix.py` → 343 cases, 0 invariant failures (exits 1 on any).
+With the FA-17 fix stashed it reports I6 failures, so the check detects the bug it was added for.
+
+## Mutation check (2026-12-18)
+
+See `docs/reports/fieldanalysis/audit2/MUTATION.md`. New tests on this branch: `backend/tests/test_fa_mutation_gaps.py`
+(13 passed) and vitest `asks for five earlier seasons…` in `audit2.test.ts`. Backend on this branch: 185 passed.
+
 ## Field analysis audit 2 (branch `claude/fa-audit-fixes-1797608817`, 2026-12-18)
 
 Container, Linux, Python 3.13.18, Node 22.23.5, Chromium from Playwright. Full commands in

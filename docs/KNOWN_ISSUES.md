@@ -326,5 +326,8 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-16 · Medium · Live providers not re-verified with the new request
 - **Description:** the frontend now asks for 8 forecast days (today + 7). Fixture and unit tests pass; the live Open-Meteo call was not repeated because the container blocks it. **Status:** Open (check in the owner's browser or after deploy).
 
+### FA-17 · Medium · Implausible soil capacity was accepted silently (found and fixed 2026-12-18)
+- **Description:** the boundary-case matrix found that θFC 0.150 / θWP 0.149 (a likely typing error) gave status "ok", TAW ≈ 1–2 mm and daily refill amounts with no warning. **Fix:** a rooted layer with θFC − θWP < 0.02 m³/m³ adds flag `implausibly_low_water_holding_capacity`, reason `soil_capacity_implausible`, and withholds the single amount; the panel explains it. **Status:** Resolved (pending review). Threshold is a judgement (below FAO-56 Table 19 sand 0.05–0.11 with room for stony layers); see MATHEMATICS §15.8.
+
 ### FA-12 · Low · Container cannot reach several providers
 - **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.

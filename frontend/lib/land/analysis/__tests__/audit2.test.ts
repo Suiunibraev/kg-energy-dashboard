@@ -188,6 +188,17 @@ describe("cancellation and broken responses", () => {
     await runAnalysis(field(), meas(), defaultInputs(field()), { fetcher: wrap as unknown as typeof fetch, now });
     expect(JSON.parse(body).forecastDays).toBe(8);
   });
+  it("asks for five earlier seasons so a six-season trend is possible", async () => {
+    const bodies: string[] = [];
+    const f = okFetcher([], {});
+    const wrap = vi.fn(async (u: string | URL | Request, init?: RequestInit) => {
+      if (String(u).endsWith("/history")) bodies.push(String(init?.body));
+      return f(u);
+    });
+    await runAnalysis(field(), meas(), defaultInputs(field()), { fetcher: wrap as unknown as typeof fetch, now });
+    expect(bodies.length).toBe(1);
+    expect(JSON.parse(bodies[0]).yearsBack).toBe(5);
+  });
 });
 
 describe("withheld recommendations are explained", () => {

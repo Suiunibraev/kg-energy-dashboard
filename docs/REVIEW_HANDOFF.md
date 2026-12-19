@@ -59,6 +59,37 @@ WebKit. Deletion was exercised only on fictional records in a disposable databas
 3. Confirm `DALA_ENV` unset refuses `DALA_AUTH_TEST_JWKS`. 4. Confirm `app.main` imports without
 psycopg/PyJWT. 5. Run the integration block against `dev_stack.py`.
 
+## Entry 3c — 2026-12-18, boundary-case matrix
+
+`scripts/fieldanalysis/audit/boundary_matrix.py` sends 343 water-balance requests through the API (no
+network): an all-pairs design over 8 factors (3 crops × 6 season points × 3 calendars incl. 29 Feb 2028 and
+the 2026→2027 year end × 4 soils × 5 initial states × 6 weather patterns × 4 water-access set-ups × 3 climates;
+41 cases cover all 500 level pairs), 300 seeded random cases and 2 single-fault cases (unsupported crops).
+Invariants: never 5xx; 0 ≤ D ≤ TAW; 0 ≤ Ks ≤ 1; ETa ≤ ETc; residual < 1e-6 mm; consecutive dates; single
+prescription only when status is ok; no recommendation when history or projection is incomplete.
+
+**Finding (FA-17, fixed here):** an implausible profile (θFC 0.150, θWP 0.149) was accepted with status ok
+and daily refill amounts. Now flagged and the single amount is withheld (invariant I6). Before the fix the
+matrix reports I6 failures; after it, 0 invariant failures. Outcomes: ok 74, out_of_season 82,
+incomplete_history 18, partial_projection 19, 422 refusals 150 (initial date before planting 73, initial
+depletion above TAW 75, unsupported crop 2). Output: `docs/reports/fieldanalysis/audit2/boundary_matrix.json`.
+Tests: `test_implausible_soil_capacity_is_flagged_and_withholds_the_single_amount`, vitest
+`implausible soil capacity is explained`. Backend 186 passed, vitest 214 passed, field-analysis e2e 6/6.
+
+Not covered by the matrix: satellite statistics, live providers, regions other than through climate inputs
+(the balance takes weather as input; region only matters through it).
+
+---
+
+## Entry 3b — 2026-12-18, mutation check (later the same night)
+
+27 deliberate one-line bugs across field analysis, pilot capture, evaluation and the frontend were applied one
+at a time in a disposable worktree with all five draft PRs merged locally. 18 of the first 24 were caught.
+Of the 6 survivors, 2 were equivalent mutants (no behaviour change) and 4 were real test gaps (percentile ties,
+Theil–Sen with an outlier, the five-season history request, and the evaluation bias sign in PR #16). Replacing
+one equivalent mutant with a non-equivalent one exposed a fifth gap (cloud-buffer classes). New tests: `backend/tests/test_fa_mutation_gaps.py` (13), one vitest in `audit2.test.ts`.
+Every non-equivalent mutation tried is now detected. Report: `docs/reports/fieldanalysis/audit2/MUTATION.md`.
+
 ---
 
 ## Entry 3 — 2026-12-18, audit 2 fixes (milestone 1 of the eight-hour assignment)
