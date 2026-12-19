@@ -219,6 +219,8 @@ def status():
     return JSONResponse(
         content={
             "engineVersion": ENGINE_VERSION,
+            # Checked during a rollout: the frontend shows water balances only for this version.
+            "waterBalanceSchema": planner.PLAN_SCHEMA,
             "providers": [
                 {"id": "earth-search", "use": "Sentinel-2 L2A scenes (STAC API, S3 inventory fallback)", "account": False},
                 {"id": "open-meteo", "use": "weather, ET0, ERA5 baseline", "account": False, "terms": "non-commercial free tier"},

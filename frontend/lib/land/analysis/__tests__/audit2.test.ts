@@ -5,8 +5,10 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it, vi } from "vitest";
 import type { Field, FieldMeasurement } from "../../types";
-import { describeBalance } from "../explain";
-import { defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, PayloadError, rainByDate, sumByDate, waterBalanceRequest } from "../payload";
+import { describeBalance, reasonText } from "../explain";
+import { freshResult, type FieldAnalysisRecord } from "../store";
+import v1Body from "./fixtures/waterbalance_v1_main.json";
+import { BALANCE_SCHEMA, defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, PayloadError, rainByDate, sumByDate, waterBalanceRequest } from "../payload";
 import { bishkekDate, checkWindow, defaultWindow, FORECAST_DAYS, historyWindow, parseIsoDate, runAnalysis } from "../run";
 import type { WaterBalanceResponse, WeatherResponse } from "../types";
 
@@ -174,7 +176,7 @@ describe("cancellation and broken responses", () => {
   });
   it("a malformed water-balance body is rejected, not rendered", async () => {
     const res = await runAnalysis(field(), meas(), defaultInputs(field()), {
-      fetcher: okFetcher([], { "water-balance": () => new Response(JSON.stringify({ status: "ok" })) }) as unknown as typeof fetch, now,
+      fetcher: okFetcher([], { "water-balance": () => new Response(JSON.stringify({ schema: "dala.waterbalance.v2", status: "ok" })) }) as unknown as typeof fetch, now,
     });
     expect(res.balance).toMatchObject({ status: "error", code: "invalid_response" });
   });
@@ -225,5 +227,37 @@ describe("withheld recommendations are explained", () => {
     const lines = describeBalance(b);
     expect(lines[0]).toMatch(/5 of 8/);
     expect(lines.join(" ")).toMatch(/5 projected days/);
+  });
+});
+
+describe("response version (deployment compatibility, 2026-12-19)", () => {
+  const now = () => new Date("2026-07-20T06:00:00Z");
+  const run = (body: unknown) =>
+    runAnalysis(field(), meas(), defaultInputs(field()), {
+      fetcher: okFetcher([], { "water-balance": () => new Response(JSON.stringify(body)) }) as unknown as typeof fetch, now,
+    });
+  it("a real v1 response from the previous backend is refused as a version mismatch, not as a broken answer", async () => {
+    const res = await run(v1Body);
+    expect(v1Body.schema).toBe("dala.waterbalance.v1");
+    expect(res.balance).toMatchObject({ status: "error", code: "service_version" });
+    expect((res.balance as { message: string }).message).toContain("dala.waterbalance.v1");
+    // the other sections are unaffected
+    expect(res.weather.status).toBe("ok");
+    expect(res.soil.status).toBe("ok");
+  });
+  it("a body with no version or an unknown version is refused the same way", async () => {
+    for (const body of [{ status: "ok", initialStates: {}, quality: {} }, { schema: "dala.waterbalance.v3", status: "ok", initialStates: {}, quality: {} }, { schema: 2, status: "ok" }]) {
+      expect((await run(body)).balance).toMatchObject({ status: "error", code: "service_version" });
+    }
+  });
+  it("the page's expected version is v2 and has its own explanation", () => {
+    expect(BALANCE_SCHEMA).toBe("dala.waterbalance.v2");
+    expect(reasonText("service_version")).toMatch(/different version/);
+  });
+  it("a stored result whose water balance is another version is not shown again", () => {
+    const hash = "abc";
+    const mk = (schema: string) => ({ fieldId: "a", updatedAt: "", inputs: defaultInputs(field()), result: { inputsHash: hash, balance: { status: "ok", data: { schema } } } }) as unknown as FieldAnalysisRecord;
+    expect(freshResult(mk("dala.waterbalance.v1"), hash)).toBeUndefined();
+    expect(freshResult(mk("dala.waterbalance.v2"), hash)).toBeDefined();
   });
 });

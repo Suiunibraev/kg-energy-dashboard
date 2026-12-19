@@ -11,7 +11,7 @@
  */
 import type { Field, FieldMeasurement } from "../types";
 import { AnalysisError, postJson, type Fetcher } from "./client";
-import { coarsePoint, inputsHash, manualLayers, observationRequest, PayloadError, waterBalanceRequest } from "./payload";
+import { BALANCE_SCHEMA, coarsePoint, inputsHash, manualLayers, observationRequest, PayloadError, waterBalanceRequest } from "./payload";
 import type { AnalysisInputs, AnalysisResult, HistoryResponse, ObservationsResponse, Section, SoilLayerIn, SoilResponse, WaterBalanceResponse, WeatherResponse } from "./types";
 
 export interface RunDeps {
@@ -97,8 +97,15 @@ export function checkSoil(j: unknown): SoilResponse {
   return j as unknown as SoilResponse;
 }
 export function checkBalance(j: unknown): WaterBalanceResponse {
-  expect(isObj(j) && typeof j.status === "string", "water balance");
+  expect(isObj(j), "water balance");
   const o = j as Record<string, unknown>;
+  // A different version (e.g. v1 from a backend that has not been updated yet) is refused with its own
+  // code, before any shape check: v1 lacks the per-day pump limit and the excluded-event report, so it
+  // must not be shown, and "incomplete result" would wrongly suggest a broken answer.
+  if (o.schema !== BALANCE_SCHEMA) {
+    throw new AnalysisError("service_version", `The analysis service answered with ${typeof o.schema === "string" ? o.schema : "no version"}; this page needs ${BALANCE_SCHEMA}.`);
+  }
+  expect(typeof o.status === "string", "water balance");
   if (o.status !== "out_of_season") expect(isObj(o.initialStates) && isObj(o.quality), "water balance");
   return j as unknown as WaterBalanceResponse;
 }

@@ -31,6 +31,12 @@ Continuity notes:
 - Contacts file must sit outside the store folder (`pilot.py delete` refuses otherwise).
 - Before use: owner review of consent, native ky/ru consent translation, decide where the store lives.
 
+## Deployment compatibility (2026-12-19, PR #12, draft, not merged)
+
+The page refuses any water-balance version other than v2 with a clear message, so it can go live before or
+after the backend without showing wrong numbers. Follow `docs/DEPLOYMENT.md` "Rolling out field analysis v2"
+(backend first, check `/api/v1/fields/analysis/status`). Details: REVIEW_HANDOFF Entry 13.
+
 ## Morning review fixes (2026-12-19, PR #12, draft, not merged)
 
 Findings 1 and 2 of the 19 Dec review are fixed on this branch: per-day pump limits that include water
