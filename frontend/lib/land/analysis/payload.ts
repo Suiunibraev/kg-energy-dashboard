@@ -8,6 +8,8 @@ import type { AnalysisInputs, ModelCrop, ObservationRequest, SoilLayerIn, Weathe
 import { MODEL_CROPS } from "./types";
 
 export const ANALYSIS_MODEL_VERSION = "dala-fa-0.2.0";
+/** The only water-balance response version this page can display (must match backend PLAN_SCHEMA). */
+export const BALANCE_SCHEMA = "dala.waterbalance.v2";
 
 export function boundaryOnly(field: Pick<Field, "boundary">): PolygonGeometry {
   // copy coordinates only: the request carries nothing else from the field record

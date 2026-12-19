@@ -22,6 +22,12 @@ and labelled as such.
 - Added pilot protocol, English consent draft, data dictionary, area comparison sheet and feedback questions in `docs/pilot/`; dry-run report in `docs/reports/pilot/`.
 - Tests: backend 172 → 204 (32 new in `tests/test_pilot.py`). Irrigation records must say whether the depth is gross or net (self-review fix).
 
+## 2026-12-19 · Deployment compatibility of the water balance (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and TESTED locally (unit, contract, Chromium against main's backend); not merged; not deployed.
+- **Fixed:** with the old backend, the water balance now says the service is on a different version instead of "incomplete result"; v1 results are never shown.
+- **Added:** `waterBalanceSchema` in `/api/v1/fields/analysis/status`; rollout steps in `docs/DEPLOYMENT.md`.
+
 ## 2026-12-19 · Morning review: daily pump limit, excluded events (draft, branch `claude/fa-audit-fixes-1797608817`)
 
 - **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.

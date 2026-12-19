@@ -86,6 +86,45 @@ water balance takes net depth; without the label a furrow field's irrigation cou
 - No sensor has been chosen or bought; calibration rules are generic (P8-05).
 - No farmer-facing change: the pilot tools are for the field team only.
 
+## Entry 13 (PR #12) — 2026-12-19, deployment compatibility: v2 page with the v1 backend
+
+| | |
+| --- | --- |
+| Branch | `claude/fa-audit-fixes-1797608817` (PR #12), base `main` `aec9887` |
+| Reported by | independent reviewer: the new frontend rejects `dala.waterbalance.v1` with `invalid_response` |
+| Commit | `2dd0ca4` fix, this docs commit |
+| Merged / deployed | **No.** |
+
+Reproduced: main's backend (`aec9887`, fixture providers, port 8001) called by this branch's `runAnalysis`:
+observations, history, weather and soil `ok`; balance `error invalid_response` ("incomplete water balance
+result"). Cause: v1 bodies have no `quality` block, which `checkBalance` requires.
+
+Decision (D-FA-14): do not render v1. It lacks the per-day pump limit and excluded-event report fixed in this
+PR, so showing it would bring the morning-review findings back. Instead:
+
+- `checkBalance` checks `schema` first; anything but `dala.waterbalance.v2` → `service_version` with a plain
+  explanation ("different version … try again later") plus the received and expected versions.
+- `freshResult` never re-shows a stored balance of another version (stored v1 results were already
+  invalidated by `ANALYSIS_MODEL_VERSION` 0.1.0 → 0.2.0).
+- `/api/v1/fields/analysis/status` adds `waterBalanceSchema` so a rollout can be checked with one `curl`.
+- Contract test: frontend `BALANCE_SCHEMA` and `WaterBalanceResponse.schema` equal backend `PLAN_SCHEMA`.
+
+Verified (Chromium, fixture backends):
+
+| Frontend | Backend | Result |
+| --- | --- | --- |
+| this branch | main v1 | field-analysis e2e 5/6: only check 2 (water balance content) fails, as intended; the section reads "Unavailable: The analysis service is on a different version from this page … (The analysis service answered with dala.waterbalance.v1; this page needs dala.waterbalance.v2.)" |
+| main | this branch v2 | main's field-analysis e2e 6/6 |
+| this branch | this branch | see the final integration entry (PR #16 branch) |
+
+Tests: `frontend/lib/land/analysis/__tests__/audit2.test.ts` "response version" (4; uses a real v1 body from
+main, trimmed, `__tests__/fixtures/waterbalance_v1_main.json`); one older test now sends a v2 body so it still
+tests a malformed v2 shape. `backend/tests/test_schema_contract.py` (3). Backend 248 passed; vitest 224 passed.
+
+Rollout steps: `docs/DEPLOYMENT.md` "Rolling out field analysis v2". Remaining risk: the Render build of
+the new dependencies is unverified (FA-06); a stored result with the version error stays until the user
+runs the analysis again.
+
 ## Entry 8 (PR #12) — 2026-12-19, morning review findings 1 and 2, plus the rounding review
 
 | | |
