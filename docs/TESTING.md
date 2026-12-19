@@ -3,6 +3,13 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Morning review fixes, PR #13 (2026-12-19)
+
+`cd frontend && npx vitest run lib/land/sync` → 20 passed, 2 integration skipped (10 of the new cases failed on
+`f9fa0e1`). With the disposable stack: `python scripts/land/dev_stack.py --port 8010 --tokens /tmp/dala-land-tokens.json &`
+then `LAND_IT_TOKENS=/tmp/dala-land-tokens.json npx vitest run lib/land/sync` → 23 passed (1,001 farms + 250 fields).
+`cd backend && python -m pytest -q tests/test_land_sync.py` → 15 passed (PostgreSQL 16 + PostGIS 3 local).
+
 ## Phase 5 accounts and sync (branch `claude/phase5-accounts-*`, 2026-12-18)
 
 Needs PostgreSQL 16 and PostGIS 3 binaries locally (`apt-get install postgresql-16 postgresql-16-postgis-3`;

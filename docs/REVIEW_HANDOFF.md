@@ -5,6 +5,37 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 9 (PR #13) — 2026-12-19, morning review finding 5: large account copies
+
+| | |
+| --- | --- |
+| Branch | `claude/phase5-accounts-1797610894` (PR #13), base PR #12 branch |
+| Reviewed head | `f9fa0e1` (GitHub reported it unmergeable: doc conflicts with later #12 commits) |
+| Commits | `ee13290` refresh on #12, `8a60ffd` fix, `97bd91a` refresh on corrected #12, this docs commit |
+| Merged / deployed | **No.** Sync stays off by default and is not deployable (P5-01). |
+| Report | `docs/reports/morning-review-2026-12-19/PR13.md` |
+
+Reproduced on `f9fa0e1`: 501 empty farms went in one import request (501 farms) and a rollback with 501
+created farms sent 501 ids in one request; the API caps each array at 500, so both would be refused. Also found
+while fixing: a farm whose fields spanned two batches was sent twice and counted once as "unchanged"; a lost
+import response left created records out of the receipt, so undo could not remove them; rollback deleted a
+record even if it had been edited in the account after the copy, and refused (409) the whole request when a farm
+still had other fields.
+
+Fix: farms without fields go in chunks of ≤ 500; each farm is sent once, in the first batch with one of its
+fields (≤ 100 fields per batch); rollback deletes every field first, then farms, in chunks of ≤ 500. The copy reads
+the account's ids first and saves in-flight ids before each request, so a retry after a lost response still claims
+its own records and never claims pre-existing ones; an interrupted copy continues from its receipt. Rollback sends
+each record's copied `updatedAt`; the server keeps records edited since and farms that still have other fields,
+reports both, and a repeated rollback is harmless.
+
+Tests: vitest `migration.test.ts` (499/500/501/1,001 farms, mixed, interrupted, lost response, edited, interrupted
+rollback: 10 failed on `f9fa0e1`), PostGIS API tests (`test_land_sync.py`, 15 passed), and against the disposable
+stack (`scripts/land/dev_stack.py`): 1,001 farms + 250 fields copied and rolled back with an edited field kept
+(23 passed with `LAND_IT_TOKENS`). Sync stays off by default.
+
+---
+
 ## Entry 4 — 2026-12-18, Phase 5 accounts and optional sync (development flag)
 
 | | |

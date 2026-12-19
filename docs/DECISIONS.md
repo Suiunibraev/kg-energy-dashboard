@@ -72,6 +72,9 @@ trigger for review), **Superseded**.
 ### D-P5-04. Copy, not move; backup first; undo by receipt — Accepted
 - The device copy is never modified. A GeoJSON backup must be downloaded before copying; the receipt lists created ids so "undo" deletes exactly those. Notes are excluded unless ticked; analysis data is never included.
 
+### D-P5-05. Undo removes only unchanged records of this copy; partial undo is reported — Accepted (2026-12-19)
+- A record whose `updatedAt` differs from the copied one is kept, and a farm that still has other fields is kept; both are listed to the user. Chosen over refusing the whole undo (old 409), so an undo can always finish and be repeated safely.
+
 ## Phase 1 decisions (My Land)
 
 ### D-P1-01. Satellite basemap: EOX Sentinel-2 cloudless 2025, with an optional keyed high-resolution hook — Accepted, revisit

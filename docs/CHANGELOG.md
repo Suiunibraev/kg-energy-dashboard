@@ -6,6 +6,15 @@ and labelled as such.
 
 ---
 
+## 2026-12-19 · Morning review: large account copies (draft, branch `claude/phase5-accounts-1797610894`)
+
+- **Status:** IMPLEMENTED and locally TESTED against a disposable database; not merged; not deployed; sync off by default.
+- **Fixed:** every copy and undo request stays within the API's 500-item limit; farms are sent once, before their fields.
+- **Fixed:** a retry after a lost response keeps the receipt accurate; an interrupted copy continues from its receipt.
+- **Changed:** undo keeps records edited in the account after the copy and farms that still have other fields, and says so (was: refuse the whole undo).
+
+---
+
 ## 2026-12-18 · Phase 5 accounts and optional sync (draft, development flag, branch `claude/phase5-accounts-*`)
 
 - **Status:** IMPLEMENTED and locally TESTED on a disposable database; off by default; not deployable (P5-01).
