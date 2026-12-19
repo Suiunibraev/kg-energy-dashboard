@@ -1,0 +1,44 @@
+// Morning review 19 Dec 2026, findings 1 and 2: delivery text and excluded events (synthetic values).
+import { describe, expect, it } from "vitest";
+import { describeDelivery, describeExcluded } from "../explain";
+import type { Branch } from "../types";
+
+const br = (over: Partial<Branch>): Branch => ({
+  rows: [], firstRawCrossing: null, events: {}, feasibleWithoutStress: true,
+  totals: { potentialEtcMm: 0, actualEtaMm: 0, unmetMm: 0, netIrrigationMm: 0, grossIrrigationMm: 0, grossVolumeM3: 0, pumpHours: 0, stressDays: 0, minKs: 1, maxAbsResidualMm: 0 },
+  ...over,
+});
+
+describe("describeDelivery", () => {
+  it("names the daily pump arithmetic when recorded water and the plan share a day", () => {
+    const t = describeDelivery(br({
+      deliveryFeasible: false, deliveryChecks: ["daily_pump_hours"],
+      deliveryIssues: [{ date: "2025-07-20", issue: "pump_hours_exceed_one_day", hours: 34.7222, recordedNetMm: 25, additionalNetMm: 25, remainingNetMm: 9.56 }],
+    }));
+    expect(t).toBe("no: 2025-07-20: 25.0 mm already applied + 25.0 mm more needs 34.7 pump hours; only 9.6 mm more fits that day");
+  });
+  it("never says yes when nothing was checked", () => {
+    expect(describeDelivery(br({ deliveryFeasible: null, deliveryChecks: [] }))).toBe("not checked");
+    expect(describeDelivery(br({ deliveryFeasible: true, deliveryChecks: [] }))).toBe("not checked");
+  });
+  it("says when pump hours were not checked", () => {
+    expect(describeDelivery(br({ deliveryFeasible: true, deliveryChecks: ["per_event_limit"] }))).toBe("yes (pump hours not checked: flow unknown)");
+    expect(describeDelivery(br({ deliveryFeasible: true, deliveryChecks: ["daily_pump_hours"] }))).toBe("yes");
+  });
+});
+
+describe("describeExcluded", () => {
+  it("reports every event that was not simulated, with its reason", () => {
+    const t = describeExcluded("Your plan", br({ excludedEvents: [
+      { date: "2025-07-26", netMm: 20, reason: "after_season_end", seasonEnd: "2025-07-22" },
+      { date: "2025-07-25", netMm: 10, reason: "no_weather_for_date" },
+    ] }));
+    expect(t).toHaveLength(2);
+    expect(t[0]).toContain("2025-07-26");
+    expect(t[0]).toContain("2025-07-22");
+    expect(t[1]).toContain("weather");
+  });
+  it("is empty for an empty schedule", () => {
+    expect(describeExcluded("Your plan", br({ excludedEvents: [] }))).toEqual([]);
+  });
+});
