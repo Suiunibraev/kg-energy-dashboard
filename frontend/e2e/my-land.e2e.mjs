@@ -751,7 +751,7 @@ await check(7, "Register field with details and save", async (t) => {
   t.ok((await ddValue(det, "Crop")) === "Potatoes", "crop Potatoes");
   t.ok((await ddValue(det, "Land type")) === "Orchard", "land type Orchard");
   t.ok((await ddValue(det, "Irrigation")) === "Drip", "irrigation Drip");
-  t.ok((await ddValue(det, "Planting date")) === "2026-04-15", "planting date");
+  t.ok((await ddValue(det, "Planting date")) === "15 Apr 2026", "planting date (shown in the interface language; stored as 2026-04-15)");
   t.ok((await ddValue(det, "Farm")) === "Test farm A", "farm name");
   t.ok(await det.getByText("Synthetic QA test field").isVisible(), "notes shown");
   const total = (await totalRegistered(page)).replace(/\s+/g, " ");

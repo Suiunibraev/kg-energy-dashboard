@@ -749,3 +749,16 @@ IMPLEMENTED and tested on synthetic data; no real data.
 - Availability rule (2026-12-19): each observation o has versions v_k with availability times t_k (entry, then each correction's recording time). The value known at time t is v_k with the largest t_k ≤ t. Persistence for a snapshot issued at t_i uses values known at t_i; training pairs use outcomes known at `train_end`; the scored outcome is the latest version, and its index is recorded.
 - Groups with n < 10 report no bias/MAE/RMSE/coverage (status `insufficient`); no standard error is reported for them.
 
+## 16. Number entry and display in other languages (Phase 6, 2026-12-18)
+
+No equation changed. Two conversions were added at the edge of the interface:
+
+- **Parsing** (`parseLocaleNumber`): strip spaces, replace one comma with a point, then accept only
+  `-?\d+(\.\d+)?`. So `"1 234,5"` → 1234.5, `"0,65"` → 0.65; `"12,5,1"`, `"abc"` and `""` are
+  rejected (not sent). Values cross the API as JSON numbers, never as locale strings.
+- **Display**: `Intl.NumberFormat` with `ru-RU` rules for ru and ky (decimal comma, no-break space
+  grouping) and `en-US`/`en-GB` for en. Rounding is `Intl`'s half-expand on the decimal value, which
+  can differ from `Number.prototype.toFixed` at exact binary .5 ties (for example 1.005); display only.
+- **Data saver** changes which optional outputs are requested (pixel layers, history, sensitivity),
+  not the water balance: the e2e run shows the same current-depletion sentence with and without it.
+
