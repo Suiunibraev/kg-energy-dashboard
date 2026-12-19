@@ -277,6 +277,8 @@ await check("6b", "Number entry: malformed values refused, typed and pasted valu
   t.ok(/Бүгүн сугарылганы: 12,5 мм/.test(await applied.innerText()), `applied line "${(await applied.innerText()).slice(0, 60)}"`);
   const head = (await panel.locator("table thead").allInnerTexts()).join(" | ");
   t.ok(/Кошумча таза суу/.test(head) && /Кошумча насос сааттары/.test(head), "Kyrgyz 'to add' columns");
+  const kyRow = await panel.locator("table", { hasText: "Кошумча таза суу" }).innerText();
+  t.ok(/12,5 мм сугарылган/.test(kyRow) && !/\d\.\d мм/.test(kyRow), `Kyrgyz delivery text uses decimal commas: "${(kyRow.match(/жок: [^\n]*/) ?? [""])[0].slice(0, 90)}"`);
   const tbl = panel.locator("table", { hasText: "Кошумча таза суу" });
   await tbl.scrollIntoViewIfNeeded();
   await panel.locator('section[aria-label^="Тамыр катмарындагы ным"]').screenshot({ path: path.join(SHOTS, "ky-delivery-table.png") });

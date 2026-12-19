@@ -35,9 +35,16 @@ export function plural(locale: Locale, n: number, forms: Partial<Record<Intl.LDM
   return forms[rule] ?? forms.other;
 }
 
+/**
+ * Number formats. Kyrgyz uses the Russian pattern (decimal comma, space groups): Chromium ships no
+ * Kyrgyz number data and falls back to "12.5", which a Kyrgyz reader would take for another number
+ * (found 2026-12-19; same choice as lib/land/format.ts).
+ */
+export const NUMBER_TAG: Record<Locale, string> = { en: "en-GB", ru: "ru-RU", ky: "ru-RU" };
+
 export function formatNumber(locale: Locale, x: number, maxDecimals = 2, minDecimals = 0): string {
   if (!Number.isFinite(x)) return "—";
-  return x.toLocaleString(INTL_TAG[locale], { minimumFractionDigits: minDecimals, maximumFractionDigits: maxDecimals });
+  return x.toLocaleString(NUMBER_TAG[locale], { minimumFractionDigits: minDecimals, maximumFractionDigits: maxDecimals });
 }
 
 /**

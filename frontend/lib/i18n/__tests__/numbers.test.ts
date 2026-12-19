@@ -1,6 +1,6 @@
 // Morning review 19 Dec 2026, finding 6: strict number entry. Each case marked "reviewed" failed on ea8c59b.
 import { describe, expect, it } from "vitest";
-import { formatNumber, inputText, parseLocaleNumber, type Locale } from "../core";
+import { formatNumber, inputText, NUMBER_TAG, parseLocaleNumber, type Locale } from "../core";
 
 const NBSP = "\u00A0", NNBSP = "\u202F";
 
@@ -65,5 +65,12 @@ describe("inputText round trip", () => {
   it("never shows an exponent", () => {
     expect(inputText("en", 0.0000001)).toBe("0.0000001");
     expect(inputText("ru", 0.0000001)).toBe("0,0000001");
+  });
+});
+
+describe("Kyrgyz numbers", () => {
+  it("use the decimal comma even where the browser has no Kyrgyz number data", () => {
+    expect(NUMBER_TAG.ky).toBe("ru-RU");
+    expect(formatNumber("ky", 12.5, 1)).toBe("12,5");
   });
 });

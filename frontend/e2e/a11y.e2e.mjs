@@ -91,6 +91,18 @@ for (const [locale, viewport, label] of [["en", { width: 1440, height: 900 }, "d
     await page.getByText(/Analysed |Анализ от |Талдоо: /).first().waitFor({ timeout: 120000 });
     await page.waitForTimeout(1000);
     await scan(page, `${locale} ${label}: analysis results`);
+    // known start, flow, a watering today and a plan: the per-day delivery table and notices
+    await panel.locator('select:has(option[value="depletion"])').selectOption("depletion");
+    await panel.locator("input[data-max='1']").fill(locale === "en" ? "0.8" : "0,8");
+    await panel.getByLabel(/\((L\/s|л\/с)\)/).fill("10");
+    await panel.getByRole("button", { name: /Add a watering|Добавить полив|Сугат кошуу/ }).click();
+    await panel.locator("input[type='date']").last().fill("2025-08-16");
+    await panel.getByRole("button", { name: /Analy[sz]e again|Анализировать снова|Повторить анализ|Кайра талдоо/ }).click();
+    await page.getByRole("alertdialog").getByRole("checkbox").check();
+    await page.getByRole("alertdialog").getByRole("button").last().click();
+    await page.getByTestId("applied-today").waitFor({ timeout: 120000 });
+    await page.waitForTimeout(800);
+    await scan(page, `${locale} ${label}: delivery table`);
   } else {
     report.push({ state: `${locale} ${label}: analysis`, skipped: "Analyze button not visible" });
     console.log(`SKIP ${locale} ${label}: analysis (button not visible)`);
