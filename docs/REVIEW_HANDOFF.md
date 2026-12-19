@@ -9,7 +9,7 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 | --- | --- |
 | Branch | `claude/project-thread-9p7m0n` (draft PR #17), base `main` `863d15a` |
 | Reviewed head | `1ce757f` |
-| **Tested revision** | `d0a575e`. Commits after it change documents only |
+| **Tested revision** | `d0a575e` for everything below; a later commit changes only failure reporting in `field-analysis.e2e.mjs` (see "Intermittent CI failure") and documents |
 | Merged / deployed | **No.** All three open pull requests remain drafts |
 | Report | `docs/reports/tooling-2026-12-19/REPORT.md` §9 |
 
@@ -77,7 +77,23 @@ byte-identical to `d0a575e`, so vitest, lint, type check and build were not repe
 holds 20 entries (19 from #16 plus T1 before this entry was written), no conflict markers and no repeated entry
 heading in any shared document. Merge order: any; no refresh needed while these heads stand.
 
-**Remaining limitations.** Native skill discovery unverified (above). Playwright MCP has no tool in this thread.
+**Intermittent CI failure (found after the results above were written).** The `browser (chromium)` job failed
+once: on `80351dd`, a commit that changed documents only. Checks 5 and 6 threw `locator.click: Timeout 20000ms`
+and `page.screenshot: Timeout 20000ms`; checks 1 to 4 and 7 passed. The same job passed on `1ce757f`, `e5d04e9`,
+`d0a575e` and `408357f`, and `browser (webkit)` passed on all five. That is 1 failure in 5 Chromium CI runs, so
+the job is **not yet shown to be reliable**. What is known: the failed run was about twice as slow from the
+first check (check 1 after 22 s instead of 10 to 12 s; check 2 took 32 s instead of 10 to 19 s), which points at
+a slow runner with software WebGL, and check 6 probably failed because check 5's browser context was never
+closed after it threw. What is not known: which click timed out, because the suite printed only the first line
+of the error. The failure artifact could not be read from here (GitHub's artifact storage host is not
+reachable from the container); it is on the run page, run 50469737879. Not reproduced locally in 3 runs pinned
+to one CPU core with two busy loops. **No timeout was raised and no check was relaxed.** Changes: a failing
+check now prints Playwright's call log (the locator it was waiting for), check 5 always closes its context and
+saves a final screenshot, so the next occurrence can be diagnosed and cannot drag check 6 down. Shown on a
+disposable broken copy: `FAIL [5] … waiting for locator(…).getByRole('button', { name: 'No such button' })`
+and check 6 passes. Tracked as T-04 in `docs/KNOWN_ISSUES.md`.
+
+**Remaining limitations.** The Chromium CI job failed once in five runs for a cause not yet established (above). Native skill discovery unverified (above). Playwright MCP has no tool in this thread.
 Render deployment commit unknown (workspace not selected). CI runs one browser suite; the other four are run by
 hand through the runner. WebKit on Linux is not Safari; phones are emulation. The merge-check tests use
 doubles for git and GitHub, so they prove the argument handling and exit codes, not git itself; the live runs

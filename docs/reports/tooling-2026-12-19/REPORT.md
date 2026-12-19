@@ -202,4 +202,7 @@ earlier sections where they are now out of date.
   two kinds of skill evidence in this report.
 - **Rehearsal** of #15 (`626ba0d`) → #16 (`4f9944d`) → #17 (`d0a575e`): clean; combined backend 384 passed,
   1 skipped; browser smoke 7/7 against the combined backend.
+- **CI reliability, correction to §4.** The `browser (chromium)` job failed once in five runs (on `80351dd`,
+  documents only; checks 5 and 6 timed out on a slow runner). Cause not established; diagnostics added, no
+  timeout raised. "Reliable" is therefore not yet shown. Details: Entry T2 and KNOWN_ISSUES T-04.
 - **Backend pytest** is now 288 passed, 1 skipped (was 266 in §4's table).

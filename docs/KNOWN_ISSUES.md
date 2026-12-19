@@ -396,3 +396,6 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 ### T-03 · Low (process) · Skill discovery by Claude Code not yet observed
 - **Description:** the eight skills were validated statically and followed by hand; a session started on a checkout that contains them has not yet been observed to list them. Three attempts in the authoring session failed (`Unknown skill`; a subagent saw none; the CLI is not signed in inside the container). **Status:** Open (one follow-up check in `docs/reports/tooling-2026-12-19/REPORT.md` §3).
+
+### T-04 · Medium (process) · Chromium browser job in CI failed once in five runs
+- **Description:** on `80351dd` (documents only) checks 5 and 6 of the field-analysis suite timed out (a click, then a screenshot, 20 s each) on a run that was about twice as slow from the start; four other runs of the same code passed. Root cause not established: the timed-out locator was not printed, and the artifact could not be fetched from the development container. **Done:** failures now print Playwright's call log; check 5 always closes its context and saves a screenshot. No timeout raised. **Next:** on the next failure read the named locator and the screenshot; if it is renderer starvation under software WebGL, consider running the outage check without the map canvas. **Status:** Open.

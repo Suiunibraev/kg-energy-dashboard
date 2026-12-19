@@ -48,7 +48,8 @@ async function check(id, name, fn) {
   try {
     await fn(t);
   } catch (e) {
-    fails.push(`threw: ${String(e?.message ?? e).split("\n")[0]}`);
+    // Keep Playwright's call log (which locator, what it was waiting for): a bare "Timeout exceeded" cannot be diagnosed from CI output.
+    fails.push(`threw: ${String(e?.message ?? e).split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 8).join(" | ")}`);
   }
   results.push({ id, name, ok: !fails.length, detail: fails.length ? fails.join("; ") : ev.join("; ") });
   console.log(`${fails.length ? "FAIL" : "PASS"} [${id}] ${name} — ${fails.length ? fails.join("; ") : ev.join("; ")}`);
@@ -237,6 +238,7 @@ await check(5, "Provider outage: every section explains, field stays usable", as
   await stub(octx);
   await octx.route("**/api/v1/fields/analysis/**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: { code: "unreachable", message: "provider unreachable" } }) }));
   const { page: p, errors: errs } = await newPage(octx);
+  try {
   await importFields(p);
   const det = await openField(p, "Demo maize plot");
   await det.getByRole("button", { name: "Analyze field" }).click();
@@ -254,7 +256,10 @@ await check(5, "Provider outage: every section explains, field stays usable", as
   await det.getByRole("button", { name: "Edit details" }).click();
   t.ok(true, "field still editable after outage");
   t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
-  await octx.close();
+  } finally {
+    await p.screenshot({ path: path.join(SHOTS, "check5-final-state.png"), timeout: 5000 }).catch(() => {});
+    await octx.close();
+  }
 });
 
 await check(6, "Phone layout", async (t) => {
