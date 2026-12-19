@@ -269,5 +269,8 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-FA-13. Events outside the modelled days are reported, never simulated — Accepted (2026-12-19)
 - Chosen over rejecting the request: the grower still sees the rest of the comparison, and each excluded event with its reason. The season is never extended to include an event.
 
+### D-FA-14. A version mismatch is refused, not adapted — Accepted (2026-12-19)
+- The v2 page does not render `dala.waterbalance.v1`: v1 lacks the per-day pump limit and the excluded-event report, so an adapter would show advice the review found unsafe. A mismatch shows its own message and the other sections still work. Backend first is the preferred rollout; either order is safe.
+
 ### D-FA-08. Fixture backend for browser tests — Accepted
 - `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.

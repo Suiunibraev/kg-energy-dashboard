@@ -4,6 +4,7 @@
  * is sent anywhere.
  */
 import { openDB, type IDBPDatabase } from "idb";
+import { BALANCE_SCHEMA } from "./payload";
 import type { AnalysisInputs, AnalysisResult } from "./types";
 
 export const ANALYSIS_DB = "dala-analysis";
@@ -53,5 +54,9 @@ export function getAnalysisStore(): AnalysisStore {
 
 /** A stored result is shown only if it was computed from the same inputs. */
 export function freshResult(rec: FieldAnalysisRecord | undefined, hash: string): AnalysisResult | undefined {
-  return rec?.result && rec.result.inputsHash === hash ? rec.result : undefined;
+  if (!rec?.result || rec.result.inputsHash !== hash) return undefined;
+  // Belt and braces: never re-show a stored water balance of another response version.
+  const b = rec.result.balance;
+  if (b?.status === "ok" && (b.data as { schema?: unknown } | undefined)?.schema !== BALANCE_SCHEMA) return undefined;
+  return rec.result;
 }

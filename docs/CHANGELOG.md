@@ -21,6 +21,12 @@ and labelled as such.
 - **Added:** `backend/app/land/` (migrations, runner, OIDC verifier, SQL store), `backend/app/api/land.py`, `backend/requirements-sync.txt`; `frontend/lib/land/storage/http.ts`, `frontend/lib/land/sync/{migration,oidc}.ts`, `frontend/features/my-land/sync/CloudSync.tsx`; `scripts/land/dev_stack.py`.
 - **Tests:** `backend/tests/test_land_sync.py` (13, real PostgreSQL 16 + PostGIS 3.4), `lib/land/sync/__tests__` (11 + 2 integration).
 
+## 2026-12-19 · Deployment compatibility of the water balance (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and TESTED locally (unit, contract, Chromium against main's backend); not merged; not deployed.
+- **Fixed:** with the old backend, the water balance now says the service is on a different version instead of "incomplete result"; v1 results are never shown.
+- **Added:** `waterBalanceSchema` in `/api/v1/fields/analysis/status`; rollout steps in `docs/DEPLOYMENT.md`.
+
 ## 2026-12-19 · Morning review: daily pump limit, excluded events (draft, branch `claude/fa-audit-fixes-1797608817`)
 
 - **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.

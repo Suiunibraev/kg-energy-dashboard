@@ -12,6 +12,12 @@ Opt-in, off by default. Backend `backend/app/land/` + `api/land.py`, browser `li
 `lib/land/sync/`, `features/my-land/sync/CloudSync.tsx`. Start with `docs/REVIEW_HANDOFF.md` Entry 4.
 To try locally: `python scripts/land/dev_stack.py` (disposable DB + test identities, never production).
 
+## Deployment compatibility (2026-12-19, PR #12, draft, not merged)
+
+The page refuses any water-balance version other than v2 with a clear message, so it can go live before or
+after the backend without showing wrong numbers. Follow `docs/DEPLOYMENT.md` "Rolling out field analysis v2"
+(backend first, check `/api/v1/fields/analysis/status`). Details: REVIEW_HANDOFF Entry 13.
+
 ## Morning review fixes (2026-12-19, PR #12, draft, not merged)
 
 Findings 1 and 2 of the 19 Dec review are fixed on this branch: per-day pump limits that include water

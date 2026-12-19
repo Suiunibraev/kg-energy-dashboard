@@ -26,6 +26,15 @@ the PostgreSQL minor version must match the one PostGIS was built for). Tests sk
 Not tested: a real identity provider, a hosted database, connection pooling, concurrent writers beyond
 the 412 precondition, WebKit.
 
+## Deployment compatibility, PR #12 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_schema_contract.py` → 3 passed; full backend 248. vitest 224 (4 new
+"response version" tests in `audit2.test.ts`). Cross-version browser runs: start main's fixture backend from a
+worktree of `aec9887` on port 8001, build this frontend with `BACKEND_URL=http://127.0.0.1:8001`, run
+`node e2e/field-analysis.e2e.mjs` → 5/6 (only the water-balance content check fails, by design; the section
+shows the version message). Main's frontend built with `BACKEND_URL` pointing at this backend → main's
+field-analysis e2e 6/6.
+
 ## Morning review fixes, PR #12 (2026-12-19)
 
 `cd backend && python -m pytest -q tests/test_fa_review3.py` → 59 passed (32 failed on the reviewed head
