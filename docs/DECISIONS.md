@@ -306,6 +306,11 @@ Found in the self-review math pass. Flow × time and meters give gross water; DA
 record requires `depth_basis`; conversion to net needs a measured or assumed efficiency, recorded with the
 comparison, never silently applied at capture.
 
+### D-PROC-01 Stacked PRs are planned for sequential merging — Accepted (2026-12-19)
+PRs #13, #14 and #15 were siblings off #12 and each appended to the same docs, so every merge made the others
+conflict. From now on: one consolidated PR for related phases, or a linear chain; the remaining merge order is
+simulated locally and tested as a whole before anything is called merge-ready. Conventions: `CLAUDE.md`.
+
 ### D-P8-07 Corrections are versions with an availability time — Accepted (2026-12-19)
 Any view of the past (baselines, training data) is rebuilt from what was recorded by then. A correction is
 available from `corrected_at`, which must be its recording time; backdating is refused. Withdrawal is its own
