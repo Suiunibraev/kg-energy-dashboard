@@ -8,6 +8,12 @@ synthetic pipeline test has been run. Start with `docs/evaluation/METHOD.md` and
 - Open the final period only once (`--open-final --seal FILE`); do not re-tune after.
 - Hindcasts (replays) must use `--hindcast` and are reported separately.
 
+## Morning review fixes (2026-12-19, PR #15, draft, not merged)
+
+The pilot store now keeps each observation's correction history and can rebuild what was known at any time
+(finding 4, store part); consent withdrawals are recorded. See `docs/REVIEW_HANDOFF.md` Entry 11 and
+`docs/reports/morning-review-2026-12-19/PR15.md`.
+
 ## Phase 8 pilot capture (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR, not merged)
 
 Tools and documents to run a 2–3 grower pilot later; nothing has been run with real people. Start with
@@ -18,6 +24,13 @@ Continuity notes:
 - Freeze a prediction with `pilot.py snapshot` as soon as DALA is run; late snapshots are refused.
 - Contacts file must sit outside the store folder (`pilot.py delete` refuses otherwise).
 - Before use: owner review of consent, native ky/ru consent translation, decide where the store lives.
+
+## Morning review fixes (2026-12-19, PR #12, draft, not merged)
+
+Findings 1 and 2 of the 19 Dec review are fixed on this branch: per-day pump limits that include water
+already applied that day, and planned watering outside the modelled days reported instead of dropped. Start
+with `docs/REVIEW_HANDOFF.md` Entry 8 and `docs/reports/morning-review-2026-12-19/PR12.md`. Branches #13,
+#14 and #15 were refreshed on this branch, and #16 on #15.
 
 ## Audit 2 fixes (2026-12-18, branch `claude/fa-audit-fixes-1797608817`, draft PR, not merged)
 

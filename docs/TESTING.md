@@ -18,6 +18,11 @@ cut-off, uncalibrated exclusion, purging, sealed final, leave-one-field-out, int
 4 kinds of leak, training-only climatology, common-pair scoring, coverage, open-once seal, empty data,
 hindcast labelling, synthetic recovery for two seeds.
 
+## Morning review fixes, PR #15 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_pilot_versions.py tests/test_pilot.py` → 40 passed. Full backend
+285 passed. `python scripts/pilot/dry_run.py` → 28 steps, 13 refused (unchanged).
+
 ## Phase 8 pilot capture (branch `claude/phase8-pilot-1797620000`, 2026-12-18)
 
 | Suite | Command | Result |
@@ -32,6 +37,15 @@ repeats and conflicting repeats; possible-duplicate and late-entry warnings; con
 synthetic/real separation; corrections and retractions; late-snapshot refusal; snapshot hashing and
 forbidden keys; export without contacts; deletion completeness; contact-like free text.
 Not covered: any real data (none exists); concurrent writers; encrypted storage.
+
+## Morning review fixes, PR #12 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_fa_review3.py` → 59 passed (32 failed on the reviewed head
+`520090b`). Full backend 245 passed; vitest 220 passed (`review3.test.ts` 6); tsc and eslint clean.
+`python scripts/fieldanalysis/reviewer_cases.py --json /tmp/x.json` → identical to `reviewer_cases_after.json`
+(21 cases). `run_audit.py` 15/15 PASS; `compare_strategies.py` values unchanged; `boundary_matrix.py` 0
+invariant failures. Browser suites on all five branches merged locally: see the Phase 7 branch TESTING entry
+of the same date.
 
 ## Stress sequence (2026-12-18)
 

@@ -53,6 +53,29 @@ Full table: `docs/reports/evaluation/README.md`.
 P7-01 no ground truth; P7-02 point sensor vs root zone; P7-03 small-sample metrics; P7-04 public in-situ
 data not searched; P7-05 the synthetic forecaster is not DALA.
 
+## Entry 11 (PR #15) — 2026-12-19, morning review finding 4 (store part): what was known when
+
+| | |
+| --- | --- |
+| Branch | `claude/phase8-pilot-1797620000` (PR #15), base PR #12 branch |
+| Reviewed head | `3b256d8` (GitHub reported it unmergeable: doc conflicts with later #12 commits) |
+| Commits | `3caf373` refresh on #12, `e49e02b` fix, `e796568` refresh on corrected #12, this docs commit |
+| Merged / deployed | **No.** Preparation only; no grower contacted; no field data. |
+| Report | `docs/reports/morning-review-2026-12-19/PR15.md` |
+
+Cause of finding 4 in the store: `effective_observations()` returned only the latest corrected value with the
+original `entered_at`, so a correction recorded in October 2026 looked as if it had been known in May 2025.
+
+Fix: `observation_versions()` keeps every observation's version history (original available from `entered_at`,
+each correction from `corrected_at`, retractions as versions). `effective_observations(as_of=t)` applies only
+what was recorded by `t`. Corrections must be recorded when made (refused if > 1 h backdated or in the future)
+and cannot follow a retraction. New `Withdrawal` record: blocks new records and removes the participant from
+every evaluation view; `delete_participant` removes it too.
+
+Tests: `backend/tests/test_pilot_versions.py` (8: correction before and after issue, delayed entry, altered
+observation time, retraction, multiple corrections, backdating, withdrawal; all fail on `3b256d8`, where neither
+`as_of` nor `Withdrawal` existed). Existing pilot tests 32 passed; dry run unchanged (28 steps, 13 refused).
+
 ---
 
 ## Entry 6 — 2026-12-18, Phase 8 pilot data capture (preparation only)
@@ -110,6 +133,43 @@ water balance takes net depth; without the label a furrow field's irrigation cou
 - The store is local files, single writer, no encryption at rest (P8-03); where it lives is an owner decision.
 - No sensor has been chosen or bought; calibration rules are generic (P8-05).
 - No farmer-facing change: the pilot tools are for the field team only.
+
+## Entry 8 (PR #12) — 2026-12-19, morning review findings 1 and 2, plus the rounding review
+
+| | |
+| --- | --- |
+| Branch | `claude/fa-audit-fixes-1797608817` (PR #12), base `main` at `aec9887` |
+| Reviewed head | `520090b` |
+| Commits | `7bc930a` daily limit + excluded events, `65bd555` round remaining capacity down, this docs commit |
+| Merged / deployed | **No.** |
+| Report | `docs/reports/morning-review-2026-12-19/PR12.md` |
+
+**Finding 1 — daily pumping limit.** Reproduced on `520090b` with the reviewer's request
+(`control(area_ha=2, efficiency=0.8, flow_l_s=10, irrigation_log={"2025-07-20": 25}, schedules={"your_plan": {"2025-07-20": 25}})`):
+`your_plan` 50 mm net, 1,250 m³, 34.7222 h, `deliveryFeasible` true, no issues. Cause: `_delivery` checked the
+additional event alone. Fix: the pump check is per calendar date on recorded + additional water (assumption
+`recorded_water_same_supply` is reported); per-event caps stay per event; refill rules and the experimental
+optimiser use what is left of the day; the brute-force check no longer calls `day_cap` (its own grid, then an
+hours sum through `irrigation_amount`). Totals now carry `additional`, `recordedToday` and `total` amounts; the
+table's volume and hours are "to add" only. After: `deliveryFeasible` false, issue
+`pump_hours_exceed_one_day` with 34.72 h and 9.56 mm remaining; 9.55 and 9.56 mm fit, 9.57 and 25 mm do not;
+the baseline shows 0 m³ to add while 625 m³ were applied.
+
+**Finding 2 — water scheduled after the season.** Reproduced: season end 22 Jul, event 26 Jul, empty
+`your_plan`, `singlePrescriptionAllowed` true. Fix: every submitted event that is not simulated is returned
+in `excludedEvents` with `after_season_end` (with the season end) or `no_weather_for_date`; the branch has
+`comparisonComplete: false`; the quality reason `scheduled_events_not_simulated` withholds the single amount;
+the panel lists each excluded event. Nothing is simulated past the season.
+
+**Rounding review.** The remaining capacity (9.56 mm) was displayed as 9.6 mm; entering 9.6 would fail. Shown
+capacities now round down to 0.1 mm.
+
+Tests: `backend/tests/test_fa_review3.py` (59; 32 failed on `520090b`), vitest
+`lib/land/analysis/__tests__/review3.test.ts`. Unchanged after the fix: the 21 reviewer cases
+(identical to `reviewer_cases_after.json`), math audit (15/15), strategy comparison (all values identical; only
+timings differ), boundary matrix (0 invariant failures). The uncertainty run sets no flow, so it is unaffected.
+
+---
 
 ## Entry 3c — 2026-12-18, boundary-case matrix
 

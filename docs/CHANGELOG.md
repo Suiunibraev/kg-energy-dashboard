@@ -12,12 +12,31 @@ and labelled as such.
 - Added `backend/app/evaluation/` (pairs, audit, leakage-safe splits with a sealed final period, persistence/climatology/FAO baselines, bias/MAE/RMSE/coverage), CLI `scripts/evaluation/evaluate.py`, synthetic pipeline test, `docs/evaluation/METHOD.md`, `docs/reports/evaluation/`.
 - Tests: backend 203 → 221 (18 new in `tests/test_evaluation.py`).
 
+## 2026-12-19 · Morning review: observation history and withdrawals (draft, branch `claude/phase8-pilot-1797620000`)
+
+- **Status:** IMPLEMENTED and locally TESTED with fictional records; not merged; no field data.
+- **Added:** each observation keeps its correction history; views "as known at" any time ignore later corrections.
+- **Added:** a consent withdrawal record; withdrawn participants leave every evaluation view.
+- **Changed:** corrections can no longer be backdated or follow a retraction.
+
+---
+
 ## 2026-12-18 · Phase 8 pilot data capture (draft, branch `claude/phase8-pilot-1797620000`)
 
 - **Status:** IMPLEMENTED and TESTED with fictional data only; draft PR; not merged; not deployed. **Preparation, not field validation.** No grower contacted.
 - Added `backend/app/pilot/` (schema `dala.pilot.v1`, units, snapshots, append-only store with corrections, audit, export, deletion, separate contacts file), CLI `scripts/pilot/pilot.py`, synthetic dry run `scripts/pilot/dry_run.py`.
 - Added pilot protocol, English consent draft, data dictionary, area comparison sheet and feedback questions in `docs/pilot/`; dry-run report in `docs/reports/pilot/`.
 - Tests: backend 172 → 204 (32 new in `tests/test_pilot.py`). Irrigation records must say whether the depth is gross or net (self-review fix).
+
+## 2026-12-19 · Morning review: daily pump limit, excluded events (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.
+- **Fixed:** the 24-hour pump check now covers all water on a calendar date, including water already recorded that day; refill rules and the experimental optimiser respect it.
+- **Fixed:** planned watering after the crop season (or after a missing weather day) is listed as not counted, the comparison is marked incomplete and no single amount is offered.
+- **Changed:** the scenario table shows net, gross, volume and pump hours *to add*, with water already applied today on its own line.
+- **Fixed:** remaining daily capacity is rounded down when shown.
+
+---
 
 ## 2026-12-18 · Boundary-case matrix; implausible soil guard (draft, branch `claude/fa-audit-fixes-1797608817`)
 
