@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""
+Field-team command line for pilot records (Phase 8). Offline; reads and writes local files only.
+
+  pilot.py add       --store DIR record.json [record2.json ...]   # validate and append records
+  pilot.py audit     --store DIR                                   # data-quality summary (JSON)
+  pilot.py export    --store DIR --out DIR [--synthetic]           # CSV + bundle.json, never contacts
+  pilot.py delete    --store DIR --contacts FILE --participant P-XXXX
+  pilot.py snapshot  --store DIR --request req.json --response resp.json --field F-XXXX --id S-XXXX [--shown]
+
+Records are JSON objects in the shape of docs/pilot/DATA_DICTIONARY.md. Keep the contacts file in a
+different folder from the store (for example an encrypted drive).
+"""
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+
+from app.pilot.records import parse_record  # noqa: E402
+from app.pilot.snapshot import snapshot_from_response  # noqa: E402
+from app.pilot.store import ContactBook, PilotError, PilotStore  # noqa: E402
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("add"); a.add_argument("--store", required=True); a.add_argument("files", nargs="+")
+    b = sub.add_parser("audit"); b.add_argument("--store", required=True)
+    c = sub.add_parser("export"); c.add_argument("--store", required=True); c.add_argument("--out", required=True); c.add_argument("--synthetic", action="store_true")
+    d = sub.add_parser("delete"); d.add_argument("--store", required=True); d.add_argument("--contacts", required=True); d.add_argument("--participant", required=True)
+    e = sub.add_parser("snapshot"); e.add_argument("--store", required=True); e.add_argument("--request", required=True); e.add_argument("--response", required=True)
+    e.add_argument("--field", required=True); e.add_argument("--id", required=True); e.add_argument("--shown", action="store_true")
+    args = ap.parse_args(argv)
+    store = PilotStore(args.store)
+    try:
+        if args.cmd == "add":
+            for f in args.files:
+                res = store.add(parse_record(json.loads(Path(f).read_text(encoding="utf-8"))))
+                print(f"{f}: {res.status}" + "".join(f"\n  warning: {w}" for w in res.warnings))
+        elif args.cmd == "audit":
+            print(json.dumps(store.audit(), indent=1, ensure_ascii=False))
+        elif args.cmd == "export":
+            print(json.dumps(store.export(args.out, include_synthetic=args.synthetic)))
+        elif args.cmd == "delete":
+            if Path(args.contacts).resolve().parent == Path(args.store).resolve():
+                print("refusing: keep the contacts file outside the store folder", file=sys.stderr)
+                return 2
+            print(json.dumps(store.delete_participant(args.participant, contacts=ContactBook(args.contacts))))
+        elif args.cmd == "snapshot":
+            snap = snapshot_from_response(snapshot_id=args.id, field_id=args.field, request=json.loads(Path(args.request).read_text()),
+                                          response=json.loads(Path(args.response).read_text()), issued_at=datetime.now(timezone.utc), shown_to_grower=args.shown)
+            res = store.add(snap)
+            print(f"{args.id}: {res.status}" + "".join(f"\n  warning: {w}" for w in res.warnings))
+    except (PilotError, ValueError) as err:
+        print(f"refused: {err}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

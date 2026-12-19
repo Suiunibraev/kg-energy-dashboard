@@ -1,0 +1,4 @@
+field_id,visit_date,phone_model,browser,drawn_by,minutes_to_draw,attempts,imagery_edge_visible,dala_area_ha,reference_ha,reference_source,reference_uncertainty_ha,difference_ha,difference_pct,within_reference_uncertainty,where_stuck,notes
+# One row per field. Use pseudonymous ids only. difference_ha = dala_area_ha - reference_ha; difference_pct = 100 * difference_ha / reference_ha.,,,,,,,,,,,,,,,,
+# within_reference_uncertainty = yes if |difference_ha| <= reference_uncertainty_ha. reference_source: land_document | farmer_estimate | tape_or_wheel | gnss_walk | other.,,,,,,,,,,,,,,,,
+# drawn_by: grower | grower_with_help | field_team. Leave cells blank when unknown; never estimate after the visit.,,,,,,,,,,,,,,,,

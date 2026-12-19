@@ -347,6 +347,21 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-12 · Low · Container cannot reach several providers
 - **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.
 
+## 7. Pilot data capture (Phase 8, branch `claude/phase8-pilot-1797620000`, added 2026-12-18)
+
+| ID | Severity | Status | Issue |
+| --- | --- | --- | --- |
+| P8-01 | High | Open | No field data. Everything is preparation and a synthetic dry run; it must not be cited as validation. |
+| P8-02 | High | Open | Consent exists in English only. Kyrgyz and Russian consent must be written or reviewed by a native speaker before use; not machine-translated on purpose. |
+| P8-03 | Medium | Open | Store is local JSONL, single writer, unencrypted at rest. Keep it on an encrypted device; concurrent writers are not supported. |
+| P8-04 | Medium | Open | Location rounded to 0.01° (~1 km). For an isolated plot this may still identify the farm; consider 0.05° for anonymised reuse. |
+| P8-05 | Medium | Open | No sensor chosen; calibration guidance is generic. Uncalibrated readings are accepted with a warning and should be used for timing/trend only. |
+| P8-06 | Low | Open | The late-snapshot rule checks soil-moisture outcomes only and allows a 1 h grace period. |
+| P8-07 | Low | Open | Free-text contact detection is a regex (phone/e-mail); it will not catch a name. Field teams must not write names. |
+| P8-08 | High | Resolved (pending review) | Later corrections changed what the store reported as known in the past (found 2026-12-19). Observations now keep versions; `effective_observations(as_of=…)`. |
+| P8-09 | Medium | Resolved (pending review) | There was no way to record a consent withdrawal (only a field on the participant that could not be changed). New `Withdrawal` record. |
+| P8-10 | Low | Open | A correction's time is when it is recorded (1 h tolerance). A correction typed late on paper and entered days later counts from the entry, which is the safe direction for evaluation. |
+
 ## 6. Interface languages (Phase 6, branch `claude/phase6-i18n-1797612127`, added 2026-12-18)
 
 ### P6-01 · High (product) · Russian and Kyrgyz texts are unreviewed drafts

@@ -3,6 +3,26 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Morning review fixes, PR #15 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_pilot_versions.py tests/test_pilot.py` → 40 passed. Full backend
+285 passed. `python scripts/pilot/dry_run.py` → 28 steps, 13 refused (unchanged).
+
+## Phase 8 pilot capture (branch `claude/phase8-pilot-1797620000`, 2026-12-18)
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| Pilot unit tests (32) | `cd backend && python -m pytest -q tests/test_pilot.py` | 32 passed |
+| Full backend | `cd backend && python -m pytest -q` | 204 passed |
+| Synthetic dry run | `python scripts/pilot/dry_run.py` | 28 steps, 14 added, 13 refused as intended, 1 repeat |
+| CLI smoke | `python scripts/pilot/pilot.py audit --store /tmp/emptystore` | empty audit JSON |
+
+Covered: unit conversion and refusal of unknown units; wrong units, missing values, naive timestamps;
+repeats and conflicting repeats; possible-duplicate and late-entry warnings; consent gating and withdrawal;
+synthetic/real separation; corrections and retractions; late-snapshot refusal; snapshot hashing and
+forbidden keys; export without contacts; deletion completeness; contact-like free text.
+Not covered: any real data (none exists); concurrent writers; encrypted storage.
+
 ## Morning review fixes, PR #14 (2026-12-19)
 
 `cd frontend && npx vitest run` → 264 passed (`lib/i18n/__tests__/numbers.test.ts` new). Browser, Chromium

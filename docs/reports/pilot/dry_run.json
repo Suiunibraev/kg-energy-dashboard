@@ -1,0 +1,248 @@
+{
+ "label": "SYNTHETIC DRY RUN — fictional people, fields and readings. Not validation evidence.",
+ "steps": [
+  {
+   "step": "add participant A",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "add participant B",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "add field A",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "add field B",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "PRIVACY: field with an unrounded (exact) location refused",
+   "outcome": "refused",
+   "reason": "1 validation error for FieldRecord centre_lat_2dp Value error, store the centre rounded to 2 decimals (about 1 km); use units.round_location() [type=value_error, input_value=42.81234, input_type=float] For further information visit https://"
+  },
+  {
+   "step": "freeze prediction snapshot before outcomes",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "snapshot for participant B (no follow-up consent) refused",
+   "outcome": "refused",
+   "reason": "the participant did not agree to prediction follow-up"
+  },
+  {
+   "step": "moisture day 3, 20 cm, entered as 24 vol% → 0.24",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "rain day 4 written as 0.3 in → 7.62 mm",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "irrigation day 6 from flow 25 L/s × 90 min on 1.512 ha",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "moisture day 7",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "WRONG UNIT: moisture typed as 27 with unit m3/m3",
+   "outcome": "refused",
+   "reason": "1 validation error for Observation Value error, volumetric water content 27.0 m³/m³ is outside 0–0.65; was it a percentage? [type=value_error, input_value={'observation_id': 'SYN-O...ictional coefficients')}, input_type=dict] For further in"
+  },
+  {
+   "step": "WRONG UNIT: rain recorded in cm field",
+   "outcome": "refused",
+   "reason": "1 validation error for Observation unit Input should be 'mm', 'm3/m3', 'stage', 'ha' or 'none' [type=literal_error, input_value='cm', input_type=str] For further information visit https://errors.pydantic.dev/2.13/v/literal_error"
+  },
+  {
+   "step": "WRONG UNIT: gravimetric moisture refused without bulk density",
+   "outcome": "refused",
+   "reason": "gravimetric moisture needs bulk density; convert with theta_v = w * rho_b / rho_w and record both"
+  },
+  {
+   "step": "WRONG UNIT: unknown area unit 'tanap'",
+   "outcome": "refused",
+   "reason": "unknown area unit 'tanap'; use one of ['acre', 'ha', 'm2', 'sotka']"
+  },
+  {
+   "step": "MISSING: moisture without depth",
+   "outcome": "refused",
+   "reason": "1 validation error for Observation Value error, soil moisture needs the sensor depth (depth_cm) [type=value_error, input_value={'observation_id': 'SYN-O...ictional coefficients')}, input_type=dict] For further information visit https://erro"
+  },
+  {
+   "step": "MISSING: rain with no value",
+   "outcome": "refused",
+   "reason": "1 validation error for Observation Value error, rain needs a value; record a missing reading as a note instead of a blank value [type=value_error, input_value={'observation_id': 'SYN-O...=21600))), 'unit': 'mm'}, input_type=dict] For furthe"
+  },
+  {
+   "step": "MISSING: naive timestamp",
+   "outcome": "refused",
+   "reason": "2 validation errors for Observation observed_at Value error, timestamp needs a UTC offset, e.g. 2026-07-20T08:00:00+06:00 [type=value_error, input_value='2025-07-09T08:00:00', input_type=str] For further information visit https://errors.pyd"
+  },
+  {
+   "step": "REPEAT: same record entered twice",
+   "outcome": "repeat",
+   "warnings": [
+    "SYN-O-0002 already stored with identical content; not added again"
+   ]
+  },
+  {
+   "step": "REPEAT: same id, different value",
+   "outcome": "refused",
+   "reason": "SYN-O-0002 already exists with different content; record a Correction instead of re-entering"
+  },
+  {
+   "step": "REPEAT: new id, same reading (warning)",
+   "outcome": "added",
+   "warnings": [
+    "SYN-O-0010: entered 4 days after it happened; recall may be poor",
+    "SYN-O-0010: possible duplicate of SYN-O-0002 (same field, kind, time and value)"
+   ]
+  },
+  {
+   "step": "CORRECTION: retract the duplicate",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "CORRECTION: gauge misread, 7.62 → 6.0 mm",
+   "outcome": "added",
+   "warnings": []
+  },
+  {
+   "step": "CONSENT: moisture reading for participant B refused",
+   "outcome": "refused",
+   "reason": "the participant did not agree to moisture readings"
+  },
+  {
+   "step": "PRIVACY: phone number in a note refused",
+   "outcome": "refused",
+   "reason": "1 validation error for Observation note Value error, free text looks like it contains a phone number or e-mail; keep contacts in the contacts file [type=value_error, input_value='call +996 555 123 456', input_type=str] For further informati"
+  },
+  {
+   "step": "LATE ENTRY: reading entered 5 days later (warning)",
+   "outcome": "added",
+   "warnings": [
+    "SYN-O-0013: entered 5 days after it happened; recall may be poor"
+   ]
+  },
+  {
+   "step": "UNCALIBRATED sensor (warning)",
+   "outcome": "added",
+   "warnings": [
+    "SYN-O-0014: uncalibrated sensor; use for timing and trend only, not absolute depletion"
+   ]
+  },
+  {
+   "step": "LATE SNAPSHOT: prediction written after outcomes exist refused",
+   "outcome": "refused",
+   "reason": "snapshot recorded 12 days, 23:00:00 after issue and outcomes ['SYN-O-0004', 'SYN-O-0013'] already exist; it would not be a forecast"
+  }
+ ],
+ "audit": {
+  "schema": "dala.pilot.v1",
+  "generated_at": "2025-07-26T08:00:00+06:00",
+  "synthetic_records": 14,
+  "counts": {
+   "participant": 2,
+   "field": 2,
+   "snapshot": 1,
+   "observation": 7,
+   "correction": 2
+  },
+  "fields": [
+   {
+    "field_id": "SYN-F-AAA1",
+    "synthetic": true,
+    "has_area_reference": true,
+    "has_dala_area": true,
+    "rain_records": 1,
+    "irrigation_records": 1,
+    "irrigation_without_end_time": 0,
+    "moisture_readings": 4,
+    "moisture_uncalibrated": 1,
+    "moisture_depths_cm": [
+     20.0
+    ],
+    "moisture_gaps_over_days": {
+     "days": 10,
+     "gaps": [
+      [
+       "2025-07-11",
+       "2025-07-25"
+      ]
+     ]
+    },
+    "corrected_observations": 1,
+    "snapshots": 1,
+    "planting_date_known": true
+   },
+   {
+    "field_id": "SYN-F-BBB1",
+    "synthetic": true,
+    "has_area_reference": true,
+    "has_dala_area": true,
+    "rain_records": 0,
+    "irrigation_records": 0,
+    "irrigation_without_end_time": 0,
+    "moisture_readings": 0,
+    "moisture_uncalibrated": 0,
+    "moisture_depths_cm": [],
+    "moisture_gaps_over_days": {
+     "days": 10,
+     "gaps": []
+    },
+    "corrected_observations": 0,
+    "snapshots": 0,
+    "planting_date_known": true
+   }
+  ]
+ },
+ "export": {
+  "files": [
+   "bundle.json",
+   "corrections.csv",
+   "fields.csv",
+   "observations.csv",
+   "participants.csv",
+   "snapshots.csv"
+  ],
+  "records": 14,
+  "contacts_absent_from_export": true,
+  "real_only_export_records": 0
+ },
+ "deletion": {
+  "participant_id": "SYN-P-BBBB",
+  "deleted_at": "2025-07-26T08:00:00+06:00",
+  "removed": {
+   "participant": 1,
+   "field": 1
+  },
+  "contact_removed": true,
+  "records_left_for_participant": 0,
+  "contact_left": false
+ },
+ "effective_rain_SYN_O_0002": 6.0,
+ "duplicate_retracted": true,
+ "snapshot": {
+  "model_version": "dala-fa-0.2.0",
+  "response_schema": "dala.waterbalance.v2",
+  "issued_at": "2025-07-04T09:00:00+06:00",
+  "initial_state": "recorded",
+  "days": 9,
+  "first_raw_crossing": null,
+  "inputs_sha256": "cc26f6a820121690efc3169d0b7f0c5119350c8137bd23aed0ba1222bc4a6f22"
+ }
+}

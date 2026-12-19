@@ -1,5 +1,22 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Morning review fixes (2026-12-19, PR #15, draft, not merged)
+
+The pilot store now keeps each observation's correction history and can rebuild what was known at any time
+(finding 4, store part); consent withdrawals are recorded. See `docs/REVIEW_HANDOFF.md` Entry 11 and
+`docs/reports/morning-review-2026-12-19/PR15.md`.
+
+## Phase 8 pilot capture (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR, not merged)
+
+Tools and documents to run a 2–3 grower pilot later; nothing has been run with real people. Start with
+`docs/pilot/PROTOCOL.md`, `docs/pilot/DATA_DICTIONARY.md` and REVIEW_HANDOFF Entry 6.
+
+Continuity notes:
+- Records: `backend/app/pilot/`; append-only JSONL; ids `P-/F-/O-/C-/S-`, fictional ones `SYN-`.
+- Freeze a prediction with `pilot.py snapshot` as soon as DALA is run; late snapshots are refused.
+- Contacts file must sit outside the store folder (`pilot.py delete` refuses otherwise).
+- Before use: owner review of consent, native ky/ru consent translation, decide where the store lives.
+
 ## Morning review fixes (2026-12-19, PR #14, draft, not merged)
 
 Finding 6 is fixed on this branch (strict, locale-aware number entry), plus Kyrgyz decimal commas in Chromium
