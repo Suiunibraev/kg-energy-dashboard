@@ -5,6 +5,31 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 16 (PR #16) — 2026-12-19, independent review round 2: comparison verdict and the 240-hour limit
+
+| | |
+| --- | --- |
+| Branch | `claude/phase7-evaluation-1797630000` (PR #16), base: PR #15 branch at `626ba0d` |
+| Reviewed head | `5377419` |
+| Merged / deployed | **No.** Draft. PR #15 not edited. Synthetic and generated inputs only. |
+| Full report | `docs/reports/pr16-review-2026-12-19/REPORT.md` |
+
+1. **Verdict from compared rows (High).** Reproduced: "scored", `adequate` true, 0 common rows, MAE null.
+   Now `splits[i].comparison` and the report's `comparison` are computed from the common set after dropping
+   rows without a prediction: `insufficient_data` (< 10), `descriptive_only`, `eligible` (≥ 30 rows, ≥ 5 issue
+   dates). `result` is "scored" only when eligible; the label keeps "— NOT EVIDENCE" otherwise. Thresholds
+   unchanged; no substitute baseline. Checked at 0, 9, 10, 29, 30, 32 rows, few surviving issue dates, a
+   held-out field without a baseline, and the final-period verdict on fixtures.
+2. **Age limit (boundary).** Reproduced: 240 h + 1 s, 241 h and 263 h were accepted. Now elapsed time
+   ≤ 240 h inclusive; offsets do not matter.
+
+Tests: `backend/tests/test_evaluation_review4.py` (20; 16 failed on `5377419`). Backend 339 → 359 passed.
+Synthetic benchmark: no value changed, 21 keys added. Method: `docs/evaluation/METHOD.md` §4 and §4.1.
+
+What to check: (a) is the temporal split the right primary comparison for the report-level status;
+(b) should a location split that is `insufficient_data` block "scored" (it does now); (c) the wording of
+`result` strings, which downstream readers may match on.
+
 ## Entry 15 (PR #16) — 2026-12-19, sequential-merge audit of the remaining stack (#15, then #16)
 
 **Why:** #13, #14 and #15 were sibling branches off #12 that all appended to the same docs. Each was

@@ -1,5 +1,10 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Evaluation verdicts (2026-12-19, PR #16, draft)
+
+Read the comparison verdict from `report["comparison"]["status"]`, not from `audit["evidence_ready"]` (input
+audit only). See `docs/evaluation/METHOD.md` §4.1 and REVIEW_HANDOFF Entry 16.
+
 ## Branch conventions and remaining merges (2026-12-19)
 
 Read `CLAUDE.md` before opening more than one PR. Remaining order: #15, then #16 (merge commits). See

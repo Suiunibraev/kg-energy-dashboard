@@ -29,6 +29,9 @@ from zoneinfo import ZoneInfo
 TZ = ZoneInfo("Asia/Bishkek")
 MAX_LEAD = 7
 PERSISTENCE_MAX_AGE_DAYS = 10
+# Elapsed time, inclusive: a reading exactly 240 h old is used, one second older is not. (Comparing the
+# whole-day part of the difference let readings up to 10 days 23 h 59 min through.)
+PERSISTENCE_MAX_AGE = timedelta(days=PERSISTENCE_MAX_AGE_DAYS)
 
 
 @dataclass(frozen=True)
@@ -168,7 +171,7 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
             known.append((o, v))
         last = max(known, key=lambda x: _dt(x[1]["observed_at"]), default=None)
         f_last, src = None, None
-        if last is not None and (issued - _dt(last[1]["observed_at"])).days <= PERSISTENCE_MAX_AGE_DAYS:
+        if last is not None and issued - _dt(last[1]["observed_at"]) <= PERSISTENCE_MAX_AGE:
             try:
                 f_last = fractional_depletion(float(last[1]["value"]), layer_at(layers, float(last[0]["depth_cm"]) / 100))
                 src = f"{last[0]['observation_id']}@v{last[1]['version']}"

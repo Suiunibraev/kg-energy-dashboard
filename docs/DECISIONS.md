@@ -328,6 +328,11 @@ Synthetic and real records are never evaluated together. A report is evidence re
 calibrated real pairs from ≥ 2 fields, ≥ 30 test pairs and ≥ 5 issue dates. The data label is always first;
 a custom label can only be appended. Training and scoring use the version of each outcome known at the time.
 
+### D-P7-06 The comparison verdict comes from compared rows; three verdicts stay separate — Accepted (2026-12-19)
+Input eligibility (audit), split adequacy (compared rows and training size) and metric availability (n ≥ 10)
+are reported separately. "Scored" and an evidence label need an eligible comparison, not just an eligible
+input. Thresholds were not loosened and no baseline is substituted when persistence is missing.
+
 ### D-PROC-01 Stacked PRs are planned for sequential merging — Accepted (2026-12-19)
 PRs #13, #14 and #15 were siblings off #12 and each appended to the same docs, so every merge made the others
 conflict. From now on: one consolidated PR for related phases, or a linear chain; the remaining merge order is

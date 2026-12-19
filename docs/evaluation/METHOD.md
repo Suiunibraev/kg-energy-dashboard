@@ -53,11 +53,35 @@ a later reading with the same day's. Uncalibrated readings are excluded unless `
 
 | Name | Prediction |
 | --- | --- |
-| persistence | latest known fractional depletion × TAW(date), if ≤ 10 days old |
+| persistence | latest known fractional depletion × TAW(date), if the reading is at most 240 hours old at issue time (elapsed time, inclusive; 240 h 0 min 1 s is refused) |
 | climatology | training mean fractional depletion within ±15 days of the day of year (≥ 3 points, else overall training mean) × TAW(date) |
 | dala_fao56 | the frozen FAO-56 no-additional-irrigation prediction for the date |
 
 All models are scored on the **same** pairs (those where every model has a value); dropped pairs are counted.
+
+### 4.1 Three separate verdicts (2026-12-19)
+
+| Verdict | Where | Computed from | Meaning |
+| --- | --- | --- | --- |
+| Input eligibility | `audit.evidence_ready` | matched, calibrated real pairs (fields, pairs, issue dates) | the records could support a comparison; says nothing about whether one succeeded |
+| Split adequacy | `splits[i].comparison`, `splits[i].adequate` | training pairs and fields, plus the **compared** test rows (common set) | whether this split's comparison is large enough |
+| Metric availability | `…overall.insufficient`, `by_lead[L].insufficient` | rows in that group (n ≥ 10) | whether a single descriptive number is reported |
+
+`comparison.status` for the test rows of a split (thresholds unchanged, applied after dropping rows that lack
+a prediction from any model):
+
+| Compared rows | Issue dates among them | Status |
+| --- | --- | --- |
+| < 10 | any | `insufficient_data` (no metric exists) |
+| 10–29, or < 5 dates | — | `descriptive_only` |
+| ≥ 30 | ≥ 5 | `eligible` |
+
+The report's own `comparison.status` is the temporal split's status, lowered to `descriptive_only` if the input
+audit is not ready or any split is inadequate. `result` is "scored" only when it is `eligible`; "not scored:
+insufficient data: …" when nothing could be compared. The label loses "— NOT EVIDENCE" only in the `eligible`
+case and never for synthetic data. No other baseline is substituted when persistence is missing. An opened
+final period gets the same verdict as `final_comparison`. Raw split sizes (`test_pairs`, `pairs_in_test`) and
+`dropped_because` (per model) stay in the report for diagnostics.
 
 ## 5. Metrics
 

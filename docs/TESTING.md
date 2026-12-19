@@ -3,6 +3,12 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## PR #16 review round 2 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_evaluation_review4.py` → 20 passed (16 failed on `5377419`). Evaluation
+and pilot suites together 96 passed; full backend 359. Synthetic benchmark regenerated: values unchanged, keys
+added. Frontend suites not rerun (no frontend change). Report: `docs/reports/pr16-review-2026-12-19/REPORT.md`.
+
 ## Sequential-merge simulation, #15 then #16 (2026-12-19)
 
 `git checkout -B sim origin/main && git merge --no-ff <#15 head> && git merge --no-ff <#16 head>` (local only):

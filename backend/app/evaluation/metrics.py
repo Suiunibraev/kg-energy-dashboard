@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from .dataset import MAX_LEAD, Pair
+from .dataset import MAX_LEAD, TZ, Pair
 
 MIN_SCORED = 10  # fewer pairs than this: no metric value is reported for that group
 
@@ -21,7 +21,13 @@ def evaluate_models(models: dict, intervals: dict, test: list[Pair]) -> dict:
     """Scores every model on the SAME pairs: those where every model has a prediction. Pairs dropped for
     that reason are counted, never silently."""
     common = [p for p in test if all(m.predict(p) is not None for m in models.values())]
-    out = {"pairs_in_test": len(test), "pairs_scored_common": len(common), "models": {}}
+    out = {"pairs_in_test": len(test), "pairs_scored_common": len(common),
+           "pairs_dropped": len(test) - len(common),
+           # how many test pairs each model could not predict (a pair can count under several models)
+           "dropped_because": {name: sum(m.predict(p) is None for p in test) for name, m in models.items()},
+           "issue_dates_common": len({p.issued_at.astimezone(TZ).date() for p in common}),
+           "fields_common": len({p.field_id for p in common}),
+           "models": {}}
     for name, m in models.items():
         errs = [m.predict(p) - p.obs_mm for p in common]
         res = {"overall": scores(errs), "by_lead": {}}

@@ -370,6 +370,8 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 | P7-05 | Low | By design | The synthetic test's forecaster sits in the "dala_fao56" slot but is a generator with an injected error, not DALA. |
 | P7-06 | High | Fixed 2026-12-19 | Unmatched or mixed synthetic/real records could mark a report "evidence ready" and a custom label replaced the data label (morning review finding 3). |
 | P7-07 | High | Fixed 2026-12-19 | Later corrections changed past persistence baselines and training outcomes (finding 4, evaluation part). |
+| P7-09 | High | Fixed 2026-12-19 | Readiness counted raw test rows, so a report could be "scored" and adequate with zero compared rows (review round 2). |
+| P7-10 | Medium | Fixed 2026-12-19 | The 10-day persistence limit used whole days and accepted readings up to 263 h old. |
 | P7-08 | Medium | Open | Eligibility thresholds (2 fields, 30 test pairs, 5 issue dates, n ≥ 10 per group, 3 fields for leave-one-out) are judgement calls. |
 
 | P8-08 | High | Resolved (pending review) | Later corrections changed what the store reported as known in the past (found 2026-12-19). Observations now keep versions; `effective_observations(as_of=…)`. |

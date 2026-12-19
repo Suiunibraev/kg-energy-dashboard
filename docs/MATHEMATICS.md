@@ -747,6 +747,8 @@ IMPLEMENTED and tested on synthetic data; no real data.
 - Interval: [pred + q_{0.1}, pred + q_{0.9}] of training residuals r = obs − pred (Hyndman–Fan type 7 quantile: h = (n−1)q, x_⌊h⌋ + (h−⌊h⌋)(x_⌊h⌋+1 − x_⌊h⌋)); coverage = share of test outcomes inside.
 - Synthetic check: with e = b₀ + b₁L + ε_m − ε_s, E[bias | L] = b₀ + b₁L and E[RMSE² | L] = (b₀ + b₁L)² + σ_m² + σ_s².
 - Availability rule (2026-12-19): each observation o has versions v_k with availability times t_k (entry, then each correction's recording time). The value known at time t is v_k with the largest t_k ≤ t. Persistence for a snapshot issued at t_i uses values known at t_i; training pairs use outcomes known at `train_end`; the scored outcome is the latest version, and its index is recorded.
+- Persistence age (2026-12-19): a reading observed at t_o is usable for a forecast issued at t_i iff 0 ≤ t_i − t_o ≤ 240 h (elapsed time on the absolute timeline, inclusive), and its version was recorded by t_i.
+- Comparison set (2026-12-19): C = {test pairs where every model returns a prediction}. Status: |C| < 10 → insufficient_data; else |C| ≥ 30 and ≥ 5 distinct issue dates (Asia/Bishkek) in C → eligible; otherwise descriptive_only. Dropped = |test| − |C|.
 - Groups with n < 10 report no bias/MAE/RMSE/coverage (status `insufficient`); no standard error is reported for them.
 
 ## 16. Number entry and display in other languages (Phase 6, 2026-12-18)

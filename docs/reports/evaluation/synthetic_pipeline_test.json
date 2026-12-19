@@ -60,6 +60,14 @@
    "test": {
     "pairs_in_test": 156,
     "pairs_scored_common": 156,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_common": 23,
+    "fields_common": 3,
     "models": {
      "persistence": {
       "overall": {
@@ -264,6 +272,20 @@
      }
     }
    },
+   "comparison": {
+    "status": "eligible",
+    "pairs_in_split": 156,
+    "pairs_compared": 156,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_compared": 23,
+    "fields_compared": 3,
+    "because": []
+   },
    "adequate": true,
    "inadequate_because": []
   },
@@ -278,6 +300,14 @@
    "test": {
     "pairs_in_test": 52,
     "pairs_scored_common": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_common": 23,
+    "fields_common": 1,
     "models": {
      "persistence": {
       "overall": {
@@ -482,6 +512,20 @@
      }
     }
    },
+   "comparison": {
+    "status": "eligible",
+    "pairs_in_split": 52,
+    "pairs_compared": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_compared": 23,
+    "fields_compared": 1,
+    "because": []
+   },
    "adequate": true,
    "inadequate_because": []
   },
@@ -496,6 +540,14 @@
    "test": {
     "pairs_in_test": 52,
     "pairs_scored_common": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_common": 23,
+    "fields_common": 1,
     "models": {
      "persistence": {
       "overall": {
@@ -700,6 +752,20 @@
      }
     }
    },
+   "comparison": {
+    "status": "eligible",
+    "pairs_in_split": 52,
+    "pairs_compared": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_compared": 23,
+    "fields_compared": 1,
+    "because": []
+   },
    "adequate": true,
    "inadequate_because": []
   },
@@ -714,6 +780,14 @@
    "test": {
     "pairs_in_test": 52,
     "pairs_scored_common": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_common": 23,
+    "fields_common": 1,
     "models": {
      "persistence": {
       "overall": {
@@ -918,10 +992,37 @@
      }
     }
    },
+   "comparison": {
+    "status": "eligible",
+    "pairs_in_split": 52,
+    "pairs_compared": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_compared": 23,
+    "fields_compared": 1,
+    "because": []
+   },
    "adequate": true,
    "inadequate_because": []
   }
  ],
+ "comparison": {
+  "status": "descriptive_only",
+  "primary_split": "temporal",
+  "pairs_compared": 156,
+  "pairs_dropped": 0,
+  "input_audit_ready": false,
+  "because": [
+   "all data is synthetic",
+   "fewer than 2 fields with matched real pairs",
+   "fewer than 30 matched real calibrated pairs",
+   "fewer than 5 forecast issue dates with matched real pairs"
+  ]
+ },
  "result": "scored, but NOT evidence: all data is synthetic; fewer than 2 fields with matched real pairs; fewer than 30 matched real calibrated pairs; fewer than 5 forecast issue dates with matched real pairs",
  "synthetic_truth": {
   "model_bias_mm": 3.0,

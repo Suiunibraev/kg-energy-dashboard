@@ -6,6 +6,13 @@ and labelled as such.
 
 ---
 
+## 2026-12-19 · Evaluation: verdict from compared rows, exact 240-hour baseline limit (draft, branch `claude/phase7-evaluation-1797630000`)
+
+- **Status:** IMPLEMENTED and TESTED on generated data; not merged; no ground truth.
+- **Fixed:** a report could say "scored" and adequate with nothing compared. The verdict now counts only rows where every model has a prediction, and says "not scored: insufficient data" otherwise.
+- **Fixed:** the persistence baseline accepted readings up to 263 hours old; the limit is now exactly 240 hours.
+- **Changed (report format):** new keys `comparison`, `pairs_dropped`, `dropped_because`, `issue_dates_common`, `fields_common`, `final_comparison`; `inadequate_because` wording now says "compared".
+
 ## 2026-12-19 · Sequential-merge audit and branch conventions (draft, branches #15 and #16)
 
 - **Status:** #15 and #16 refreshed on `main` after #12–#14 merged; remaining merges simulated locally and fully TESTED; not merged; not deployed.

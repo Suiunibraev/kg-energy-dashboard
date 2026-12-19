@@ -57,6 +57,8 @@ def main(argv=None) -> int:
         elif args.cmd == "audit":
             pairs, skipped = build_pairs(snaps, obs)
             rep = audit_dataset(snaps, obs, pairs, skipped)
+            rep["note"] = ("Input audit only: evidence_ready says the records could support a comparison, not that "
+                           "one succeeded. The comparison verdict is report['comparison'] from the run command.")
         else:
             if args.open_final and not args.seal:
                 ap.error("--open-final needs --seal FILE")
