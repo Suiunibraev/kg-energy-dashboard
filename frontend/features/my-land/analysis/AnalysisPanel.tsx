@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { Label } from "@/components/ui";
 import { AnalysisSession } from "@/lib/land/analysis/client";
-import { describeBalance, describeIndex, describeObservation, describeWeather, knownText, reasonText } from "@/lib/land/analysis/explain";
+import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, knownText, reasonText } from "@/lib/land/analysis/explain";
 import { defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
 import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
@@ -551,7 +551,7 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
       {states.recorded
         ? <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} label={branchLabel} />
         : <p className="text-[12px] text-muted">{t.results.noAmountUnknown}</p>}
-      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{b.quality?.reasons?.includes("soil_capacity_implausible") ? t.results.comparisonOnlySoil : t.results.comparisonOnly}</p>}
+      {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{b.quality?.reasons?.includes("soil_capacity_implausible") ? t.results.comparisonOnlySoil : b.quality?.reasons?.includes("scheduled_events_not_simulated") && b.status === "ok" ? t.results.comparisonOnlyExcluded : t.results.comparisonOnly}</p>}
       {sens && sens.status !== "unavailable" && sens.ranked.length > 0 && (
         <div className="grid gap-1">
           <Label>{t.results.improveMost}</Label>
@@ -564,29 +564,46 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
 }
 
 function BranchTable({ branches, rainFed, label }: { branches: Record<string, Branch>; rainFed: boolean; label: (k: string) => string }) {
-  const { t } = useI18n();
+  const L = useI18n();
+  const { t } = L;
   const R = t.results;
   const mm = t.units.mm;
   const rainFail = branches.refill_at_raw_rain_aware?.ifForecastRainFails;
+  const base = branches.no_additional_irrigation;
+  const applied = base?.totals.recordedToday;
+  const excluded = Object.entries(branches).flatMap(([k, br]) => describeExcluded(label(k), br, L));
+  const cap = base?.dailyCapacityNetMm;
   return (
-    <table className="w-full text-[12px]">
-      <thead><tr className="text-left text-muted"><th scope="col">{R.scenario}</th><th scope="col">{R.shortageFrom}</th><th scope="col">{R.netWater}</th>{!rainFed && <><th scope="col">{R.gross}</th><th scope="col">{R.volume}</th><th scope="col">{R.hours}</th><th scope="col">{R.deliverable}</th></>}<th scope="col">{R.stressDays}</th></tr></thead>
-      <tbody>
-        {Object.entries(branches).map(([k, br]) => (
-          <tr key={k} className="border-t border-line">
-            <th scope="row" className="font-normal">{label(k)}</th>
-            <td>{br.firstRawCrossing ?? R.noneInWindow}</td>
-            <td>{fmtN(br.totals.netIrrigationMm, 0)} {mm}{Object.keys(br.events).length ? ` (${Object.entries(br.events).map(([d, v]) => `${d.slice(5)}: ${fmtN(v, 0)}`).join("; ")})` : ""}</td>
-            {!rainFed && <><td>{br.totals.grossIrrigationMm == null ? R.efficiencyUnknown : `${fmtN(br.totals.grossIrrigationMm, 0)} ${mm}`}</td><td>{br.totals.grossVolumeM3 == null ? "—" : `${fmtN(br.totals.grossVolumeM3, 0)} ${t.units.m3}`}</td><td>{br.totals.pumpHours == null ? "—" : fmtN(br.totals.pumpHours, 1)}</td>
-              <td>{br.deliveryFeasible == null ? "—" : br.deliveryFeasible ? R.yes : <span className="text-warn" title={(br.deliveryIssues ?? []).map((x) => `${x.date}: ${x.issue.replaceAll("_", " ")}`).join("; ")}>{R.no}: {(br.deliveryIssues ?? []).map((x) => x.issue.replaceAll("_", " ")).filter((v, i, a) => a.indexOf(v) === i).join(", ")}</span>}</td></>}
-            <td>{br.totals.stressDays}</td>
-          </tr>
-        ))}
-      </tbody>
-      <caption className="caption-bottom pt-1 text-left text-[10.5px] text-muted">
-        {R.tableCaption}
-        {rainFail ? R.rainFails(rainFail.stressDays, rainFail.endDepletionMm == null ? "—" : fmtN(rainFail.endDepletionMm, 0)) : ""}
-      </caption>
-    </table>
+    <>
+      {applied && applied.netMm > 0 && (
+        <p className="text-[12px] text-muted" data-testid="applied-today">
+          {R.appliedToday(fmtN(applied.netMm, 1), applied.volumeM3 != null ? fmtN(applied.volumeM3, 0) : null)}
+        </p>
+      )}
+      <table className="w-full text-[12px]">
+        <thead><tr className="text-left text-muted"><th scope="col">{R.scenario}</th><th scope="col">{R.shortageFrom}</th><th scope="col">{R.netToAdd}</th>{!rainFed && <><th scope="col">{R.grossToAdd}</th><th scope="col">{R.volumeToAdd}</th><th scope="col">{R.hoursToAdd}</th><th scope="col">{R.deliverable}</th></>}<th scope="col">{R.stressDays}</th></tr></thead>
+        <tbody>
+          {Object.entries(branches).map(([k, br]) => {
+            const add = br.totals.additional;
+            const addNet = add?.netMm ?? br.totals.additionalNetMm ?? 0;
+            return (
+              <tr key={k} className="border-t border-line">
+                <th scope="row" className="font-normal">{label(k)}{br.comparisonComplete === false && (br.excludedEvents?.length ?? 0) > 0 ? R.incomplete : ""}</th>
+                <td>{br.firstRawCrossing ?? R.noneInWindow}</td>
+                <td>{fmtN(addNet, 1)} {mm}{Object.keys(br.events).length ? ` (${Object.entries(br.events).map(([d, v]) => `${d.slice(5)}: ${fmtN(v, 1)}`).join("; ")})` : ""}</td>
+                {!rainFed && <><td>{add?.grossMm == null ? R.efficiencyUnknown : `${fmtN(add.grossMm, 1)} ${mm}`}</td><td>{add?.volumeM3 == null ? "—" : `${fmtN(add.volumeM3, 0)} ${t.units.m3}`}</td><td>{add?.pumpHours == null ? "—" : fmtN(add.pumpHours, 1)}</td>
+                  <td className={br.deliveryFeasible === false ? "text-warn" : undefined}>{k === "no_additional_irrigation" ? "—" : describeDelivery(br, L)}</td></>}
+                <td>{br.totals.stressDays}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <caption className="caption-bottom pt-1 text-left text-[10.5px] text-muted">
+          {R.tableCaptionDaily(cap != null ? fmtN(cap, 1) : null)}
+          {rainFail ? R.rainFails(rainFail.stressDays, rainFail.endDepletionMm == null ? "—" : fmtN(rainFail.endDepletionMm, 0)) : ""}
+        </caption>
+      </table>
+      {excluded.map((line, i) => <p key={i} className="text-[12px] text-warn" role="status">{line}</p>)}
+    </>
   );
 }

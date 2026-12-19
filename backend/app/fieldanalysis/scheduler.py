@@ -9,7 +9,7 @@ choose a net application ``a_t`` for each day t from the grid {0, s, 2s, ...} (`
     subject to Ks_t = 1 on every day                        (no crop water stress; d_after_inputs_t <= RAW_t)
                a_t = 0 on days without canal access         (rotation dates, when given)
                a_t <= max_net_per_event_mm                  (when given)
-               hours(a_t) <= max_pump_hours_per_day         (when flow and efficiency are known)
+               hours(r_t + a_t) <= max_pump_hours_per_day   (per calendar day, r_t = water already recorded that day)
                d_end(last day) <= terminal_max_mm           (terminal requirement, see below)
 
 using the same forward model (``waterbalance.simulate``), the same starting state and the same
@@ -38,7 +38,7 @@ import math
 import time
 from dataclasses import dataclass, field
 
-from .waterbalance import BalanceParams, DayInput, DayResult, irrigation_amount, raw_mm, simulate, taw_mm
+from .waterbalance import BalanceParams, DayInput, DayResult, daily_net_capacity_mm, irrigation_amount, raw_mm, simulate, taw_mm
 
 SCHEDULER_SCHEMA = "dala.scheduler.v1"
 EPS = 1e-9
@@ -68,16 +68,19 @@ class _State:
 
 
 def day_cap(day: DayInput, cfg: SchedulerConfig) -> float:
-    """Largest net depth deliverable on this day (mm)."""
+    """Largest additional net depth deliverable on this calendar day (mm).
+
+    The per-event cap applies to the new event alone. The pump-hour cap is per calendar day and is
+    shared with water already recorded on that date (``day.irrigation_net``, the log for today),
+    on the stated assumption that the recorded watering used the same supply. Already exhausted -> 0."""
     if cfg.allowed_dates is not None and day.date not in cfg.allowed_dates:
         return 0.0
     cap = cfg.hard_cap_mm
     if cfg.max_net_per_event_mm is not None:
         cap = min(cap, cfg.max_net_per_event_mm)
-    if cfg.flow_l_s and cfg.efficiency:
-        # hours = gross_mm * area_ha * 10 m3 / (flow L/s * 3.6 m3/h);  gross = net / efficiency
-        net_max = cfg.max_pump_hours_per_day * cfg.flow_l_s * 3.6 * cfg.efficiency / (cfg.area_ha * 10.0)
-        cap = min(cap, net_max)
+    net_max = daily_net_capacity_mm(cfg.area_ha, cfg.efficiency, cfg.flow_l_s, cfg.max_pump_hours_per_day)
+    if net_max is not None:
+        cap = min(cap, net_max - day.irrigation_net)
     return max(0.0, cap)
 
 
@@ -158,7 +161,22 @@ def enumerate_all(days: list[DayInput], params: BalanceParams, d0: float, zr0: f
     """Brute force over every grid schedule (validation only; exponential)."""
     import itertools
 
-    grids = [action_grid(d, cfg) for d in days]
+    # The grid here deliberately ignores the pump-hour cap (it is not built from day_cap). Each candidate
+    # is then checked against an independent per-date hours computation (irrigation_amount: volume /
+    # (3.6 x flow)), so a wrong day_cap cannot be shared by the optimiser and this check.
+    def loose_grid(day: DayInput) -> list[float]:
+        if cfg.allowed_dates is not None and day.date not in cfg.allowed_dates:
+            return [0.0]
+        cap = cfg.hard_cap_mm if cfg.max_net_per_event_mm is None else min(cfg.hard_cap_mm, cfg.max_net_per_event_mm)
+        return [k * cfg.step_mm for k in range(int(math.floor(cap / cfg.step_mm + EPS)) + 1)]
+
+    def hours_ok(day: DayInput, a: float) -> bool:
+        if not (cfg.flow_l_s and cfg.efficiency) or a <= 0:
+            return True
+        h = irrigation_amount(day.irrigation_net + a, cfg.area_ha, cfg.efficiency, cfg.flow_l_s).hours
+        return h is not None and h <= cfg.max_pump_hours_per_day + 1e-9
+
+    grids = [[a for a in loose_grid(d) if hours_ok(d, a)] for d in days]
     terminal = cfg.terminal_max_mm if cfg.terminal_max_mm is not None else default_terminal(days, params, d0)
     best = None
     for combo in itertools.product(*grids):

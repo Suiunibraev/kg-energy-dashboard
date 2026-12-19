@@ -2,7 +2,7 @@
  * Plain-language text built only from returned values. No value is invented: when a number is
  * missing, the sentence says it is missing and why.
  */
-import type { IndexResult, ObservationV2, WaterBalanceResponse, WeatherResponse } from "./types";
+import type { Branch, IndexResult, ObservationV2, WaterBalanceResponse, WeatherResponse } from "./types";
 import { formatDate, formatNumber, type Locale } from "@/lib/i18n/core";
 import en, { type Messages } from "@/lib/i18n/en";
 
@@ -106,4 +106,35 @@ export function describeBalance(b: WaterBalanceResponse, L: Lang = EN): string[]
   const sens = b.sensitivity;
   if (sens && sens.status !== "unavailable" && sens.ranked.length) out.push(t.bestMeasurement(sens.ranked[0].measurement));
   return out;
+}
+
+/** One line per submitted event that the model did not simulate, so no event disappears silently. */
+export function describeExcluded(branchLabel: string, br: Branch, L: Lang = EN): string[] {
+  const t = L.t.explain;
+  const n0 = (x: number) => formatNumber(L.locale, x, 1);
+  const d = (iso: string) => formatDate(L.locale, iso);
+  return (br.excludedEvents ?? []).map((e) => e.reason === "after_season_end"
+    ? t.excludedAfterSeason(branchLabel, n0(e.netMm), d(e.date), e.seasonEnd ? d(e.seasonEnd) : "—")
+    : t.excludedNoWeather(branchLabel, n0(e.netMm), d(e.date)));
+}
+
+/** Plain-language delivery check: what was checked, and the daily pump arithmetic for each failing date. */
+export function describeDelivery(br: Branch, L: Lang = EN): string {
+  const R = L.t.results;
+  const n1 = (x: unknown) => formatNumber(L.locale, Number(x ?? 0), 1, 1);
+  const d = (iso: string) => formatDate(L.locale, iso);
+  const checks = br.deliveryChecks ?? [];
+  if (br.deliveryFeasible == null || checks.length === 0) return R.notChecked;
+  if (br.deliveryFeasible) return checks.includes("daily_pump_hours") ? R.yes : R.yesNoPump;
+  const parts = (br.deliveryIssues ?? []).map((x) => {
+    if (x.issue === "pump_hours_exceed_one_day") {
+      return Number(x.recordedNetMm ?? 0) > 0
+        ? R.deliveryPump(d(x.date), n1(x.recordedNetMm), n1(x.additionalNetMm), n1(x.hours), n1(x.remainingNetMm))
+        : R.deliveryPumpOne(d(x.date), n1(x.additionalNetMm), n1(x.hours));
+    }
+    if (x.issue === "exceeds_max_net_per_event") return R.deliveryPerEvent(d(x.date));
+    if (x.issue === "not_a_rotation_day") return R.deliveryRotation(d(x.date));
+    return `${d(x.date)}: ${x.issue.replaceAll("_", " ")}`;
+  });
+  return `${R.no}: ${parts.join("; ")}`;
 }

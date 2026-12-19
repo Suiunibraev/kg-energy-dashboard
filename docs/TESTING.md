@@ -3,6 +3,14 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Stress sequence (2026-12-18)
+
+`node frontend/e2e/stress.e2e.mjs` (fixture backend + `next start`; `STEPS`, `SEED`). 30 seeded steps of
+analyze, cancel, close mid-run, switch field mid-run, double-click send and reload on 3 fictional fields, with
+random 150–1350 ms server delays. Run on all five PRs merged locally: PASS. 17 water-balance requests, no
+duplicate run from double-clicks, 3 stored analyses (one per field, each with its own crop), no request left
+running after close, no page errors, JS heap after GC 17.5 → 21.1 MB. Bounded run only; not a soak test.
+
 ## Boundary-case matrix (2026-12-18)
 
 `python scripts/fieldanalysis/audit/boundary_matrix.py` → 343 cases, 0 invariant failures (exits 1 on any).
