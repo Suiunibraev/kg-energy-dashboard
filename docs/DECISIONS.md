@@ -328,6 +328,11 @@ Synthetic and real records are never evaluated together. A report is evidence re
 calibrated real pairs from ≥ 2 fields, ≥ 30 test pairs and ≥ 5 issue dates. The data label is always first;
 a custom label can only be appended. Training and scoring use the version of each outcome known at the time.
 
+### D-PROC-01 Stacked PRs are planned for sequential merging — Accepted (2026-12-19)
+PRs #13, #14 and #15 were siblings off #12 and each appended to the same docs, so every merge made the others
+conflict. From now on: one consolidated PR for related phases, or a linear chain; the remaining merge order is
+simulated locally and tested as a whole before anything is called merge-ready. Conventions: `CLAUDE.md`.
+
 ### D-P8-07 Corrections are versions with an availability time — Accepted (2026-12-19)
 Any view of the past (baselines, training data) is rebuilt from what was recorded by then. A correction is
 available from `corrected_at`, which must be its recording time; backdating is refused. Withdrawal is its own
