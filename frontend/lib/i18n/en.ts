@@ -436,6 +436,7 @@ const en = {
     area_unsupported: "Water use is modelled only for fields up to 500 ha.",
     area_invalid: "The field area could not be measured.",
     invalid_response: "The service returned an incomplete result.",
+    service_version: "The analysis service is on a different version from this page, so the water balance is not shown. This can happen for a few minutes during an update. Try again later.",
     date_range: "The chosen dates are not valid.",
     rain_fed_conflict: "A rain-fed field cannot have irrigation entries.",
     irrigation_log_in_future: "An irrigation entry is dated in the future. Enter it as a planned watering instead.",
