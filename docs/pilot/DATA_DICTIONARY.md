@@ -7,7 +7,7 @@ in code and covered by `backend/tests/test_pilot.py` unless marked *(convention)
 
 | Rule | Detail |
 | --- | --- |
-| Ids | Pseudonymous: `P-` participant, `F-` field, `O-` observation, `C-` correction, `S-` snapshot, then 4–16 uppercase letters/digits. Fictional records use the prefix `SYN-` and `synthetic: true`. |
+| Ids | Pseudonymous: `P-` participant, `F-` field, `O-` observation, `C-` correction, `S-` snapshot, `W-` withdrawal, then 4–16 uppercase letters/digits. Fictional records use the prefix `SYN-` and `synthetic: true`. |
 | Time | ISO 8601 with an offset (`2026-07-20T08:00:00+06:00`). Naive timestamps are refused. Pilot zone `Asia/Bishkek` (UTC+6, no DST). |
 | Units | Canonical only: mm, m³/m³, cm, ha. Convert first with `units.py`; unknown units raise. |
 | Free text | Max length per field; text that looks like a phone number or e-mail is refused. |
@@ -73,6 +73,19 @@ and trend, not absolute depletion.
 `correction_id`, `observation_id`, `corrected_at`, `reason` (3–300 chars), and at least one of
 `new_value`, `new_observed_at`, `retract: true`. The original stays; `PilotStore.effective_observations()`
 applies corrections in time order and drops retracted rows.
+
+
+**Time rule (2026-12-19).** `corrected_at` is when the correction became known. The store refuses a correction
+dated in the future or more than 1 hour before it is recorded, and any correction after a retraction.
+`PilotStore.observation_versions()` returns each observation with its versions (original from `entered_at`,
+then one per correction from its `corrected_at`); `effective_observations(as_of=t)` applies only what was
+recorded by `t`, so a later correction cannot change a view of the past.
+
+## `withdrawal`
+
+`withdrawal_id` (`W-…`), `participant_id`, `withdrawn_at`, optional `note`. After it, nothing new is recorded
+for the participant and their records leave every evaluation and audit view. Removing the data is a separate,
+explicit `delete_participant`, which also removes the withdrawal record (the deletion log keeps the date).
 
 ## `snapshot` (prediction captured before the outcome)
 

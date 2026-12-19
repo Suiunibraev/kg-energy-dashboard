@@ -332,3 +332,6 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 | P8-05 | Medium | Open | No sensor chosen; calibration guidance is generic. Uncalibrated readings are accepted with a warning and should be used for timing/trend only. |
 | P8-06 | Low | Open | The late-snapshot rule checks soil-moisture outcomes only and allows a 1 h grace period. |
 | P8-07 | Low | Open | Free-text contact detection is a regex (phone/e-mail); it will not catch a name. Field teams must not write names. |
+| P8-08 | High | Resolved (pending review) | Later corrections changed what the store reported as known in the past (found 2026-12-19). Observations now keep versions; `effective_observations(as_of=…)`. |
+| P8-09 | Medium | Resolved (pending review) | There was no way to record a consent withdrawal (only a field on the participant that could not be changed). New `Withdrawal` record. |
+| P8-10 | Low | Open | A correction's time is when it is recorded (1 h tolerance). A correction typed late on paper and entered days later counts from the entry, which is the safe direction for evaluation. |

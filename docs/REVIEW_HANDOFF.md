@@ -5,6 +5,31 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 11 (PR #15) — 2026-12-19, morning review finding 4 (store part): what was known when
+
+| | |
+| --- | --- |
+| Branch | `claude/phase8-pilot-1797620000` (PR #15), base PR #12 branch |
+| Reviewed head | `3b256d8` (GitHub reported it unmergeable: doc conflicts with later #12 commits) |
+| Commits | `3caf373` refresh on #12, `e49e02b` fix, `e796568` refresh on corrected #12, this docs commit |
+| Merged / deployed | **No.** Preparation only; no grower contacted; no field data. |
+| Report | `docs/reports/morning-review-2026-12-19/PR15.md` |
+
+Cause of finding 4 in the store: `effective_observations()` returned only the latest corrected value with the
+original `entered_at`, so a correction recorded in October 2026 looked as if it had been known in May 2025.
+
+Fix: `observation_versions()` keeps every observation's version history (original available from `entered_at`,
+each correction from `corrected_at`, retractions as versions). `effective_observations(as_of=t)` applies only
+what was recorded by `t`. Corrections must be recorded when made (refused if > 1 h backdated or in the future)
+and cannot follow a retraction. New `Withdrawal` record: blocks new records and removes the participant from
+every evaluation view; `delete_participant` removes it too.
+
+Tests: `backend/tests/test_pilot_versions.py` (8: correction before and after issue, delayed entry, altered
+observation time, retraction, multiple corrections, backdating, withdrawal; all fail on `3b256d8`, where neither
+`as_of` nor `Withdrawal` existed). Existing pilot tests 32 passed; dry run unchanged (28 steps, 13 refused).
+
+---
+
 ## Entry 6 — 2026-12-18, Phase 8 pilot data capture (preparation only)
 
 **Branch:** `claude/phase8-pilot-1797620000`, cut from the audit-2 fix branch `claude/fa-audit-fixes-1797608817` (draft PR #12).

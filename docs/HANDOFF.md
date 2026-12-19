@@ -1,5 +1,11 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Morning review fixes (2026-12-19, PR #15, draft, not merged)
+
+The pilot store now keeps each observation's correction history and can rebuild what was known at any time
+(finding 4, store part); consent withdrawals are recorded. See `docs/REVIEW_HANDOFF.md` Entry 11 and
+`docs/reports/morning-review-2026-12-19/PR15.md`.
+
 ## Phase 8 pilot capture (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR, not merged)
 
 Tools and documents to run a 2–3 grower pilot later; nothing has been run with real people. Start with

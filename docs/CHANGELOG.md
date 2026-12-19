@@ -6,6 +6,15 @@ and labelled as such.
 
 ---
 
+## 2026-12-19 · Morning review: observation history and withdrawals (draft, branch `claude/phase8-pilot-1797620000`)
+
+- **Status:** IMPLEMENTED and locally TESTED with fictional records; not merged; no field data.
+- **Added:** each observation keeps its correction history; views "as known at" any time ignore later corrections.
+- **Added:** a consent withdrawal record; withdrawn participants leave every evaluation view.
+- **Changed:** corrections can no longer be backdated or follow a retraction.
+
+---
+
 ## 2026-12-18 · Phase 8 pilot data capture (draft, branch `claude/phase8-pilot-1797620000`)
 
 - **Status:** IMPLEMENTED and TESTED with fictional data only; draft PR; not merged; not deployed. **Preparation, not field validation.** No grower contacted.

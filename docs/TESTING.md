@@ -3,6 +3,11 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## Morning review fixes, PR #15 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_pilot_versions.py tests/test_pilot.py` → 40 passed. Full backend
+285 passed. `python scripts/pilot/dry_run.py` → 28 steps, 13 refused (unchanged).
+
 ## Phase 8 pilot capture (branch `claude/phase8-pilot-1797620000`, 2026-12-18)
 
 | Suite | Command | Result |

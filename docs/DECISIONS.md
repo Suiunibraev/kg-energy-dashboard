@@ -286,3 +286,8 @@ Found in the self-review math pass. Flow × time and meters give gross water; DA
 record requires `depth_basis`; conversion to net needs a measured or assumed efficiency, recorded with the
 comparison, never silently applied at capture.
 
+### D-P8-07 Corrections are versions with an availability time — Accepted (2026-12-19)
+Any view of the past (baselines, training data) is rebuilt from what was recorded by then. A correction is
+available from `corrected_at`, which must be its recording time; backdating is refused. Withdrawal is its own
+record; deleting data is a separate, explicit step.
+
