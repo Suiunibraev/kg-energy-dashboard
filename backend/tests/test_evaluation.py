@@ -148,10 +148,11 @@ def test_quantile_matches_type7():
 
 
 def test_scores_by_hand():
-    s = scores([1.0, -3.0, 2.0])
+    s = scores([1.0, -3.0, 2.0], min_n=1)
     assert s["bias_mm"] == pytest.approx(0.0) and s["mae_mm"] == pytest.approx(2.0)
     assert s["rmse_mm"] == pytest.approx(math.sqrt(14 / 3))
     assert scores([])["n"] == 0
+    assert scores([1.0, -3.0, 2.0])["mae_mm"] is None and scores([1.0] * 9)["insufficient"]  # fewer than 10 pairs: no value
 
 
 def test_models_scored_on_common_pairs():
@@ -195,7 +196,7 @@ def test_hindcast_is_labelled_and_never_called_forecast():
     pairs = _pairs()
     rep = evaluate([snap(sid=f"S-{d}", d0=t(d)) for d in range(0, 30, 3)], [obs(f"O-{d}", t(d, 15), 0.27) for d in range(0, 36, 2)],
                    train_end=t(12, 0), final_start=t(24, 0), kind="hindcast")
-    assert rep["label"] == "HINDCAST" and rep["kind"] == "hindcast"
+    assert rep["label"] == "HINDCAST — NOT EVIDENCE" and rep["kind"] == "hindcast"  # too few pairs to be evidence
     with pytest.raises(ValueError):
         build_pairs([], [], kind="replay")
     assert pairs  # sanity

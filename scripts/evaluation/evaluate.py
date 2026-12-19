@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
 from app.evaluation import synthetic  # noqa: E402
-from app.evaluation.dataset import TZ, audit_dataset, build_pairs  # noqa: E402
+from app.evaluation.dataset import TZ, audit_dataset, build_pairs, load_from_store  # noqa: E402
 from app.evaluation.pipeline import evaluate  # noqa: E402
 from app.evaluation.splits import open_final_once  # noqa: E402
 from app.pilot.store import PilotStore  # noqa: E402
@@ -34,8 +34,7 @@ def _load(store_dir: str):
     p = Path(store_dir)
     if not (p / "records.jsonl").exists():
         return None, None
-    st = PilotStore(p)
-    return [r for r in st.records() if r.kind == "snapshot"], st.effective_observations()
+    return load_from_store(PilotStore(p))
 
 
 def main(argv=None) -> int:

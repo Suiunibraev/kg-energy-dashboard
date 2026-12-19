@@ -98,8 +98,9 @@ def run(root: Path | None = None) -> dict:
     from .pipeline import evaluate
 
     store = generate(root or Path(tempfile.mkdtemp(prefix="dala-eval-syn-")))
-    snaps = [r for r in store.records() if r.kind == "snapshot"]
-    obs = store.effective_observations()
+    from .dataset import load_from_store
+
+    snaps, obs = load_from_store(store)
     rep = evaluate(snaps, obs, train_end=datetime(2026, 1, 1, tzinfo=TZ), final_start=datetime(2026, 8, 1, tzinfo=TZ),
                    label="SYNTHETIC — NOT EVIDENCE")
     rep["synthetic_truth"] = {"model_bias_mm": MODEL_BIAS_MM, "model_bias_per_lead_mm": MODEL_BIAS_PER_LEAD_MM,

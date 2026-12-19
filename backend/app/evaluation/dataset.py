@@ -11,13 +11,18 @@ depletion, a later reading with the same day's. Lead = comparison date − issue
 
 Leakage rules enforced here:
 - a pair needs observed_at > issued_at (the outcome is after the forecast);
-- persistence uses only readings observed AND entered at or before issued_at;
+- persistence uses the readings as they were KNOWN at issued_at: only entries and corrections recorded
+  by then (PilotStore.observation_versions()), so a later correction or retraction cannot change a past
+  baseline (morning review 19 Dec, finding 4);
+- each pair keeps the outcome's version history; training uses the outcome as known at the training
+  cut-off (Pair.as_known_at), scoring uses the latest corrected outcome, and both are recorded;
+- synthetic and real inputs are never mixed: build_pairs refuses them (finding 3);
 - `kind` is "forecast" for snapshots from the pilot store (frozen before outcomes, enforced by the
   store) and "hindcast" for anything replayed after the fact. They are never pooled.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -44,12 +49,30 @@ class Pair:
     calibrated: bool
     corrected: bool
     depth_cm: float
+    outcome_version: int = 0
+    # (available_at, obs_mm or None when retracted, observed_at) for every version of the outcome reading
+    outcome_history: tuple = ()
+    persistence_source: str | None = None  # "<observation_id>@v<version>" used for the baseline
 
     def row(self) -> dict:
         d = asdict(self)
         for k in ("issued_at", "outcome_at", "compare_date"):
             d[k] = d[k].isoformat()
+        d["outcome_history"] = [[a.isoformat(), v, o.isoformat()] for a, v, o in self.outcome_history]
         return d
+
+    def as_known_at(self, t: datetime) -> "Pair | None":
+        """This pair with the outcome as it was known at ``t`` (None if not yet entered, retracted by
+        then, or moved to another comparison date by a correction known by then)."""
+        if not self.outcome_history:
+            return self
+        known = [h for h in self.outcome_history if h[0] <= t]
+        if not known or known[-1][1] is None:
+            return None
+        _, mm, oat = known[-1]
+        if compare_date_for(oat) != self.compare_date:
+            return None
+        return replace(self, obs_mm=mm, outcome_at=oat, outcome_version=len(known) - 1, corrected=len(known) > 1)
 
 
 def _dt(v) -> datetime:
@@ -79,11 +102,42 @@ def _snap_get(s, k):
     return s[k] if isinstance(s, dict) else getattr(s, k)
 
 
+class EvidenceError(ValueError):
+    """Inputs that must never be scored together (synthetic with real)."""
+
+
+def _versions(o: dict) -> list[dict]:
+    if o.get("versions"):
+        return list(o["versions"])
+    # a plain row without history: one version, available from its entry time
+    return [{"version": 0, "source": o["observation_id"], "available_at": o["entered_at"] if isinstance(o["entered_at"], str) else o["entered_at"].isoformat(),
+             "value": o["value"], "observed_at": o["observed_at"] if isinstance(o["observed_at"], str) else o["observed_at"].isoformat(), "retracted": False}]
+
+
+def _known(o: dict, t: datetime | None) -> dict | None:
+    """The version of observation row ``o`` known at ``t`` (latest when t is None); None if not known
+    yet or retracted."""
+    hist = [v for v in _versions(o) if t is None or _dt(v["available_at"]) <= t]
+    if not hist or hist[-1]["retracted"]:
+        return None
+    return hist[-1]
+
+
+def evidence_kind(snapshots: list, observations: list[dict]) -> str:
+    """'synthetic', 'real' or 'none'. Raises EvidenceError for a mix (finding 3)."""
+    flags = {bool(_snap_get(s, "synthetic")) for s in snapshots} | {bool(o.get("synthetic")) for o in observations if o.get("obs_kind") == "soil_moisture"}
+    if flags == {True, False}:
+        raise EvidenceError("synthetic and real records were passed together; evaluate them separately")
+    return "none" if not flags else ("synthetic" if flags == {True} else "real")
+
+
 def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forecast", include_uncalibrated: bool = False) -> tuple[list[Pair], dict]:
-    """snapshots: PredictionSnapshot records (or their JSON dicts); observations: effective rows
-    from PilotStore.effective_observations(). Returns pairs and a count of why rows were skipped."""
+    """snapshots: PredictionSnapshot records (or their JSON dicts); observations: rows from
+    PilotStore.observation_versions() (full history, retracted included), or plain rows (treated as one
+    version each). Returns pairs and a count of why rows were skipped."""
     if kind not in ("forecast", "hindcast"):
         raise ValueError("kind must be 'forecast' or 'hindcast'")
+    evidence_kind(snapshots, observations)
     skipped: dict[str, int] = {}
 
     def skip(why: str) -> None:
@@ -103,20 +157,28 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
         synthetic = bool(_snap_get(s, "synthetic"))
         issue_day = issued.astimezone(TZ).date()
         obs_f = by_field.get(fid, [])
-        # Persistence: the latest reading known at issue time (observed and entered by then).
-        known = [o for o in obs_f if _dt(o["observed_at"]) <= issued and _dt(o["entered_at"]) <= issued
-                 and (include_uncalibrated or (o.get("calibration") or {}).get("method") != "none")]
-        last = max(known, key=lambda o: _dt(o["observed_at"]), default=None)
-        f_last = None
-        if last is not None and (issued - _dt(last["observed_at"])).days <= PERSISTENCE_MAX_AGE_DAYS:
+        # Persistence: the latest reading KNOWN at issue time: version available by then, observed by then.
+        known = []
+        for o in obs_f:
+            v = _known(o, issued)
+            if v is None or _dt(v["observed_at"]) > issued:
+                continue
+            if not include_uncalibrated and (o.get("calibration") or {}).get("method") == "none":
+                continue
+            known.append((o, v))
+        last = max(known, key=lambda x: _dt(x[1]["observed_at"]), default=None)
+        f_last, src = None, None
+        if last is not None and (issued - _dt(last[1]["observed_at"])).days <= PERSISTENCE_MAX_AGE_DAYS:
             try:
-                f_last = fractional_depletion(float(last["value"]), layer_at(layers, float(last["depth_cm"]) / 100))
+                f_last = fractional_depletion(float(last[1]["value"]), layer_at(layers, float(last[0]["depth_cm"]) / 100))
+                src = f"{last[0]['observation_id']}@v{last[1]['version']}"
             except ValueError:
                 f_last = None
         for o in obs_f:
-            if bool(o.get("synthetic")) != synthetic:
-                skip("synthetic_mismatch"); continue
-            oat = _dt(o["observed_at"])
+            cur = _known(o, None)
+            if cur is None:
+                continue  # retracted: never an outcome
+            oat = _dt(cur["observed_at"])
             if oat <= issued or oat.astimezone(TZ).date() > issue_day + timedelta(days=MAX_LEAD + 1):
                 continue  # not an outcome of this forecast
             uncal = (o.get("calibration") or {}).get("method") == "none"
@@ -133,7 +195,10 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
             if cd not in pred or cd not in taw:
                 skip("no_prediction_for_date"); continue
             try:
-                f_obs = fractional_depletion(float(o["value"]), layer_at(layers, float(o["depth_cm"]) / 100))
+                lay = layer_at(layers, float(o["depth_cm"]) / 100)
+                f_obs = fractional_depletion(float(cur["value"]), lay)
+                hist = tuple((_dt(v["available_at"]), None if v["retracted"] else fractional_depletion(float(v["value"]), lay) * taw[cd], _dt(v["observed_at"]))
+                             for v in _versions(o))
             except ValueError:
                 skip("no_layer_for_depth"); continue
             pairs.append(Pair(
@@ -141,7 +206,8 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
                 synthetic=synthetic, issued_at=issued, outcome_at=oat, compare_date=cd, lead_days=lead,
                 taw_mm=taw[cd], obs_mm=f_obs * taw[cd], fao_mm=pred[cd],
                 persistence_mm=None if f_last is None else f_last * taw[cd],
-                calibrated=not uncal, corrected=bool(o.get("corrected")), depth_cm=float(o["depth_cm"]),
+                calibrated=not uncal, corrected=cur["version"] > 0, depth_cm=float(o["depth_cm"]),
+                outcome_version=cur["version"], outcome_history=hist, persistence_source=src,
             ))
     pairs.sort(key=lambda p: (p.issued_at, p.field_id, p.lead_days, p.observation_id))
     return pairs, skipped
@@ -151,35 +217,59 @@ MIN_TEST_PAIRS = 30
 MIN_FIELDS = 2
 
 
+MIN_TEST_DATES = 5
+
+
 def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], skipped: dict) -> dict:
-    """What exists, what is missing, and whether any metric may be reported as evidence."""
+    """What exists, what is missing, and whether any metric may be reported as evidence.
+
+    Eligibility is computed ONLY from matched, qualified (calibrated) REAL pairs. Records that match
+    nothing never count, so an unmatched real snapshot cannot promote synthetic pairs (finding 3)."""
+    kind = evidence_kind(snapshots, observations)
     moist = [o for o in observations if o["obs_kind"] == "soil_moisture"]
     fields = sorted({_snap_get(s, "field_id") for s in snapshots} | {o["field_id"] for o in moist})
     per_lead = {L: sum(p.lead_days == L for p in pairs) for L in range(1, MAX_LEAD + 1)}
-    synthetic = sorted({bool(_snap_get(s, "synthetic")) for s in snapshots} | {bool(o.get("synthetic")) for o in moist})
+    real = [p for p in pairs if not p.synthetic and p.calibrated]
+    real_fields = {p.field_id for p in real}
+    real_dates = {p.issued_at.astimezone(TZ).date() for p in real}
     reasons = []
     if not snapshots:
         reasons.append("no prediction snapshots")
     if not moist:
         reasons.append("no soil-moisture observations")
-    if len({p.field_id for p in pairs}) < MIN_FIELDS:
-        reasons.append(f"fewer than {MIN_FIELDS} fields with matched pairs")
-    if len(pairs) < MIN_TEST_PAIRS:
-        reasons.append(f"fewer than {MIN_TEST_PAIRS} matched pairs in total")
-    if synthetic == [True]:
+    if kind == "synthetic" or any(p.synthetic for p in pairs):
         reasons.append("all data is synthetic")
+    if any(not p.calibrated for p in pairs):
+        reasons.append("uncalibrated readings are included")
+    if len(real_fields) < MIN_FIELDS:
+        reasons.append(f"fewer than {MIN_FIELDS} fields with matched real pairs")
+    if len(real) < MIN_TEST_PAIRS:
+        reasons.append(f"fewer than {MIN_TEST_PAIRS} matched real calibrated pairs")
+    if len(real_dates) < MIN_TEST_DATES:
+        reasons.append(f"fewer than {MIN_TEST_DATES} forecast issue dates with matched real pairs")
     return {
         "fields": fields,
         "snapshots": len(snapshots),
         "moisture_observations": len(moist),
         "uncalibrated_moisture": sum((o.get("calibration") or {}).get("method") == "none" for o in moist),
-        "corrected_moisture": sum(bool(o.get("corrected")) for o in moist),
+        "corrected_moisture": sum(bool(o.get("corrected")) or len(o.get("versions") or []) > 1 for o in moist),
         "pairs": len(pairs),
+        "pairs_real_calibrated": len(real),
         "pairs_per_lead": per_lead,
         "pairs_with_persistence": sum(p.persistence_mm is not None for p in pairs),
+        "pairs_with_corrected_outcome": sum(p.outcome_version > 0 for p in pairs),
         "skipped": skipped,
-        "synthetic_values_present": synthetic,
-        "ground_truth_available": bool(pairs) and synthetic != [True],
+        "evidence_kind": kind,
+        "synthetic_values_present": sorted({p.synthetic for p in pairs}) or sorted({kind == "synthetic"} if kind != "none" else []),
+        "ground_truth_available": bool(real),
         "evidence_ready": not reasons,
         "not_ready_because": reasons,
     }
+
+
+def load_from_store(store) -> tuple[list, list[dict]]:
+    """Snapshots and observation histories for evaluation, without withdrawn participants' records."""
+    gone = store.withdrawn_participants()
+    fields_gone = {r.field_id for r in store.records() if r.kind == "field" and r.participant_id in gone}
+    snaps = [r for r in store.records() if r.kind == "snapshot" and r.field_id not in fields_gone]
+    return snaps, store.observation_versions()

@@ -6,13 +6,15 @@ import math
 
 from .dataset import MAX_LEAD, Pair
 
+MIN_SCORED = 10  # fewer pairs than this: no metric value is reported for that group
 
-def scores(errors: list[float]) -> dict:
+
+def scores(errors: list[float], min_n: int = MIN_SCORED) -> dict:
     n = len(errors)
-    if n == 0:
-        return {"n": 0, "bias_mm": None, "mae_mm": None, "rmse_mm": None}
+    if n < max(1, min_n):
+        return {"n": n, "bias_mm": None, "mae_mm": None, "rmse_mm": None, "insufficient": True}
     return {"n": n, "bias_mm": sum(errors) / n, "mae_mm": sum(abs(e) for e in errors) / n,
-            "rmse_mm": math.sqrt(sum(e * e for e in errors) / n)}
+            "rmse_mm": math.sqrt(sum(e * e for e in errors) / n), "insufficient": False}
 
 
 def evaluate_models(models: dict, intervals: dict, test: list[Pair]) -> dict:
@@ -33,7 +35,7 @@ def evaluate_models(models: dict, intervals: dict, test: list[Pair]) -> dict:
                 if b is not None:
                     n += 1
                     hits += b[0] <= p.obs_mm <= b[1]
-            res["coverage"] = {"nominal": iv.level, "n": n, "observed": (hits / n) if n else None}
+            res["coverage"] = {"nominal": iv.level, "n": n, "observed": (hits / n) if n >= MIN_SCORED else None, "insufficient": n < MIN_SCORED}
         out["models"][name] = res
     ref = out["models"].get("persistence", {}).get("overall", {}).get("mae_mm")
     for name, r in out["models"].items():
