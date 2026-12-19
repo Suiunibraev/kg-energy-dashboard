@@ -182,3 +182,24 @@ gives 362 passed, 1 skipped. The commit after `3710599` only adds these results 
 | This PR | no runtime effect | adds dev dependency, tests, CI job, docs | diff | READY to review, not a release |
 
 Nothing was deployed, merged or changed.
+
+## 9. Second pass after the independent review of `1ce757f`
+
+Tested revision `d0a575e`. Details and tables: `docs/REVIEW_HANDOFF.md` Entry T2. This section corrects
+earlier sections where they are now out of date.
+
+- **`merge_check.py`.** The three reviewer cases were reproduced on `1ce757f` (exit 0 each) and now exit 2
+  before any git call. 22 regression tests (`backend/tests/test_dala_merge_check.py`); 7 failed before the fix.
+- **`dala-test`.** The instructions to restore `docs/screenshots` with `git checkout` and to kill
+  `next-server` by name are removed. §3 and §4 above describe the first version; the skill now sends every
+  browser suite through the runner.
+- **Browser suites through the runner** (Chromium, `d0a575e`): `field-analysis` 7/7, `a11y` 27 states with 0
+  serious or critical, `i18n` 12/12, `stress` PASS, `my-land` 22/22; `field-analysis` in Playwright WebKit 7/7.
+  This supersedes the "servers started by hand" row in §4. The CI row is unchanged: one suite in CI.
+- **Native skill invocation: attempted, not achieved.** The "unverified" column in §3 stands, now with
+  evidence: `Unknown skill: dala-math` from this session's Skill tool; a fresh subagent sees none of the eight;
+  `claude -p` in the checkout is not signed in. Static validation and following the steps by hand are the only
+  two kinds of skill evidence in this report.
+- **Rehearsal** of #15 (`626ba0d`) → #16 (`4f9944d`) → #17 (`d0a575e`): clean; combined backend 384 passed,
+  1 skipped; browser smoke 7/7 against the combined backend.
+- **Backend pytest** is now 288 passed, 1 skipped (was 266 in §4's table).

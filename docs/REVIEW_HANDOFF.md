@@ -3,6 +3,86 @@
 Shared progress record for the Phases 2–4 build. Newest entry first. Earlier entries are kept as
 history. **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry T2 (PR #17) — 2026-12-19, independent review of `1ce757f`: merge-check hardening, safe test cleanup, three-PR rehearsal
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-9p7m0n` (draft PR #17), base `main` `863d15a` |
+| Reviewed head | `1ce757f` |
+| **Tested revision** | `d0a575e`. Commits after it change documents only |
+| Merged / deployed | **No.** All three open pull requests remain drafts |
+| Report | `docs/reports/tooling-2026-12-19/REPORT.md` §9 |
+
+**Finding 1, `scripts/dala/merge_check.py` accepted expectations it could not check.** Reproduced on `1ce757f`
+against live GitHub (the reviewed file run inside the repository): `--order 17 --expect 16=0000000`,
+`--order 17 --expect 17=` and `--order 17 --expect 17=0000000 --expect 17=<live head>` all exited 0. An
+earlier self-review commit (`3710599`) had already closed the first two; the third still exited 0 on it,
+because a dictionary kept only the last value. Fix (`d0a575e`): `parse_order` and `parse_expectations` refuse,
+with exit 2 and before any git or GitHub call, an expectation for a PR outside `--order`, a SHA that is not 7 to
+40 hexadecimal characters, two different SHAs for one PR, and a repeated or non-positive PR number in `--order`.
+The same SHA given twice is accepted. Regression tests: `backend/tests/test_dala_merge_check.py`, 22 tests with
+git and GitHub replaced by test doubles; 7 failed before the fix (including the conflicting-duplicates case),
+22 pass after. Valid expectations still work: short and full-length SHAs run the rehearsal (exit 0), a wrong SHA
+reports STALE and does not merge (exit 1), a merge conflict exits 1. Live recheck: the three cases exit 2;
+`--order 17 --expect 17=<live head>` exits 0.
+
+**Finding 2, the `dala-test` skill.** It told the reader to run `git checkout -- docs/screenshots` after a suite
+and to kill `next-server` by name. The first can discard uncommitted work; the second can stop a process the
+run did not start. Both are removed. Every browser suite now runs through `frontend/e2e/run-smoke.mjs`
+(`SMOKE_SUITE=<file>`), which writes to a new temporary directory, starts its own two servers on loopback and
+signals only their process groups. The skill forbids `git checkout`, `git restore`, `git clean`, `git stash`,
+`rm` on tracked paths and `pkill` or `killall`, and says what to do instead (report `git status`; report the
+busy port or use another one). The runner's own port message no longer suggests `pkill`. Older entries of
+`docs/TESTING.md` that mention those commands are history and were left as written.
+
+**Skills: what kind of check each claim rests on.**
+
+| Kind | Result |
+| --- | --- |
+| Static validation (`python scripts/dala/validate_skills.py`, also in CI) | 8 skills, 0 problems on `d0a575e` and on the combined tree |
+| Steps followed by hand on this branch | all eight; table in the report §3 |
+| **Native invocation by Claude Code** | **not achieved. Three attempts, all negative:** the Skill tool in this session answers `Unknown skill: dala-math`; a fresh subagent of this session lists no `dala-*` skill and gets `Unknown skill` for all eight; a new headless `claude -p` session in the checkout cannot start (the CLI is not signed in inside the container). This session began in the parent directory before the files existed, which is the likely reason, not a shown one |
+
+So discovery and invocation remain **unverified**, not passed. Follow-up check: open a new session whose
+working directory is this repository on this branch, ask which `dala-` skills are available, then run the
+`dala-math` task in `docs/SKILLS.md` and expect 34.72 h, not feasible.
+
+**Results on `d0a575e`** (container: Python 3.13.18, Node 22.23.5, Playwright 1.63.0).
+
+| Suite | Result |
+| --- | --- |
+| Backend pytest | 288 passed, 1 skipped (266 + 22 new) |
+| Root pytest | 29 passed |
+| vitest | 288 passed, 3 skipped |
+| eslint, `tsc --noEmit`, build | clean, clean, success |
+| Browser through the runner, Chromium: `field-analysis` / `a11y` / `i18n` / `stress` / `my-land` | 7/7 / 27 states, 0 serious or critical / 12/12 / PASS (30 steps, seed 7) / 22/22 |
+| Browser through the runner, Playwright WebKit on Linux: `field-analysis` | 7/7 |
+| `git status` after all runs | clean; no file under `docs/screenshots` changed |
+
+**Rehearsal of #15 → #16 → #17** (GitHub read at 09:34 UTC; `python scripts/dala/merge_check.py --order 15,16,17
+--expect 15=626ba0d --expect 16=4f9944d --expect 17=d0a575e --keep`; merge commits; throwaway worktree; nothing
+pushed).
+
+| PR | Draft | Base @ SHA | Head | GitHub mergeable (own base) | Rehearsed in order |
+| --- | --- | --- | --- | --- | --- |
+| #15 | yes | `main` @ `863d15a` | `626ba0d` | yes (clean) | clean |
+| #16 | yes | #15 branch @ `626ba0d` | `4f9944d` | yes (clean) | clean |
+| #17 | yes | `main` @ `863d15a` | `d0a575e` | not yet computed by GitHub at the read (pushed seconds earlier) | clean, no conflicts |
+
+Combined result (rehearsal commit `c33b266`, local only): backend pytest 384 passed, 1 skipped; root pytest 29
+passed; `validate_skills.py` 0 problems; pilot and evaluation leakage tests 44 passed (`test_evaluation.py`,
+`test_evaluation_review3.py`, `test_pilot_versions.py`); pilot dry run exits 0; browser smoke 7/7 in Chromium
+against the **combined** backend. `frontend/`, `.github/`, `tests/`, `energy_dashboard/` and the scripts are
+byte-identical to `d0a575e`, so vitest, lint, type check and build were not repeated. `docs/REVIEW_HANDOFF.md`
+holds 20 entries (19 from #16 plus T1 before this entry was written), no conflict markers and no repeated entry
+heading in any shared document. Merge order: any; no refresh needed while these heads stand.
+
+**Remaining limitations.** Native skill discovery unverified (above). Playwright MCP has no tool in this thread.
+Render deployment commit unknown (workspace not selected). CI runs one browser suite; the other four are run by
+hand through the runner. WebKit on Linux is not Safari; phones are emulation. The merge-check tests use
+doubles for git and GitHub, so they prove the argument handling and exit codes, not git itself; the live runs
+above cover the real path once. Accessibility observations A11Y-T1 to T3 are open product items.
+
 ## Entry T1 (PR #17) — 2026-12-19, engineering tooling: eight skills, check scripts, browser test in CI
 
 | | |

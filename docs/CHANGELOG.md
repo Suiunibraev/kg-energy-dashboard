@@ -13,6 +13,9 @@ and labelled as such.
 - `backend/tests/test_dala_tooling.py` (18 tests). `playwright` 1.63.0 pinned as a frontend dev dependency.
 - `frontend/e2e/run-smoke.mjs` (`npm run test:e2e:smoke`) and a `browser` CI job (Chromium and WebKit) running
   the field-analysis suite against fixtures. The suite gains a local-only guard (check 7).
+- After independent review of `1ce757f`: `merge_check.py` refuses unverifiable `--expect` values (22 regression
+  tests); the `dala-test` skill no longer suggests `git checkout` or kill-by-name cleanup; the runner serves
+  every browser suite in isolation.
 - No product code changed. Report: `docs/reports/tooling-2026-12-19/REPORT.md`.
 
 ---

@@ -229,6 +229,12 @@ a request to any host outside the stubs is blocked and fails the run.
 
 Inputs are fixtures: synthetic satellite values, recorded weather and soil for a fictional point, stubbed map
 tiles. WebKit is Playwright's Linux build with device emulation, not Safari and not a physical iPhone.
+Any suite can be run the same way, isolated, with `SMOKE_SUITE=<file>` (for My Land:
+`QA_NO_SHIM=1 SMOKE_SUITE=my-land.e2e.mjs SMOKE_SUITE_MS=1500000 npm run test:e2e:smoke`). Prefer this to the
+older instructions in this file that start servers by hand, restore `docs/screenshots` with `git checkout` or
+kill `next-server` by name: the runner writes to a temporary directory and stops only what it started.
+On `d0a575e` through the runner (Chromium): `field-analysis` 7/7, `a11y` 27 states 0 serious or critical, `i18n`
+12/12, `stress` PASS, `my-land` 22/22; WebKit `field-analysis` 7/7. `tests/test_dala_merge_check.py` → 22 passed.
 Results on `1ce757f`: Chromium 7/7 and WebKit 7/7, locally and in CI. Other browser suites remain manual; on
 the same commit locally (Chromium): `a11y` 27 states with 0 serious or critical, `i18n` 12/12, `my-land` 22/22.
 Tooling tests: `cd backend && python -m pytest -q tests/test_dala_tooling.py` → 18 passed.

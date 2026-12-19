@@ -395,4 +395,4 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** Playwright WebKit on Linux with device emulation. Safari, iOS and physical phones remain unverified. **Status:** Open.
 
 ### T-03 · Low (process) · Skill discovery by Claude Code not yet observed
-- **Description:** the eight skills were validated statically and followed by hand; a session started on a checkout that contains them has not yet been observed to list them. **Status:** Open (one follow-up check in `docs/reports/tooling-2026-12-19/REPORT.md` §3).
+- **Description:** the eight skills were validated statically and followed by hand; a session started on a checkout that contains them has not yet been observed to list them. Three attempts in the authoring session failed (`Unknown skill`; a subagent saw none; the CLI is not signed in inside the container). **Status:** Open (one follow-up check in `docs/reports/tooling-2026-12-19/REPORT.md` §3).
