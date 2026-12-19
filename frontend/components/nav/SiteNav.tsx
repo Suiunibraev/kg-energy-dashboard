@@ -61,7 +61,7 @@ export function SiteNav() {
         <Link href="/" onClick={go(ITEMS[0])} className="group flex items-center gap-2.5" aria-label="Kyrgyzstan Water & Energy Intelligence, home">
           <Logo className="h-6 w-6 text-fg" />
           <span className="hidden leading-none sm:block">
-            <span className="block text-[12.5px] font-medium tracking-[0.18em]">KYRGYZSTAN</span>
+            <span className="block text-[12.5px] font-medium tracking-[0.18em]">KYRGYZSTAN</span>{" "}
             <span className="block text-[10.5px] tracking-[0.02em] text-muted">Water &amp; Energy Intelligence</span>
           </span>
         </Link>
@@ -76,7 +76,7 @@ export function SiteNav() {
         </nav>
 
         <div className="ml-auto flex items-center gap-1">
-          <button type="button" onClick={() => store.set((st) => ({ statusOpen: !st.statusOpen, settingsOpen: false }))} className="flex h-8 items-center gap-2 px-2.5 text-[12px] text-muted transition-colors hover:text-fg" aria-label="Data availability">
+          <button type="button" onClick={() => store.set((st) => ({ statusOpen: !st.statusOpen, settingsOpen: false }))} className="flex h-8 items-center gap-2 px-2.5 text-[12px] text-muted transition-colors hover:text-fg" aria-label={`${status.error ? "API offline" : s ? (anyIssue ? "Partial data" : "All sources") : "Connecting"}: data availability`}>
             <span className={`h-1.5 w-1.5 ${status.error ? "bg-crit" : anyIssue ? "bg-warn" : s ? "bg-hydro" : "bg-faint"} pulse-dot`} />
             <span className="hidden font-mono text-[10.5px] uppercase tracking-[0.14em] md:inline">{status.error ? "API offline" : s ? (anyIssue ? "Partial data" : "All sources") : "Connecting"}</span>
           </button>

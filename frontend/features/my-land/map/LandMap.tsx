@@ -18,6 +18,7 @@
  * Load with next/dynamic({ ssr: false }).
  */
 
+import { getLocale, MESSAGES } from "@/lib/i18n";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
 
@@ -313,10 +314,7 @@ class LandMapController {
     this.coarse = !!this.mql?.matches;
 
     if (!webgl2Available()) {
-      this.fail(
-        "The map needs WebGL 2, which is unavailable or switched off in this browser. " +
-          "Turn on hardware acceleration or try a current version of Chrome, Edge, Firefox or Safari.",
-      );
+      this.fail(MESSAGES[getLocale()].map.noWebgl);
       return;
     }
 
@@ -1129,7 +1127,7 @@ class LandMapController {
   };
 
   private onContextLost = () => {
-    this.props().onStatus({ state: "error", message: "The map's graphics context was lost. It will recover automatically if the browser allows." });
+    this.props().onStatus({ state: "error", message: MESSAGES[getLocale()].map.contextLost });
   };
   private onContextRestored = () => this.props().onStatus({ state: "ready" });
 
@@ -1302,7 +1300,7 @@ class LandMapController {
           this.userMarker?.remove();
           const el = document.createElement("div");
           el.className = "land-user";
-          el.setAttribute("aria-label", "Your location");
+          el.setAttribute("aria-label", MESSAGES[getLocale()].map.myLocation);
           this.userMarker = new Marker({ element: el, anchor: "center" }).setLngLat(ll).addTo(this.map);
           this.flyTo(ll, 15);
           resolve(ll);

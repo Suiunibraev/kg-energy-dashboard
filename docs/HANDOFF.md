@@ -1,5 +1,24 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Morning review fixes (2026-12-19, PR #14, draft, not merged)
+
+Finding 6 is fixed on this branch (strict, locale-aware number entry), plus Kyrgyz decimal commas in Chromium
+and translated delivery texts from #12. See `docs/REVIEW_HANDOFF.md` Entry 10 and
+`docs/reports/morning-review-2026-12-19/PR14.md`. Russian and Kyrgyz still need a native reviewer.
+
+## Phase 6 interface languages (2026-12-18, branch `claude/phase6-i18n-1797612127`, draft PR, not merged)
+
+Built on the audit-2 fix branch (PR #12). My Land and field analysis now switch between English,
+Russian and Kyrgyz (picker in the panel header; choice kept in `localStorage["dala.locale"]`).
+Start with `docs/REVIEW_HANDOFF.md` Entry 5 and `docs/i18n/GLOSSARY.md`.
+
+Continuity notes:
+- Add every new user-visible string to `frontend/lib/i18n/en.ts` first; TypeScript will then demand
+  it in `ru.ts` and `ky.ts`. Use `useI18n()` in components and pass `{ t, locale }` to `explain.ts`.
+- Format numbers with `fmt`/`formatArea` from `lib/land/format.ts` (follows the language) and dates
+  with `formatDate` from `lib/i18n/core.ts`. Never format coordinates with a comma.
+- Russian and Kyrgyz are drafts (P6-01). Do not show them to growers as final.
+
 ## Morning review fixes (2026-12-19, PR #13, draft, not merged)
 
 Finding 5 is fixed on this branch: account copies and undo stay within the API limits and keep an exact

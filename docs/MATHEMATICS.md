@@ -716,3 +716,17 @@ ISRIC SoilGrids v2.0 at the ~1 km rounded point: wv0033 (FC proxy, 33 kPa), wv00
 comparison), wv1500 (WP), cfvo. Mapped values ÷ 1000 → m³/m³ (wv) and cm³/cm³ (cfvo). θ is reduced by
 (1 − cfvo) assuming retention refers to fine earth (ASSUMPTION, not verified against the product
 definition). Layers 0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm. The user can replace them with own values.
+
+## 16. Number entry and display in other languages (Phase 6, 2026-12-18)
+
+No equation changed. Two conversions were added at the edge of the interface:
+
+- **Parsing** (`parseLocaleNumber`): strip spaces, replace one comma with a point, then accept only
+  `-?\d+(\.\d+)?`. So `"1 234,5"` → 1234.5, `"0,65"` → 0.65; `"12,5,1"`, `"abc"` and `""` are
+  rejected (not sent). Values cross the API as JSON numbers, never as locale strings.
+- **Display**: `Intl.NumberFormat` with `ru-RU` rules for ru and ky (decimal comma, no-break space
+  grouping) and `en-US`/`en-GB` for en. Rounding is `Intl`'s half-expand on the decimal value, which
+  can differ from `Number.prototype.toFixed` at exact binary .5 ties (for example 1.005); display only.
+- **Data saver** changes which optional outputs are requested (pixel layers, history, sensitivity),
+  not the water balance: the e2e run shows the same current-depletion sentence with and without it.
+

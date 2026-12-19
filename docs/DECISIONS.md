@@ -274,3 +274,21 @@ The default preserves distinct source farms. It first matches local IDs, then un
 
 ### D-FA-08. Fixture backend for browser tests — Accepted
 - `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.
+
+## Phase 6 decisions (interface languages, 2026-12-18)
+
+### D-P6-01. Own typed catalogues instead of an i18n library — Accepted
+- **Alternatives:** next-intl, i18next, react-intl. **Why:** two screens, three languages, no routing by locale needed, and TypeScript can check completeness and parameter lists of plain objects. No new dependency; ICU plurals and number/date formats come from `Intl`.
+
+### D-P6-02. Locale kept on the device, not in the URL — Accepted
+- **Why:** My Land is a single static page whose data is local; a `/ky/my-land` route would add server work for no gain. The choice is in `localStorage` (no cookie, nothing sent). Trade-off: the first paint is English for a moment before hydration; shared links do not carry the language.
+
+### D-P6-03. Kyrgyz dates are numeric — Accepted
+- **Why:** Chromium's ICU data has no Kyrgyz month names and falls back to English inside Kyrgyz sentences. `dd.mm.yyyy` is common on Kyrgyz documents and needs no translation.
+
+### D-P6-04. Server sentences stay English for now; device sentences are matched by text — Accepted (temporary)
+- **Why:** moving every server message to codes touches the API contract under review in PR #12. Fixed device sentences (skip reasons, crop notes) are matched by exact English text so results stored before Phase 6 also display translated.
+
+### D-P6-05. Number entry is strict and locale-aware — Accepted (2026-12-19)
+- A value is accepted only when it has one reading. In Russian and Kyrgyz a comma is always the decimal sign; in English "1,234" could be either, so it is refused rather than guessed. Groups must be exactly three digits. Stored values are shown without grouping so that the shown text always parses back to the same number.
+

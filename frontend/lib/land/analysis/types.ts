@@ -308,6 +308,12 @@ export interface AnalysisInputs {
   candidate: { date: string; netMm: number } | null;
   satelliteFrom: string | null;
   satelliteTo: string | null;
+  /**
+   * Low-bandwidth mode (Phase 6). No pixel maps, no earlier-season comparison and no sensitivity
+   * ranking: the numbers that are shown are the same as in the full analysis. Absent = off, so
+   * records stored before this option keep their hash.
+   */
+  dataSaver?: boolean;
 }
 
 export interface AnalysisResult {
