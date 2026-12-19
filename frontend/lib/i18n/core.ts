@@ -60,9 +60,48 @@ export function formatDate(locale: Locale, iso: string, opts: Intl.DateTimeForma
   return d.toLocaleString(INTL_TAG[locale], { timeZone, ...opts });
 }
 
-/** Parse a number typed with either a decimal comma or point ("12,5" or "12.5"); null if invalid. */
-export function parseLocaleNumber(s: string): number | null {
-  const t = s.trim().replace(/\s/g, "").replace(",", ".");
-  if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
-  return Number(t);
+/**
+ * Parse a number typed or pasted by a grower; null when it is malformed or ambiguous.
+ *
+ * Accepted (an optional leading minus):
+ *  - plain digits with one decimal separator, point or comma: "12.5", "12,5", "0,300";
+ *  - digit groups of three separated by a space, no-break space (U+00A0), narrow no-break space
+ *    (U+202F) or thin space, as Russian and Kyrgyz write them: "1 234,5", "1 234.5";
+ *  - in English (or with no locale), comma groups with a decimal point: "1,234.56" (what
+ *    formatNumber("en", ...) shows).
+ * Rejected: malformed groups ("1 2", "1 2,3 4", "12,34,5"), mixed separators, exponents, "NaN",
+ * "Infinity", non-finite results, and "1,234" in English or with no locale, because it could mean
+ * 1234 or 1.234. In Russian and Kyrgyz a comma is always the decimal separator, so "1,234" is 1.234.
+ */
+export function parseLocaleNumber(s: string, locale?: Locale): number | null {
+  let t = s.trim();
+  if (!t) return null;
+  let sign = "";
+  if (t[0] === "-" || t[0] === "\u2212") {
+    sign = "-";
+    t = t.slice(1);
+  }
+  const SP = "[ \u00A0\u202F\u2009]";
+  let norm: string | null = null;
+  let m: RegExpExecArray | null;
+  if ((m = /^(\d+)(?:([.,])(\d+))?$/.exec(t))) {
+    const [, int, sep, frac] = m;
+    if (!sep) norm = int;
+    else if (sep === "." ) norm = `${int}.${frac}`;
+    else if (frac.length === 3 && int[0] !== "0" && int.length <= 3 && locale !== "ru" && locale !== "ky") return null; // "1,234": ambiguous
+    else norm = `${int}.${frac}`;
+  } else if ((m = new RegExp(`^(\\d{1,3}(?:${SP}\\d{3})+)(?:([.,])(\\d+))?$`).exec(t))) {
+    norm = m[1].replace(new RegExp(SP, "g"), "") + (m[3] ? `.${m[3]}` : "");
+  } else if (locale !== "ru" && locale !== "ky" && (m = /^(\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/.exec(t))) {
+    norm = m[1].replaceAll(",", "") + (m[2] ? `.${m[2]}` : "");
+  }
+  if (norm === null) return null;
+  const n = Number(sign + norm);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** The text a number input shows for a stored value: no grouping, no exponent, local decimal sign. */
+export function inputText(locale: Locale, v: number): string {
+  const t = v.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 });
+  return locale === "en" ? t : t.replace(".", ",");
 }

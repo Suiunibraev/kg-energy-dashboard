@@ -13,7 +13,7 @@ import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, typ
 import type { Field, FieldMeasurement } from "@/lib/land/types";
 import { ActionButton } from "../parts";
 import { Bars, Legend, LineChart } from "./charts";
-import { formatDate, parseLocaleNumber, useI18n } from "@/lib/i18n";
+import { formatDate, inputText, parseLocaleNumber, useI18n } from "@/lib/i18n";
 import { fmt as fmtN } from "@/lib/land/format";
 import { LanguageSwitcher } from "../LanguageSwitcher";
 
@@ -239,14 +239,14 @@ function ConsentDialog({ onCancel, onAccept }: { onCancel: () => void; onAccept:
  */
 function DecimalInput({ value, onChange, className, invalidId, ...rest }: { value: number | null; onChange: (v: number | null) => void; className: string; invalidId?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) {
   const { locale } = useI18n();
-  const show = (v: number | null) => (v == null ? "" : locale === "en" ? String(v) : String(v).replace(".", ","));
+  const show = (v: number | null) => (v == null ? "" : inputText(locale, v));
   const [text, setText] = useState(() => show(value));
   const [seen, setSeen] = useState<{ value: number | null; locale: string }>({ value, locale });
   const [bad, setBad] = useState(false);
   if (seen.value !== value || seen.locale !== locale) {
     // changed from outside (reset, other control) or language switched: show the stored value
     setSeen({ value, locale });
-    if (parseLocaleNumber(text) !== value || seen.locale !== locale) {
+    if (parseLocaleNumber(text, locale) !== value || seen.locale !== locale) {
       setText(show(value));
       setBad(false);
     }
@@ -262,7 +262,7 @@ function DecimalInput({ value, onChange, className, invalidId, ...rest }: { valu
           onChange(null);
           return;
         }
-        const n = parseLocaleNumber(raw);
+        const n = parseLocaleNumber(raw, locale);
         setBad(n === null);
         if (n !== null) {
           setSeen({ value: n, locale });

@@ -233,6 +233,86 @@ await check(6, "Data saver: fewer bytes, no pixel maps or earlier-season request
   await panel.getByRole("button", { name: "Талдоону жабуу" }).click();
 });
 
+await check("6b", "Number entry: malformed values refused, typed and pasted values reach the model unchanged, survive reload and language switches; per-day delivery table in ky/en/ru", async (t) => {
+  const det = page.locator(`section[aria-label="Талаа ${NAME_A}"]`);
+  await det.getByRole("button", { name: "Талааны талдоо" }).click();
+  const panel = page.getByRole("dialog", { name: new RegExp(`${NAME_A}: талдоо`) });
+  await panel.waitFor();
+  await panel.locator('select:has(option[value="depletion"])').selectOption("depletion");
+  const eff = panel.getByLabel(/Сугаттын натыйжалуулугу/);
+  for (const bad of ["1 2", "0,8,1", "1e1", "NaN"]) {
+    await eff.fill(bad);
+    t.ok(await eff.getAttribute("aria-invalid") === "true", `efficiency "${bad}" refused`);
+  }
+  await eff.fill("");
+  await eff.focus();
+  await page.keyboard.insertText("0,8"); // paste-like insertion
+  t.ok(await eff.getAttribute("aria-invalid") === null, "pasted \"0,8\" accepted");
+  const flow = panel.getByLabel(/Бул талаага суунун агымы/);
+  await flow.fill("1 234,5");
+  t.ok(await flow.getAttribute("aria-invalid") === null, "grouped \"1 234,5\" accepted");
+  await flow.fill("1 2,3 4");
+  t.ok(await flow.getAttribute("aria-invalid") === "true", "\"1 2,3 4\" refused");
+  await flow.fill("10");
+  await panel.getByRole("button", { name: "+ Сугат кошуу" }).click();
+  const net = panel.getByLabel("Таза норма, мм").first();
+  await net.fill("12,5");
+  t.ok(await net.getAttribute("aria-invalid") === null, "irrigation \"12,5\" accepted");
+  await panel.getByLabel("Пландалган сугаттын күнү").fill("2025-08-16");
+  const planned = panel.getByLabel("Пландалган таза норма, мм");
+  await planned.fill("1 2");
+  t.ok(await planned.getAttribute("aria-invalid") === "true", "planned \"1 2\" refused");
+  await planned.fill("25");
+  await panel.getByRole("button", { name: "Кайра талдоо" }).click();
+  const consent = page.getByRole("alertdialog");
+  await consent.getByRole("checkbox").check();
+  apiLog.length = 0;
+  await consent.getByRole("button", { name: "Жөнөтүү жана талдоо" }).click();
+  await panel.getByText(/Талдоо: /).waitFor({ timeout: 120000 });
+  const wb = JSON.parse(apiLog.find((x) => x.url.endsWith("/water-balance"))?.body ?? "{}");
+  t.ok(wb.efficiency === 0.8 && wb.flowLps === 10, `efficiency ${wb.efficiency}, flow ${wb.flowLps}`);
+  t.ok(JSON.stringify(wb.irrigationLog) === JSON.stringify({ "2025-08-16": 12.5 }), `irrigation log ${JSON.stringify(wb.irrigationLog)}`);
+  t.ok(JSON.stringify(wb.schedules) === JSON.stringify({ your_plan: { "2025-08-16": 25 } }), `schedule ${JSON.stringify(wb.schedules)}`);
+  const applied = panel.getByTestId("applied-today");
+  t.ok(/Бүгүн сугарылганы: 12,5 мм/.test(await applied.innerText()), `applied line "${(await applied.innerText()).slice(0, 60)}"`);
+  const head = (await panel.locator("table thead").allInnerTexts()).join(" | ");
+  t.ok(/Кошумча таза суу/.test(head) && /Кошумча насос сааттары/.test(head), "Kyrgyz 'to add' columns");
+  const tbl = panel.locator("table", { hasText: "Кошумча таза суу" });
+  await tbl.scrollIntoViewIfNeeded();
+  await panel.locator('section[aria-label^="Тамыр катмарындагы ным"]').screenshot({ path: path.join(SHOTS, "ky-delivery-table.png") });
+  // reload: stored inputs come back unchanged
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: new RegExp(NAME_A) }).first().click();
+  await det.waitFor();
+  await det.getByRole("button", { name: "Талааны талдоо" }).click();
+  await panel.waitFor();
+  t.ok(await panel.getByLabel(/Сугаттын натыйжалуулугу/).inputValue() === "0,8", "efficiency shown as 0,8 after reload");
+  t.ok(await panel.getByLabel("Таза норма, мм").first().inputValue() === "12,5", "irrigation shown as 12,5 after reload");
+  t.ok(await panel.getByTestId("applied-today").count() === 1, "stored result shown after reload");
+  // language switches show the same numbers
+  await panel.getByRole("button", { name: "Талдоону жабуу" }).click();
+  await switcher(page).selectOption("en");
+  const detEn = page.locator(`section[aria-label="Field ${NAME_A}"]`);
+  await detEn.getByRole("button", { name: "Analyze field" }).click();
+  const pEn = page.getByRole("dialog", { name: `Analysis of ${NAME_A}` });
+  await pEn.waitFor();
+  t.ok(await pEn.getByLabel(/Irrigation efficiency/i).inputValue() === "0.8", "English shows 0.8");
+  t.ok(await pEn.getByLabel("Net depth in mm").first().inputValue() === "12.5", "English shows 12.5");
+  t.ok(/Already applied today: 12\.5 mm/.test(await pEn.getByTestId("applied-today").innerText()), "English applied line");
+  const delivEn = (await pEn.locator("table", { hasText: "Net to add" }).innerText());
+  t.note(`English table: ${delivEn.replace(/\s+/g, " ").slice(0, 200)}`);
+  await pEn.getByRole("button", { name: /Close analysis/i }).click();
+  await switcher(page).selectOption("ru");
+  const detRu = page.locator(`section[aria-label="Поле ${NAME_A}"]`);
+  await detRu.getByRole("button", { name: "Анализ поля" }).click();
+  const pRu = page.getByRole("dialog", { name: `Анализ: ${NAME_A}` });
+  await pRu.waitFor();
+  t.ok(await pRu.getByLabel("Нетто-норма в мм").first().inputValue() === "12,5", "Russian shows 12,5");
+  t.ok(/Уже полито сегодня: 12,5 мм/.test(await pRu.getByTestId("applied-today").innerText()), "Russian applied line");
+  await pRu.getByRole("button", { name: /Закрыть анализ/i }).click();
+  await switcher(page).selectOption("ky");
+});
+
 await check(7, "Keyboard: the switcher is reachable by Tab and operable with arrow keys", async (t) => {
   await page.goto(BASE + "/my-land", { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Менин жерим" }).waitFor();
