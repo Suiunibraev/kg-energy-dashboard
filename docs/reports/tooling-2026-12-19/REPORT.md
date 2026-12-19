@@ -62,7 +62,7 @@ Code discovered and loaded the skill by name.
 | `dala-audit` | pass | partly: the "what leaves the browser" journey is the smoke suite's checks 1, 2 and 7 | request bodies carry geometry only; 14 analysis requests, all loopback | unverified |
 | `dala-math` | pass | yes | 1 ha, 10 mm, 0.8, 10 m³/h → 100 m³ net, 125 m³ gross, 12.5 h, feasible. At 1 L/s → 34.72 h, **not feasible**, exit code 1. FAO-56 tests 13 passed. Engine and independent script agree to 1e-12 on 5 cases | unverified |
 | `dala-test` | pass | yes | §4 table | unverified |
-| `dala-merge-check` | pass | yes, including a real negative case | `--expect 16=5377419` was refused because #16's live head had moved to `4f9944d` during this session; rehearsal in §8 | unverified |
+| `dala-merge-check` | pass | yes, including a real negative case | `--expect 16=5377419` was refused because #16's live head had moved to `4f9944d` during this session; rehearsal in §7 | unverified |
 | `dala-release` | pass | yes, read-only | §9 table: one UNKNOWN (Render commit), so not "ready" | unverified |
 | `dala-debug` | pass | yes, on a deliberately broken copy of the suite | expected 0 requests after declining, assertion changed to 1 in a disposable copy → FAIL [1], exit 1; copy deleted, never committed | unverified |
 | `dala-data` | pass | partly | `test_all_cloud_scene_returns_reason_not_value` passes; mask, alignment and gate tests 33 passed (`test_fa_indices.py`, `test_fa_service.py`). Pilot and evaluation steps are conditional: that code is not on `main` | unverified |
@@ -163,15 +163,15 @@ Diff review: 0 files under `frontend/app`, `frontend/components`, `frontend/feat
 `backend/app` or `energy_dashboard`; no secrets, no absolute local paths in committed files, no
 generated files; no file touched by #15 or #16 except the shared docs listed in §8.
 
-## 7. Final verification
+## 7. Final verification and integration
 
-See the newest `docs/REVIEW_HANDOFF.md` entry for the tested commit and totals of the final run.
+Tested revision `3710599`; totals, the rehearsal of #15 → #16 → this branch on live SHAs and the
+combined test result are in `docs/REVIEW_HANDOFF.md` Entry T1. Summary: every existing suite passes
+with unchanged counts, 18 tooling tests added, the browser smoke test passes 7/7 in Chromium and in
+Playwright WebKit, the three-way rehearsal merges without conflicts and the combined backend suite
+gives 362 passed, 1 skipped. The commit after `3710599` only adds these results to the documents.
 
-## 8. Integration with the open stack
-
-See the newest `docs/REVIEW_HANDOFF.md` entry (rehearsal of #15 → #16 → this branch on live SHAs).
-
-## 9. Release readiness snapshot (read-only, from following `dala-release`)
+## 8. Release readiness snapshot (read-only, from following `dala-release`)
 
 | Check | Expected | Observed | Source | Verdict |
 | --- | --- | --- | --- | --- |

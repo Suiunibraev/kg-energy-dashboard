@@ -9,7 +9,7 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 | --- | --- |
 | Branch | `claude/project-thread-9p7m0n` (draft PR #17), base `main` `863d15a` |
 | Depends on | nothing. Independent of #15 and #16 (no shared code files) |
-| Commits | `1ce757f` tooling; @@COMMITS@@ |
+| Commits | `1ce757f` tooling; `3710599` review fixes and records (**tested revision**); then one documentation-only commit that adds these results |
 | Merged / deployed | **No.** Tooling only; no product code changed |
 | Report | `docs/reports/tooling-2026-12-19/REPORT.md` (integration table, plugin table, negative cases) |
 
@@ -36,7 +36,36 @@ python scripts/dala/irrigation_check.py --net-mm 10 --area-ha 1 --efficiency 0.8
 python scripts/dala/merge_check.py --order 15,16 --also origin/claude/project-thread-9p7m0n
 ```
 
-@@RESULTS@@
+**Results on `3710599`** (container: Python 3.13.18, Node 22.23.5, Playwright 1.63.0; CI: Python 3.12, Node 22).
+
+| Suite | Result |
+| --- | --- |
+| Backend pytest | 266 passed, 1 skipped (248 + 18 new; the skip is the PostgreSQL suite, absent here as before) |
+| Root pytest | 29 passed |
+| vitest | 288 passed, 3 skipped (unchanged) |
+| eslint, `tsc --noEmit`, build, `npm ci` with the new lockfile | clean, clean, success, success |
+| `npm run test:e2e:smoke` Chromium | 7/7 |
+| `BROWSER=webkit npm run test:e2e:smoke` (Playwright WebKit on Linux) | 7/7 |
+| `validate_skills.py` | 8 skills, 0 problems |
+| CI on `1ce757f` (code identical to `3710599` except the two review fixes) | `backend`, `frontend`, `browser (chromium)`, `browser (webkit)` all success |
+| On `1ce757f`, local Chromium: `a11y`, `i18n`, `my-land` | 27 states 0 serious or critical; 12/12; 22/22. Not re-run on `3710599` (no file they use changed) |
+| Negative cases (broken assertion, leaked request, non-local build, busy port, stale head) | all fail as intended; see the report §4 |
+
+**Integration with the open stack** (read 2026-12-19 09:30 UTC; rehearsed with `scripts/dala/merge_check.py`,
+merge commits, throwaway worktree, nothing pushed).
+
+| PR | Draft | Base @ SHA | Head | GitHub mergeable (own base) | Rehearsed in order |
+| --- | --- | --- | --- | --- | --- |
+| #15 | yes | `main` @ `863d15a` | `626ba0d` | yes (clean) | clean |
+| #16 | yes | #15 branch @ `626ba0d` | `4f9944d` (moved from `5377419` during this session; the tool caught it) | yes (clean) | clean |
+| #17 | yes | `main` @ `863d15a` | `3710599` | yes | clean, **no conflicts** in any shared document |
+
+Combined result `main` + #15 + #16 + `3710599`: backend pytest 362 passed, 1 skipped; `validate_skills.py` 0
+problems; every shared document holds this entry once and no conflict markers. `frontend/`, `.github/`, `tests/`,
+`energy_dashboard/` and `scripts/` in the combined tree are byte-identical to `3710599`, so the frontend and
+browser results above apply unchanged; they were not run a second time. #17 merged first and #15 after it
+also rehearses clean. **Merge order: any.** #17 does not need a refresh after #15 or #16 merge, and they do
+not need one after #17, as long as the heads above do not move. Recheck with the command above if they do.
 
 **Fixtures.** Browser runs use synthetic satellite values (`SYN…`), recorded weather and soil for a fictional
 point, stubbed map tiles and two fictional fields. The Data-plugin check used a 10-row fictional log that was
