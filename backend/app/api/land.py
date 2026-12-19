@@ -93,10 +93,19 @@ class ImportIn(BaseModel):
     fields: list[FieldIn] = Field(default_factory=list, max_length=500)
 
 
+class RecordVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    updatedAt: str = Field(min_length=1, max_length=40)
+
+
 class RollbackIn(BaseModel):
+    """Delete records one copy created. With ``versions``, a record whose server ``updatedAt`` differs
+    (edited after the copy) is kept and reported. A farm that still has other fields is kept and reported."""
     model_config = ConfigDict(extra="forbid")
     farmIds: list[UUID] = Field(default_factory=list, max_length=500)
     fieldIds: list[UUID] = Field(default_factory=list, max_length=500)
+    versions: list[RecordVersion] = Field(default_factory=list, max_length=1000)
 
 
 def _s():
@@ -257,7 +266,8 @@ def import_(body: ImportIn, authorization: str | None = Header(None)):
 
 @router.post("/rollback")
 def rollback(body: RollbackIn, authorization: str | None = Header(None)):
-    return _run(authorization, lambda c: _s().delete_ids(c, [str(x) for x in body.farmIds], [str(x) for x in body.fieldIds]))
+    versions = {str(v.id): v.updatedAt for v in body.versions}
+    return _run(authorization, lambda c: _s().delete_ids(c, [str(x) for x in body.farmIds], [str(x) for x in body.fieldIds], versions))
 
 
 @router.delete("")

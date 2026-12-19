@@ -228,14 +228,39 @@ def import_batch(conn, farms: list[dict], fields: list[dict]) -> dict:
     return out
 
 
-def delete_ids(conn, farm_ids: list[str], field_ids: list[str]) -> dict:
-    """Rollback of one migration: removes exactly these records (only the owner's, by RLS)."""
-    nf = conn.execute("DELETE FROM field WHERE id = ANY(%s::uuid[])", (field_ids,)).rowcount if field_ids else 0
-    left = conn.execute("SELECT count(*) AS n FROM field WHERE farm_id = ANY(%s::uuid[])", (farm_ids,)).fetchone()["n"] if farm_ids else 0
-    if left:
-        raise StoreError(409, "farm_not_empty", "a farm to roll back still has fields that were not part of this migration")
-    nfa = conn.execute("DELETE FROM farm WHERE id = ANY(%s::uuid[])", (farm_ids,)).rowcount if farm_ids else 0
-    return {"deletedFields": nf, "deletedFarms": nfa}
+def delete_ids(conn, farm_ids: list[str], field_ids: list[str], versions: dict[str, str] | None = None) -> dict:
+    """Rollback of one copy: removes only these records (only the owner's, by RLS), fields before farms.
+
+    * A record listed in ``versions`` is deleted only while its ``updated_at`` still equals that time
+      (compared as timestamps), so a record edited after the copy is kept (``keptEdited``).
+    * A farm that still has fields after this request's field deletions is kept (``keptNonEmptyFarms``),
+      never deleted with someone else's fields. Repeating a request is safe: missing ids count 0."""
+    versions = versions or {}
+    kept_edited: list[str] = []
+
+    def guarded(table: str, ids: list[str]) -> list[str]:
+        ok = []
+        for i in ids:
+            v = versions.get(i)
+            if v is None:
+                ok.append(i)
+                continue
+            r = conn.execute(f"SELECT updated_at = %s::timestamptz AS same FROM {table} WHERE id = %s::uuid", (v, i)).fetchone()
+            if r is None:
+                continue  # already gone (repeated request)
+            if r["same"]:
+                ok.append(i)
+            else:
+                kept_edited.append(i)
+        return ok
+
+    fids = guarded("field", field_ids)
+    nf = conn.execute("DELETE FROM field WHERE id = ANY(%s::uuid[])", (fids,)).rowcount if fids else 0
+    farms_ok = guarded("farm", farm_ids)
+    busy = {r["id"] for r in conn.execute("SELECT DISTINCT farm_id::text AS id FROM field WHERE farm_id = ANY(%s::uuid[])", (farms_ok,)).fetchall()} if farms_ok else set()
+    deletable = [f for f in farms_ok if f not in busy]
+    nfa = conn.execute("DELETE FROM farm WHERE id = ANY(%s::uuid[])", (deletable,)).rowcount if deletable else 0
+    return {"deletedFields": nf, "deletedFarms": nfa, "keptEdited": kept_edited, "keptNonEmptyFarms": sorted(busy)}
 
 
 def delete_me(conn) -> None:

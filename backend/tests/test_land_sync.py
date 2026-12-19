@@ -254,15 +254,46 @@ def test_import_is_atomic_idempotent_and_reports_conflicts(client, issuer):
     assert exp["schema"] == "dala.land.export.v1" and len(exp["fields"]) == 1
     # rollback removes exactly the migrated ids
     r = client.post("/api/v1/land/rollback", json={"farmIds": [FARM_A], "fieldIds": [FIELD_A]}, headers=a)
-    assert r.json() == {"deletedFields": 1, "deletedFarms": 1}
+    assert r.json() == {"deletedFields": 1, "deletedFarms": 1, "keptEdited": [], "keptNonEmptyFarms": []}
     assert client.get("/api/v1/land/export", headers=a).json()["farms"] == []
+    # repeating the same rollback (lost response, retry) is safe
+    r = client.post("/api/v1/land/rollback", json={"farmIds": [FARM_A], "fieldIds": [FIELD_A]}, headers=a)
+    assert r.status_code == 200 and r.json()["deletedFields"] == 0 and r.json()["deletedFarms"] == 0
 
 
-def test_rollback_refuses_farm_with_foreign_fields(client, issuer):
+def test_rollback_keeps_farm_with_other_fields(client, issuer):
+    # Morning review 19 Dec, finding 5: a farm that still has fields is kept and reported, never deleted.
     a, _ = seed_a(client, issuer)
     r = client.post("/api/v1/land/rollback", json={"farmIds": [FARM_A], "fieldIds": []}, headers=a)
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "farm_not_empty"
+    assert r.status_code == 200 and r.json()["deletedFarms"] == 0 and r.json()["keptNonEmptyFarms"] == [FARM_A]
     assert len(client.get("/api/v1/land/fields", headers=a).json()) == 1
+
+
+def test_rollback_keeps_records_edited_after_the_copy(client, issuer):
+    a = H(issuer, "owner-a")
+    ts = "2026-05-01T08:00:00.000Z"
+    farms = [{"id": FARM_A, "name": "Fictional farm A", "createdAt": ts, "updatedAt": ts}]
+    assert client.post("/api/v1/land/import", json={"farms": farms, "fields": [field_body()]}, headers=a).status_code == 200
+    cur = client.get(f"/api/v1/land/fields/{FIELD_A}", headers=a).json()
+    assert client.patch(f"/api/v1/land/fields/{FIELD_A}", json={"name": "Edited later", "ifUpdatedAt": cur["updatedAt"]}, headers=a).status_code == 200
+    body = {"farmIds": [FARM_A], "fieldIds": [FIELD_A], "versions": [{"id": FIELD_A, "updatedAt": ts}, {"id": FARM_A, "updatedAt": ts}]}
+    r = client.post("/api/v1/land/rollback", json=body, headers=a)
+    assert r.status_code == 200
+    assert r.json() == {"deletedFields": 0, "deletedFarms": 0, "keptEdited": [FIELD_A], "keptNonEmptyFarms": [FARM_A]}
+    assert client.get(f"/api/v1/land/fields/{FIELD_A}", headers=a).json()["name"] == "Edited later"
+
+
+def test_api_caps_each_array_at_500(client, issuer):
+    a = H(issuer, "owner-a")
+    ids = [f"00000000-0000-4000-8000-{i:012d}" for i in range(501)]
+    r = client.post("/api/v1/land/import", json={"farms": [{"id": x, "name": "F"} for x in ids]}, headers=a)
+    assert r.status_code == 422
+    r = client.post("/api/v1/land/rollback", json={"farmIds": ids}, headers=a)
+    assert r.status_code == 422
+    r = client.post("/api/v1/land/import", json={"farms": [{"id": x, "name": "F"} for x in ids[:500]]}, headers=a)
+    assert r.status_code == 200 and len(r.json()["createdFarms"]) == 500
+    r = client.post("/api/v1/land/rollback", json={"farmIds": ids[:500]}, headers=a)
+    assert r.json()["deletedFarms"] == 500
 
 
 def test_responses_are_private_and_uncached(client, issuer):

@@ -75,7 +75,8 @@ function CloudSyncDialog({ farms, fields, onExportAll, initialError, onClose }: 
     setBusy(true); setError(null);
     ctrl.current = new AbortController();
     try {
-      const r = await runMigration(repo().request, farms, fields, { includeNotes, signal: ctrl.current.signal, onProgress: keepReceipt });
+      // An interrupted copy continues from its stored receipt, so records it created stay undoable.
+      const r = await runMigration(repo().request, farms, fields, { includeNotes, signal: ctrl.current.signal, onProgress: keepReceipt, previous: receipt });
       keepReceipt(r);
     } catch (e) {
       setError(syncMessage(e) + " Nothing on this device was changed. Copying again is safe.");
@@ -89,8 +90,10 @@ function CloudSyncDialog({ farms, fields, onExportAll, initialError, onClose }: 
     if (!receipt) return;
     setBusy(true); setError(null);
     try {
-      await rollbackMigration(repo().request, receipt);
+      const r = await rollbackMigration(repo().request, receipt);
       keepReceipt(null);
+      const kept = r.keptEdited.length + r.keptNonEmptyFarms.length;
+      if (kept) setError(`Removed ${r.deletedFields} field(s) and ${r.deletedFarms} farm(s). Kept ${r.keptEdited.length} record(s) changed in the account after the copy and ${r.keptNonEmptyFarms.length} farm(s) that still have other fields.`);
     } catch (e) {
       setError(syncMessage(e));
     } finally {

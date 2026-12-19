@@ -8,7 +8,7 @@ import { measurePolygon, validateBoundary } from "../../geometry";
 import { createHttpRepository, SyncError } from "../../storage/http";
 import { createMemoryRepository } from "../../storage/memory";
 import type { Field, FieldDraft } from "../../types";
-import { migrationBatches, MIGRATION_BATCH_MAX, previewMigration, rollbackMigration, runMigration, type Requester } from "../migration";
+import { migrationBatches, MIGRATION_BATCH_MAX, previewMigration, rollbackMigration, runMigration, type MigrationReceipt, type Requester } from "../migration";
 
 const ring = (x: number, y: number, d = 0.004) => [[x, y], [x + d, y], [x + d, y + d / 2], [x, y + d / 2], [x, y]] as [number, number][];
 const draft = (farmId: string, name: string, x: number, notes = ""): FieldDraft => ({
@@ -27,36 +27,74 @@ async function localProfile() {
   return { repo, farms: await repo.listFarms(), fields: await repo.listFields() };
 }
 
-/** A fake server with the same idempotent import contract as the API. */
-function fakeServer() {
-  const farms = new Map<string, unknown>();
+/**
+ * A fake server with the same contract as the API: idempotent import, 500-item cap per array (422),
+ * version-guarded rollback that keeps edited records and farms that still have fields.
+ * ``failImport`` / ``loseImport`` make the n-th import fail before / after it is applied.
+ */
+function fakeServer(opts: { failImport?: number; loseImport?: number; failRollback?: number } = {}) {
+  const farms = new Map<string, { id: string; updatedAt: string }>();
   const fields = new Map<string, Field>();
   const calls: string[] = [];
+  const bodies: { path: string; body: any }[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+  let imports = 0, rollbacks = 0;
+  const cap = (xs: unknown[] | undefined) => { if ((xs?.length ?? 0) > 500) throw Object.assign(new Error("422 validation"), { status: 422 }); };
   const request: Requester = async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
     calls.push(`${method} ${path}`);
+    bodies.push({ path, body });
+    if (method === "GET" && path === "/farms") return [...farms.values()] as T;
+    if (method === "GET" && path === "/fields") return [...fields.values()] as T;
     if (path === "/import") {
-      const b = body as { farms: { id: string }[]; fields: Field[] };
+      const b = body as { farms: { id: string; updatedAt: string }[]; fields: Field[] };
+      cap(b.farms); cap(b.fields);
+      imports++;
+      if (imports === opts.failImport) throw new Error("network down");
       const out = { createdFarms: [] as string[], createdFields: [] as string[], unchanged: 0, conflicts: [] };
       for (const f of b.farms) {
         if (farms.has(f.id)) out.unchanged++;
-        else { farms.set(f.id, f); out.createdFarms.push(f.id); }
+        else { farms.set(f.id, { id: f.id, updatedAt: f.updatedAt }); out.createdFarms.push(f.id); }
       }
       for (const f of b.fields) {
+        if (!farms.has(f.farmId)) throw new Error("422 unknown_farm");
         if (fields.has(f.id)) out.unchanged++;
         else { fields.set(f.id, f); out.createdFields.push(f.id); }
       }
+      if (imports === opts.loseImport) throw new Error("response lost");
       return out as T;
     }
     if (path === "/rollback") {
-      const b = body as { farmIds: string[]; fieldIds: string[] };
-      b.fieldIds.forEach((id) => fields.delete(id));
-      b.farmIds.forEach((id) => farms.delete(id));
-      return { deletedFields: b.fieldIds.length, deletedFarms: b.farmIds.length } as T;
+      const b = body as { farmIds: string[]; fieldIds: string[]; versions?: { id: string; updatedAt: string }[] };
+      cap(b.farmIds); cap(b.fieldIds);
+      rollbacks++;
+      if (rollbacks === opts.failRollback) throw new Error("network down");
+      const v = new Map((b.versions ?? []).map((x) => [x.id, x.updatedAt]));
+      const keptEdited: string[] = [];
+      let deletedFields = 0, deletedFarms = 0;
+      for (const id of b.fieldIds) {
+        const f = fields.get(id);
+        if (!f) continue;
+        if (v.has(id) && v.get(id) !== f.updatedAt) { keptEdited.push(id); continue; }
+        fields.delete(id); deletedFields++;
+      }
+      const keptNonEmptyFarms: string[] = [];
+      for (const id of b.farmIds) {
+        const f = farms.get(id);
+        if (!f) continue;
+        if (v.has(id) && v.get(id) !== f.updatedAt) { keptEdited.push(id); continue; }
+        if ([...fields.values()].some((x) => x.farmId === id)) { keptNonEmptyFarms.push(id); continue; }
+        farms.delete(id); deletedFarms++;
+      }
+      return { deletedFields, deletedFarms, keptEdited, keptNonEmptyFarms } as T;
     }
     throw new Error("unexpected " + path);
   };
-  return { request, farms, fields, calls };
+  return { request, farms, fields, calls, bodies };
 }
+
+const uuid = (i: number) => `00000000-0000-4000-8000-${i.toString().padStart(12, "0")}`;
+const TS = "2026-05-01T08:00:00.000Z";
+const farmN = (i: number) => ({ id: uuid(i), name: `Fictional farm ${i}`, createdAt: TS, updatedAt: TS });
+const fieldN = (i: number, farmId: string, base: Field) => ({ ...base, id: uuid(100000 + i), farmId });
 
 describe("migration preview and batches", () => {
   it("counts fields, areas and says what is not included", async () => {
@@ -74,8 +112,11 @@ describe("migration preview and batches", () => {
     expect(migrationBatches(farms, fields, true)[0].fields.some((f) => f.notes === "private note")).toBe(true);
     const many = Array.from({ length: MIGRATION_BATCH_MAX * 2 + 1 }, (_, i) => ({ ...fields[0], id: `id-${i}` }));
     const bs = migrationBatches(farms, many, false);
-    expect(bs.map((x) => x.fields.length)).toEqual([MIGRATION_BATCH_MAX, MIGRATION_BATCH_MAX, 1]);
-    for (const x of bs) for (const f of x.fields) expect(x.farms.some((fa) => fa.id === f.farmId)).toBe(true);
+    // farm b has no field in `many`, so it goes alone first; each farm is sent once, before its fields
+    expect(bs.map((x) => x.fields.length)).toEqual([0, MIGRATION_BATCH_MAX, MIGRATION_BATCH_MAX, 1]);
+    const sent = new Set<string>();
+    for (const x of bs) { x.farms.forEach((f) => sent.add(f.id)); for (const f of x.fields) expect(sent.has(f.farmId)).toBe(true); }
+    expect(bs.flatMap((x) => x.farms).length).toBe(farms.length);
   });
   it("refuses orphan fields", () => {
     expect(() => migrationBatches([], [{ farmId: "nope" } as Field], false)).toThrow(/missing farm/);
@@ -107,6 +148,98 @@ describe("migration run", () => {
     previewMigration(farms, fields, false, areaHa);
     migrationBatches(farms, fields, false);
     expect(s.calls).toEqual([]);
+  });
+});
+
+describe("large copies (morning review 19 Dec, finding 5)", () => {
+  const sizes = (s: ReturnType<typeof fakeServer>) => s.bodies.filter((b) => b.body && (b.path === "/import" || b.path === "/rollback"))
+    .map((b) => b.path === "/import" ? [b.body.farms.length, b.body.fields.length] : [b.body.farmIds.length, b.body.fieldIds.length]);
+  it.each([499, 500, 501, 1001])("%i empty farms: every request within 500, receipt exact, rollback complete", async (n) => {
+    const farms = Array.from({ length: n }, (_, i) => farmN(i));
+    const s = fakeServer();
+    const r = await runMigration(s.request, farms, [], { includeNotes: false });
+    expect(r.complete).toBe(true);
+    expect(r.createdFarms).toHaveLength(n);
+    expect(new Set(r.createdFarms).size).toBe(n);
+    for (const [a, b] of sizes(s)) { expect(a).toBeLessThanOrEqual(500); expect(b).toBeLessThanOrEqual(500); }
+    const rb = await rollbackMigration(s.request, r);
+    expect(rb).toEqual({ deletedFields: 0, deletedFarms: n, keptEdited: [], keptNonEmptyFarms: [] });
+    expect(s.farms.size).toBe(0);
+    for (const [a, b] of sizes(s)) { expect(a).toBeLessThanOrEqual(500); expect(b).toBeLessThanOrEqual(500); }
+  });
+  it("mixed empty and populated farms keep parents before children and delete fields before farms", async () => {
+    const { fields: base } = await localProfile();
+    const farms = Array.from({ length: 603 }, (_, i) => farmN(i));
+    const fields = Array.from({ length: 250 }, (_, i) => fieldN(i, farms[600 + (i % 3)].id, base[0]));
+    const s = fakeServer();
+    const r = await runMigration(s.request, farms, fields, { includeNotes: false });
+    expect(r).toMatchObject({ complete: true, unchanged: 0 });
+    expect(r.createdFarms).toHaveLength(603);
+    expect(r.createdFields).toHaveLength(250);
+    const seen = new Set<string>();
+    for (const b of s.bodies.filter((x) => x.path === "/import")) {
+      b.body.farms.forEach((f: { id: string }) => seen.add(f.id));
+      for (const f of b.body.fields) expect(seen.has(f.farmId)).toBe(true);
+    }
+    await rollbackMigration(s.request, r);
+    const rb = s.bodies.filter((x) => x.path === "/rollback").map((x) => x.body);
+    const firstFarmReq = rb.findIndex((x) => x.farmIds.length > 0);
+    expect(rb.slice(firstFarmReq).every((x) => x.fieldIds.length === 0)).toBe(true);
+    expect(rb.slice(0, firstFarmReq).reduce((n, x) => n + x.fieldIds.length, 0)).toBe(250);
+    expect(s.farms.size + s.fields.size).toBe(0);
+  });
+  it("interrupted copy continues from its receipt and claims nothing that existed before", async () => {
+    const { fields: base } = await localProfile();
+    const farms = Array.from({ length: 4 }, (_, i) => farmN(i));
+    const fields = Array.from({ length: 250 }, (_, i) => fieldN(i, farms[i % 4].id, base[0]));
+    const s = fakeServer({ failImport: 2 });
+    s.farms.set(uuid(9999), { id: uuid(9999), updatedAt: TS }); // the account's own earlier farm
+    let partial: MigrationReceipt | null = null;
+    await expect(runMigration(s.request, [...farms, { ...farmN(9999) }], fields, { includeNotes: false, onProgress: (x) => { partial = x; } })).rejects.toThrow("network down");
+    expect(partial!.batchesDone).toBe(1);
+    const r = await runMigration(s.request, [...farms, { ...farmN(9999) }], fields, { includeNotes: false, previous: partial });
+    expect(r.complete).toBe(true);
+    expect(r.createdFields).toHaveLength(250);
+    expect(r.createdFarms).toHaveLength(4);
+    expect(r.createdFarms).not.toContain(uuid(9999));
+    await rollbackMigration(s.request, r);
+    expect([...s.farms.keys()]).toEqual([uuid(9999)]); // pre-existing farm kept
+  });
+  it("a lost response is recovered on retry: the records it created are still this copy's", async () => {
+    const { fields: base } = await localProfile();
+    const farms = [farmN(1)];
+    const fields = [fieldN(1, farms[0].id, base[0])];
+    const s = fakeServer({ loseImport: 1 });
+    let partial: MigrationReceipt | null = null;
+    await expect(runMigration(s.request, farms, fields, { includeNotes: false, onProgress: (x) => { partial = x; } })).rejects.toThrow("response lost");
+    expect(s.fields.size).toBe(1); // the server did apply it
+    const r = await runMigration(s.request, farms, fields, { includeNotes: false, previous: partial });
+    expect(r.createdFarms).toEqual([farms[0].id]);
+    expect(r.createdFields).toEqual([fields[0].id]);
+    expect(r.unchanged).toBe(0);
+    await rollbackMigration(s.request, r);
+    expect(s.farms.size + s.fields.size).toBe(0);
+  });
+  it("rollback keeps a field edited after the copy, and its farm", async () => {
+    const { fields: base } = await localProfile();
+    const farms = [farmN(1), farmN(2)];
+    const fields = [fieldN(1, farms[0].id, { ...base[0], updatedAt: TS }), fieldN(2, farms[1].id, { ...base[0], updatedAt: TS })];
+    const s = fakeServer();
+    const r = await runMigration(s.request, farms, fields, { includeNotes: false });
+    s.fields.set(fields[0].id, { ...s.fields.get(fields[0].id)!, name: "edited on phone", updatedAt: "2026-06-01T00:00:00.000Z" });
+    const rb = await rollbackMigration(s.request, r);
+    expect(rb).toEqual({ deletedFields: 1, deletedFarms: 1, keptEdited: [fields[0].id], keptNonEmptyFarms: [farms[0].id] });
+    expect([...s.fields.keys()]).toEqual([fields[0].id]);
+  });
+  it("an interrupted rollback can be run again", async () => {
+    const farms = Array.from({ length: 1001 }, (_, i) => farmN(i));
+    const s = fakeServer({ failRollback: 2 });
+    const r = await runMigration(s.request, farms, [], { includeNotes: false });
+    await expect(rollbackMigration(s.request, r)).rejects.toThrow("network down");
+    expect(s.farms.size).toBe(501);
+    const again = await rollbackMigration(s.request, r);
+    expect(again.deletedFarms).toBe(501);
+    expect(s.farms.size).toBe(0);
   });
 });
 
@@ -169,6 +302,29 @@ describe.runIf(TOKENS && existsSync(TOKENS))("integration with a disposable stac
     await rollbackMigration(a.request, receipt);
     expect(await a.listFields()).toEqual([]);
     expect(await repo.listFields()).toHaveLength(3);
+  });
+
+  it("1,001 empty farms and 250 fields copy and roll back within the API caps", async () => {
+    const a = http(t.ownerA);
+    await a.clear();
+    const { fields: base } = await localProfile();
+    const farms = Array.from({ length: 1001 }, (_, i) => farmN(i));
+    const fields = Array.from({ length: 250 }, (_, i) => ({ ...fieldN(i, farms[i % 3].id, base[0]), createdAt: TS, updatedAt: TS }));
+    const r = await runMigration(a.request, farms, fields, { includeNotes: false });
+    expect(r).toMatchObject({ complete: true, unchanged: 0 });
+    expect(r.createdFarms).toHaveLength(1001);
+    expect(r.createdFields).toHaveLength(250);
+    expect(await a.listFarms()).toHaveLength(1001);
+    // a field edited after the copy survives the rollback, with its farm
+    const f0 = (await a.getField(fields[0].id))!;
+    await a.updateField(f0.id, { name: "edited after copy" });
+    const rb = await rollbackMigration(a.request, r);
+    expect(rb.keptEdited).toEqual([f0.id]);
+    expect(rb.keptNonEmptyFarms).toEqual([f0.farmId]);
+    expect(rb.deletedFields).toBe(249);
+    expect(rb.deletedFarms).toBe(1000);
+    expect((await a.listFields()).map((x) => x.id)).toEqual([f0.id]);
+    await a.clear();
   });
 
   it("repository CRUD against the server", async () => {
