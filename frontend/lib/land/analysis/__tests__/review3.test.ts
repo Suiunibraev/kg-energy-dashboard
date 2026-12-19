@@ -1,6 +1,6 @@
 // Morning review 19 Dec 2026, findings 1 and 2: delivery text and excluded events (synthetic values).
 import { describe, expect, it } from "vitest";
-import { describeDelivery, describeExcluded } from "../explain";
+import { describeDelivery, describeExcluded, floor1 } from "../explain";
 import type { Branch } from "../types";
 
 const br = (over: Partial<Branch>): Branch => ({
@@ -15,7 +15,14 @@ describe("describeDelivery", () => {
       deliveryFeasible: false, deliveryChecks: ["daily_pump_hours"],
       deliveryIssues: [{ date: "2025-07-20", issue: "pump_hours_exceed_one_day", hours: 34.7222, recordedNetMm: 25, additionalNetMm: 25, remainingNetMm: 9.56 }],
     }));
-    expect(t).toBe("no: 2025-07-20: 25.0 mm already applied + 25.0 mm more needs 34.7 pump hours; only 9.6 mm more fits that day");
+    expect(t).toBe("no: 2025-07-20: 25.0 mm already applied + 25.0 mm more needs 34.7 pump hours; only 9.5 mm more fits that day");
+  });
+  it("rounds what is left DOWN (9.56 is shown as 9.5, never 9.6)", () => {
+    const t = describeDelivery(br({ deliveryFeasible: false, deliveryChecks: ["daily_pump_hours"],
+      deliveryIssues: [{ date: "2025-07-20", issue: "pump_hours_exceed_one_day", hours: 30, recordedNetMm: 25, additionalNetMm: 10, remainingNetMm: 9.56 }] }));
+    expect(t).toContain("only 9.5 mm");
+    expect(floor1(34.56)).toBe(34.5);
+    expect(floor1(9.6)).toBe(9.6);
   });
   it("never says yes when nothing was checked", () => {
     expect(describeDelivery(br({ deliveryFeasible: null, deliveryChecks: [] }))).toBe("not checked");

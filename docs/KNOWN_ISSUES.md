@@ -329,5 +329,11 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-17 · Medium · Implausible soil capacity was accepted silently (found and fixed 2026-12-18)
 - **Description:** the boundary-case matrix found that θFC 0.150 / θWP 0.149 (a likely typing error) gave status "ok", TAW ≈ 1–2 mm and daily refill amounts with no warning. **Fix:** a rooted layer with θFC − θWP < 0.02 m³/m³ adds flag `implausibly_low_water_holding_capacity`, reason `soil_capacity_implausible`, and withholds the single amount; the panel explains it. **Status:** Resolved (pending review). Threshold is a judgement (below FAO-56 Table 19 sand 0.05–0.11 with room for stony layers); see MATHEMATICS §15.8.
 
+### FA-18 · High · Daily pump limit ignored water already applied that day (found 2026-12-19, fixed)
+- **Description:** the 24-hour check looked at each planned event alone, so 25 mm recorded + 25 mm planned on one day at 10 L/s on 2 ha (34.7 h) was shown as deliverable. **Fix:** per calendar date, recorded + additional water; generated schedules and the optimiser use what is left. **Status:** Resolved (pending review). **Assumption:** recorded water used the same supply; if it came from another source the check is conservative.
+
+### FA-19 · Medium · Planned watering outside the modelled days vanished (found 2026-12-19, fixed)
+- **Description:** events after the season end (or after a missing weather day) were dropped silently while a single amount was still offered. **Fix:** `excludedEvents` with reasons, comparison marked incomplete, single amount withheld. **Status:** Resolved (pending review).
+
 ### FA-12 · Low · Container cannot reach several providers
 - **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.

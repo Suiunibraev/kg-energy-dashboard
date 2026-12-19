@@ -12,6 +12,16 @@ and labelled as such.
 - **Added:** `backend/app/land/` (migrations, runner, OIDC verifier, SQL store), `backend/app/api/land.py`, `backend/requirements-sync.txt`; `frontend/lib/land/storage/http.ts`, `frontend/lib/land/sync/{migration,oidc}.ts`, `frontend/features/my-land/sync/CloudSync.tsx`; `scripts/land/dev_stack.py`.
 - **Tests:** `backend/tests/test_land_sync.py` (13, real PostgreSQL 16 + PostGIS 3.4), `lib/land/sync/__tests__` (11 + 2 integration).
 
+## 2026-12-19 · Morning review: daily pump limit, excluded events (draft, branch `claude/fa-audit-fixes-1797608817`)
+
+- **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.
+- **Fixed:** the 24-hour pump check now covers all water on a calendar date, including water already recorded that day; refill rules and the experimental optimiser respect it.
+- **Fixed:** planned watering after the crop season (or after a missing weather day) is listed as not counted, the comparison is marked incomplete and no single amount is offered.
+- **Changed:** the scenario table shows net, gross, volume and pump hours *to add*, with water already applied today on its own line.
+- **Fixed:** remaining daily capacity is rounded down when shown.
+
+---
+
 ## 2026-12-18 · Boundary-case matrix; implausible soil guard (draft, branch `claude/fa-audit-fixes-1797608817`)
 
 - **Status:** IMPLEMENTED and locally TESTED; not merged; not deployed.

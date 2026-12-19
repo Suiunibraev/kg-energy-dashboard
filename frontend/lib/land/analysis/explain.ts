@@ -124,6 +124,9 @@ export function describeExcluded(branchLabel: string, br: Branch): string[] {
     : `${branchLabel}: the ${e.netMm.toFixed(0)} mm planned for ${e.date} was not counted, because the weather for that day (or a day before it) is missing. This comparison is incomplete.`);
 }
 
+/** Round down to 0.1 (a capacity shown to a grower must never be larger than the real one). */
+export const floor1 = (x: number) => Math.floor(x * 10 + 1e-9) / 10;
+
 /** Plain-language delivery check: what was checked, and the daily pump arithmetic for each failing date. */
 export function describeDelivery(br: Branch): string {
   const checks = br.deliveryChecks ?? [];
@@ -131,7 +134,8 @@ export function describeDelivery(br: Branch): string {
   if (br.deliveryFeasible) return checks.includes("daily_pump_hours") ? "yes" : "yes (pump hours not checked: flow unknown)";
   const parts = (br.deliveryIssues ?? []).map((x) => {
     if (x.issue === "pump_hours_exceed_one_day") {
-      const rec = Number(x.recordedNetMm ?? 0), add = Number(x.additionalNetMm ?? 0), left = Number(x.remainingNetMm ?? 0);
+      // what is left is rounded DOWN, so a grower who enters the shown amount stays within the day
+      const rec = Number(x.recordedNetMm ?? 0), add = Number(x.additionalNetMm ?? 0), left = floor1(Number(x.remainingNetMm ?? 0));
       return rec > 0
         ? `${x.date}: ${rec.toFixed(1)} mm already applied + ${add.toFixed(1)} mm more needs ${Number(x.hours).toFixed(1)} pump hours; only ${left.toFixed(1)} mm more fits that day`
         : `${x.date}: ${add.toFixed(1)} mm needs ${Number(x.hours).toFixed(1)} pump hours, more than one day`;

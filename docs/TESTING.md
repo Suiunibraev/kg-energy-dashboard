@@ -19,6 +19,15 @@ the PostgreSQL minor version must match the one PostGIS was built for). Tests sk
 Not tested: a real identity provider, a hosted database, connection pooling, concurrent writers beyond
 the 412 precondition, WebKit.
 
+## Morning review fixes, PR #12 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_fa_review3.py` → 59 passed (32 failed on the reviewed head
+`520090b`). Full backend 245 passed; vitest 220 passed (`review3.test.ts` 6); tsc and eslint clean.
+`python scripts/fieldanalysis/reviewer_cases.py --json /tmp/x.json` → identical to `reviewer_cases_after.json`
+(21 cases). `run_audit.py` 15/15 PASS; `compare_strategies.py` values unchanged; `boundary_matrix.py` 0
+invariant failures. Browser suites on all five branches merged locally: see the Phase 7 branch TESTING entry
+of the same date.
+
 ## Stress sequence (2026-12-18)
 
 `node frontend/e2e/stress.e2e.mjs` (fixture backend + `next start`; `STEPS`, `SEED`). 30 seeded steps of
