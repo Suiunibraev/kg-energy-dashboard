@@ -1,5 +1,34 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Evaluation verdicts (2026-12-19, PR #16, draft)
+
+Read the comparison verdict from `report["comparison"]["status"]`, not from `audit["evidence_ready"]` (input
+audit only). See `docs/evaluation/METHOD.md` §4.1 and REVIEW_HANDOFF Entry 16.
+
+## Branch conventions and remaining merges (2026-12-19)
+
+Read `CLAUDE.md` before opening more than one PR. Remaining order: #15, then #16 (merge commits). See
+REVIEW_HANDOFF Entry 15.
+
+## Before merging PRs #12–#16 (2026-12-19)
+
+Read REVIEW_HANDOFF Entry 14: merge #12, then #13/#14/#15, then #16, with merge commits (not squash), and roll
+out the backend before relying on the new page (`docs/DEPLOYMENT.md`).
+
+## Phase 7 evaluation pipeline (2026-12-18, branch `claude/phase7-evaluation-1797630000`, draft PR, not merged)
+
+Offline scoring of frozen forecasts against pilot moisture readings. No real data yet, so only the
+synthetic pipeline test has been run. Start with `docs/evaluation/METHOD.md` and REVIEW_HANDOFF Entry 7.
+- Run `scripts/evaluation/evaluate.py audit --store DIR` first; it says whether anything is scoreable.
+- Open the final period only once (`--open-final --seal FILE`); do not re-tune after.
+- Hindcasts (replays) must use `--hindcast` and are reported separately.
+
+## Morning review fixes (2026-12-19, PR #16, draft, not merged)
+
+The evaluation now refuses mixed synthetic/real inputs, counts only matched real pairs toward evidence, and
+rebuilds past baselines from what was known at the time (findings 3 and 4). See REVIEW_HANDOFF Entry 12, which
+also holds the table for all six findings, and `docs/reports/morning-review-2026-12-19/PR16.md`.
+
 ## Morning review fixes (2026-12-19, PR #15, draft, not merged)
 
 The pilot store now keeps each observation's correction history and can rebuild what was known at any time

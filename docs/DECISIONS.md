@@ -306,6 +306,33 @@ Found in the self-review math pass. Flow × time and meters give gross water; DA
 record requires `depth_basis`; conversion to net needs a measured or assumed efficiency, recorded with the
 comparison, never silently applied at capture.
 
+## Phase 7 decisions (evaluation, 2026-12-18)
+
+### D-P7-01 Score depletion, not a learned model — Accepted
+The brief allows no farmer-facing ML and there is no ground truth. The pipeline scores the existing
+FAO-56 forecast against simple baselines first; a learned correction is only considered after real
+baselines exist.
+
+### D-P7-02 Fractional depletion × TAW as the target — Accepted, revisit
+Uses the snapshot's own soil values so the comparison tests dynamics, not the soil prior. Revisit when
+multi-depth profiles or site-measured FC/WP exist.
+
+### D-P7-03 Purge, don't reassign, straddling pairs; seal the final period — Accepted
+Prevents test outcomes leaking into training; the open-once seal prevents tuning on the final period.
+
+### D-P7-04 Forecasts and hindcasts never pooled — Accepted
+A replay knows the outcome period's weather; it is labelled HINDCAST and reported separately.
+
+### D-P7-05 Evidence status comes from matched real pairs only — Accepted (2026-12-19)
+Synthetic and real records are never evaluated together. A report is evidence ready only with matched,
+calibrated real pairs from ≥ 2 fields, ≥ 30 test pairs and ≥ 5 issue dates. The data label is always first;
+a custom label can only be appended. Training and scoring use the version of each outcome known at the time.
+
+### D-P7-06 The comparison verdict comes from compared rows; three verdicts stay separate — Accepted (2026-12-19)
+Input eligibility (audit), split adequacy (compared rows and training size) and metric availability (n ≥ 10)
+are reported separately. "Scored" and an evidence label need an eligible comparison, not just an eligible
+input. Thresholds were not loosened and no baseline is substituted when persistence is missing.
+
 ### D-PROC-01 Stacked PRs are planned for sequential merging — Accepted (2026-12-19)
 PRs #13, #14 and #15 were siblings off #12 and each appended to the same docs, so every merge made the others
 conflict. From now on: one consolidated PR for related phases, or a linear chain; the remaining merge order is
