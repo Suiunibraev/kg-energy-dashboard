@@ -4,19 +4,6 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
-## 2026-12-20 · Evaluation: irrigation after a forecast is no longer scored as forecast error (draft)
-
-- **Status:** IMPLEMENTED and TESTED (unit and store-level tests, fictional data). No real data exists.
-- **Fixed (P7-11):** `build_pairs` skips a reading when the field was irrigated after the forecast was issued and
-  by the time of the reading (`irrigation_after_issue`); the audit reports `irrigation_observations`.
-- **After fresh-thread review of `eb1dff1`:** readings after irrigation recorded only after the forecast are skipped
-  (`irrigation_unknown_at_issue`); a re-dated event keeps its duration; synthetic irrigation rows can no longer
-  remove real pairs. 3 more tests, each failing on `eb1dff1`.
-- **Tests:** 5 new in `backend/tests/test_evaluation.py`; 4 fail without the fix. Synthetic benchmark values
-  unchanged (one audit key added). Details: REVIEW_HANDOFF Entry P2.
-
----
-
 ## 2026-12-20 · Production check of field analysis; satellite reads fixed in the image (draft, PR #24)
 
 - **Found on production:** every satellite request answered HTTP 500 because `rasterio` could not load
@@ -28,6 +15,19 @@ and labelled as such.
   image Render builds.
 - **Changed:** a provider 429 with a `Retry-After` over 10 s is not retried.
 - **Status:** IMPLEMENTED and TESTED in CI; not deployed. Details: REVIEW_HANDOFF Entry F1.
+
+---
+
+## 2026-12-20 · Evaluation: irrigation after a forecast is no longer scored as forecast error (draft)
+
+- **Status:** IMPLEMENTED and TESTED (unit and store-level tests, fictional data). No real data exists.
+- **Fixed (P7-11):** `build_pairs` skips a reading when the field was irrigated after the forecast was issued and
+  by the time of the reading (`irrigation_after_issue`); the audit reports `irrigation_observations`.
+- **After fresh-thread review of `eb1dff1`:** readings after irrigation recorded only after the forecast are skipped
+  (`irrigation_unknown_at_issue`); a re-dated event keeps its duration; synthetic irrigation rows can no longer
+  remove real pairs. 3 more tests, each failing on `eb1dff1`.
+- **Tests:** 5 new in `backend/tests/test_evaluation.py`; 4 fail without the fix. Synthetic benchmark values
+  unchanged (one audit key added). Details: REVIEW_HANDOFF Entry P2.
 
 ---
 

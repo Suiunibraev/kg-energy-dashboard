@@ -1,6 +1,6 @@
 # DALA handoff
 
-## Current state (2026-12-20, `main` at `26ec3a9`)
+## Current state (2026-12-20, `main` at `b40ddbb`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
@@ -10,10 +10,8 @@ describes the pull request when the section was written. As of 2026-12-20:
 | --- | --- |
 | #3–#17 (version 2 site, My Land, field analysis and its audit fixes, accounts behind a flag, languages, pilot capture, evaluation pipeline, engineering tooling) | **merged** to `main` |
 | #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 and #21 (documentation audit and its follow-up) | **merged** to `main` on 2026-12-20 |
-| #22 (recurring-mistakes list, self-review loop, link check), #23 (first pilot plan, `docs/pilot/PILOT_PLAN.md`) | **merged** to `main` on 2026-12-20 |
-| #24 (satellite reads on production: `libexpat1` in the image, build-time self-check, `rasterReady`) | **merged** to `main` on 2026-12-20; not deployed by this record, check `rasterReady: true` after the backend deploy |
 
-Open on 2026-12-20, all refreshed on `main` `26ec3a9`, intended merge order #26, #27, #25, #28 with merge commits: #26 (irrigation after a forecast, P7-11; REVIEW_HANDOFF Entry P2), #27 (independent check of the mathematics; Entry M1), #25 ("by DALA" name; Entry B1), #28 (hidden 3D scene on My Land, T-05; Entry S1). Check GitHub for later changes. The sections below that say "draft" for #18 and #19 were written before they merged.
+One pull request is open: the recurring-mistakes list and self-review loop (REVIEW_HANDOFF Entry D2). The sections below that say "draft" for #18 and #19 were written before they merged.
 
 **Update later on 2026-12-20 (`main` `b40ddbb`; PR #24 open as a draft, refreshed on `main` after #22 and #23 merged).** The first
 field analysis on production, with a fictional field, found that **every satellite request fails**

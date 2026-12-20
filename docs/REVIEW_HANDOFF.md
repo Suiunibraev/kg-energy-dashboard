@@ -7,65 +7,6 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
-## Entry P2 — 2026-12-20, irrigation after a forecast is not scored as forecast error (P7-11)
-
-| | |
-| --- | --- |
-| Branch | `claude/p7-11-irrigation-windows-1797756000` (draft), cut from `claude/project-thread-vg2k9k` (`420394e`, PR #23). After #22 and #23 merged, `main` `135eebf` was merged in and the PR retargeted to `main` |
-| Merge order | #23 first, then this, with merge commits. Linear chain: this branch contains #23 |
-| Changed | `backend/app/evaluation/dataset.py`, `backend/tests/test_evaluation.py`, the synthetic benchmark JSON (one key), METHOD, MATHEMATICS, DECISIONS (D-P7-07, proposed), KNOWN_ISSUES, PILOT_PLAN, CHANGELOG, TESTING, HANDOFF |
-| Merged / deployed | **No**. Offline evaluation code only; no API, schema, frontend or deployment change |
-
-**Request.** The owner, away, asked work to continue; the coordinator asked for this fix in a separate draft
-pull request with a failing regression test first. Found while planning the pilot (Entry P1).
-
-**Defect.** `backend/app/pilot/snapshot.py` freezes the `no_additional_irrigation` branch, and `build_pairs`
-never read irrigation observations. A reading taken after the grower irrigated would be compared with a
-forecast that assumed no water, and the difference counted as DALA error.
-
-**Fix.** `irrigation_events()` collects, per field, (start, end) of every effective irrigation with depth > 0
-(latest version; retracted ones dropped; no end time means end = start). A pair is skipped as
-`irrigation_after_issue` when an event satisfies end > issued_at and start ≤ observed_at. The check runs after
-the existing lead and date checks, so other skip counts are unchanged. Audit gains `irrigation_observations`.
-
-**Reproduce.** `cd backend && python -m pytest -q tests/test_evaluation.py -k irrigation` (5 tests). Revert
-`dataset.py` to `c10851d` and 4 fail. Tests use fictional fields (`F-1`, `SYN-` store).
-
-**Results.** Full backend 414 passed, 1 skipped (psycopg absent); root 29 passed; benchmark values unchanged.
-
-**Choices a reviewer should challenge.**
-1. Exclusion uses the latest version of the irrigation record, not the version known at issue time. This is
-   selection by what actually happened, not a value known later entering a prediction; is that acceptable for
-   training pairs too?
-2. A zero-depth irrigation record excludes nothing; an event with no end time is instantaneous. An unrecorded
-   irrigation still corrupts pairs, which only field practice can prevent (PILOT_PLAN §2).
-3. Rain after issue is not excluded: rain is part of the forecast's weather input, so its error is forecast
-   error. Is that the right line?
-4. Exclusion rather than a labelled hindcast replay (D-P7-07 alternatives).
-
-**Fresh-thread review of `eb1dff1` (2026-12-20): needs changes, two Medium.** The reviewer's independent
-reference (400 random fictional scenarios, 1,824 candidate pairs) agreed with `build_pairs` with 0 mismatches
-on the original rule. Each finding was reproduced with a test that fails on `eb1dff1`, then fixed:
-
-| Finding | Test | Fix |
-| --- | --- | --- |
-| M1: irrigation applied before issue but recorded after it was scored as error | `test_review_m1_…` | skipped as `irrigation_unknown_at_issue` when no version was available at issue, or the version then had a different start; no time limit |
-| M2: a re-dated event kept its old end time | `test_review_m2_…` | the end moves by the same amount as the start |
-| Low 1: a synthetic irrigation row could remove a real pair | `test_review_low1_…` | irrigation rows join the synthetic/real check (`EvidenceError`) |
-| Low 2: PILOT_PLAN named the branch | — | now names #26 and P7-11 |
-| Low 3: training pairs filter on the latest outcome time | — | recorded as KNOWN_ISSUES P7-12, not fixed |
-| Design note: report lost pairs by lead | — | recorded in P7-12, not done |
-
-A value correction made after issue (40 → 30 mm) does not mark an event unknown; only its existence and start
-time are checked. After the fixes: backend 417 passed, 1 skipped; root 29 passed; synthetic benchmark
-unchanged; ruff findings unchanged. Plan branch `e6e6612` (review notes on #23) merged in.
-
-**Refresh on `main` `26ec3a9` (after #24 merged), 2026-12-20.** `main` merged in, no rebase. Conflicts only in
-CHANGELOG and this file, both entries kept; HANDOFF "Current state" updated. No code change. On the merge
-result: backend 442 passed, 1 skipped (psycopg absent); root 29 passed; `check_docs.py` 0 broken links;
-`validate_skills.py` 0 problems. Frontend suites not rerun locally (no frontend file differs from `main`); CI
-runs them. Merge order of the open pull requests: #26, #27, #25, #28.
-
 ## Entry F1 (PR #24) — 2026-12-20, first field analysis on production; satellite reads fixed in the image
 
 | | |
@@ -166,6 +107,67 @@ that `rasterReady` cannot be true while `rasterio` fails to import, and that the
 short burst limit into a hard failure. After merge and deploy, someone must run step 3 of
 `docs/DEPLOYMENT.md` on production and record real timings (FA-06); until then the satellite path on
 production is not LIVE VERIFIED.
+
+## Entry P2 — 2026-12-20, irrigation after a forecast is not scored as forecast error (P7-11)
+
+| | |
+| --- | --- |
+| Branch | `claude/p7-11-irrigation-windows-1797756000` (draft), cut from `claude/project-thread-vg2k9k` (`420394e`, PR #23). After #22 and #23 merged, `main` `135eebf` was merged in and the PR retargeted to `main` |
+| Merge order | #23 first, then this, with merge commits. Linear chain: this branch contains #23 |
+| Changed | `backend/app/evaluation/dataset.py`, `backend/tests/test_evaluation.py`, the synthetic benchmark JSON (one key), METHOD, MATHEMATICS, DECISIONS (D-P7-07, proposed), KNOWN_ISSUES, PILOT_PLAN, CHANGELOG, TESTING, HANDOFF |
+| Merged / deployed | **No**. Offline evaluation code only; no API, schema, frontend or deployment change |
+
+**Request.** The owner, away, asked work to continue; the coordinator asked for this fix in a separate draft
+pull request with a failing regression test first. Found while planning the pilot (Entry P1).
+
+**Defect.** `backend/app/pilot/snapshot.py` freezes the `no_additional_irrigation` branch, and `build_pairs`
+never read irrigation observations. A reading taken after the grower irrigated would be compared with a
+forecast that assumed no water, and the difference counted as DALA error.
+
+**Fix.** `irrigation_events()` collects, per field, (start, end) of every effective irrigation with depth > 0
+(latest version; retracted ones dropped; no end time means end = start). A pair is skipped as
+`irrigation_after_issue` when an event satisfies end > issued_at and start ≤ observed_at. The check runs after
+the existing lead and date checks, so other skip counts are unchanged. Audit gains `irrigation_observations`.
+
+**Reproduce.** `cd backend && python -m pytest -q tests/test_evaluation.py -k irrigation` (5 tests). Revert
+`dataset.py` to `c10851d` and 4 fail. Tests use fictional fields (`F-1`, `SYN-` store).
+
+**Results.** Full backend 414 passed, 1 skipped (psycopg absent); root 29 passed; benchmark values unchanged.
+
+**Choices a reviewer should challenge.**
+1. Exclusion uses the latest version of the irrigation record, not the version known at issue time. This is
+   selection by what actually happened, not a value known later entering a prediction; is that acceptable for
+   training pairs too?
+2. A zero-depth irrigation record excludes nothing; an event with no end time is instantaneous. An unrecorded
+   irrigation still corrupts pairs, which only field practice can prevent (PILOT_PLAN §2).
+3. Rain after issue is not excluded: rain is part of the forecast's weather input, so its error is forecast
+   error. Is that the right line?
+4. Exclusion rather than a labelled hindcast replay (D-P7-07 alternatives).
+
+**Fresh-thread review of `eb1dff1` (2026-12-20): needs changes, two Medium.** The reviewer's independent
+reference (400 random fictional scenarios, 1,824 candidate pairs) agreed with `build_pairs` with 0 mismatches
+on the original rule. Each finding was reproduced with a test that fails on `eb1dff1`, then fixed:
+
+| Finding | Test | Fix |
+| --- | --- | --- |
+| M1: irrigation applied before issue but recorded after it was scored as error | `test_review_m1_…` | skipped as `irrigation_unknown_at_issue` when no version was available at issue, or the version then had a different start; no time limit |
+| M2: a re-dated event kept its old end time | `test_review_m2_…` | the end moves by the same amount as the start |
+| Low 1: a synthetic irrigation row could remove a real pair | `test_review_low1_…` | irrigation rows join the synthetic/real check (`EvidenceError`) |
+| Low 2: PILOT_PLAN named the branch | — | now names #26 and P7-11 |
+| Low 3: training pairs filter on the latest outcome time | — | recorded as KNOWN_ISSUES P7-12, not fixed |
+| Design note: report lost pairs by lead | — | recorded in P7-12, not done |
+
+A value correction made after issue (40 → 30 mm) does not mark an event unknown; only its existence and start
+time are checked. After the fixes: backend 417 passed, 1 skipped; root 29 passed; synthetic benchmark
+unchanged; ruff findings unchanged. Plan branch `e6e6612` (review notes on #23) merged in.
+
+**Refresh on `main` `26ec3a9` (after #24 merged), 2026-12-20.** `main` merged in, no rebase. Conflicts only in
+CHANGELOG and this file, both entries kept. This entry and the CHANGELOG entry sit below #24's (Entry F1), and
+the HANDOFF "Current state" table is left exactly as on `main` (PR #29 updates it), so that the open sibling
+pull requests (#25 to #29) each insert at a different place and none conflicts after another merges. No code change. On the merge
+result: backend 442 passed, 1 skipped (psycopg absent); root 29 passed; `check_docs.py` 0 broken links;
+`validate_skills.py` 0 problems. Frontend suites not rerun locally (no frontend file differs from `main`); CI
+runs them. Merge order of the open pull requests: #26, #27, #25, #28.
 
 ## Entry P1 — 2026-12-20, plan for the first pilot season (documents only)
 
