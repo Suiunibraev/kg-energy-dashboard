@@ -420,6 +420,28 @@ Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REV
 
 ## Weather source decisions (2026-12-20)
 
+### D-WX-02. ERA5 past-years baseline built in GitHub Actions from the Climate Data Store — Accepted (owner chose ERA5 directly, 2026-12-20)
+- **Problem:** the dry-period comparison needs at least 20 past years of the same quantities, with the same ET0
+  definition as the current window (drought.py). ECMWF open data starts in 2023; Open-Meteo's archive is
+  quota-limited, non-commercial and uses a different ET0 (KNOWN_ISSUES WX-02).
+- **Alternatives:** a one-off table from Open-Meteo (non-commercial terms, same ET0 mismatch); the ARCO-ERA5
+  Zarr store on Google Cloud (chunked one hour by the whole globe, so 35 years for one point means terabytes);
+  calling the CDS per request (minutes of queueing per point, and an account key on the backend); no baseline.
+- **Choice:** `.github/workflows/weather-baseline.yml` runs `scripts/weather/era5_baseline.py`, which asks the
+  CDS dataset `reanalysis-era5-single-levels-timeseries` for one point at a time (hourly 2 m temperature and dew
+  point, 10 m wind, surface pressure, precipitation, solar radiation), forms Asia/Bishkek local days and ET0 with
+  the backend's own functions (`era5_daily.py` imports `weather.compute_et0`) and writes one tile per 1°×1° tile
+  to the `weather-baseline` pre-release. The backend reads one tile per point, keeps one point in memory and
+  falls back to Open-Meteo's archive, saying so. The download runs in Actions, so no host is added to any
+  allow-list and the CDS key never reaches the backend.
+- **Like with like:** the water-balance percentile compares P − ET0 at the grid cell's height (ECMWF, before
+  the field-height adjustment) with P − ET0 at the ERA5 grid cell's height; the field-height value stays the one
+  shown. ERA5's grid height (used only for clear-sky radiation) is inverted from its mean surface pressure (FAO-56
+  eq. 7).
+- **Limits:** the first build takes several runs (960 points); the CDS time-series service is labelled
+  experimental; hourly temperature samples (WX-06); a separate release because the daily publish step prunes
+  every asset its manifest does not name.
+
 ### D-WX-01. ECMWF open data, aggregated once a day in GitHub Actions and published as release assets — Accepted (owner chose ECMWF)
 - **Problem:** Open-Meteo's free quota is per IP address, and Render's shared addresses use it up, so
   production weather fails (KNOWN_ISSUES PROD-02); its free tier is also non-commercial.

@@ -29,6 +29,10 @@ ECMWF open-data tiles built by a GitHub Actions workflow (`weather-ingest`) and 
 the backend reads one tile per point and falls back to Open-Meteo, saying so. IMPLEMENTED and TESTED, not
 deployed. After the merge the first ingest must be started by hand (`docs/DEPLOYMENT.md`). Open: the
 past-years baseline source (KNOWN_ISSUES WX-02, owner decision). REVIEW_HANDOFF Entry W1.
+The owner then chose Copernicus ERA5: a follow-up branch on top of #29 builds ERA5 baseline tiles in a
+`weather-baseline` workflow and ranks both the rainfall and the water balance against them. IMPLEMENTED and
+TESTED with synthetic series; the real build needs the owner's free CDS key as the `CDS_API_KEY` secret
+(`docs/DEPLOYMENT.md`). REVIEW_HANDOFF Entry W2.
 
 **Update earlier on 2026-12-20, before #24 merged (kept as written).** The first
 field analysis on production, with a fictional field, found that **every satellite request fails**

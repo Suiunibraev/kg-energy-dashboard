@@ -7,6 +7,47 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry W2 (follow-up to PR #29) — 2026-12-20, past-years comparison from ERA5
+
+**Branch** cut from PR #29's head `05964f8` (a linear chain: it contains #29 and merges after it).
+**Owner's request:** the owner chose "Copernicus ERA5 directly" for the past-years comparison (decision card,
+2026-12-20 16:11 UTC), then asked for overnight work without further questions. **Head and test results:**
+see "Evidence" (the commit tested is named in the pull request).
+
+### What changed
+- `backend/app/fieldanalysis/era5_daily.py`: CSV parsing with unit and column refusals, Asia/Bishkek local
+  days from hourly values, ET₀ with `weather.compute_et0`, the 30-day windows. MATHEMATICS §15.12.
+- `scripts/weather/era5_baseline.py` + `.github/workflows/weather-baseline.yml`: one CDS request per grid point
+  (`cdsapi`, hash-pinned in `scripts/weather/requirements-era5.txt`), tiles nearest the Chuy valley first, a
+  time budget per run, resume from the published manifest; release `weather-baseline` (separate from
+  `weather-data`, whose publish step prunes unknown assets). Build job read-only with the CDS key in one step;
+  publish job runs only the GitHub CLI.
+- `providers/era5_store.py`, `service._baseline_era5`, `service._era5_comparison`: ECMWF path ranks P30 and
+  CWB30* (P − ET₀ at the ECMWF grid height, computed on copies before the field-height adjustment) against
+  ERA5; one point kept in memory; Open-Meteo archive fallback with `fallbackFrom`.
+- `/status` provider list (ERA5, Copernicus DEM); frontend types and the baseline credit.
+
+### Evidence
+- Unit tests: `test_fa_era5.py` (hand-calculated window boundaries, trapezoid, missing hours, eq. 7 inversion,
+  one day's ET₀ against a direct `fao56` call, windows, store reader, service paths, status) and
+  `test_weather_baseline.py` (offline build of one tile from SYNTHETIC hourly files, resume, budget, refusals,
+  workflow permissions).
+- Not done: no real ERA5 download (the CDS host is not reachable from this container and no key exists yet). The
+  CSV layout (zip archive, `valid_time`, `latitude`/`longitude`, short names `t2m` … `ssrd`, SI units) was taken
+  from published client code (SUEWS `supy.util._era5`), and the parser refuses any other layout. The hourly
+  accumulation convention (value covers the hour ending at the valid time) is the documented ERA5 convention,
+  not checked against our own download. Speed of the CDS time-series service for 960 points is unknown.
+
+### For the reviewer
+1. Check the local-day windows (24 accumulations L−1 19:00 … L 18:00; 25 instants L−1 18:00 … L 18:00).
+2. Check that the CWB30 comparison is like with like (grid height on both sides, the same ET₀ function, the
+   same humidity method) and that the field-height value shown is unaffected.
+3. Check that no year at or after the reference year enters the baseline, and that missing days never count as zero.
+4. Check the workflow: the CDS key reaches only the build step, the publish job cannot touch `weather-data`,
+   and the prune keeps every tile the manifest names.
+5. Question: after the first real build, should a measured ERA5-vs-IFS ET₀ difference (WX-06) be corrected or
+   only reported?
+
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 
 **Branch** `claude/project-thread-kmxnt0`, base `main` `26ec3a9`; the branch also carries the documents-only

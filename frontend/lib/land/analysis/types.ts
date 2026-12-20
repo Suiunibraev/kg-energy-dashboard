@@ -141,7 +141,9 @@ export interface WeatherResponse {
   days: WeatherDay[];
   et0Comparison: { n: number; meanDifferenceMm?: number; meanAbsDifferenceMm?: number; maxAbsDifferenceMm?: number; note?: string };
   indicators: { p7Mm: number | null; p30Mm: number | null; cwb30Mm: number | null; windowEnd: string | null; missingDays30: number; cwbEt0?: "provider" | "dala" };
-  baseline: { status: "ok" | "unavailable"; reason?: string; years?: string; n?: number; p30Percentile?: number | null; cwb30Percentile?: number | null; cwb30PercentileReason?: string; note?: string };
+  baseline: { status: "ok" | "unavailable"; reason?: string; years?: string; n?: number; p30Percentile?: number | null; cwb30Percentile?: number | null; cwb30PercentileReason?: string; note?: string;
+    /** ERA5 baseline (ECMWF weather): P - ET0 over the window at the grid cell's height, the value ranked by cwb30Percentile. */
+    cwb30CompareMm?: number | null; source?: string; attribution?: string; fallbackFrom?: { source: "era5"; reason: string } };
   notice: { level: "dry_period"; text: string; percentile: number; n: number } | null;
   flags: string[];
   source: { name: string; url: string; licence: string; attribution?: string; elevationAttribution?: string };

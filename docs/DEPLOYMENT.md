@@ -129,6 +129,23 @@ browser job against the fixture backend; a Vercel preview is for appearance only
 set for Production only, so a preview cannot reach the production API. As of 2026-12-20 it is still set
 for both (KNOWN_ISSUES ENV-01).
 
+### ERA5 past-years baseline (2026-12-20, follow-up to PR #29)
+
+Needs PR #29 first (it adds the ECMWF path this compares with). Until the baseline is built, the backend uses
+Open-Meteo's archive as before (`baseline.fallbackFrom.reason` `http_error` or `outside_coverage`), so the
+merge itself changes nothing visible.
+
+1. Owner, once: create a free account at https://cds.climate.copernicus.eu, accept the licence on the ERA5
+   time-series dataset page, copy the API key from the profile page, and add it as the repository secret
+   `CDS_API_KEY` (Settings → Secrets and variables → Actions). Without it the workflow ends with a warning.
+2. After the merge: GitHub → Actions → **weather-baseline** → **Run workflow**. A run stops starting tiles
+   after 280 minutes and the daily schedule resumes; the Chuy valley tiles come first. It creates the
+   `weather-baseline` pre-release and pushes nothing to any branch.
+3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's
+   `baseline.source` starts with "ERA5 (Copernicus" and has `cwb30Percentile` (no `fallbackFrom`).
+4. Rollback: delete the `weather-baseline` release (the backend falls back to Open-Meteo's archive) or revert
+   the merge.
+
 ## Environment variables
 
 See `.env.example` and `docs/ARCHITECTURE.md` §11. No API keys or paid services are required.
@@ -136,6 +153,8 @@ See `.env.example` and `docs/ARCHITECTURE.md` §11. No API keys or paid services
 Weather (2026-12-20): `DALA_WEATHER_SOURCE` = `ecmwf` (default; Open-Meteo fallback) or `openmeteo`;
 `DALA_WEATHER_STORE_URL` overrides where the tiles are read (default: the `weather-data` release of this
 repository; https on `github.com` or GitHub's download hosts only). Production can leave both unset.
+`DALA_BASELINE_STORE_URL` does the same for the ERA5 baseline tiles (default: the `weather-baseline`
+release). The CDS key is a GitHub Actions secret (`CDS_API_KEY`) and is never set on Render or Vercel.
 
 Production must leave these unset: `DALA_EXPERIMENTAL_OPTIMIZER`, `DALA_LAND_SYNC`,
 `NEXT_PUBLIC_LAND_SYNC`, `DALA_ENV`, `DALA_AUTH_TEST_JWKS`. The first three switch on features that are

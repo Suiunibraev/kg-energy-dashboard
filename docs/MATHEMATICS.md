@@ -769,6 +769,40 @@ before each step to 144 h), `mx2t6`/`mn2t6` (over the 6 h before each later step
   offline end-to-end run). One real point-day (42.75 N 74.5 E, 2026-12-21, run 2026121912) was recomputed with
   eccodes' own nearest-point lookup and written-out window arithmetic: P 3.174 mm, Rs 3.736 MJ, Tmax −4.31 °C,
   Tmin −10.60 °C, p 88.613 kPa, equal to the stored values within their rounding.
+- **Update (ERA5 baseline, §15.12):** with the ERA5 tiles available, the CWB30 percentile is no longer withheld;
+  it is computed on the grid-height basis described there.
+
+### 15.12 Past-years baseline from ERA5 (`era5_daily.py`, added 2026-12-20)
+
+Source: ERA5 hourly time series on single levels (CDS dataset `reanalysis-era5-single-levels-timeseries`;
+Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC BY 4.0. Variables per hour:
+`t2m`, `d2m` (K), `u10`, `v10` (m s⁻¹), `sp` (Pa), instantaneous at the valid time; `tp` (m) and `ssrd`
+(J m⁻²), accumulated over the hour ending at the valid time.
+
+- **Local day L** = [L−1 18:00, L 18:00) UTC as in §15.11. P = 1000 Σ tp and Rs = Σ ssrd / 10⁶ over the 24
+  values valid at L−1 19:00 … L 18:00. Tmax and Tmin are the extremes of the 25 instantaneous values valid at
+  L−1 18:00 … L 18:00 (hourly samples, so slightly narrower than period extremes; KNOWN_ISSUES WX-06); Td, p
+  and wind speed √(u² + v²) are trapezoidal means of the same 25 values (end weights ½, divided by 24).
+  Any missing hour makes the values that need it missing, never zero. A value outside its physical range
+  (e.g. a temperature in °C or a pressure in hPa) refuses the whole series.
+- **ET₀** is `weather.compute_et0` (FAO-56 eq. 6) with the dew point (eq. 14), the day's mean surface
+  pressure for γ, and the grid height for Rso (eq. 37) only. That height is z = (293 / 0.0065)(1 −
+  (p̄ / 101.3)^(1/5.26)) m, FAO-56 eq. 7 solved for z, with p̄ the series' mean pressure in kPa. Stored to
+  0.01 mm per day; a 30-day sum is then within 0.15 mm of the unrounded value.
+- **Windows.** For reference day R (the last complete local day) and each year y from 1991 to R's year − 1
+  that the tile covers: P30_y = Σ P and CWB30_y = Σ(P − ET₀) over the 30 days ending on R's calendar day in y
+  (29 February → 28 February). A year with any missing day is left out; n is the number of years used.
+  Only years before R's year are used, so no value from after the reference day enters the baseline.
+- **Current value compared** (ECMWF weather): P30 as shown, and CWB30* = Σ(P − ET₀,grid) over the same 30
+  days, where ET₀,grid is DALA's ET₀ from the ECMWF day at the ECMWF grid height, before the field-height
+  adjustment (§15.11), returned as `baseline.cwb30CompareMm`. The field-height CWB30 stays the value shown.
+  Percentile = 100 · #{y : X_y ≤ X} / n (§15.6), shown only for n ≥ 20.
+- **Checks.** `backend/tests/test_fa_era5.py`: window boundaries, trapezoid mean and missing hours by hand;
+  eq. 7 inversion against `fao56.atmospheric_pressure`; one day's ET₀ against a direct `fao56` call;
+  windows (incomplete years, years after the reference, 29 February); the comparison value is unchanged by
+  the field-height adjustment and equals the shown CWB30 when the field is at grid height.
+  `backend/tests/test_weather_baseline.py`: an offline build from synthetic hourly files (2.4 mm a day by hand →
+  72 mm over 30 days) read back by the backend's window function. No real ERA5 series has been processed yet.
 
 ## 17. Pilot unit conversions (Phase 8, `backend/app/pilot/units.py`)
 

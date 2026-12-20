@@ -4,6 +4,15 @@ How to test DALA, what the tests cover, and the results observed. Results are co
 nothing is estimated. §1–§3 are the reference (suites, commands, CI); every other section is a dated
 record of one piece of work and keeps the branch names and counts of its day.
 
+## ERA5 past-years baseline, follow-up to PR #29 (2026-12-20)
+
+- `backend/tests/test_fa_era5.py`: CSV parsing and refusals (units, columns, two locations), local-day windows
+  and missing hours by hand, eq. 7 inversion, one day's ET₀ against a direct `fao56` call, 30-day windows,
+  store reader, service paths (ERA5 used, grid-height comparison, fallbacks, bad content), `/status` providers.
+- `backend/tests/test_weather_baseline.py`: offline build of one tile from SYNTHETIC hourly CSV files, resume,
+  time budget, refusals, workflow permissions. No test downloads from the CDS; a real build needs
+  `CDSAPI_KEY` (`python scripts/weather/era5_baseline.py --out /tmp/b --tiles n42e074 --years 2020-2020`).
+
 ## ECMWF weather, PR #29 (2026-12-20)
 
 - `backend/tests/test_fa_ecmwf.py`: windows, hand-calculated daily values at leads 6, 126 and 150 h, packing

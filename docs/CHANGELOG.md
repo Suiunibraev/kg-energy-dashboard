@@ -4,6 +4,19 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · Past-years weather comparison from ERA5 (follow-up to PR #29, not yet opened)
+
+- **Added:** `scripts/weather/era5_baseline.py` and the resumable `weather-baseline` workflow, which turn ERA5
+  hourly time series (Copernicus Climate Data Store) into daily precipitation and DALA FAO-56 ET₀ for every
+  grid point of the ECMWF tile area, 1991 to the last final year, published to the `weather-baseline`
+  pre-release; `era5_daily.py` (local days, ET₀, windows) and `providers/era5_store.py` (reader).
+- **Changed:** with ECMWF weather, both the rainfall and the water-balance percentiles use the ERA5 tiles; the
+  water balance is compared at grid height on both sides (`baseline.cwb30CompareMm`); Open-Meteo's archive is
+  the reported fallback (`baseline.fallbackFrom`); `/status` lists the ERA5 and Copernicus DEM providers; the
+  source line credits the baseline that was actually used.
+- **Status:** IMPLEMENTED and TESTED (unit tests, offline build from SYNTHETIC hourly files). BLOCKED for the
+  real build until the owner adds the `CDS_API_KEY` secret. Details: REVIEW_HANDOFF Entry W2.
+
 ## 2026-12-20 · Weather from ECMWF open data instead of Open-Meteo (draft, PR #29)
 
 - **Added:** `scripts/weather/ecmwf_ingest.py` and the daily `weather-ingest` workflow, which turn the 12 UTC

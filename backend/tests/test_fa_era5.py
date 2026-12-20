@@ -1,0 +1,332 @@
+"""ERA5 past-years baseline: hourly -> local days, ET0, stored windows, store reader, service use.
+
+All series here are SYNTHETIC (hand-made numbers, not ERA5 data); they test arithmetic and wiring only.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+
+import pytest
+
+from app.fieldanalysis import drought, ecmwf_daily as ed, era5_daily as e5, fao56, service
+from app.fieldanalysis.providers import era5_store
+from app.fieldanalysis.providers.http import ProviderError
+from tests.test_fa_ecmwf import make_tile, run_ecmwf
+
+HEADER = "valid_time,latitude,longitude,t2m,d2m,u10,v10,sp,tp,ssrd\n"
+
+
+def hourly_rows(start: dt.datetime, hours: int, f=None) -> dict:
+    """Synthetic hourly rows; ``f(t)`` may override any value."""
+    rows = {}
+    for h in range(hours):
+        t = start + dt.timedelta(hours=h)
+        r = {"t2m": 283.15, "d2m": 273.15, "u10": 3.0, "v10": 4.0, "sp": 90_000.0, "tp": 0.0, "ssrd": 500_000.0}
+        if f:
+            r.update(f(t))
+        rows[t] = r
+    return rows
+
+
+def to_csv(rows: dict, lat=42.75, lon=74.5) -> str:
+    out = [HEADER]
+    for t, r in sorted(rows.items()):
+        vals = ["" if r[k] is None else repr(r[k]) for k in ("t2m", "d2m", "u10", "v10", "sp", "tp", "ssrd")]
+        out.append(f"{t:%Y-%m-%d %H:%M:%S},{lat},{lon}," + ",".join(vals) + "\n")
+    return "".join(out)
+
+
+# ---------------------------------------------------------------- CSV parsing
+
+def test_parse_csv_reads_rows_and_location():
+    rows = hourly_rows(dt.datetime(2020, 6, 1), 3)
+    parsed, info = e5.parse_csv(to_csv(rows))
+    assert parsed == rows and info == {"latitude": 42.75, "longitude": 74.5}
+
+
+def test_parse_csv_accepts_long_names_iso_t_and_blank_as_missing():
+    text = ("time,2m_temperature,2m_dewpoint_temperature,10m_u_component_of_wind,10m_v_component_of_wind,"
+            "surface_pressure,total_precipitation,surface_solar_radiation_downwards\n"
+            "2020-06-01T00:00:00Z,283.15,,1,1,90000,0.001,0\n")
+    parsed, info = e5.parse_csv(text)
+    r = parsed[dt.datetime(2020, 6, 1)]
+    assert r["d2m"] is None and r["tp"] == 0.001 and info == {}
+
+
+@pytest.mark.parametrize("text,match", [
+    ("valid_time,t2m\n2020-01-01 00:00:00,280\n", "column d2m missing"),
+    ("x,t2m\n", "no time column"),
+    (HEADER + "2020-01-01 00:00:00,42.75,74.5,10.0,0,1,1,90000,0,0\n", "t2m=10.0"),  # Celsius, not kelvin
+    (HEADER + "2020-01-01 00:00:00,42.75,74.5,280,270,1,1,900,0,0\n", "sp=900.0"),  # hPa, not Pa
+    (HEADER + "2020-01-01 00:00:00,42.75,74.5,280,270,1,1,90000,1.5,0\n", "tp=1.5"),  # mm, not m
+    (HEADER + "2020-01-01 00:00:00,42.75,74.5,280,270,1,1,90000,0,0\n"
+              "2020-01-01 01:00:00,43.0,74.5,280,270,1,1,90000,0,0\n", "more than one location"),
+])
+def test_parse_csv_refuses_what_it_cannot_interpret(text, match):
+    with pytest.raises(e5.SeriesError, match=match):
+        e5.parse_csv(text)
+
+
+def test_parse_csv_clamps_only_tiny_negative_accumulations():
+    parsed, _ = e5.parse_csv(HEADER + "2020-01-01 00:00:00,42.75,74.5,280,270,1,1,90000,-1e-7,-0.5\n")
+    r = parsed[dt.datetime(2020, 1, 1)]
+    assert r["tp"] == 0.0 and r["ssrd"] == 0.0
+    with pytest.raises(e5.SeriesError):
+        e5.parse_csv(HEADER + "2020-01-01 00:00:00,42.75,74.5,280,270,1,1,90000,-0.001,0\n")
+
+
+# ---------------------------------------------------------------- local days
+
+DAY = dt.date(2020, 6, 2)
+START = dt.datetime(2020, 6, 1, 18)  # local day 2020-06-02 begins at 18:00 UTC the day before
+
+
+def test_daily_values_window_boundaries_by_hand():
+    # 1 mm valid at 18:00 UTC on 1 June covers 17-18 UTC: the previous local day. 2 mm at 19:00 UTC and
+    # 4 mm at 18:00 UTC on 2 June are both inside local day 2 June. Hand total: 6 mm.
+    def f(t):
+        r = {}
+        if t == START:
+            r["tp"] = 0.001
+        if t in (START + dt.timedelta(hours=1), START + dt.timedelta(hours=24)):
+            r["tp"] = 0.002 if t == START + dt.timedelta(hours=1) else 0.004
+        if t == START:
+            r["t2m"] = 300.15  # the 18:00 UTC sample opens the day: Tmax 27 C
+        if t == START + dt.timedelta(hours=24):
+            r["t2m"] = 263.15  # and the closing sample counts too: Tmin -10 C
+        if t == START + dt.timedelta(hours=25):
+            r["t2m"] = 200.0  # outside the window
+        return r
+    rows = hourly_rows(START - dt.timedelta(hours=2), 30, f)
+    v = e5.daily_values(rows, DAY)
+    assert v["precip_mm"] == pytest.approx(6.0, abs=1e-9)
+    assert v["tmax"] == pytest.approx(27.0) and v["tmin"] == pytest.approx(-10.0)
+    assert v["rs_mj"] == pytest.approx(24 * 0.5)  # 24 hourly accumulations of 0.5 MJ
+    assert v["wind10"] == pytest.approx(5.0)  # |(3, 4)|
+    assert v["pressure_kpa"] == pytest.approx(90.0) and v["tdew"] == pytest.approx(0.0)
+
+
+def test_daily_values_trapezoid_mean_by_hand():
+    # dew point 0 C everywhere except 24 C at the closing 18:00 UTC sample (weight 1/2 of 24 intervals):
+    # mean = 0.5 * 24 / 24 = 0.5 C.
+    rows = hourly_rows(START, 25, lambda t: {"d2m": 297.15} if t == START + dt.timedelta(hours=24) else {})
+    assert e5.daily_values(rows, DAY)["tdew"] == pytest.approx(0.5)
+
+
+def test_missing_hour_makes_only_affected_values_missing_never_zero():
+    rows = hourly_rows(START, 25)
+    rows[START + dt.timedelta(hours=5)]["tp"] = None
+    v = e5.daily_values(rows, DAY)
+    assert v["precip_mm"] is None and v["tmax"] is not None
+    del rows[START + dt.timedelta(hours=7)]
+    v = e5.daily_values(rows, DAY)
+    assert all(v[k] is None for k in v)
+
+
+def test_elevation_from_pressure_inverts_fao56_eq7():
+    for z in (0.0, 750.0, 2500.0):
+        assert e5.elevation_from_pressure(fao56.atmospheric_pressure(z)) == pytest.approx(z, abs=1e-6)
+
+
+def test_point_series_et0_matches_direct_fao56_call():
+    # Two complete local days; ET0 of the second, computed directly from the hand-aggregated inputs.
+    rows = hourly_rows(START - dt.timedelta(days=1), 24 * 3)
+    s = e5.point_series(rows, 42.75, dt.date(2020, 6, 1), dt.date(2020, 6, 2))
+    elev = e5.elevation_from_pressure(90.0)
+    assert s["elevationM"] == pytest.approx(elev)
+    ref = fao56.et0_penman_monteith(tmax_c=10.0, tmin_c=10.0, u_z_ms=5.0, z_wind_m=10.0, rs_mj=12.0, lat_deg=42.75,
+                                    doy=DAY.timetuple().tm_yday, elevation_m=elev, tdew_c=0.0, pressure_kpa=90.0,
+                                    ea_preference=("dewpoint",))
+    assert s["et0Mm"][1] == pytest.approx(ref.et0_mm, rel=1e-12)
+    assert s["precipMm"] == [0.0, 0.0]
+
+
+def test_point_series_without_any_complete_day_is_refused():
+    with pytest.raises(e5.SeriesError):
+        e5.point_series({}, 42.75, DAY, DAY)
+
+
+# ---------------------------------------------------------------- stored windows
+
+def synthetic_tile(start="1991-01-01", end="2025-12-31", p=1.0, e=3.0, lat0=42, lon0=74, holes=()):
+    s, en = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
+    n = (en - s).days + 1
+    pts = []
+    for k in range(16):
+        pv = [p] * n
+        for h in holes:
+            pv[(dt.date.fromisoformat(h) - s).days] = None
+        pts.append({"lat": lat0 + (k // 4) * 0.25, "lon": lon0 + (k % 4) * 0.25, "elevationM": 1000.0,
+                    "precipMm": pv, "et0Mm": [e] * n})
+    return {"schema": e5.BASELINE_SCHEMA, "lat0": lat0, "lon0": lon0, "start": start, "end": end, "points": pts}
+
+
+def test_windows_sum_30_days_per_year_and_skip_incomplete_years():
+    tile = synthetic_tile(holes=("2000-06-10",))
+    w = e5.windows(tile, 0, dt.date(2026, 6, 20), 2025)
+    assert len(w["yearsUsed"]) == 34 and 2000 not in w["yearsUsed"]
+    assert w["yearsUsed"][0] == 1991 and w["yearsUsed"][-1] == 2025
+    assert set(w["p30"]) == {30.0} and set(w["cwb30"]) == {-60.0}
+
+
+def test_windows_use_only_years_before_the_reference_and_inside_the_tile():
+    tile = synthetic_tile(start="1991-01-01", end="2026-12-31")
+    w = e5.windows(tile, 0, dt.date(2026, 12, 19), 2025)
+    assert w["yearsUsed"][-1] == 2025  # 2026 exists in the tile but is the reference year
+    w = e5.windows(tile, 0, dt.date(1991, 1, 15), 2025)
+    assert 1991 not in w["yearsUsed"]  # the 30 days ending 15 Jan 1991 start before the tile
+
+
+def test_windows_feb_29_maps_to_feb_28_in_other_years():
+    w = e5.windows(synthetic_tile(), 0, dt.date(2024, 2, 29), 2023)
+    assert len(w["yearsUsed"]) == 33 and set(w["p30"]) == {30.0}
+
+
+def test_windows_refuse_wrong_schema_or_length():
+    tile = synthetic_tile()
+    tile["points"][0]["et0Mm"] = tile["points"][0]["et0Mm"][:-1]
+    with pytest.raises(ValueError):
+        e5.windows(tile, 0, dt.date(2026, 6, 1), 2025)
+    with pytest.raises(ValueError):
+        e5.windows({**synthetic_tile(), "schema": "x"}, 0, dt.date(2026, 6, 1), 2025)
+
+
+# ---------------------------------------------------------------- store reader
+
+class FakeResp:
+    def __init__(self, body: bytes, status=200):
+        import io
+        self.status_code, self.headers = status, {}
+        self.raw = io.BytesIO(body)
+        self.raw.read = (lambda f: (lambda n=-1, decode_content=True: f(n)))(self.raw.read)
+        self.url = ""
+
+
+class FakeSession:
+    def __init__(self, bodies: dict):
+        self.bodies, self.urls = bodies, []
+
+    def request(self, method, url, **kw):
+        self.urls.append(url)
+        return FakeResp(json.dumps(self.bodies[url.rsplit("/", 1)[1]]).encode())
+
+
+@pytest.mark.parametrize("name,ok", [
+    ("n42e074-1991-2025.json", True), ("n42e075-1991-2025.json", False), ("n42e074-2026121912.json", False),
+    ("n42e074-1991-2025.json.gz", False), ("../n42e074-1991-2025.json", False)])
+def test_tile_name_allow_list(name, ok):
+    assert era5_store.tile_file_ok(name, 42, 74) is ok
+
+
+def test_store_reads_manifest_and_tile_and_refuses_mismatches():
+    tile = synthetic_tile(start="2020-01-01", end="2020-12-31")
+    man = {"schema": e5.BASELINE_SCHEMA, "tiles": {"n42e074": "n42e074-2020-2020.json"}}
+    sess = FakeSession({"manifest.json": man, "n42e074-2020-2020.json": tile})
+    m = era5_store.fetch_manifest(session=sess)
+    assert era5_store.fetch_tile(m, 42, 74, session=sess)["lat0"] == 42
+    with pytest.raises(ProviderError) as e:
+        era5_store.fetch_tile(m, 41, 74, session=sess)
+    assert e.value.code == "outside_coverage"
+    sess.bodies["n42e074-2020-2020.json"] = {**tile, "lon0": 75}
+    with pytest.raises(ProviderError):
+        era5_store.fetch_tile(m, 42, 74, session=sess)
+    sess.bodies["manifest.json"] = {**man, "schema": "dala.ecmwf-daily.v1"}
+    with pytest.raises(ProviderError):
+        era5_store.fetch_manifest(session=sess)
+    assert all(u.startswith(era5_store.DEFAULT_URL) for u in sess.urls)
+
+
+def test_store_is_a_different_release_from_the_daily_tiles():
+    # The daily publish step deletes every asset its manifest does not name, so the baseline must not share it.
+    from app.fieldanalysis.providers import ecmwf_store
+    assert era5_store.DEFAULT_URL != ecmwf_store.DEFAULT_URL
+
+
+# ---------------------------------------------------------------- service
+
+def era5_fetch(tile):
+    calls = []
+
+    def fetch(lat0, lon0):
+        calls.append((lat0, lon0))
+        return tile
+    fetch.calls = calls
+    return fetch
+
+
+def test_service_uses_era5_for_both_percentiles_on_the_grid_height_basis():
+    # Synthetic ECMWF tile and a synthetic ERA5 baseline whose 30-day sums are 0..34 mm (P) and -34..0 (CWB).
+    base = synthetic_tile(p=0.0, e=0.0)
+    for y in range(1991, 2026):
+        i = (dt.date(y, 12, 19) - dt.date(1991, 1, 1)).days
+        base["points"][ed.tile_index(42, 74, 42.75, 74.5)]["precipMm"][i] = float(y - 1991)
+        base["points"][ed.tile_index(42, 74, 42.75, 74.5)]["et0Mm"][i] = float(2 * (y - 1991))
+    fetch = era5_fetch(base)
+    out = run_ecmwf(make_tile(), fetch_baseline=fetch)
+    b = out["baseline"]
+    assert fetch.calls == [(42, 74)]
+    assert b["status"] == "ok" and b["n"] == 35 and b["years"] == "1991-2025" and "fallbackFrom" not in b
+    assert b["source"].startswith("ERA5") and "Copernicus" in b["attribution"]
+    p30 = out["indicators"]["p30Mm"]
+    assert b["p30Percentile"] == pytest.approx(drought.empirical_percentile(p30, [float(i) for i in range(35)]))
+    # Hand value of the comparison CWB: P - ET0 at grid height over the 30 days ending 19 Dec.
+    past = [d for d in out["days"] if d["date"] < "2026-12-20"][-30:]
+    assert b["cwb30CompareMm"] is not None
+    assert b["cwb30Percentile"] == pytest.approx(
+        drought.empirical_percentile(b["cwb30CompareMm"], [float(-i) for i in range(35)]))
+    assert "cwb30PercentileReason" not in b and len(past) == 30
+
+
+def test_comparison_cwb_ignores_the_field_height_adjustment():
+    tile = make_tile()
+    base = synthetic_tile()
+    at_grid = run_ecmwf(tile, fetch_baseline=era5_fetch(base))
+    high = run_ecmwf(tile, fetch_baseline=era5_fetch(base), fetch_elevation=lambda lat, lon: tile["elevationM"][0] + 600)
+    assert high["grid"]["elevationCorrection"]["applied"] is True
+    assert high["indicators"]["cwb30Mm"] != at_grid["indicators"]["cwb30Mm"]  # field-height ET0 differs
+    assert high["baseline"]["cwb30CompareMm"] == pytest.approx(at_grid["baseline"]["cwb30CompareMm"], rel=1e-12)
+    # and at grid height the comparison value equals the shown value (same ET0, same days)
+    assert at_grid["baseline"]["cwb30CompareMm"] == pytest.approx(at_grid["indicators"]["cwb30Mm"], rel=1e-12)
+
+
+def test_service_falls_back_to_open_meteo_archive_when_era5_fails(monkeypatch):
+    def fake_baseline(lat, lon, ref, fetch):
+        return {"years": "1991-2025", "n": 35, "p30": [float(i) for i in range(35)], "cwb30": [0.0] * 35,
+                "source": "SYNTHETIC archive baseline"}
+    monkeypatch.setattr(service, "_baseline", fake_baseline)
+
+    def broken(lat0, lon0):
+        raise ProviderError("era5-baseline-store", "http_error", "HTTP 500")
+    b = run_ecmwf(make_tile(), fetch_baseline=broken)["baseline"]
+    assert b["fallbackFrom"] == {"source": "era5", "reason": "http_error"}
+    assert b["cwb30Percentile"] is None and b["cwb30PercentileReason"] == "baseline_et0_definition_differs"
+    assert b["source"] == "SYNTHETIC archive baseline"
+
+
+def test_service_both_baselines_unavailable_says_so():
+    def broken(lat0, lon0):
+        raise ProviderError("era5-baseline-store", "http_error", "HTTP 500")
+    b = run_ecmwf(make_tile(), fetch_baseline=broken)["baseline"]  # the archive stub is down too
+    assert b["status"] == "unavailable" and b["fallbackFrom"]["source"] == "era5"
+
+
+def test_service_bad_era5_content_is_a_provider_error_not_a_crash(monkeypatch):
+    monkeypatch.setattr(service, "_baseline", lambda *a: {"years": None, "n": 0, "p30": [], "cwb30": [], "source": "S"})
+    bad = synthetic_tile()
+    bad["points"] = bad["points"][:3]  # the point's index is past the end
+    b = run_ecmwf(make_tile(), fetch_baseline=era5_fetch(bad))["baseline"]
+    assert b["fallbackFrom"] == {"source": "era5", "reason": "bad_response"}
+
+
+def test_service_caches_one_point_not_the_whole_tile():
+    fetch = era5_fetch(synthetic_tile())
+    run_ecmwf(make_tile(), fetch_baseline=fetch)
+    cached = service.ERA5_POINT_CACHE.get(("era5pt", 42, 74, ed.tile_index(42, 74, 42.75, 74.5)))
+    assert cached is not None and len(cached["points"]) == 1
+
+
+def test_status_lists_the_baseline_and_terrain_providers(client):
+    ids = {p["id"] for p in client.get("/api/v1/fields/analysis/status").json()["providers"]}
+    assert {"era5-baseline", "copernicus-dem", "ecmwf-open-data", "open-meteo"} <= ids

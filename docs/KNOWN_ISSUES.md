@@ -318,6 +318,17 @@ REVIEW_HANDOFF Entry F1.
   fails when the quota is used up). The water-balance percentile is not shown with ECMWF weather because
   the baseline's ET0 is Open-Meteo's (hourly) and the current one is DALA's daily FAO-56 value (drought.py
   requires one definition for both). **Status:** Open (owner decision asked 2026-12-20).
+  *Update 2026-12-20 (owner chose Copernicus ERA5 directly; follow-up to PR #29):* a new workflow
+  `weather-baseline` builds daily precipitation and DALA FAO-56 ET0 from ERA5 hourly time series (Climate
+  Data Store) for every grid point of the ECMWF tile area, 1991 to the last final year, and publishes them to
+  the `weather-baseline` pre-release. With ECMWF weather the backend ranks both the 30-day rainfall and the
+  30-day water balance against it; the water balance is compared at the grid cell's height on both sides
+  (`baseline.cwb30CompareMm`), the same ET0 function and the same local days. Open-Meteo's archive remains a
+  fallback (precipitation percentile only, `baseline.fallbackFrom`). IMPLEMENTED and TESTED (unit tests and
+  an offline build from synthetic hourly files). BLOCKED for the real build until the owner creates a free CDS
+  account, accepts the ERA5 licence and adds the `CDS_API_KEY` secret (docs/DEPLOYMENT.md); the CSV layout
+  (zip, `valid_time`, short names, SI units) is taken from published client code, not from a download of our
+  own, and the parser refuses anything else. **Status:** Fix implemented, not deployed.
 
 ### WX-03 · Low · Scheduled GitHub workflows stop after 60 days without repository activity
 - **Description:** GitHub disables `schedule` triggers in public repositories after 60 days with no
@@ -333,6 +344,16 @@ REVIEW_HANDOFF Entry F1.
   (MATHEMATICS §15.11). On clear, calm winter nights cold air pools in basins (inversions), and the real valley
   is colder than the cell, so the correction then makes Tmin too warm. The method is not checked against
   station observations. **Status:** Open (needs station data; FA-01).
+
+### WX-06 · Low · ERA5 baseline days use hourly temperature samples, not period extremes
+- **Description:** the ERA5 time-series dataset has hourly 2 m temperature but not the maximum and minimum
+  since the previous hour, so a baseline day's Tmax/Tmin are extremes of 25 hourly samples. The current
+  window's IFS values use the period extremes (`mx2t3`/`mn2t3`). Hourly samples narrow the daily range a little,
+  which lowers ET0 a little in the baseline, so the water-balance percentile is biased slightly towards wet.
+  The size has not been measured (it needs the real ERA5 download). ERA5 (reanalysis) and IFS HRES
+  (forecast) are also different model versions. **Proposed solution:** after the first real build, compare
+  ERA5 and IFS daily ET0 over the dates both cover (2023 onwards) and record the mean difference.
+  **Status:** Open.
 
 ### WX-04 · Low (testing) · Browser suites still exercise the Open-Meteo path
 - **Description:** the fixture backend serves recorded Open-Meteo responses, so the browser suites test
