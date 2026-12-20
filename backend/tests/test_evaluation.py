@@ -334,9 +334,10 @@ def test_review_m1_irrigation_entered_after_issue_is_not_scored():
     assert pairs == [] and skipped == {"irrigation_unknown_at_issue": 1}
     known = irr("O-I", t(1, 18), end=t(1, 20), entered=t(1, 21))
     assert len(build_pairs([s], [reading, known])[0]) == 1
-    # a later correction of an event that was known at issue does not make it unknown
+    # a later correction of an event that was known at issue does not make it unknown; since the second
+    # review (Low 1) a depth change beyond max(5 mm, 20 %) is its own reason
     corrected = _versioned(known, (t(4), {"value": 30.0}))
-    assert len(build_pairs([s], [reading, corrected])[0]) == 1
+    assert build_pairs([s], [reading, corrected])[1] == {"irrigation_corrected_after_issue": 1}
 
 
 def test_review_m2_redated_irrigation_keeps_its_duration():
@@ -358,3 +359,61 @@ def test_review_low1_synthetic_irrigation_cannot_remove_real_pairs():
     syn = {**irr("SYN-O-I", t(1, 9)), "synthetic": True}
     with pytest.raises(EvidenceError):
         build_pairs([s], [obs("O-D3", t(3, 15), 0.27), syn])
+
+
+# --- Second fresh-thread review, of a973889 (2026-12-20) ----------------------------------------------
+
+def _snap_with_log(log, issued=None, initial_kind="unknown", initial_date=None):
+    s = snap(issued=issued or t(2))
+    s["inputs"] = {"layers": LAYERS, "irrigationLog": log, "initialKind": initial_kind, "today": (issued or t(2)).date().isoformat(),
+                   **({"initialDate": initial_date} if initial_date else {})}
+    return s
+
+
+def test_review2_m1a_water_missing_from_the_forecast_inputs_is_not_scored():
+    """Recorded in the store before issue, but not in the request the forecast was run with."""
+    s = _snap_with_log({})
+    reading = obs("O-D3", t(3, 15), 0.27)
+    ev = irr("O-I", t(1, 18), end=t(1, 20), entered=t(1, 21))
+    pairs, skipped = build_pairs([s], [reading, ev])
+    assert pairs == [] and skipped == {"irrigation_not_in_forecast_inputs": 1}
+    # the same event in the forecast's log (by local date, any positive net depth) is fine
+    assert len(build_pairs([_snap_with_log({t(1).date().isoformat(): 32.0})], [reading, ev])[0]) == 1
+
+
+def test_review2_m1b_water_in_the_forecast_inputs_but_entered_late_is_scored():
+    s = _snap_with_log({t(1).date().isoformat(): 40.0})
+    reading = obs("O-D3", t(3, 15), 0.27)
+    late = irr("O-I", t(1, 18), end=t(1, 20), entered=t(3, 10))
+    pairs, skipped = build_pairs([s], [reading, late])
+    assert len(pairs) == 1 and skipped == {}
+
+
+def test_review2_events_before_the_recorded_initial_state_do_not_count():
+    """A forecast started from a measured state on day 1 already contains earlier water."""
+    s = _snap_with_log({}, initial_kind="theta", initial_date=t(1).date().isoformat())
+    reading = obs("O-D3", t(3, 15), 0.27)
+    before = irr("O-I", t(0, 8), end=t(0, 9), entered=t(0, 10))
+    assert len(build_pairs([s], [reading, before])[0]) == 1
+    on_day = irr("O-I", t(1, 8), end=t(1, 9), entered=t(1, 10))   # the state is at the start of day 1
+    assert build_pairs([s], [reading, on_day])[1] == {"irrigation_not_in_forecast_inputs": 1}
+
+
+def test_review2_low1_depth_corrected_after_issue_is_not_scored():
+    s = snap(issued=t(2))
+    reading = obs("O-D3", t(3, 15), 0.27)
+    base = irr("O-I", t(1, 9), mm=5.0, end=t(1, 10), entered=t(1, 11))
+    big = _versioned(base, (t(4), {"value": 50.0}))
+    pairs, skipped = build_pairs([s], [reading, big])
+    assert pairs == [] and skipped == {"irrigation_corrected_after_issue": 1}
+    small = _versioned(irr("O-I", t(1, 9), mm=40.0, end=t(1, 10), entered=t(1, 11)), (t(4), {"value": 44.0}))
+    assert len(build_pairs([s], [reading, small])[0]) == 1   # within max(5 mm, 20 %)
+    known_before = _versioned(base, (t(1, 12), {"value": 50.0}))
+    assert len(build_pairs([s], [reading, known_before])[0]) == 1   # corrected before issue
+
+
+def test_review2_audit_counts_logged_water_without_a_record():
+    s = _snap_with_log({t(1).date().isoformat(): 30.0, t(0).date().isoformat(): 20.0})
+    o = [obs("O-D3", t(3, 15), 0.27), irr("O-I", t(1, 18), end=t(1, 20), entered=t(1, 21))]
+    pairs, skipped = build_pairs([s], o)
+    assert audit_dataset([s], o, pairs, skipped)["irrigation_log_dates_without_record"] == 1

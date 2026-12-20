@@ -4,6 +4,17 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · Evaluation: what a forecast knew about irrigation comes from its own request (draft, P7-13)
+
+- **Status:** IMPLEMENTED and TESTED (fictional data). No real data exists.
+- **Fixed:** readings after water that was not in the forecast's `irrigationLog` are skipped
+  (`irrigation_not_in_forecast_inputs`); water that was in it but entered late is no longer skipped; depth
+  corrections after issue beyond max(5 mm, 20 %) are skipped; the audit counts logged water with no store record.
+- **Tests:** 5 new and 1 changed in `backend/tests/test_evaluation.py`; 6 fail on `d0a0484`. Details:
+  REVIEW_HANDOFF Entry P3.
+
+---
+
 ## 2026-12-20 · Evaluation: irrigation after a forecast is no longer scored as forecast error (draft)
 
 - **Status:** IMPLEMENTED and TESTED (unit and store-level tests, fictional data). No real data exists.

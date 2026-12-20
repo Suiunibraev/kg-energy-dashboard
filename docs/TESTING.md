@@ -19,6 +19,13 @@ root `python -m pytest -q tests` 29 passed. `ruff check backend/app/evaluation b
 reports the same 14 findings before and after (none new; ruff is not part of CI). Frontend suites not run (no
 frontend change).
 
+## Second fresh-thread review, of `a973889` (P7-13, 2026-12-20)
+
+`cd backend && python -m pytest -q tests/test_evaluation.py -k review` → 9 passed; with `dataset.py` from
+`d0a0484`, 6 fail (5 new tests and the changed M1 test). Full backend 431 passed, 1 skipped (psycopg not
+installed); root 29 passed; `check_docs.py` 0 broken links in 64 files; ruff findings unchanged at 14.
+Synthetic benchmark values unchanged (one audit key added). Frontend not run (no frontend change).
+
 ## Fresh-thread review of `eb1dff1` (P7-11, 2026-12-20)
 
 `cd backend && python -m pytest -q tests/test_evaluation.py -k review` → 3 passed; all 3 fail on `eb1dff1`

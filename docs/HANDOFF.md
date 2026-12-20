@@ -28,6 +28,12 @@ Open on 2026-12-20: #24 (satellite reads on production), #25 ("by DALA" name), #
 - Next priorities are in `docs/ROADMAP.md` ("Next priorities").
 - Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
 
+## What a forecast knew about irrigation (2026-12-20, branch `claude/irrigation-known-from-inputs-1797787000`, draft, not merged)
+
+Follow-up to #26 (P7-13): the forecast's own `irrigationLog` decides whether it knew about water applied before
+issue. Cut from #26's head `d0a0484`; merge after #26. Needed before the first real forecast is frozen. See
+REVIEW_HANDOFF Entry P3.
+
 ## Irrigation after a forecast (2026-12-20, branch `claude/p7-11-irrigation-windows-1797756000`, draft, not merged)
 
 Readings taken after post-issue irrigation are now skipped in evaluation (P7-11). This branch is cut from the

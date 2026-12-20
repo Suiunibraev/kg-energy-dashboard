@@ -7,6 +7,37 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry P3 — 2026-12-20, what a frozen forecast knew about irrigation comes from its request (P7-13)
+
+| | |
+| --- | --- |
+| Branch | `claude/irrigation-known-from-inputs-1797787000` (draft), cut from #26's head `d0a0484` |
+| Merge order | #26 first, then this, with merge commits. Linear chain: this branch contains #26 |
+| Changed | `backend/app/evaluation/dataset.py`, `backend/tests/test_evaluation.py`, synthetic benchmark JSON (one key), METHOD, MATHEMATICS, DECISIONS (D-P7-08, proposed), KNOWN_ISSUES, CHANGELOG, TESTING, HANDOFF, `CLAUDE.md` (known mistake 14) |
+| Merged / deployed | **No**. Offline evaluation code only |
+
+**Request.** The second fresh-thread review of #26 (`a973889`) passed all six acceptance checks and found one
+Medium gap, to fix before the first real forecast is frozen; the coordinator asked for it as a follow-up.
+
+**Findings and outcome.**
+
+| Finding | Reproduced by | Fix |
+| --- | --- | --- |
+| M1 Repro A: water in the store but not in the request's `irrigationLog` was scored | `test_review2_m1a_…` | skipped as `irrigation_not_in_forecast_inputs` (by local date, inside the simulated period) |
+| M1 Repro B: water in the request but entered late lost its pair | `test_review2_m1b_…` | the request decides when it has a log; store availability only as fallback |
+| Simulated period (from the reviewer's suggestion) | `test_review2_events_before_…` | events before the start of a recorded `initialDate` are ignored |
+| Logged water with no store record | `test_review2_audit_…` | counted in the audit, not skipped |
+| Low 1: depth corrected after issue was scored | `test_review2_low1_…` | skipped beyond max(5 mm, 20 %) (D-P7-08); the earlier M1 test now expects this reason for 40 → 30 mm |
+| Low 2: `lead_0_same_day` also labels lead −1 | — | recorded in KNOWN_ISSUES P7-13, not changed |
+| Low 3: #26 description out of date | — | description corrected |
+| Note: per-lead lost-pair count | — | still open as P7-12 |
+
+**Reproduce.** `cd backend && python -m pytest -q tests/test_evaluation.py -k review`. With `dataset.py`
+from `d0a0484`, 6 fail. Full results: TESTING, same date.
+
+**Questions for a reviewer.** Is comparing dates (not depths) between the log and the store right? Is
+max(5 mm, 20 %) a sensible tolerance? Should an event spanning midnight be matched on its start date only?
+
 ## Entry P2 — 2026-12-20, irrigation after a forecast is not scored as forecast error (P7-11)
 
 | | |

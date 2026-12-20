@@ -22,7 +22,9 @@ Leakage rules enforced here:
   a positive depth that ends after issued_at and starts by the reading time) is not an outcome of it and
   is skipped as "irrigation_after_issue" (KNOWN_ISSUES P7-11). Irrigation before the issue time that the
   forecast could not have known (recorded, or re-dated, after issued_at) is skipped as
-  "irrigation_unknown_at_issue". The latest effective version of the irrigation record decides whether
+  "irrigation_not_in_forecast_inputs" when the snapshot's own irrigationLog lacks it (or, for a request
+  with no log, "irrigation_unknown_at_issue"); a depth changed after issue beyond max(5 mm, 20 %) is
+  skipped as "irrigation_corrected_after_issue". The latest effective version of the irrigation record decides whether
   and when water was applied; a re-dated event keeps its duration;
 - `kind` is "forecast" for snapshots from the pilot store (frozen before outcomes, enforced by the
   store) and "hindcast" for anything replayed after the fact. They are never pooled.
@@ -159,23 +161,76 @@ def irrigation_events(observations: list[dict]) -> dict[str, list[IrrigationEven
     return out
 
 
-def irrigation_skip_reason(events: list[IrrigationEvent], issued: datetime, outcome_at: datetime) -> str | None:
+DEPTH_CORRECTION_TOLERANCE_MM = 5.0
+DEPTH_CORRECTION_TOLERANCE_FRACTION = 0.2
+
+
+def _local_date(t: datetime) -> date:
+    return t.astimezone(TZ).date()
+
+
+def replay_start(inputs: dict) -> date | None:
+    """First day the frozen forecast's water balance simulated, from its own request. A recorded state
+    (depletion or theta) is the state at the START of ``initialDate``; otherwise the replay begins at the
+    first weather day. None when the request does not say (no lower bound is applied)."""
+    if inputs.get("initialKind") in ("depletion", "theta") and inputs.get("initialDate"):
+        return date.fromisoformat(inputs["initialDate"])
+    days = [w.get("date") for w in inputs.get("weather") or [] if isinstance(w, dict) and w.get("date")]
+    return date.fromisoformat(min(days)) if days else None
+
+
+def irrigation_skip_reason(events: list[IrrigationEvent], issued: datetime, outcome_at: datetime, inputs: dict | None = None) -> str | None:
     """Why a reading at ``outcome_at`` cannot be scored against a forecast issued at ``issued``, or None.
 
     - ``irrigation_after_issue``: water applied after the issue time and by the reading. The frozen
       forecast is the no-additional-irrigation branch, so this is outside its scenario (P7-11).
-    - ``irrigation_unknown_at_issue``: water applied before the issue time that the forecast could not
-      have known, because the record (or its current date) was written down after the issue time
-      (review finding M1). Any such water changes the state the forecast started from."""
+    - ``irrigation_not_in_forecast_inputs``: water applied before the issue time, inside the forecast's
+      simulated period, on a local date with no positive entry in the forecast's own request
+      (``inputs.irrigationLog``). Dates are compared, not depths: the store holds gross or net, the log
+      net (second review of a973889, finding M1).
+    - ``irrigation_unknown_at_issue``: only for a request that carries no ``irrigationLog``: the record,
+      or its current start, was written down after the issue time (first review, finding M1).
+    - ``irrigation_corrected_after_issue``: the depth known at issue differs from the latest by more
+      than max(5 mm, 20 %) (second review, Low 1). The tolerance is a judgement, not a measured value."""
     reason = None
+    log = inputs.get("irrigationLog") if isinstance(inputs, dict) else None
+    lower = replay_start(inputs) if isinstance(log, dict) else None
     for ev in events:
         if ev.end > issued and ev.start <= outcome_at:
             return "irrigation_after_issue"
-        if ev.start <= outcome_at:
-            known = _known(ev.row, issued)
-            if known is None or _dt(known["observed_at"]) != ev.start:
-                reason = "irrigation_unknown_at_issue"
+        if ev.start > outcome_at:
+            continue
+        known = _known(ev.row, issued)
+        if isinstance(log, dict):
+            d = _local_date(ev.start)
+            if lower is not None and d < lower:
+                continue
+            if float(log.get(d.isoformat()) or 0) <= 0:
+                reason = "irrigation_not_in_forecast_inputs"
+                continue
+        elif known is None or _dt(known["observed_at"]) != ev.start:
+            reason = "irrigation_unknown_at_issue"
+            continue
+        if known is not None and known.get("value") is not None:
+            latest = float(_known(ev.row, None)["value"])
+            was = float(known["value"])
+            if abs(latest - was) > max(DEPTH_CORRECTION_TOLERANCE_MM, DEPTH_CORRECTION_TOLERANCE_FRACTION * was):
+                reason = reason or "irrigation_corrected_after_issue"
     return reason
+
+
+def logged_dates_without_record(snapshots: list, observations: list[dict]) -> int:
+    """(snapshot, date) pairs where the forecast's request logged water but the store has no effective
+    irrigation starting on that local date for the field. Counted for the audit, not skipped."""
+    by_field: dict[str, set[date]] = {}
+    for fid, evs in irrigation_events(observations).items():
+        by_field[fid] = {_local_date(e.start) for e in evs}
+    n = 0
+    for s in snapshots:
+        log = (_snap_get(s, "inputs") or {}).get("irrigationLog") or {}
+        have = by_field.get(_snap_get(s, "field_id"), set())
+        n += sum(1 for k, v in log.items() if float(v or 0) > 0 and date.fromisoformat(k) not in have)
+    return n
 
 
 def evidence_kind(snapshots: list, observations: list[dict]) -> str:
@@ -250,7 +305,7 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
                 continue
             if cd not in pred or cd not in taw:
                 skip("no_prediction_for_date"); continue
-            why = irrigation_skip_reason(irrigations.get(fid, []), issued, oat)
+            why = irrigation_skip_reason(irrigations.get(fid, []), issued, oat, _snap_get(s, "inputs") or {})
             if why:
                 skip(why); continue
             try:
@@ -311,6 +366,7 @@ def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], 
         "snapshots": len(snapshots),
         "moisture_observations": len(moist),
         "irrigation_observations": sum(len(v) for v in irrigation_events(observations).values()),
+        "irrigation_log_dates_without_record": logged_dates_without_record(snapshots, observations),
         "uncalibrated_moisture": sum((o.get("calibration") or {}).get("method") == "none" for o in moist),
         "corrected_moisture": sum(bool(o.get("corrected")) or len(o.get("versions") or []) > 1 for o in moist),
         "pairs": len(pairs),
