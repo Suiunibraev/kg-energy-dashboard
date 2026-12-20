@@ -156,6 +156,11 @@ change, so the tested tree is the tree `main` will have after #17 and then this 
 #17 nor `main` moves. If either moves (a fix to the browser check is being prepared elsewhere), merge the
 new head into this branch and rerun.
 
+**Added after the tested revision, at the owner's request:** eight role files in `.claude/agents/` and
+`backend/tests/test_dala_agents.py` (12 tests: exactly eight roles, no `model` or `effort` key, `Agent`
+disallowed everywhere, no editing tools on the two review roles, every preloaded skill exists). Backend
+suite with them: 409 passed, 1 skipped. Whether Claude Code lists and runs the roles is unverified.
+
 **Self-review only.** No fresh-thread review of this change has been done.
 
 **Known limitations.** The readiness report checks that tools start, not that suites pass. `--network`

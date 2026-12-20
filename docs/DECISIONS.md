@@ -376,6 +376,9 @@ record; deleting data is a separate, explicit step.
 ### D-ENV-05. The readiness report never installs, and "skipped" is never "ready" — Accepted (2026-12-20)
 - **Why:** a report that repairs what it finds hides the state a new session really starts in. `bootstrap.sh` installs; `check_environment.py` only observes. Chromium is required and WebKit is a warning locally, because CI runs WebKit on every pull request.
 
+### D-ENV-06. Role files without a fixed model — Accepted (2026-12-20, owner's request)
+- **Problem:** the roles in `docs/TARGET_ENVIRONMENT.md` §1 existed only as a table. **Alternatives:** no files (first choice in revision 2, to avoid routing); files with a model per role (proposed in a separate setup blueprint). **Choice:** eight files in `.claude/agents/` that inherit the thread's model. **Why:** the owner asked for the roles; leaving the model out keeps D-ENV-03. **Limits:** a review role started by the implementing thread is a pre-check, not the independent review (D-ENV-01); "read-only" roles keep the shell. Loading by Claude Code is unverified.
+
 ### D-TOOL-01. Browser test in CI reuses the field-analysis suite against fixtures — Accepted (2026-12-19)
 - **Why:** it already covers one full journey, the privacy case and the outage case in about 3 minutes; a second framework would duplicate it. The longer suites stay manual until a nightly job is decided. Playwright is pinned exactly (1.63.0) so the browser builds are reproducible.
 

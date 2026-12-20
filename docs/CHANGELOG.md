@@ -32,6 +32,9 @@ and labelled as such.
 - `.claude/settings.json` turns off the commit trailer, pull request line and session link that Claude Code
   adds (the owner's standing rule). Its effect in a new thread is unverified; it does not remove the footer
   the GitHub connection appends to pull request text.
+- `.claude/agents/`: eight role files (backend, frontend, math, data, qa, infra, security, reviewer), added at
+  the owner's request. None sets a model or may start further agents; the two review roles have no editing
+  tools. `backend/tests/test_dala_agents.py`, 12 tests. Loading by Claude Code is unverified.
 - No product code, CI job or browser suite changed. Placed below the PR #17 entry on purpose, to keep
   clear of another open change to this file.
 

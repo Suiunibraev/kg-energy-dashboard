@@ -86,6 +86,27 @@ wording (a native speaker), agricultural accuracy (independent field observation
 **When to use it.** Changes to calculations, data handling, privacy, API contracts or deployment, and
 any pull request the owner asks about. Documentation-only changes can skip it and say so.
 
+### 1.2 Role files
+
+The eight roles above exist as sub-agent definitions in `.claude/agents/` (`dala-backend`,
+`dala-frontend`, `dala-math`, `dala-data`, `dala-qa`, `dala-infra`, `dala-security`, `dala-reviewer`),
+added at the owner's request on 20 December 2026.
+
+- **No role sets a model.** Each inherits the model of the thread that starts it, so the files add no
+  routing (decision 6).
+- **No role can start further agents**, and none may merge, deploy or push to `main`.
+- **`dala-security` and `dala-reviewer` have no editing tools.** They keep the shell to run tests, so
+  "changes nothing" there rests on their instructions, not on a technical lock.
+- **Only the lead thread edits the shared records.** A role returns text for the lead to place.
+- **The lead thread alone is still the default.** A role starts with no context and uses allowance of
+  its own. Use one when the work has a separate output and a written brief (purpose, allowed files, input
+  commit, acceptance test, stopping condition).
+- **`dala-reviewer` started by the thread that wrote the change is a pre-check.** That thread writes its
+  brief, so it is less independent than the fresh thread in §1.1, which remains the independent review.
+
+`backend/tests/test_dala_agents.py` holds these limits in CI. Whether Claude Code in a project thread
+lists and runs these roles is **unverified**.
+
 ## 2. Model and tool selection (guidance, not automation)
 
 | Work | Starting approach | Escalation rule |
