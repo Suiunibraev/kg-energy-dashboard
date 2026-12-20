@@ -113,6 +113,19 @@ Not fixed here: the dataset's own DOI is not cited (not verified from the contai
 is still English only, as before this PR; the cross-check is skipped when Open-Meteo cannot be reached (WX-08).
 Browser check 8 was not run against the old frontend.
 
+**Pre-check of the fixes (dala-reviewer at d8f0eb6, a self-review, not the fresh-thread review).**
+F1 (medium): run-accumulated precipitation at a dry point (SYNTHETIC 162 mm/yr → 1296 mm) passed the
+plausibility limits, and with `--crosscheck optional` an unreachable Open-Meteo let it be published. Fixed:
+`--crosscheck auto` (workflow) requires a passed cross-check before anything is published and keeps that record
+(also F4: the manifest no longer loses which state the tiles were checked in); tests
+`test_auto_requires_a_crosscheck_until_one_has_passed` ×3, `test_auto_keeps_a_passed_record…`,
+`test_auto_first_build_publishes_after_a_pass`; docs no longer say the limits catch accumulation errors.
+F2 (low): the driest cell is not Kashgar; one real ERA5 point (39.25 N 79.5 E) had max Rs/Rso 1.045 and
+annual P 49.6 mm, recorded in MATHEMATICS §15.12; mountain cells unchecked. F3 (low): the Open-Meteo path now
+gives `cwb30PercentileReason` (`insufficient_baseline_years`, `current_window_incomplete`);
+`test_open_meteo_path_says_why_the_water_balance_is_withheld` fails on d8f0eb6. F5 (low): ru/ky now say
+"эвапотранспирация" for ET₀ (drafts, pending native review).
+
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 
 **Branch** `claude/project-thread-kmxnt0`, base `main` `26ec3a9`; the branch also carries the documents-only

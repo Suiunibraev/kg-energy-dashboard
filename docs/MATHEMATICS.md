@@ -793,17 +793,23 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
   (a) any day's Rs > 1.1 Rso, Rso = (0.75 + 2·10⁻⁵ z) Ra (eqs. 21, 37, z from eq. 7); (b) the mean Rs/Ra over
   at least 30 complete days lies outside 0.3–0.85 (FAO-56 gives 0.25–0.75 for overcast to clear days; the
   limits leave room for clear high-altitude days and rule out a 3600× error); (c) the mean annual P over at
-  least 365 complete days, Σ P / n · 365.25, lies outside 30–3000 mm (Kashgar, the driest place in the tile
-  area, ≈ 65 mm; the wettest Tien Shan slopes < 1500 mm). Tests: `test_fa_era5.py` (the reviewer's ÷3600
-  reproduction, the Rso limit at ±0.001 Ra, the P limits on both sides), which fail on 92523a1.
+  least 365 complete days, Σ P / n · 365.25, lies outside 30–3000 mm. Margins measured on one real
+  ERA5 point (Open-Meteo's ERA5, 1991–2025, 39.25 N 79.5 E in the Taklamakan edge, grid 1130 m; pre-check of
+  d8f0eb6): max Rs/Rso 1.045, mean Rs/Ra 0.659, mean annual P 49.6 mm (single years 9–159 mm). Deeper desert
+  cells may be drier, and high mountain cells (most likely to approach 1.1 Rso) were not checked; a tile that
+  fails a limit is not built and the page shows the Open-Meteo fallback with its reason. The P limits refuse
+  run-accumulated precipitation only where the true P exceeds about 400 mm a year, which is why the
+  cross-check below is required. Tests: `test_fa_era5.py` (the reviewer's ÷3600 reproduction, the Rso limit at
+  ±0.001 Ra, the P limits on both sides), which fail on 92523a1.
 - **Cross-check with the same reanalysis** (`scripts/weather/era5_baseline.py` `crosscheck`). Each run compares
   the first built tile's south-west point over the last baseline year with Open-Meteo's ERA5
   (`models=era5`, `timezone=Asia/Bishkek`, `elevation=nan`, daily `precipitation_sum` and
   `et0_fao_evapotranspiration`). It fails when annual P differs by more than 10 % and more than 10 mm, when
   the mean ET₀ ratio is outside 0.8–1.25 (Open-Meteo sums hourly FAO-56, DALA uses daily aggregates, a few
   tenths of a mm per day apart), or when the mean absolute daily P difference exceeds 1 mm (catches the right
-  total on the wrong days). A failure publishes nothing from the run; the result is stored as `crossCheck` in
-  the release manifest. Not yet run on real data (KNOWN_ISSUES WX-08).
+  total on the wrong days). A failure publishes nothing from the run. With `--crosscheck auto` (the workflow)
+  it is required until one has passed, and the passed record is kept as `crossCheck` in the release manifest.
+  Not yet run on real data (KNOWN_ISSUES WX-08).
 - **ET₀** is `weather.compute_et0` (FAO-56 eq. 6) with the dew point (eq. 14), the day's mean surface
   pressure for γ, and the grid height for Rso (eq. 37) only. That height is z = (293 / 0.0065)(1 −
   (p̄ / 101.3)^(1/5.26)) m, FAO-56 eq. 7 solved for z, with p̄ the series' mean pressure in kPa. Stored to

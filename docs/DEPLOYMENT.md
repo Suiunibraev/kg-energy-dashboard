@@ -145,9 +145,9 @@ merge itself changes nothing visible.
    `weather-baseline` pre-release and pushes nothing to any branch.
 3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's
    `baseline.source` starts with "ERA5 (Copernicus" and has `cwb30Percentile` (no `fallbackFrom`).
-   Also read `crossCheck` in the release's `manifest.json`: `passed` with the numbers compared, or `not_run`
-   when Open-Meteo could not be reached (then follow KNOWN_ISSUES WX-08). A run whose cross-check failed
-   publishes nothing and logs the numbers in the build step; do not publish by hand.
+   Also read `crossCheck` in the release's `manifest.json`: it must be `passed`, with the numbers compared.
+   Until a cross-check has passed nothing is published: a run whose cross-check failed, or could not reach
+   Open-Meteo, ends red and logs why in the build step (KNOWN_ISSUES WX-08). Do not publish by hand.
 4. Rollback: delete the `weather-baseline` release (the backend falls back to Open-Meteo's archive) or revert
    the merge.
 

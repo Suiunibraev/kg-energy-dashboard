@@ -450,11 +450,13 @@ Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REV
   experimental; hourly temperature samples (WX-06); a separate release because the daily publish step prunes
   every asset its manifest does not name.
 - **Guarding the first build (fresh-thread review of 92523a1, M1):** the CSV layout is assumed from client code,
-  so two independent guards stand between a wrong convention and a published tile: physical plausibility of
-  every converted series (Rs ≤ 1.1 Rso each day, mean Rs/Ra 0.3–0.85, annual P 30–3000 mm), and a once-per-run
-  comparison with Open-Meteo's copy of the same reanalysis. The comparison is "optional" in the workflow
-  (Open-Meteo's free quota may be spent on the runner's shared address); a mismatch always stops the run,
-  "not run" is recorded in the manifest. Making it required would let Open-Meteo's quota block the baseline.
+  so the build checks physical plausibility of every converted series (Rs ≤ 1.1 Rso each day, mean Rs/Ra
+  0.3–0.85, annual P 30–3000 mm) and compares one point with Open-Meteo's copy of the same reanalysis. The
+  plausibility limits alone do not refuse run-accumulated precipitation at dry points (pre-check of d8f0eb6,
+  F1), so the comparison is required until one has passed (`--crosscheck auto`); its record is then kept in
+  the manifest, because the conventions are the same for every tile and run. A mismatch always stops the run.
+  Trade-off: if Open-Meteo's free quota is always spent on the runner's shared address, nothing is published
+  and the page keeps the visible Open-Meteo fallback; publishing unchecked tiles was judged worse.
 
 ### D-WX-01. ECMWF open data, aggregated once a day in GitHub Actions and published as release assets — Accepted (owner chose ECMWF)
 - **Problem:** Open-Meteo's free quota is per IP address, and Render's shared addresses use it up, so

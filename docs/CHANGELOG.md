@@ -7,8 +7,8 @@ and labelled as such.
 ## 2026-12-20 · Fixes from the fresh-thread review of PR #32 (at 92523a1)
 
 - **Fixed (M1):** an ERA5 series with impossible radiation or precipitation (wrong units or accumulation) is
-  refused; each build compares its first tile with Open-Meteo's ERA5 and publishes nothing on a mismatch
-  (`crossCheck` in the release manifest).
+  refused; the build compares one point with Open-Meteo's ERA5 and publishes nothing on a mismatch, nor before
+  a cross-check has passed once (`crossCheck` in the release manifest).
 - **Fixed (m3):** the panel shows the water-balance rank with the compared value, why it is withheld, and an
   ERA5 fallback with its reason, in English, Russian and Kyrgyz (ru/ky drafts). English ordinals ("23rd", not
   "23th").

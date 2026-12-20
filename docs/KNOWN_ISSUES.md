@@ -332,19 +332,23 @@ REVIEW_HANDOFF Entry F1.
   *Update 2026-12-20 (fresh-thread review of 92523a1, M1):* the per-hour ranges could not tell a mean flux in
   W m⁻² from J m⁻² per hour, nor run-accumulated from hourly precipitation. The builder now refuses a series
   with any day's Rs above 1.1 Rso, a mean Rs/Ra outside 0.3–0.85 or a mean annual P outside 30–3000 mm, and
-  each run compares its first tile's last year with Open-Meteo's ERA5 (`--crosscheck optional`); a mismatch
-  publishes nothing. If Open-Meteo cannot be reached the run continues on the plausibility checks alone and the
-  manifest records `crossCheck.status` `not_run` (WX-08). The page now shows the water-balance rank, why it is
+  compares the first built tile's last year with Open-Meteo's ERA5 (`--crosscheck auto`); a mismatch publishes
+  nothing. Until one cross-check has passed, a run that cannot reach Open-Meteo also publishes nothing; the passed
+  record is kept in the manifest and later runs need none (WX-08). The page now shows the water-balance rank, why it is
   withheld, and a fallback with its reason, in en/ru/ky (review m3).
 
 ### WX-08 · Medium · The ERA5 conventions are unverified until the first real build passes its cross-check
 - **Description:** the CSV layout, units and accumulation convention are assumed from published client code.
-  The plausibility checks catch unit and accumulation errors by a factor (W m⁻² vs J m⁻² is 3600×), but a
-  one-hour shift of the accumulation window would pass them. The cross-check against Open-Meteo's ERA5
-  (daily precipitation MAE ≤ 1 mm, annual P within 10 % or 10 mm, mean ET₀ ratio 0.8–1.25) catches most of
-  that, but it is skipped when Open-Meteo is unreachable. **Proposed solution:** after the first run, read
-  `crossCheck` in the `weather-baseline` release's `manifest.json`; if it is `not_run`, re-run the workflow
-  with `--crosscheck required` or compare one point by hand, and record the numbers in MATHEMATICS §15.12.
+  The plausibility checks catch a radiation units error (W m⁻² vs J m⁻² is 3600×) everywhere, but run-accumulated
+  precipitation (6–8× too much) only where the true P is above about 400 mm a year: at dry points (valleys,
+  Fergana, the desert edge) it stays inside 30–3000 mm (pre-check of d8f0eb6, F1). A one-hour shift of the
+  accumulation window passes them too. The cross-check against Open-Meteo's ERA5 (daily precipitation
+  MAE ≤ 1 mm, annual P within 10 % or 10 mm, mean ET₀ ratio 0.8–1.25) is therefore required before anything
+  is published (`--crosscheck auto`): until one has passed, a run that cannot reach Open-Meteo publishes
+  nothing. Consequence: if Open-Meteo's quota is spent on the runner's address every day, the baseline is never
+  published and the page keeps using Open-Meteo's archive with `fallbackFrom` shown. **Proposed solution:**
+  after the first successful run, copy the `crossCheck` numbers into MATHEMATICS §15.12. If runs keep ending
+  with "required (none has passed yet)" and `not_run`, compare one point by hand and decide with the owner.
   **Status:** Open (needs the CDS key).
 
 ### WX-09 · Low (owner action) · Weather workflows: tag-pinned actions and an unprotected `main`

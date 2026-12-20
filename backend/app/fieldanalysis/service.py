@@ -573,8 +573,13 @@ def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, 
                         if same_et0 else "Current window uses ECMWF IFS short-range forecasts; the baseline uses ERA5. Both come from "
                         "models, at different grids. The water-balance percentile is withheld because the baseline's ET0 is "
                         "computed differently."}
+            # Every withheld water-balance percentile says why (pre-check of d8f0eb6, F3).
             if not same_et0:
                 baseline["cwb30PercentileReason"] = "baseline_et0_definition_differs"
+            elif not enough:
+                baseline["cwb30PercentileReason"] = "insufficient_baseline_years"
+            elif cwb30.value is None:
+                baseline["cwb30PercentileReason"] = "current_window_incomplete"
             if not enough:
                 baseline["percentileReason"] = "insufficient_baseline_years"
             notice = drought.dry_notice(pp, base["n"], "30-day precipitation")

@@ -321,4 +321,58 @@ def test_crosscheck_pass_is_recorded_and_off_by_default(tmp_path):
     assert rc == 0 and calls[0]["lat"] == 42.0 and calls[0]["lon"] == 74.0
     assert json.loads((tmp_path / "out/manifest.json").read_text())["crossCheck"]["status"] == "passed"
     wf = (ROOT / ".github/workflows/weather-baseline.yml").read_text()
-    assert "--crosscheck optional" in wf
+    assert "--crosscheck auto" in wf
+
+
+# ---------------------------------------------------------------- pre-check of d8f0eb6, F1 and F4
+
+def _prev_manifest(d: Path, cross: dict | None):
+    d.mkdir(parents=True, exist_ok=True)
+    body = {"schema": e5.BASELINE_SCHEMA, "tiles": {"n43e074": "n43e074-2020-2020.json"}}
+    if cross is not None:
+        body["crossCheck"] = cross
+    (d / "manifest.json").write_text(json.dumps(body))
+
+
+def _build_auto(tmp_path, prev_cross, result):
+    write_csvs(tmp_path / "csv")
+    if prev_cross != "none":
+        _prev_manifest(tmp_path / "prev", prev_cross)
+    calls = []
+
+    def fake(point, years, get=None):
+        calls.append(point)
+        return {"status": result, "reason": "x"}
+    orig, bl.crosscheck = bl.crosscheck, fake
+    try:
+        args = ["--out", str(tmp_path / "out"), "--years", "2020-2020", "--tiles", "n42e074",
+                "--from-csv", str(tmp_path / "csv"), "--crosscheck", "auto"]
+        if prev_cross != "none":
+            args += ["--previous", str(tmp_path / "prev")]
+        rc = bl.main(args)
+    finally:
+        bl.crosscheck = orig
+    return rc, calls
+
+
+@pytest.mark.parametrize("prev", ["none", None, {"status": "not_run", "reason": "429"}])
+def test_auto_requires_a_crosscheck_until_one_has_passed(tmp_path, prev):
+    # Open-Meteo unreachable on a first build: nothing is published, so a dry point cannot carry a wrong
+    # accumulation convention into the release unchecked.
+    rc, calls = _build_auto(tmp_path, prev, "not_run")
+    assert rc == 2 and len(calls) == 1 and not (tmp_path / "out/manifest.json").exists()
+
+
+def test_auto_keeps_a_passed_record_and_does_not_ask_again(tmp_path):
+    passed = {"status": "passed", "year": 2020, "lat": 42.0, "lon": 74.0, "days": 366}
+    rc, calls = _build_auto(tmp_path, passed, "failed")  # would fail if it were asked
+    man = json.loads((tmp_path / "out/manifest.json").read_text())
+    assert rc == 0 and calls == [] and man["crossCheck"] == passed
+    assert set(man["tiles"]) == {"n42e074", "n43e074"}
+
+
+def test_auto_first_build_publishes_after_a_pass(tmp_path):
+    rc, calls = _build_auto(tmp_path, "none", "passed")
+    man = json.loads((tmp_path / "out/manifest.json").read_text())
+    assert rc == 0 and len(calls) == 1 and man["crossCheck"]["status"] == "passed"
+

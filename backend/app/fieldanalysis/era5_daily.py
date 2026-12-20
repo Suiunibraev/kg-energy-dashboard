@@ -78,7 +78,7 @@ RANGES = {
 RS_MAX_FRACTION_OF_RSO = 1.1          # any day: Rs <= 1.1 Rso (FAO-56 eq. 37 at the grid height)
 RS_RA_MEAN_RANGE = (0.3, 0.85)        # mean Rs/Ra over the complete days (FAO-56: Rs/Ra 0.25..0.75 plus slack)
 RS_RA_MIN_DAYS = 30
-ANNUAL_P_RANGE_MM = (30.0, 3000.0)    # Kashgar ~65 mm, wettest Tien Shan slopes < 1500 mm
+ANNUAL_P_RANGE_MM = (30.0, 3000.0)    # Taklamakan edge cell ~50 mm (ERA5), wet Tien Shan slopes < 1500 mm
 ANNUAL_P_MIN_DAYS = 365
 SOURCE = {
     "name": "ERA5 hourly time-series on single levels (Copernicus Climate Data Store), daily values by DALA",

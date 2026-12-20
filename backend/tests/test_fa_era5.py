@@ -628,3 +628,30 @@ def test_open_meteo_archive_baseline_states_its_licence():
                                                      "et0_fao_evapotranspiration": []}}
     b = service._baseline(42.75, 74.5, dt.date(2026, 7, 1), empty)
     assert b["licence"] == "CC BY 4.0" and b["licenceUrl"] == "https://creativecommons.org/licenses/by/4.0/"
+
+
+# ---------------------------------------------------------------- pre-check of d8f0eb6, F3
+
+def _om_days(et0_missing_day=None):
+    from app.fieldanalysis import weather as wx
+    days = [wx.WeatherDay(date=(dt.date(2026, 11, 1) + dt.timedelta(days=k)).isoformat(), kind="model_past",
+                          tmax=5.0, tmin=-2.0, rh_max=90.0, rh_min=50.0, tdew=-4.0, pressure_kpa=90.0, wind10=2.0,
+                          rs_mj=6.0, rain_liquid_mm=0.0, snow_we_mm=0.0, snow_cm=0.0, precip_mm=0.0,
+                          et0_provider_mm=0.5, et0_mm=0.5) for k in range(40)]  # SYNTHETIC, Open-Meteo-shaped
+    if et0_missing_day is not None:
+        days[et0_missing_day].et0_provider_mm = None
+        days[et0_missing_day].et0_mm = None
+    return days
+
+
+@pytest.mark.parametrize("years,missing,reason", [
+    (5, None, "insufficient_baseline_years"),
+    (35, 30, "current_window_incomplete"),
+])
+def test_open_meteo_path_says_why_the_water_balance_is_withheld(monkeypatch, years, missing, reason):
+    monkeypatch.setattr(service, "_baseline", lambda lat, lon, ref, fetch: {
+        "years": "1991-2025", "n": years, "p30": [1.0] * years, "cwb30": [0.0] * years, "source": "SYNTHETIC"})
+    out = service._summarize(_om_days(missing), {"gridElevationM": 800.0}, 42.8, 74.6, "2026-12-11", None, None,
+                             cwb_et0="provider", head={}, extra_flags=[], src={})
+    b = out["baseline"]
+    assert b["cwb30Percentile"] is None and b["cwb30PercentileReason"] == reason

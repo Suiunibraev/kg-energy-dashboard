@@ -246,6 +246,14 @@ def load_previous(prev: Path | None) -> tuple[dict[str, str], bool]:
     return out, False
 
 
+def previous_crosscheck(prev: Path | None) -> dict | None:
+    """The cross-check recorded in the previous manifest, if it passed (pre-check of d8f0eb6, F1/F4)."""
+    if prev is None or not (prev / "manifest.json").exists():
+        return None
+    c = json.loads((prev / "manifest.json").read_text()).get("crossCheck")
+    return c if isinstance(c, dict) and c.get("status") == "passed" else None
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", type=Path, required=True)
@@ -255,9 +263,10 @@ def main(argv=None) -> int:
     ap.add_argument("--max-minutes", type=float, default=300.0)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--from-csv", type=Path)
-    ap.add_argument("--crosscheck", choices=("off", "optional", "required"), default="off",
+    ap.add_argument("--crosscheck", choices=("off", "optional", "required", "auto"), default="off",
                     help="compare the first built tile with Open-Meteo's ERA5; a mismatch always stops the run, "
-                         "'required' also stops it when the comparison cannot run")
+                         "'required' also stops it when the comparison cannot run; 'auto' is 'required' until a "
+                         "published manifest records a passed cross-check, then keeps that record")
     a = ap.parse_args(argv)
     if a.max_minutes <= 0 or not 1 <= a.workers <= 8:
         ap.error("--max-minutes must be > 0 and --workers 1..8")
@@ -284,7 +293,14 @@ def main(argv=None) -> int:
     t0 = time.monotonic()
     manifest_tiles = dict(published)
     built, failed = 0, []
-    cross = None
+    cross, mode = None, a.crosscheck
+    if mode == "auto":
+        # The conventions are the same for every tile and run: once a cross-check has passed, its record is kept
+        # and later runs need none. Until then no tile is published unchecked (a dry point can hide a wrong
+        # accumulation convention from the plausibility limits; pre-check of d8f0eb6, F1).
+        cross = previous_crosscheck(a.previous)
+        mode = "off" if cross else "required"
+        print("cross-check: " + ("passed in an earlier run, record kept" if cross else "required (none has passed yet)"))
     for lat0, lon0 in todo:
         if (time.monotonic() - t0) / 60 > a.max_minutes:
             print(f"time budget reached; {len(todo) - built - len(failed)} tiles left for the next run")
@@ -299,10 +315,10 @@ def main(argv=None) -> int:
             failed.append(name)
             print(f"::warning::{name} not built: {type(exc).__name__}: {str(exc)[:200]}")
             continue
-        if a.crosscheck != "off" and cross is None:
+        if mode != "off" and cross is None:
             cross = crosscheck(tile["points"][0], years)
             print(f"cross-check with Open-Meteo's ERA5: {json.dumps(cross)}")
-            if cross["status"] == "failed" or (cross["status"] == "not_run" and a.crosscheck == "required"):
+            if cross["status"] == "failed" or (cross["status"] == "not_run" and mode == "required"):
                 # A convention error affects every tile: publish nothing from this run.
                 print(f"::error::cross-check {cross['status']}: {cross.get('reason')}; nothing from this run is published")
                 return 2
