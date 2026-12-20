@@ -74,6 +74,11 @@ and labelled as such.
 - **Fixed (product, added after the fresh-thread review at the owner's choice):** the story page's scroll
   animations (GSAP ScrollTrigger) kept a frame loop running after the visitor left, also on My Land (128 frame
   requests per 2 s); they now run only while the story is open (KNOWN_ISSUES T-07).
+- **Fixed (after the fresh-thread review of `b89dee2`):** returning to the story no longer adds another set of
+  ScrollTrigger listeners each time; the chapter texts follow the scroll without ScrollTrigger
+  (`features/explore/chapterProgress.ts`). The stage suite also loads the story cold and checks that nothing piles up
+  over repeated visits. Two small grey labels on the home page and Overview were raised to readable contrast
+  (KNOWN_ISSUES P6-07).
 - Decision D-STAGE-01 supersedes D-P1-13. Details: REVIEW_HANDOFF Entry S1.
 
 ---

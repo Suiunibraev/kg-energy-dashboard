@@ -2,9 +2,8 @@
 
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowDown, ArrowRight } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StageSlot } from "@/components/stage/StageSlot";
 import { KindBadge, Label, Num } from "@/components/ui";
 import { useBalance, useFlow, useGeography, useOverview, useReservoirs, useRisk, useSeasons } from "@/features/data";
@@ -13,26 +12,60 @@ import { fmt, MONTH_NAMES, monthLabel, scoreTone, signed } from "@/lib/format";
 import { loadGeo, type GeoMeta } from "@/lib/geo";
 import { stage, useApp } from "@/lib/store";
 import { EChart } from "@/visualizations/EChart";
+import { chapterProgress } from "./chapterProgress";
 import { balanceOption, climatologyOption, flowOption, reservoirOption, seasonsOption } from "@/visualizations/options";
 
-gsap.registerPlugin(ScrollTrigger);
-
 /**
- * Once enabled, ScrollTrigger keeps a requestAnimationFrame loop running (and with it GSAP's ticker) for the rest
- * of the session, also on pages that never scroll-animate, such as My Land (KNOWN_ISSUES T-07). So it is enabled
- * only while the story is open. A layout effect declared before useGSAP: it enables before the story's triggers
- * are created and disables when the story closes.
+ * Scroll-tied reveal of the chapter texts. Each text has a paused timeline (fade in over the first 22 %, hold, fade
+ * out over the last 22 %) whose progress follows the chapter's position: 0 when the chapter's top reaches 85 % of
+ * the viewport height, 1 when its bottom reaches 15 %, eased towards that value over 0.6 s. This is what GSAP
+ * ScrollTrigger did here with `start: "top 85%", end: "bottom 15%", scrub: 0.6`. ScrollTrigger was dropped
+ * because, once enabled, it keeps a frame loop and a 250 ms timer running on every later page (KNOWN_ISSUES
+ * T-07), and disabling and re-enabling it per visit left global listeners behind each time (fresh-thread review
+ * of b89dee2, L1). Here work is scheduled only on scroll or resize, and every listener and tween is removed when
+ * the story closes. The progress formula is in chapterProgress.ts, with hand-worked tests.
  */
-let scrollTriggerOff = false;
-function useScrollTriggerWhileOpen() {
-  useLayoutEffect(() => {
-    if (scrollTriggerOff) {
-      ScrollTrigger.enable();
-      scrollTriggerOff = false;
-    }
+function useChapterReveals(root: React.RefObject<HTMLDivElement | null>, reduced: boolean) {
+  const timelines = useRef<{ el: HTMLElement; sec: HTMLElement; tl: gsap.core.Timeline }[]>([]);
+  useGSAP(
+    () => {
+      timelines.current = [];
+      if (reduced) return;
+      gsap.utils.toArray<HTMLElement>("[data-chapter] [data-reveal]").forEach((el) => {
+        const sec = el.closest("[data-chapter]") as HTMLElement;
+        const tl = gsap
+          .timeline({ paused: true })
+          .fromTo(el, { autoAlpha: 0, y: 48 }, { autoAlpha: 1, y: 0, ease: "power2.out", duration: 0.22 })
+          .to(el, { autoAlpha: 1, duration: 0.56 })
+          .to(el, { autoAlpha: 0, y: -36, ease: "power2.in", duration: 0.22 });
+        timelines.current.push({ el, sec, tl });
+      });
+      const vh = window.innerHeight;
+      for (const { sec, tl } of timelines.current) {
+        const r = sec.getBoundingClientRect();
+        tl.progress(chapterProgress(r.top, r.bottom, vh));
+      }
+    },
+    { scope: root, dependencies: [reduced] },
+  );
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const vh = window.innerHeight;
+      for (const { sec, tl } of timelines.current) {
+        const r = sec.getBoundingClientRect();
+        gsap.to(tl, { progress: chapterProgress(r.top, r.bottom, vh), duration: 0.6, ease: "power3", overwrite: true });
+      }
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
     return () => {
-      ScrollTrigger.disable();
-      scrollTriggerOff = true;
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(raf);
+      for (const { tl } of timelines.current) gsap.killTweensOf(tl);
     };
   }, []);
 }
@@ -133,19 +166,11 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
   const geo = useGeography();
   const meta = useGeoMeta();
   useStoryProgress(root);
-  useScrollTriggerWhileOpen();
+  useChapterReveals(root, reduced);
 
   useGSAP(
     () => {
       if (reduced) return;
-      gsap.utils.toArray<HTMLElement>("[data-chapter] [data-reveal]").forEach((el) => {
-        const sec = el.closest("[data-chapter]") as HTMLElement;
-        gsap
-          .timeline({ scrollTrigger: { trigger: sec, start: "top 85%", end: "bottom 15%", scrub: 0.6 } })
-          .fromTo(el, { autoAlpha: 0, y: 48 }, { autoAlpha: 1, y: 0, ease: "power2.out", duration: 0.22 })
-          .to(el, { autoAlpha: 1, duration: 0.56 })
-          .to(el, { autoAlpha: 0, y: -36, ease: "power2.in", duration: 0.22 });
-      });
       gsap.fromTo("[data-hero] > *", { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, stagger: 0.08, duration: 1, ease: "expo.out", delay: 0.2 });
     },
     { scope: root, dependencies: [reduced] },
@@ -210,7 +235,7 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
                 : heroKeys.map((k) => <div key={k} className="skeleton h-[74px]" />)}
           </div>
           <div className="mt-4 flex items-center justify-between">
-            <span className="t-num text-[10.5px] text-faint">41.20°N 74.77°E · Copernicus DEM GLO-90 · vertical ×3.2</span>
+            <span className="t-num text-[10.5px] text-muted">41.20°N 74.77°E · Copernicus DEM GLO-90 · vertical ×3.2</span>
             <span className="t-label hidden !text-[9.5px] md:block">Scroll to follow the water</span>
           </div>
         </div>

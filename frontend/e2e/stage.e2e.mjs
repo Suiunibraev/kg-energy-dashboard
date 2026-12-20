@@ -79,7 +79,6 @@ async function newContext(browser, opts) {
   await ctx.route("https://tiles.openfreemap.org/**", (r) =>
     r.request().url().includes("/styles/") ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(STYLE), headers: { "access-control-allow-origin": "*" } }) : r.fulfill({ status: 404, body: "" }));
   await ctx.route("https://nominatim.openstreetmap.org/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
-  // Count every animation-frame request the page makes, whoever makes it.
   // Count every animation-frame request the page makes, whoever makes it, and remember the caller so a failure
   // names the script that keeps asking.
   await ctx.addInitScript(() => {
@@ -91,6 +90,14 @@ async function newContext(browser, opts) {
       const at = (new Error().stack || "").split("\n")[2]?.trim().replace(/^at /, "").slice(0, 160) || "?";
       window.__callers[at] = (window.__callers[at] || 0) + 1;
       return raf(cb);
+    };
+    // Media-query listeners registered by scripts: ScrollTrigger's enable() once added a new
+    // "(orientation: portrait)" query on every visit to the story and never removed it (fresh-thread review L1).
+    window.__orientationQueries = 0;
+    const mm = window.matchMedia.bind(window);
+    window.matchMedia = (q) => {
+      if (/orientation/.test(q)) window.__orientationQueries += 1;
+      return mm(q);
     };
   });
   if (initScript) await ctx.addInitScript(initScript);
@@ -156,9 +163,9 @@ const stageState = (page) =>
 
 /**
  * Scroll the story's first chapter into view and check its text is shown and stays shown. The text's animation is
- * tied to the scroll position (ScrollTrigger scrub). If ScrollTrigger were off, the same timeline would play once on
- * its own in 1 s and end hidden, so the opacity is read 2.5 s after scrolling, when only a scroll-tied animation
- * still shows the text.
+ * tied to the scroll position (a paused timeline whose progress follows the chapter, features/explore/Story.tsx).
+ * A timeline that played on its own instead would end hidden after 1 s, and one that never followed the scroll stays
+ * hidden, so the opacity is read 2.5 s after scrolling, when only a scroll-tied animation still shows the text.
  */
 async function revealWorks(page) {
   await page.locator("[data-chapter] [data-reveal]").first().waitFor({ state: "attached" });
@@ -288,6 +295,14 @@ try {
     const ctx = await newContext(browser, DESKTOP);
     const { page, seen } = await newPage(ctx);
     const nav = page.getByRole("navigation", { name: "Main", exact: true });
+    // A cold load of the story first, in its own page: the scroll animation must work on a true first mount.
+    {
+      const cold = await newPage(ctx);
+      await cold.page.goto(BASE + "/", { waitUntil: "load" });
+      t.ok(await revealWorks(cold.page), "/ (cold load): a chapter's text fades in when scrolled to");
+      t.ok(!cold.seen.errors.length, `/ (cold load): ${cold.seen.errors.length} page error(s)`);
+      await cold.page.close();
+    }
     // Start elsewhere so the story's scene is the second one created in this session.
     await page.goto(BASE + "/?view=overview", { waitUntil: "load" });
     await expectStage(t, page, "/?view=overview");
@@ -297,21 +312,37 @@ try {
     await nav.getByRole("link", { name: "Explore" }).click();
     await page.waitForURL((u) => u.pathname === "/");
     await expectStage(t, page, "/ (story)");
-    t.ok(await revealWorks(page), "/ (first visit): a chapter's text fades in when scrolled to");
+    // Not the story's first mount: /?view=overview mounts the story briefly before switching views.
+    t.ok(await revealWorks(page), "/ (after Overview): a chapter's text fades in when scrolled to");
     await page.evaluate(() => window.scrollTo(0, 0));
     await nav.getByRole("link", { name: "My Land" }).click();
     await page.waitForURL("**/my-land");
     await page.locator(".maplibregl-canvas").waitFor();
     await sleep(SETTLE_MS);
-    // Frames are counted too: the story's scroll animations (GSAP ScrollTrigger) once kept their own loop running
-    // after the story closed (KNOWN_ISSUES T-07).
+    // Frames are counted too: the story's scroll animations (then GSAP ScrollTrigger) once kept their own loop
+    // running after the story closed (KNOWN_ISSUES T-07).
     await expectNoStage(t, page, seen, "/my-land (after /)", { fresh: false });
     t.ok((await page.locator(".maplibregl-canvas").count()) === 1, "the field map canvas is there");
 
-    // Back to the story: its scroll animations must work again (ScrollTrigger is re-enabled when it opens).
+    // Back to the story: its scroll animations must work again.
     await nav.getByRole("link", { name: "Explore" }).click();
     await page.waitForURL((u) => u.pathname === "/");
     t.ok(await revealWorks(page), "/ (again): a chapter's text fades in when scrolled to");
+    // Two more round trips: nothing the story registers may pile up per visit.
+    const queriesBefore = await page.evaluate(() => window.__orientationQueries);
+    for (let i = 0; i < 2; i += 1) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await nav.getByRole("link", { name: "My Land" }).click();
+      await page.waitForURL("**/my-land");
+      await sleep(500);
+      await nav.getByRole("link", { name: "Explore" }).click();
+      await page.waitForURL((u) => u.pathname === "/");
+      await sleep(500);
+    }
+    const queriesAfter = await page.evaluate(() => window.__orientationQueries);
+    t.ok(queriesAfter === queriesBefore,
+      `/ (two more returns): orientation media queries registered ${queriesBefore} before, ${queriesAfter} after (must not grow per visit)`);
+    t.ok(await revealWorks(page), "/ (after two more returns): a chapter's text fades in when scrolled to");
     await ctx.close();
   });
 

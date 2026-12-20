@@ -436,6 +436,34 @@ visits, so it is not vacuous. Local runs on the fixed build: stage 8/8 in Chromi
 skipped), lint, type check; field-analysis 7/7, i18n 12/12, a11y 0 serious or critical, stress PASS, my-land 22/22.
 Reviewer question: disabling ScrollTrigger is global; `Story.tsx` is its only importer today.
 
+### Fresh-thread review of `b89dee2` and the fixes for its two Low findings
+
+The fresh-thread review of `b89dee2` (GitHub review 6431333894) passed all six acceptance checks and reported two
+Low findings. Each was reproduced, given a check that fails on `b89dee2`, and fixed.
+
+| Finding | Reproduction and test | Fix | Result |
+| --- | --- | --- | --- |
+| L1: each `ScrollTrigger.enable()` re-adds global listeners (an "(orientation: portrait)" media query, three gsap event handlers), so returning to the story piles them up | Check 4 wraps `window.matchMedia` and counts orientation queries over two more story → My Land → story round trips: **3 before, 5 after on `b89dee2` (FAIL)** | ScrollTrigger removed from `features/explore/Story.tsx`. Each chapter text is a paused timeline (same tweens as before); on scroll or resize, one rAF reads the chapter's rectangle and eases the timeline's progress to `chapterProgress(top, bottom, vh)` over 0.6 s (`power3`). Listeners, the pending rAF and the tweens are removed when the story closes | Count unchanged across visits; reveal works on cold load, after Overview, on return and after two more returns |
+| L2: "first visit" in check 4 follows `/?view=overview`, which mounts the story briefly, so it is not a first mount | Read from the test; no failing run needed | Check 4 first loads `/` cold in its own page and checks the reveal there; the later assertion is renamed "after Overview" | Passes in Chromium and WebKit |
+
+`chapterProgress` (`features/explore/chapterProgress.ts`) reproduces ScrollTrigger's `start: "top 85%", end:
+"bottom 15%"`: progress = clamp((0.85 vh − top) / (bottom − top + 0.7 vh), 0, 1), with top and bottom relative to
+the viewport. Its unit test uses values worked by hand from that definition (start and end boundaries, two interior
+points, a zero span and NaN), not values produced by the function.
+
+**Found on the way (accessibility).** The a11y suite then failed "home" in three of nine locale and screen states:
+two `text-faint` labels in the story's opening at 4.19 : 1. The labels are not new. Under the suite's fixed clock
+(`page.clock.setFixedTime`), the opening stayed at opacity 0 while ScrollTrigger was registered (probed: all eight
+opening elements `0/hidden` at 0, 2 and 5 s on the `b89dee2` story; `1/visible` without ScrollTrigger), so axe never
+scanned it. Both labels now use `text-muted` (KNOWN_ISSUES P6-07 update). The cause of the freeze under the fixed
+clock was not investigated further, because ScrollTrigger is gone.
+
+Local runs on the final tree (uncommitted at run time, committed unchanged as the head of this push): stage 8/8 in
+Chromium and Playwright WebKit; unit 292 passed (3 skipped), lint, type check; field-analysis 7/7; i18n 12/12;
+a11y 27 states, 0 serious or critical (twice); stress PASS; my-land 22/22; backend 434 passed, 1 skipped; shared
+analytics 29 passed. Not checked: a real phone; scroll feel compared side by side with the old ScrollTrigger version
+(same formula and smoothing, but GSAP's `scrub` smoothing is not byte-identical to a `gsap.to` on progress).
+
 ### Not done, and limits
 
 - No battery, CPU or GPU measurement on a real phone; the numbers are frame requests in a desktop engine.

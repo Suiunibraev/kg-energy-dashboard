@@ -261,8 +261,9 @@ three.js, request neither `/api/v1/geography` nor the scene's textures, and stop
 2-second window out of five with at most 12; a perpetual loop never gets there, a short burst does);
 3 `/electricity` → My Land → `/electricity` → My Land and back within 200 ms → Methodology removes the scene, brings
 it back drawing (at least 2 WebGL clears in 5 s), keeps one canvas on a quick return, and removes it again;
-4 Overview → My Land → story → My Land → story does the same for the story page, counts frames on My Land
-(KNOWN_ISSUES T-07), and checks a chapter's scroll animation on both story visits;
+4 a cold load of the story, then Overview → My Land → story → My Land → story and two more round trips, does the
+same for the story page, counts frames on My Land (KNOWN_ISSUES T-07), checks a chapter's scroll animation on every
+story visit, and checks that the orientation media queries registered by scripts do not grow per visit;
 5 Electricity → Water: the map flies (a frame more than 100 px from its slot), and with reduced motion it jumps;
 6 the 2D setting; 7 no WebGL; 8 no request leaves the machine. Page errors and console errors or warnings (minus
 404s from stubs, three.js notices and software-WebGL driver notes) fail checks 1–5. It counts frames, canvases

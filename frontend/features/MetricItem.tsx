@@ -35,7 +35,7 @@ export function MetricItem({ m, size = "md", showKind = false, className = "" }:
         <span className="text-[13px] text-muted">{m.unit === "/100" ? "/100" : m.unit}</span>
       </div>
       <div className="mt-1.5 flex items-center gap-2">
-        <span className="t-num text-[11px] text-faint">{m.period}</span>
+        <span className="t-num text-[11px] text-muted">{m.period}</span>
         {showKind && <KindBadge kind={m.kind} />}
       </div>
     </div>
