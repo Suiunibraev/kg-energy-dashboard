@@ -8,6 +8,17 @@ from urllib.parse import urlparse
 import requests
 
 USER_AGENT = "DALA-field-analysis/0.1 (+https://github.com/Suiunibraev/kg-energy-dashboard)"
+# A 429 whose Retry-After is longer than this is a quota (Open-Meteo's daily limit answers with hours),
+# not a burst limit, so retrying it only spends more calls and adds latency (KNOWN_ISSUES PROD-02).
+MAX_RETRY_AFTER_S = 10.0
+
+
+def _retry_after_s(r) -> float | None:
+    """Seconds from a numeric Retry-After header; None when absent or not a number."""
+    try:
+        return float(r.headers.get("Retry-After"))
+    except (TypeError, ValueError):
+        return None
 
 
 class ProviderError(RuntimeError):
@@ -38,6 +49,8 @@ def get_json(
         try:
             r = s.request(method, url, params=params, json=json_body, timeout=(5.0, timeout),
                           headers={"User-Agent": USER_AGENT, "Accept": "application/json"}, stream=True)
+            if r.status_code == 429 and (_retry_after_s(r) or 0.0) > MAX_RETRY_AFTER_S:
+                raise ProviderError(provider, "rate_limited", "rate limited")
             if r.status_code in (429, 500, 502, 503, 504) and attempt < retries:
                 time.sleep(delay)
                 delay *= 2
