@@ -17,6 +17,9 @@ and labelled as such.
 - **Corrected (docs):** MATHEMATICS §11 (81.8 km per degree at 42.8° N), §15.1 (denominator rule), §15.8 (identity
   with the root-growth term), a scheduler comment. New §19: method, results, rounded FAO constants, slips
   in the FAO examples, and six proposals where the models are simpler than the science (M1-P1 to M1-P6).
+- **Fixed after the fresh-thread review of `c031a72`:** the scheduler's exhaustive check now refuses a zero
+  flow like the optimiser does (L1), and pump hours 0 again means "pump unavailable", capacity 0 (L2); both go
+  through `waterbalance.validate_supply`.
 - Details: REVIEW_HANDOFF Entry M1.
 
 ---

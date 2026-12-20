@@ -8,7 +8,7 @@ record of one piece of work and keeps the branch names and counts of its day.
 
 `python scripts/fieldanalysis/independent/verify.py --out docs/reports/math-verification-2026-12-20` → 278 checks,
 0 failed (3 000 random balance sequences, 86 400-step Ra integration). `cd backend && python -m pytest -q
-tests/test_fa_math_verification.py` → 14 passed (12 fail with `b40ddbb`'s `fao56.py` and `waterbalance.py`). Full results of the
+tests/test_fa_math_verification.py` → 16 passed (14 fail with `b40ddbb`'s `fao56.py` and `waterbalance.py`). Full results of the
 suites on the PR head are in REVIEW_HANDOFF Entry M1.
 
 ## PR #16 review round 2 (2026-12-19)

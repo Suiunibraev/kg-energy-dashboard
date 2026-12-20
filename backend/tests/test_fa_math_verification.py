@@ -6,7 +6,7 @@
 2. Regression for finding M1-03: net longwave radiation (FAO-56 eq. 39) on heavily overcast days.
    With Rs/Rso below 0.26 the cloudiness factor 1.35 Rs/Rso - 0.35 turns negative, so Rnl < 0 and the
    surface would *gain* net longwave energy from clouds alone. ASCE-EWRI (2005), the standardized form
-   of the same equation, limits 0.3 <= Rs/Rso <= 1.0 (fcd >= 0.05). All inputs are synthetic.
+   of the same equation, limits 0.3 <= Rs/Rso <= 1.0 (so fcd >= 1.35 x 0.3 - 0.35 = 0.055; ASCE also states a separate floor fcd >= 0.05, which the ratio floor already exceeds). All inputs are synthetic.
 """
 import math
 import subprocess
@@ -74,3 +74,46 @@ def test_unknown_supply_still_means_no_check():
 
     assert daily_net_capacity_mm(1.0, None, 10.0) is None and daily_net_capacity_mm(1.0, 0.8, None) is None
     assert daily_net_capacity_mm(2.0, 0.8, 10.0) == pytest.approx(34.56, rel=1e-12)
+
+
+def _three_dry_days():
+    """Separate-context review of PR #27 (L1, L2): 3 days, ET0 8, Kc 1.2, 1 m soil 0.30/0.15, Zr 0.6 m, d0 40 mm.
+    Fictional inputs."""
+    from app.fieldanalysis.waterbalance import BalanceParams, DayInput, SoilLayer
+
+    days = [DayInput(date=f"2026-07-0{i}", et0=8.0, rain=0.0, kc=1.2, zr_m=0.6, p=0.5) for i in (1, 2, 3)]
+    return days, BalanceParams(layers=[SoilLayer(0.0, 1.0, 0.30, 0.15)])
+
+
+def _both(**cfg_kwargs):
+    from app.fieldanalysis.scheduler import SchedulerConfig, enumerate_all, optimise
+
+    days, params = _three_dry_days()
+    cfg = SchedulerConfig(step_mm=10.0, efficiency=0.8, area_ha=1.0, **cfg_kwargs)
+    out = {}
+    for name, fn in (("optimise", lambda: optimise(days, params, 40.0, 0.6, cfg)), ("enumerate_all", lambda: enumerate_all(days, params, 40.0, 0.6, cfg))):
+        try:
+            out[name] = fn()
+        except f.InputError as exc:
+            out[name] = ("InputError", exc.code)
+    return out
+
+
+def test_zero_flow_is_rejected_by_the_exhaustive_oracle_too():
+    """L1: enumerate_all treated flow 0 as "no pump check" and returned a schedule; optimise raised."""
+    out = _both(flow_l_s=0.0)
+    assert out["optimise"] == ("InputError", "flow")
+    assert out["enumerate_all"] == ("InputError", "flow")
+
+
+def test_zero_pump_hours_means_no_irrigation_in_both_solvers():
+    """L2: max_pump_hours_per_day = 0 is a valid input (pump unavailable): capacity 0, no additional water.
+    Before the fix optimise raised while enumerate_all returned None (infeasible)."""
+    from app.fieldanalysis.waterbalance import daily_net_capacity_mm
+
+    assert daily_net_capacity_mm(1.0, 0.8, 10.0, hours=0.0) == 0.0
+    with pytest.raises(f.InputError):
+        daily_net_capacity_mm(1.0, 0.8, 10.0, hours=-1.0)
+    out = _both(flow_l_s=10.0, max_pump_hours_per_day=0.0)
+    assert out["enumerate_all"] is None
+    assert out["optimise"]["status"] != "optimal_on_grid"

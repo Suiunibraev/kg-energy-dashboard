@@ -20,7 +20,7 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 
 ```bash
 python scripts/fieldanalysis/independent/verify.py --out /tmp/mv     # 278 checks, 0 failed; table in /tmp/mv/results.md
-cd backend && python -m pytest -q tests/test_fa_math_verification.py  # 14 passed
+cd backend && python -m pytest -q tests/test_fa_math_verification.py  # 16 passed (14 fail on b40ddbb)
 # with b40ddbb's fao56.py and waterbalance.py: 12 failed (M1-03, M1-06, and the reference agreement test); verify.py --quick: 12 of 278 fail
 ```
 
@@ -42,7 +42,7 @@ implemented (DECISIONS D-MATH-02).
 | Suite | Result |
 | --- | --- |
 | `verify.py` full | 278 checks, 0 failed (after the review fixes; 255 on `5522628`) |
-| backend `pytest` | 423 passed, 1 skipped (account store needs PostgreSQL); 416 on `5522628` |
+| backend `pytest` | 425 passed, 1 skipped (account store needs PostgreSQL); 423 on `c031a72`, 416 on `5522628` |
 | root `pytest tests` | 29 passed |
 | `run_audit.py`, `boundary_matrix.py`, `reviewer_cases.py`, `irrigation_check.py` | no failures; 343 boundary cases, 0 invariant failures; irrigation 100/125 m³, 12.5 h; 1 L/s infeasible (34.72 h) |
 | frontend vitest | 288 passed, 3 skipped |
@@ -80,6 +80,19 @@ found no High defect. Outcome of each finding:
 
 Not checked by the reviewer: the ASCE-EWRI text itself (its hosts were blocked for it; this thread read eq. 18 from
 the 2005 report PDF), the browser suites, full-mode `verify.py`. All were run by this thread (tables above).
+
+### Fresh-thread review of `c031a72` (2026-12-20)
+
+A separate fresh Claude thread reviewed PR #27 at `c031a72` (GitHub review 6430785420). It passed all six
+acceptance checks, re-derived 81.805 km, the FAO slips, Annex 7 and 21.8 mm with its own code, confirmed 12 failures
+on `b40ddbb` and byte-identical fixture ET₀. Outcome of each finding:
+
+| Id | Finding | Outcome |
+| --- | --- | --- |
+| L1 | `scheduler.enumerate_all` (the exhaustive check of the optimiser) still read flow 0 as "no pump limit": 30 mm where `optimise` raised | Reproduced (30.0). Test `test_zero_flow_is_rejected_by_the_exhaustive_oracle_too` failed first; fixed with `waterbalance.validate_supply`, called by both solvers. The hours arithmetic stays separate |
+| L2 | Pump hours 0 ("pump unavailable", valid before the PR) now raised in `optimise`; `enumerate_all` returned infeasible | Reproduced. Test `test_zero_pump_hours_means_no_irrigation_in_both_solvers` failed first; hours ≥ 0 accepted, 0 gives capacity 0, both solvers agree (infeasible on the test case) |
+| N1 | Test docstring said fcd ≥ 0.05, the docs 0.055 | Both now state that the ratio floor gives 0.055 and ASCE's separate fcd floor is 0.05 |
+| N2 | `rs_rso_below_0.3_limited` has no UI text | Left for a frontend PR with FA-22 (KNOWN_ISSUES FA-22 note) |
 
 ### Deployment
 
