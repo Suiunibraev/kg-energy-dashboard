@@ -60,6 +60,11 @@ thread has no project packages and WebKit cannot launch until that runs. Vercel 
 production backend until the owner restricts `BACKEND_URL` to Production (KNOWN_ISSUES ENV-01). See
 REVIEW_HANDOFF Entry E1.
 
+## Browser suites and hydration (2026-12-20, branch `claude/project-thread-93x9ja`, draft)
+
+A browser suite must not act on a server-rendered control before the page has hydrated. Choose files with
+`chooseFile` from `frontend/e2e/lib/choose-file.mjs` (KNOWN_ISSUES T-08, REVIEW_HANDOFF Entry T4).
+
 ## Branch conventions and remaining merges (2026-12-19)
 
 Read `CLAUDE.md` before opening more than one PR. Remaining order: #15, then #16 (merge commits). See

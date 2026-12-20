@@ -36,6 +36,14 @@ both clean, tree identical to the #16 head. Complete suite on it: backend 339, r
 vitest 288 (+3 skipped), tsc/eslint/build clean, my-land 22/22, field-analysis 6/6, i18n 12/12, a11y 0 serious,
 stress PASS. Details: REVIEW_HANDOFF Entry 15.
 
+## Browser suites wait for hydration (T-08, 2026-12-20)
+
+`frontend/e2e/lib/choose-file.mjs` is how a suite chooses a file: it waits for hydration first. On branch
+`claude/project-thread-93x9ja` (local container, Chromium, fixture backend): field-analysis 7/7; with
+`E2E_SLOW_JS_MS=1500` 7/7, and 0/7 with the old `setInputFiles` line (the CI failure of job 156264673630
+reproduced); Playwright WebKit 7/7; a11y, stress pass; i18n 12/12 in one run; my-land 22/22 (`QA_NO_SHIM=1`). Lint clean. Not rerun:
+backend, unit tests, type check (no file they cover changed). Details: REVIEW_HANDOFF Entry T4.
+
 ## Final integration audit, PRs #12–#16 (2026-12-19)
 
 Combined tree: backend 339, root 29, vitest 288 (+3 skipped), tsc/eslint/build clean, my-land 22/22,

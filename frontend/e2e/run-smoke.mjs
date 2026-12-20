@@ -19,6 +19,8 @@
  *   PYTHON=python3            interpreter for the fixture backend
  *   DEBUG=pw:api              Playwright's own call log with timestamps, passed to the suite (add ,pw:browser
  *                             for the browser's stderr). Use it to see which step is slow on a CI runner.
+ *   E2E_SLOW_JS_MS=1500       field-analysis suite only: delay the app's scripts, so hydration finishes late as on
+ *                             a slow runner (KNOWN_ISSUES T-08). A regression aid, never set in CI.
  *
  * Safety:
  *   - Refuses to run unless the build forwards /api/v1 to this runner's loopback backend, so a build made
@@ -88,7 +90,7 @@ function baseEnv(extra = {}) {
 /** Options that belong to the suites themselves. Nothing else from the caller's environment is passed on. */
 function suiteOptions() {
   const out = {};
-  for (const k of ["BROWSER", "QA_NO_SHIM", "ONLY", "STEPS", "SEED", "HEADFUL", "A11Y_VERBOSE", "DEBUG"]) {
+  for (const k of ["BROWSER", "QA_NO_SHIM", "ONLY", "STEPS", "SEED", "HEADFUL", "A11Y_VERBOSE", "DEBUG", "E2E_SLOW_JS_MS"]) {
     if (process.env[k]) out[k] = process.env[k];
   }
   return out;

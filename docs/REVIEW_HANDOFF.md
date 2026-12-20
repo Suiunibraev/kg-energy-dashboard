@@ -403,6 +403,51 @@ may read first? (2) Should a missing WebKit be MISSING, not WARNING? (3) Is 20 r
 
 **Deployment.** None. Owner steps are in `docs/TARGET_ENVIRONMENT.md` ("Manual steps for the owner").
 
+## Entry T4 — 2026-12-20, browser suites chose a file before hydration (KNOWN_ISSUES T-08)
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-93x9ja` (draft), cut from `main` `26ec3a9`. No dependency on the open pull requests #25 to #29; it touches no file they touch except the append-only documents, where its entries are placed apart from theirs |
+| Changed | `frontend/e2e/lib/choose-file.mjs` (new), the five suites that import a file (`field-analysis`, `a11y`, `stress`, `i18n`, `my-land`), `frontend/e2e/run-smoke.mjs` (passes `E2E_SLOW_JS_MS` through), documents |
+| Maths | none |
+| Product code | none. Tests only; nothing to deploy |
+
+**Request.** The owner asked for the open pull requests to be made merge-ready by one integrating thread. After
+the refresh, CI's Chromium browser job failed on PR #27's head `b517ade` (run 50642196394, job 156264673630):
+checks 1 to 4 timed out, 5 to 7 passed. Project rule: "flake" is not a cause; find it before any re-run.
+
+**What the evidence shows.**
+- `git diff origin/main b517ade -- frontend` is empty, and the same job passed on `6b6d30f` (#26), `f474c89`
+  (#25), `fa41ef6` (#28) and `dcb17d5` (#29), whose suites and (for #26 and #29) frontends are the same. The
+  refresh of #27 changed documents only. So the failure is not caused by #27.
+- The job log's first failure is `importFields`: `getByRole('dialog')` never became visible after
+  `setInputFiles`. Checks 2 to 4 reuse that page and fail after it; check 5 opens a new page.
+- `/my-land` is server-rendered, so the hidden file input is in the HTML before hydration. A throwaway script
+  against a local production build: without delay the input has React's props 290 ms after navigation and the
+  dialog opens; with the app's scripts delayed 1.5 s, the input has no React props at `DOMContentLoaded`, the
+  file is set, and no dialog opens within 15 s although the input is hydrated by then; waiting for the props
+  first, the dialog opens (1.8 s).
+
+**Fix.** `chooseFile(page, file)` waits for the input to be attached and for a `__reactProps…` key on it (React
+sets it when it attaches the element's handlers), then calls `setInputFiles`. The 11 call sites use it.
+
+**Reproduce.** `cd frontend && npm run build && E2E_SLOW_JS_MS=1500 npm run test:e2e:smoke`: 7/7. Replace
+`chooseFile(page, IMPORT)` in `field-analysis.e2e.mjs` with the old `setInputFiles` line and run it again: 0/7,
+checks 1 to 4 with the same messages as the CI job.
+
+**Results (container, Chromium unless stated, fixture backend, on this branch).** Field-analysis 7/7, and 7/7 with
+`E2E_SLOW_JS_MS=1500`; Playwright WebKit (not Safari) 7/7; a11y pass; stress pass; i18n 12/12 (one run; T-06 is
+intermittent and is not addressed here); my-land 22/22 (`QA_NO_SHIM=1`). Lint clean.
+Backend and unit suites not rerun: no file they cover changed.
+
+**Limits and questions for the reviewer.**
+1. `__reactProps` is a React internal. If a React upgrade renames it, `chooseFile` times out with a clear
+   message instead of passing wrongly. Is a visible "ready" marker in the page preferable?
+2. One CI occurrence was seen; the rate on GitHub's runners is unknown, and the fix is shown by the slowed
+   local run, not by a count of CI runs.
+3. Other first actions after `DOMContentLoaded` (clicks on server-rendered buttons) could lose the same race.
+   Playwright's click retries do not help if the click lands before the handler exists. Not audited here.
+
 ## Entry D1 — 2026-12-20, documentation audit: every document and instruction file checked against `main`
 
 Placed below Entry E1 on purpose, to keep clear of other open changes at the top of this file.
