@@ -13,8 +13,15 @@ describes the pull request when the section was written. As of 2026-12-20:
 
 One pull request is open: the recurring-mistakes list and self-review loop (REVIEW_HANDOFF Entry D2). The sections below that say "draft" for #18 and #19 were written before they merged.
 
+**Update later on 2026-12-20 (`main` `b40ddbb`; PR #24 open as a draft, refreshed on `main` after #22 and #23 merged).** The first
+field analysis on production, with a fictional field, found that **every satellite request fails**
+(KNOWN_ISSUES PROD-01: `rasterio` cannot load in the Render image) and that **weather is unavailable** while
+Open-Meteo's shared free quota is spent (PROD-02, owner decision). Soil and the water balance work. Draft PR #24
+fixes the image and adds a build-time check, a CI image job and `rasterReady` in the status response. After it
+merges, check `rasterReady: true` and run one analysis (`docs/DEPLOYMENT.md`). REVIEW_HANDOFF Entry F1.
+
 - Production (observed before #18–#20 merged; those three changed no product code): Vercel was on `main` `e49a6f6`; the API reported engine `dala-fa-0.2.0` and
-  `dala.waterbalance.v2`. No analysis was run on production (`docs/DEPLOYMENT.md`).
+  `dala.waterbalance.v2`. No analysis was run on production (`docs/DEPLOYMENT.md`). *(Superseded by the update above.)*
 - Nothing is field-validated. No pilot session has been held. Russian and Kyrgyz are unreviewed drafts.
 - Off by default and not configured anywhere: cloud sync, the experimental irrigation scheduler.
 - Start a session with `CLAUDE.md`, then `bash scripts/dala/bootstrap.sh`. Every document is listed in

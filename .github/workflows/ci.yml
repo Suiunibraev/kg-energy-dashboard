@@ -13,6 +13,24 @@ jobs:
       - run: pip install -r backend/requirements-dev.txt -r requirements-dev.txt
       - run: cd backend && python -m pytest -q
       - run: python -m pytest -q tests
+  # The image Render builds (backend/Dockerfile). The other jobs run on the runner's own Python and
+  # system libraries, so they cannot see a library missing from the image (KNOWN_ISSUES PROD-01).
+  backend-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f backend/Dockerfile -t dala-api:ci .
+      - run: docker run --rm dala-api:ci python -m app.fieldanalysis.selfcheck
+      - name: Start the image and check /health and the status flag
+        run: |
+          docker run -d --name api -p 8000:8000 dala-api:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1 && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8000/api/v1/fields/analysis/status | tee status.json
+          grep -q '"rasterReady":true' status.json
+      - if: always()
+        run: docker logs api 2>&1 | tail -50 || true
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
