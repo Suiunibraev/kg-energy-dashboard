@@ -79,6 +79,8 @@ and labelled as such.
   (`features/explore/chapterProgress.ts`). The stage suite also loads the story cold and checks that nothing piles up
   over repeated visits. Two small grey labels on the home page, Overview and Analytics were raised to readable contrast
   (KNOWN_ISSUES P6-07).
+- **Fixed (after the fresh-thread re-review of `257f6df`, High):** with reduced motion on, the story's chapter texts
+  stayed hidden; they are now shown without animation. Stage check 5 covers it on desktop and phone.
 - Decision D-STAGE-01 supersedes D-P1-13. Details: REVIEW_HANDOFF Entry S1.
 
 ---

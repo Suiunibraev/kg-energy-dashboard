@@ -418,7 +418,7 @@ try {
     return { page, seen, off: positions };
   };
 
-  await check(5, "The map still flies from one slot to the next, and jumps under reduced motion", async (t) => {
+  await check(5, "The map still flies from one slot to the next, and jumps under reduced motion; the story text stays shown", async (t) => {
     const ctx = await newContext(browser, DESKTOP);
     const { page, seen, off } = await flight(ctx);
     t.ok(off.off >= 1, `${off.off} frame(s) with the map more than 100 px from its slot while moving to /water, over ${off.span} ms (a flight has at least 1)`);
@@ -429,6 +429,33 @@ try {
     const r = await flight(rctx);
     t.ok(r.off.off === 0, `reduced motion: ${r.off.off} frame(s) with the map more than 100 px from its slot (a jump has none)`);
     await rctx.close();
+    // The story's chapter texts under reduced motion: all shown, at every chapter (fresh-thread re-review of
+    // 257f6df, H1: the motion preference is read after the story mounts, and the hidden start state of the
+    // scroll animation stayed behind, so no chapter text was visible). Desktop and phone layouts.
+    for (const [label, size] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      const c = await newContext(browser, { ...size, reducedMotion: "reduce" });
+      const { page: p } = await newPage(c);
+      await p.goto(BASE + "/", { waitUntil: "load" });
+      await p.locator("[data-chapter] [data-reveal]").first().waitFor({ state: "attached" });
+      await sleep(1500); // the preference is applied in an effect after mount
+      const n = await p.locator("[data-chapter]").count();
+      const hidden = [];
+      let shown = 0;
+      for (let i = 0; i < n; i += 1) {
+        await p.evaluate((k) => document.querySelectorAll("[data-chapter]")[k].scrollIntoView(), i);
+        await sleep(300);
+        const states = await p.evaluate((k) => Array.from(document.querySelectorAll("[data-chapter]")[k].querySelectorAll("[data-reveal]"))
+          .filter((el) => getComputedStyle(el).display !== "none")
+          .map((el) => `${Number(getComputedStyle(el).opacity).toFixed(2)}/${getComputedStyle(el).visibility}`), i);
+        for (const st of states) {
+          if (st === "1.00/visible") shown += 1;
+          else hidden.push(`chapter ${i}: ${st}`);
+        }
+      }
+      t.ok(shown > 0 && hidden.length === 0,
+        `reduced motion, story (${label}): ${shown} chapter text(s) fully shown, ${hidden.length} not${hidden.length ? ` (${hidden.slice(0, 4).join(", ")})` : ""}`);
+      await c.close();
+    }
   });
 
   await check(6, "The 2D setting draws the 2D map on slot pages and nothing on My Land", async (t) => {

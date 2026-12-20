@@ -482,6 +482,26 @@ stress PASS; my-land PASS (suite exit 0; the count line was not captured) (see t
 analytics 29 passed (on `b6cbcd8`'s tree). Not checked: a real phone; how the scroll feels next to the old version;
 a dev build under StrictMode.
 
+### Fresh-thread re-review of `257f6df`: H1 (High) and its fix
+
+The re-review (GitHub review 6431979140) passed acceptance checks 2 to 6 and failed check 1 for reduced motion. H1:
+with reduced motion on, no chapter text was shown (11 of 11 `0/hidden` on desktop, all 6 displayed on phone; `main`
+26ec3a9 showed all). Cause, as the review traced it: the preference is applied in `Providers`' effect after the
+story mounts, so the timelines are first built for full motion and set every text to its hidden start; `useGSAP` with
+`dependencies` and no `revertOnUpdate` does not revert on update, so when `reduced` became true the callback emptied
+the list and returned, leaving the texts hidden and no longer updated.
+
+| Step | Result |
+| --- | --- |
+| Regression check (stage check 5): load `/` with `reducedMotion: "reduce"`, scroll each chapter into view, require every displayed `[data-reveal]` at opacity 1 and visible, desktop 1280×800 and phone | On the `257f6df` build: **FAIL**, desktop 0 shown and 11 not, phone 0 shown and 6 not |
+| Fix (the review's suggestion): `revertOnUpdate: true`, and the context's cleanup kills the progress tweens (made outside the context) | Same check: desktop 11 shown, phone 6 shown; stage 8/8 in Chromium and Playwright WebKit |
+
+Other runs on the fixed tree (Chromium): unit 292 passed (3 skipped), lint, type check, field-analysis 7/7, i18n
+12/12, a11y 27 states with 0 serious or critical, stress PASS, my-land 22/22. Backend and shared analytics have no
+changes since their runs. The review's minor note on TESTING.md check 4 wording is corrected. Not tested on its own:
+switching Settings → Motion while the story is open (same code path); the hero `useGSAP` keeps its no-revert
+behaviour (its one-second intro completes either way).
+
 ### Not done, and limits
 
 - No battery, CPU or GPU measurement on a real phone; the numbers are frame requests in a desktop engine.

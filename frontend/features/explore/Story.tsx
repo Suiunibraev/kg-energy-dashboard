@@ -47,8 +47,12 @@ function useChapterReveals(root: React.RefObject<HTMLDivElement | null>, reduced
         const r = sec.getBoundingClientRect();
         tl.progress(chapterProgress(r.top, r.bottom, vh));
       }
+      // The progress tweens are made outside this context, so the revert below does not reach them.
+      return () => { for (const { tl } of timelines.current) gsap.killTweensOf(tl); };
     },
-    { scope: root, dependencies: [reduced] },
+    // revertOnUpdate: the motion preference is read after the story mounts. Without a revert, the timelines built
+    // for full motion kept their hidden start state when `reduced` became true, and no chapter text was shown.
+    { scope: root, dependencies: [reduced], revertOnUpdate: true },
   );
   useEffect(() => {
     let raf = 0;
