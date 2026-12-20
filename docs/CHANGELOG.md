@@ -4,7 +4,7 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
-## 2026-12-20 · Evaluation: what a forecast knew about irrigation comes from its own request (draft, P7-13)
+## 2026-12-20 · Evaluation: what a forecast knew about irrigation comes from its own request (draft PR #31, P7-13)
 
 - **Status:** IMPLEMENTED and TESTED (fictional data). No real data exists.
 - **Fixed:** readings after water that was not in the forecast's `irrigationLog` are skipped

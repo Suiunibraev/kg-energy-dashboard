@@ -11,7 +11,7 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 
 | | |
 | --- | --- |
-| Branch | `claude/irrigation-known-from-inputs-1797787000` (draft PR, base `claude/p7-11-irrigation-windows-1797756000`, i.e. #26's branch). Cut from #26's `d0a0484`; #26's head `6b6d30f` merged in on 2026-12-20 so the PR shows only this change. After #26 merges, retarget this PR to `main` by hand |
+| Branch | `claude/irrigation-known-from-inputs-1797787000` (draft PR #31, base `claude/p7-11-irrigation-windows-1797756000`, i.e. #26's branch). Cut from #26's `d0a0484`; #26's head `6b6d30f` merged in on 2026-12-20 so the PR shows only this change. After #26 merges, retarget this PR to `main` by hand |
 | Merge order | #26 first, then this, with merge commits. Linear chain: this branch contains #26 |
 | Changed | `backend/app/evaluation/dataset.py`, `backend/tests/test_evaluation.py`, synthetic benchmark JSON (one key), METHOD, MATHEMATICS, DECISIONS (D-P7-08, proposed), KNOWN_ISSUES, CHANGELOG, TESTING, HANDOFF, `CLAUDE.md` (known mistake 14) |
 | Merged / deployed | **No**. Offline evaluation code only |
