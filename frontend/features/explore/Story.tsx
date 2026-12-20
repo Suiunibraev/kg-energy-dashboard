@@ -18,8 +18,10 @@ import { balanceOption, climatologyOption, flowOption, reservoirOption, seasonsO
 /**
  * Scroll-tied reveal of the chapter texts. Each text has a paused timeline (fade in over the first 22 %, hold, fade
  * out over the last 22 %) whose progress follows the chapter's position: 0 when the chapter's top reaches 85 % of
- * the viewport height, 1 when its bottom reaches 15 %, eased towards that value over 0.6 s. This is what GSAP
- * ScrollTrigger did here with `start: "top 85%", end: "bottom 15%", scrub: 0.6`. ScrollTrigger was dropped
+ * the viewport height, 1 when its bottom reaches 15 %, eased towards that value over 0.6 s ("expo"). GSAP
+ * ScrollTrigger did this here with `start: "top 85%", end: "bottom 15%", scrub: 0.6`: same positions, duration and
+ * ease (gsap 3.15 ScrollTrigger.js creates its scrub tween with ease "expo"), but it retargets one tween with
+ * resetTo where this starts a new one per scroll frame, so the motion during a scroll can differ slightly. ScrollTrigger was dropped
  * because, once enabled, it keeps a frame loop and a 250 ms timer running on every later page (KNOWN_ISSUES
  * T-07), and disabling and re-enabling it per visit left global listeners behind each time (fresh-thread review
  * of b89dee2, L1). Here work is scheduled only on scroll or resize, and every listener and tween is removed when
@@ -55,12 +57,13 @@ function useChapterReveals(root: React.RefObject<HTMLDivElement | null>, reduced
       const vh = window.innerHeight;
       for (const { sec, tl } of timelines.current) {
         const r = sec.getBoundingClientRect();
-        gsap.to(tl, { progress: chapterProgress(r.top, r.bottom, vh), duration: 0.6, ease: "power3", overwrite: true });
+        gsap.to(tl, { progress: chapterProgress(r.top, r.bottom, vh), duration: 0.6, ease: "expo", overwrite: true });
       }
     };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
+    onScroll(); // a scroll between the timelines' creation and this effect would otherwise be missed
     return () => {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);

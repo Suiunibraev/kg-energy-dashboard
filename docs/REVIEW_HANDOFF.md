@@ -443,7 +443,7 @@ Low findings. Each was reproduced, given a check that fails on `b89dee2`, and fi
 
 | Finding | Reproduction and test | Fix | Result |
 | --- | --- | --- | --- |
-| L1: each `ScrollTrigger.enable()` re-adds global listeners (an "(orientation: portrait)" media query, three gsap event handlers), so returning to the story piles them up | Check 4 wraps `window.matchMedia` and counts orientation queries over two more story → My Land → story round trips: **3 before, 5 after on `b89dee2` (FAIL)** | ScrollTrigger removed from `features/explore/Story.tsx`. Each chapter text is a paused timeline (same tweens as before); on scroll or resize, one rAF reads the chapter's rectangle and eases the timeline's progress to `chapterProgress(top, bottom, vh)` over 0.6 s (`power3`). Listeners, the pending rAF and the tweens are removed when the story closes | Count unchanged across visits; reveal works on cold load, after Overview, on return and after two more returns |
+| L1: each `ScrollTrigger.enable()` re-adds global listeners (an "(orientation: portrait)" media query, three gsap event handlers), so returning to the story piles them up | Check 4 wraps `window.matchMedia` and counts orientation queries over two more story → My Land → story round trips: **3 before, 5 after on `b89dee2` (FAIL)** | ScrollTrigger removed from `features/explore/Story.tsx`. Each chapter text is a paused timeline (same tweens as before); on scroll or resize (and once when the listeners attach), one rAF reads the chapter's rectangle and eases the timeline's progress to `chapterProgress(top, bottom, vh)` over 0.6 s (`expo`, as ScrollTrigger's scrub tween in gsap 3.15). Listeners, the pending rAF and the tweens are removed when the story closes | Window scroll and resize listeners counted too; all unchanged across visits; reveal works on cold load, after Overview, on return and after two more returns |
 | L2: "first visit" in check 4 follows `/?view=overview`, which mounts the story briefly, so it is not a first mount | Read from the test; no failing run needed | Check 4 first loads `/` cold in its own page and checks the reveal there; the later assertion is renamed "after Overview" | Passes in Chromium and WebKit |
 
 `chapterProgress` (`features/explore/chapterProgress.ts`) reproduces ScrollTrigger's `start: "top 85%", end:
@@ -458,11 +458,29 @@ opening elements `0/hidden` at 0, 2 and 5 s on the `b89dee2` story; `1/visible` 
 scanned it. Both labels now use `text-muted` (KNOWN_ISSUES P6-07 update). The cause of the freeze under the fixed
 clock was not investigated further, because ScrollTrigger is gone.
 
-Local runs on the final tree (uncommitted at run time, committed unchanged as the head of this push): stage 8/8 in
-Chromium and Playwright WebKit; unit 292 passed (3 skipped), lint, type check; field-analysis 7/7; i18n 12/12;
-a11y 27 states, 0 serious or critical (twice); stress PASS; my-land 22/22; backend 434 passed, 1 skipped; shared
-analytics 29 passed. Not checked: a real phone; scroll feel compared side by side with the old ScrollTrigger version
-(same formula and smoothing, but GSAP's `scrub` smoothing is not byte-identical to a `gsap.to` on progress).
+**Pre-check (dala-reviewer role, on local commit `b6cbcd8`).** No product defect. It reproduced the 3 → 5 failure,
+checked `chapterProgress` against a model built from absolute scroll positions (2000 random cases, largest
+difference 5e-16), and found: L1 the ease was `power3`, not ScrollTrigger's `expo` (now `expo`; the comment says
+ScrollTrigger retargets one tween where this starts a new one); L2 the leak check saw only ScrollTrigger's signature,
+since a build without the story's own `removeEventListener` calls passed 8/8 (the check now also counts window
+scroll and resize listeners; that build fails it, 5 → 7 scroll and 6 → 8 resize); L3 `undefined === undefined` would
+pass (counters must now be integers); N2 the label change also reaches Analytics (docs corrected); N3 status wording
+ahead of the commit (corrected below). The cold-load check passes on `b89dee2` too; it closes a coverage gap and is
+not a regression test.
+
+**Found while fixing L1.** After the ease change the cold-load reveal failed once in each engine. The helper scrolled
+relative to the opening section, which put the first chapter in the middle of its fade-in (opacity about 0.7 against
+a limit of 0.5), and a scroll made before the listeners attached was not picked up. The helper now places the top of
+the chapter that holds the text at 10 % of the viewport (inside the hold), and the hook runs one update when it
+attaches. Which of the two caused the failure was not isolated. A build whose scroll handler does nothing fails all
+four reveal assertions, so the check is not vacuous.
+
+Runs on the final tree, which is the pushed head (frontend files changed after `b6cbcd8`; backend and shared
+analytics unchanged since their runs on `b6cbcd8`'s tree): stage 8/8 in Chromium (twice) and Playwright WebKit; unit
+292 passed (3 skipped); lint; type check; field-analysis 7/7; i18n 12/12; a11y 27 states, 0 serious or critical;
+stress PASS; my-land PASS (suite exit 0; the count line was not captured) (see the pull request for the head commit). Backend 434 passed, 1 skipped; shared
+analytics 29 passed (on `b6cbcd8`'s tree). Not checked: a real phone; how the scroll feels next to the old version;
+a dev build under StrictMode.
 
 ### Not done, and limits
 

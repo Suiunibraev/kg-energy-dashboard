@@ -91,6 +91,25 @@ async function newContext(browser, opts) {
       window.__callers[at] = (window.__callers[at] || 0) + 1;
       return raf(cb);
     };
+    // Window scroll and resize listeners currently registered (by any script), so a leak of the story's own
+    // listeners shows too, not only ScrollTrigger's. Keyed like the browser: same type, function and capture flag.
+    window.__winListeners = { scroll: new Set(), resize: new Set() };
+    const ids = new WeakMap();
+    let next = 0;
+    const idOf = (fn, o) => {
+      if (!ids.has(fn)) ids.set(fn, (next += 1));
+      return `${ids.get(fn)}:${typeof o === "boolean" ? o : !!(o && o.capture)}`;
+    };
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    window.addEventListener = (type, fn, o) => {
+      if (fn && window.__winListeners[type]) window.__winListeners[type].add(idOf(fn, o));
+      return add(type, fn, o);
+    };
+    window.removeEventListener = (type, fn, o) => {
+      if (fn && window.__winListeners[type]) window.__winListeners[type].delete(idOf(fn, o));
+      return remove(type, fn, o);
+    };
     // Media-query listeners registered by scripts: ScrollTrigger's enable() once added a new
     // "(orientation: portrait)" query on every visit to the story and never removed it (fresh-thread review L1).
     window.__orientationQueries = 0;
@@ -169,9 +188,11 @@ const stageState = (page) =>
  */
 async function revealWorks(page) {
   await page.locator("[data-chapter] [data-reveal]").first().waitFor({ state: "attached" });
+  // Put the top of the chapter that holds the first text at 10 % of the viewport: well inside the "hold" part of
+  // its timeline (progress about 0.3 on desktop and phone), where the text is fully shown.
   await page.evaluate(() => {
-    const sec = document.querySelector("[data-chapter]");
-    window.scrollTo(0, sec.getBoundingClientRect().top + window.scrollY + window.innerHeight * 0.4);
+    const sec = document.querySelector("[data-chapter] [data-reveal]").closest("[data-chapter]");
+    window.scrollTo(0, sec.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.1);
   });
   await sleep(2500);
   return page.evaluate(() => Number(getComputedStyle(document.querySelector("[data-chapter] [data-reveal]")).opacity) > 0.5);
@@ -329,7 +350,12 @@ try {
     await page.waitForURL((u) => u.pathname === "/");
     t.ok(await revealWorks(page), "/ (again): a chapter's text fades in when scrolled to");
     // Two more round trips: nothing the story registers may pile up per visit.
-    const queriesBefore = await page.evaluate(() => window.__orientationQueries);
+    const probe = () => page.evaluate(() => ({
+      queries: window.__orientationQueries,
+      scroll: window.__winListeners?.scroll.size,
+      resize: window.__winListeners?.resize.size,
+    }));
+    const before = await probe();
     for (let i = 0; i < 2; i += 1) {
       await page.evaluate(() => window.scrollTo(0, 0));
       await nav.getByRole("link", { name: "My Land" }).click();
@@ -339,9 +365,12 @@ try {
       await page.waitForURL((u) => u.pathname === "/");
       await sleep(500);
     }
-    const queriesAfter = await page.evaluate(() => window.__orientationQueries);
-    t.ok(queriesAfter === queriesBefore,
-      `/ (two more returns): orientation media queries registered ${queriesBefore} before, ${queriesAfter} after (must not grow per visit)`);
+    const after = await probe();
+    // The counters must exist (recurring mistake 11: refuse what cannot be verified), then stay the same per visit.
+    for (const k of ["queries", "scroll", "resize"]) {
+      t.ok(Number.isInteger(before[k]) && Number.isInteger(after[k]) && after[k] === before[k],
+        `/ (two more returns): ${k === "queries" ? "orientation media queries registered" : `window ${k} listeners registered`} ${before[k]} before, ${after[k]} after (must not grow per visit)`);
+    }
     t.ok(await revealWorks(page), "/ (after two more returns): a chapter's text fades in when scrolled to");
     await ctx.close();
   });

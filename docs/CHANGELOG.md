@@ -77,7 +77,7 @@ and labelled as such.
 - **Fixed (after the fresh-thread review of `b89dee2`):** returning to the story no longer adds another set of
   ScrollTrigger listeners each time; the chapter texts follow the scroll without ScrollTrigger
   (`features/explore/chapterProgress.ts`). The stage suite also loads the story cold and checks that nothing piles up
-  over repeated visits. Two small grey labels on the home page and Overview were raised to readable contrast
+  over repeated visits. Two small grey labels on the home page, Overview and Analytics were raised to readable contrast
   (KNOWN_ISSUES P6-07).
 - Decision D-STAGE-01 supersedes D-P1-13. Details: REVIEW_HANDOFF Entry S1.
 
