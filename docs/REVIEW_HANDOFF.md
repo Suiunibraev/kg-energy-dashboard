@@ -11,7 +11,7 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 
 | | |
 | --- | --- |
-| Branch | `claude/p7-11-irrigation-windows-1797756000` (draft), cut from `claude/project-thread-vg2k9k` (`420394e`, PR #23) |
+| Branch | `claude/p7-11-irrigation-windows-1797756000` (draft), cut from `claude/project-thread-vg2k9k` (`420394e`, PR #23). After #22 and #23 merged, `main` `135eebf` was merged in and the PR retargeted to `main` |
 | Merge order | #23 first, then this, with merge commits. Linear chain: this branch contains #23 |
 | Changed | `backend/app/evaluation/dataset.py`, `backend/tests/test_evaluation.py`, the synthetic benchmark JSON (one key), METHOD, MATHEMATICS, DECISIONS (D-P7-07, proposed), KNOWN_ISSUES, PILOT_PLAN, CHANGELOG, TESTING, HANDOFF |
 | Merged / deployed | **No**. Offline evaluation code only; no API, schema, frontend or deployment change |

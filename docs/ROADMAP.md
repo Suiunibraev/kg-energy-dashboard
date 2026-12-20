@@ -130,7 +130,7 @@ In order. Each needs the owner's decision before it starts.
 - **Completion criteria:** documented sessions with real farmers; findings recorded without invented quotes or figures.
 - **Current status:** PREPARATION IMPLEMENTED (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR): protocol, English consent draft, data dictionary, area comparison sheet, feedback questions, capture/store/export/delete tools, prediction snapshots, synthetic dry run. **No field session has been held; no validation exists.** (Earlier note kept: the owner plans interviews with 2–3 Kyrgyz farmers, December 2026 plan.)
 - **Update 2026-12-20:** merged to `main` as PR #15.
-- **Update 2026-12-20 (plan):** PLANNED. `docs/pilot/PILOT_PLAN.md` sets out one season on 3 fields: measurements, sourced list prices, frequency, proposed success criteria and the owner's steps. Nothing bought, nobody contacted. It found four gaps to close first (KNOWN_ISSUES P7-11, P8-11, P8-12, P8-13).
+- **Update 2026-12-20 (plan):** PLANNED. `docs/pilot/PILOT_PLAN.md` sets out one season on 3 fields: measurements, sourced list prices, frequency, proposed success criteria and the owner's steps. Nothing bought, nobody contacted. It found four gaps to close first (KNOWN_ISSUES P7-11, P8-11, P8-12, P8-13). Merged to `main` as PR #23 on 2026-12-20; P7-11 is fixed in #26 (open).
 - **Remaining work:** owner review of the protocol and consent; native-speaker Kyrgyz/Russian consent; choose and calibrate a moisture sensor (optional); run the sessions; record area comparisons and season observations; Phase 7 scoring.
 - **Recommended next steps:** after deployment, ask 2–3 farmers to map one field each and compare the area with what they know.
 
