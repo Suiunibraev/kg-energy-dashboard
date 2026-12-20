@@ -12,7 +12,7 @@ passed, 3 skipped; lint, type check and production build clean. Browser suites (
 field-analysis 7/7, a11y all pass, stress pass, my-land 22/22 (`QA_NO_SHIM=1`), field-analysis on Playwright WebKit 7/7; i18n
 11/12 on the first run (check 6b, T-06) and 12/12 on a rerun of the same build. CI on `350499c` and `cd58552`:
 all jobs green (field-analysis on Chromium and Playwright WebKit among them), including the new `backend-image` (red on `ee89aae`, before the fix, as intended). Production
-requests and the page run are in REVIEW_HANDOFF Entry P1.
+requests and the page run are in REVIEW_HANDOFF Entry F1.
 
 ## PR #16 review round 2 (2026-12-19)
 
@@ -239,6 +239,7 @@ is not a pass: the account store is untested in any run that shows these skips.
 | `test_pilot.py`, `test_pilot_versions.py` | 32, 8 | pilot records, store, export, deletion, correction history |
 | `test_evaluation.py`, `test_evaluation_review3.py`, `test_evaluation_review4.py` | 19, 17, 20 | pairs, splits, metrics, evidence status, issue-time baselines |
 | `test_dala_tooling.py`, `test_dala_merge_check.py`, `test_dala_environment.py`, `test_dala_agents.py` | 18, 22, 13, 12 | skills validator, irrigation check, merge rehearsal arguments, readiness report, role files |
+| `test_dala_docs.py` (added after the counts above) | 9 | relative links in Markdown resolve; `CLAUDE.md` keeps the mistakes list and the self-review loop |
 
 | Frontend file (`frontend/lib/`) | Tests |
 | --- | --- |

@@ -255,7 +255,7 @@ that pull request changed documents and `.env.example` only.
 
 One analysis of a fictional field (`narrow_irregular_1p1ha` in `scripts/fieldanalysis/audit_polygons.py`)
 was run against production on 2026-12-20, through the API and through the page. Details and timings:
-REVIEW_HANDOFF Entry P1.
+REVIEW_HANDOFF Entry F1.
 
 ### PROD-01 · Critical · Every satellite request fails on production
 - **Description:** `/observations` and `/history` answered HTTP 500 on production (Render deploy of `main`
@@ -288,6 +288,9 @@ REVIEW_HANDOFF Entry P1.
 - **Description:** when the API fails without a coded reason, the section reads "Unavailable: http 500
   (Internal Server Error)". It is honest but technical for a farmer, and untranslated in Russian and
   Kyrgyz. **Proposed solution:** map `http_5xx` to a plain sentence in all three languages. **Status:** Open.
+
+### DOC-06 · Low (process) · The self-review loop is a written rule, not an enforced one
+- **Description:** `CLAUDE.md` requires every thread to run the suites, the `dala-review` skill and the `dala-reviewer` pre-check before reporting. Nothing checks that a thread did. CI enforces only what it runs: the test suites, the skill validator and the Markdown link check. A reviewer started by the implementing thread shares its model, and can share its blind spots (ENV-02). No scheduled review of `main` exists. **Proposed solution:** the fresh-thread review per pull request (`docs/TARGET_ENVIRONMENT.md` §1.1) stays the independent step; a scheduled weekly review of `main` can be added if the owner wants one. **Status:** Open.
 
 ### DOC-05 · Note · Documents written on 2026-12-18 use an older set of status words
 - **Description:** `VERIFIED` in those documents means "an automated test or recorded check is cited", never field validation. The words now in use are in `docs/SKILLS.md`. Old entries are kept as written; `docs/README.md` explains the difference. **Status:** By design.
@@ -439,6 +442,10 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 | P8-08 | High | Resolved (pending review) | Later corrections changed what the store reported as known in the past (found 2026-12-19). Observations now keep versions; `effective_observations(as_of=…)`. |
 | P8-09 | Medium | Resolved (pending review) | There was no way to record a consent withdrawal (only a field on the participant that could not be changed). New `Withdrawal` record. |
+| P7-11 | High | Open | The frozen forecast is the no-additional-irrigation branch and `build_pairs` does not read irrigation observations, so irrigation applied after the issue time would be scored as forecast error. Score such pairs separately or replay them as a labelled hindcast before any real run (found while planning, 2026-12-20; `docs/pilot/PILOT_PLAN.md` §7). |
+| P8-11 | Medium | Open | The web page cannot save a forecast's request and response, which `pilot.py snapshot` needs (2026-12-20). |
+| P8-12 | Low | Open | No record shape for soil moisture measured directly from a core: `Calibration.method` is factory, gravimetric_site or none (2026-12-20). |
+| P8-13 | High | Open | The consent draft allows "agreed verbally". The 2008 personal data law required written or e-signed consent; the Digital Code replaced it in February 2026 and its consent rules have not been read. Owner to confirm with a lawyer or the agency before use (2026-12-20; sources in `docs/pilot/PILOT_PLAN.md`). |
 | P8-10 | Low | Open | A correction's time is when it is recorded (1 h tolerance). A correction typed late on paper and entered days later counts from the entry, which is the safe direction for evaluation. |
 
 ## 6. Interface languages (Phase 6, branch `claude/phase6-i18n-1797612127`, added 2026-12-18)
@@ -511,6 +518,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### T-04 · Medium (process) · Chromium browser job in CI failed once in five runs
 - **Description:** on `80351dd` (documents only) checks 5 and 6 of the field-analysis suite timed out (a click, then a screenshot, 20 s each) on a run that was about twice as slow from the start; four other runs of the same code passed. Root cause not established: the timed-out locator was not printed, and the artifact could not be fetched from the development container. **Done:** failures now print Playwright's call log; check 5 always closes its context and saves a screenshot. No timeout raised. **Next:** on the next failure read the named locator and the screenshot; if it is renderer starvation under software WebGL, consider running the outage check without the map canvas. **Status:** Open.
 - **Update 2026-12-20 (PR #19):** cause found. The map is WebGL drawn in software on the runner; the phone context rendered at pixel ratio 2.6 and the first page stayed open, so screenshots took 9 to 16 s and some clicks up to 19.7 s against a 20 s limit (2 of 6 runs of unchanged code failed). Fixed in the suite: phone context at pixel ratio 1, first page closed after check 4, step limit 60 s. After the fix the slowest step in 12 hosted runs was 11.0 s and all 12 passed. No assertion changed. Details: REVIEW_HANDOFF Entry T3. **Status:** Fixed in PR #19, pending merge; keep watching the failure rate.
+- **Update 2026-12-20:** PR #19 merged. Status: Resolved, with the failure rate still to be watched (`docs/TARGET_ENVIRONMENT.md` asks for 20 consecutive green runs before any required check).
 
 ### T-06 · Low (process) · Language suite check 6b failed once in two runs
 - **Description:** on 2026-12-20 (`cd58552`, whose page is identical to `main` `b40ddbb`), `i18n.e2e.mjs`

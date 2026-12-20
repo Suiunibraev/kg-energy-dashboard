@@ -24,7 +24,7 @@ described below is therefore complete as far as the version check in step 2; ste
 One analysis of a fictional field: soil and water balance answered 200; `/observations` and `/history`
 answered 500 (`rasterio` could not load in the image, KNOWN_ISSUES PROD-01); `/weather` answered 503
 (Open-Meteo quota, PROD-02). So the v2 backend was never fully working on production. PR #24 fixes the
-image. Details: REVIEW_HANDOFF Entry P1.
+image. Details: REVIEW_HANDOFF Entry F1.
 
 After PR #24 is deployed (backend only; no frontend change, `rasterReady` is additive). **Merging PR #24
 is the deploy:** the Render service deploys every commit to `main` automatically. If Render's build fails
