@@ -233,6 +233,9 @@ def status():
             "rasterReady": selfcheck.raster_ready(),
             # Preferred weather source (DALA_WEATHER_SOURCE); "ecmwf" falls back to Open-Meteo per request.
             "weatherSource": _weather_source(),
+            # What this process's last weather request actually used ({} before the first one): source
+            # ecmwf / openmeteo / none, the model run, and the reason when the tiles were not used.
+            "weatherLast": dict(service.LAST_WEATHER),
             "providers": [
                 {"id": "ecmwf-open-data", "use": "weather (daily tiles built by the weather-ingest workflow, read from GitHub)",
                  "account": False, "terms": "CC BY 4.0, commercial use allowed"},

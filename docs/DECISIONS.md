@@ -431,6 +431,10 @@ Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REV
   12 UTC run, crops to Kyrgyzstan, computes local daily values and uploads sixty 1°×1° JSON tiles and a
   manifest to the `weather-data` pre-release. The backend downloads one tile (~80 KB) per point, cached for
   the day, and falls back to Open-Meteo, saying so, when the tiles are unavailable or more than 2 days old.
+- **Security:** the build job has a read-only token and no stored git credentials; only the publish job can
+  write, and it checks out no code and installs nothing; ingest dependencies are pinned by hash; every
+  redirect target of a store download is checked against the allow-list; tile names are checked against
+  their scheme (pre-check review of PR #29).
 - **Limits:** depends on GitHub Actions schedules (WX-03) and release downloads (no SLA); forecasts are one
   model, at 0.25° (~25 km), with no station observations; the past-years baseline is still open (WX-02).
 - **Migration:** the tile format is versioned (`dala.ecmwf-daily.v1`); moving to another store only changes

@@ -482,7 +482,7 @@ function WeatherBlock({ r }: { r: AnalysisResult }) {
   const days = w.days.slice(-37);
   return (
     <Block title={t.results.weatherTitle} kind="estimate"
-      source={<>{w.source?.attribution ?? "Weather data by Open-Meteo.com"} ({w.source?.licence ?? "CC BY 4.0"}), model grid at {w.grid.gridLatitude}°N {w.grid.gridLongitude}°E, {w.grid.gridElevationM} m.{w.issueTime ? ` Model run ${w.issueTime}.` : ""} Retrieved {w.retrievedAt ?? "—"}. {w.issueTimeNote} Baseline: ERA5 (Copernicus Climate Change Service). Days are Asia/Bishkek local days.</>}>
+      source={<>{w.source?.attribution ?? "Weather data by Open-Meteo.com"} ({w.source?.licence ?? "CC BY 4.0"}), model grid at {w.grid.gridLatitude}°N {w.grid.gridLongitude}°E, {w.grid.gridElevationM} m.{w.issueTime ? ` Model run ${w.issueTime}.` : ""}{w.fallbackFrom ? ` ECMWF tiles were unavailable (${w.fallbackFrom.reason}), so Open-Meteo was used.` : ""} Retrieved {w.retrievedAt ?? "—"}. {w.issueTimeNote} Baseline: ERA5 (Copernicus Climate Change Service). Days are Asia/Bishkek local days.</>}>
       {describeWeather(w, L).map((line, k) => <p key={k} className={`text-[12.5px] ${w.notice && line === w.notice.text ? "text-warn" : ""}`}>{line}</p>)}
       <Bars unit={t.units.mm} items={days.map((d) => ({ x: d.date, y: d.precip_mm, muted: d.kind === "forecast" || d.kind === "today_partial" }))} />
       <LineChart xs={days.map((d) => d.date)} todayX={w.today} yLabel={t.results.et0Axis}

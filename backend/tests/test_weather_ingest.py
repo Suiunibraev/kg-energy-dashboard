@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -109,6 +110,19 @@ def test_days_from_run_daily_values(offline):
     assert v["rs_mj"][0, 0] == pytest.approx(7.2) and v["wind10"][0, 0] == pytest.approx(2 ** 0.5)
 
 
+def test_past_days_from_longer_leads_are_backfilled_again(offline, tmp_path):
+    """Review of PR #29 (F6): when daily runs fail, past dates kept 30-78 h forecasts for good."""
+    out1 = tmp_path / "a"
+    ingest.main(["--out", str(out1), "--run", "2026121712", "--forecast-days", "4", "--backfill-days", "0"])
+    out2 = tmp_path / "b"  # two daily runs missed; the next one sees 12-18..12-20 as long-lead records
+    ingest.main(["--out", str(out2), "--previous", str(out1), "--run", "2026122012", "--forecast-days", "2",
+                 "--backfill-days", "3"])
+    man = json.loads((out2 / "manifest.json").read_text())
+    recs = ed.point_days(json.loads((out2 / man["tiles"]["n42e074"]).read_text()), 42.75, 74.5)
+    assert [(r["date"], r["leadStartH"]) for r in recs] == [
+        ("2026-12-18", 6), ("2026-12-19", 6), ("2026-12-20", 6), ("2026-12-21", 6), ("2026-12-22", 30)]
+
+
 def test_merge_newest_run_wins_and_old_forecasts_are_dropped():
     old = {d: {"date": d, "run": "old"} for d in ("2026-10-01", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-26")}
     new = [{"date": "2026-12-20", "run": "new"}, {"date": "2026-12-21", "run": "new"}]
@@ -121,19 +135,23 @@ def test_full_offline_run_writes_tiles_and_backfills(offline, tmp_path):
     assert ingest.main(["--out", str(out1), "--run", "2026121912", "--forecast-days", "3", "--backfill-days", "2"]) == 0
     man = json.loads((out1 / "manifest.json").read_text())
     assert man["firstDate"] == "2026-12-18" and man["lastDate"] == "2026-12-22" and len(man["tiles"]) == 60
-    tile = json.loads((out1 / man["tiles"]["t+42+074"]).read_text())
+    tile = json.loads((out1 / man["tiles"]["n42e074"]).read_text())
     recs = ed.point_days(tile, 42.75, 74.5)
     assert [(r["date"], r["run"], r["leadStartH"]) for r in recs] == [
         ("2026-12-18", "2026121712", 6), ("2026-12-19", "2026121812", 6), ("2026-12-20", "2026121912", 6),
         ("2026-12-21", "2026121912", 30), ("2026-12-22", "2026121912", 54)]
     assert recs[0]["precip_mm"] == pytest.approx(8.0) and tile["elevationM"][0] == pytest.approx(1000.0)
+    # Review of PR #29 (F1): GitHub renames release assets with characters outside this set
+    names = [p.name for p in out1.iterdir()]
+    assert all(re.fullmatch(r"[A-Za-z0-9._-]+", n) for n in names) and len(names) == 61
+    assert all(ed.tile_file_ok(f, int(k[1:3]), int(k[4:7])) for k, f in man["tiles"].items())
     assert recs[0]["precipResolutionMm"] == pytest.approx(2 * 2.0 ** -20 * 1000, abs=1e-4)
     # next day: previous tiles are reused, no new backfill, newest run replaces the forecast days
     out2 = tmp_path / "b"
     assert ingest.main(["--out", str(out2), "--previous", str(out1), "--run", "2026122012", "--forecast-days", "3",
                         "--backfill-days", "3"]) == 0
     man2 = json.loads((out2 / "manifest.json").read_text())
-    tile2 = json.loads((out2 / man2["tiles"]["t+42+074"]).read_text())
+    tile2 = json.loads((out2 / man2["tiles"]["n42e074"]).read_text())
     runs = {r["date"]: r["run"] for r in ed.point_days(tile2, 42.75, 74.5)}
     assert runs["2026-12-20"] == "2026121912" and runs["2026-12-21"] == "2026122012" and runs["2026-12-23"] == "2026122012"
     assert "2026-12-18" in runs  # kept from the previous store
@@ -156,3 +174,15 @@ def test_workflow_publishes_only_weather_assets():
     assert "schedule:" in wf and "workflow_dispatch:" in wf and "contents: write" in wf
     assert "weather-data" in wf and "scripts/weather/ecmwf_ingest.py" in wf
     assert "git push" not in wf  # data goes to release assets, never to a branch (a push to main redeploys Render)
+    # Review of PR #29 (F3, F9): least privilege and no rebuilds of a published run
+    import yaml
+    doc = yaml.safe_load(wf)
+    jobs = doc["jobs"]
+    assert doc["permissions"] == {} and jobs["build"]["permissions"] == {"contents": "read"}
+    assert jobs["publish"]["permissions"] == {"contents": "write"}
+    build_steps = jobs["build"]["steps"]
+    assert build_steps[0]["with"]["persist-credentials"] is False
+    assert "GH_TOKEN" not in str(jobs["build"]) and "env" not in jobs["publish"]
+    assert not any("checkout" in str(st.get("uses", "")) or "pip" in str(st.get("run", "")) for st in jobs["publish"]["steps"])
+    assert "--require-hashes" in wf and "--force" not in wf
+    assert 'exit 1' in str(build_steps[3]["run"])  # a failed download of published tiles stops the run

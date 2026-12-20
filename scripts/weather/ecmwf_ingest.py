@@ -307,7 +307,7 @@ def main(argv=None) -> int:
     ap.add_argument("--run", help="12 UTC run as YYYYMMDDHH (default: newest complete run)")
     ap.add_argument("--forecast-days", type=int, default=8)
     ap.add_argument("--backfill-days", type=int, default=62, help="past days to fill when missing")
-    ap.add_argument("--force", action="store_true", help="rebuild even if --previous already holds this run")
+    ap.add_argument("--force", action="store_true", help="rebuild even if --previous already holds this run (local use only: the workflow never rebuilds a published run, so published tiles never change)")
     a = ap.parse_args(argv)
     if not 1 <= a.forecast_days <= 8:
         raise SystemExit("--forecast-days must be 1..8")
@@ -328,14 +328,15 @@ def main(argv=None) -> int:
     today = dt.date.fromisoformat(new_days[0]["date"])
     for k in range(a.backfill_days, 0, -1):
         d = today - dt.timedelta(days=k)
-        if d.isoformat() in previous:
-            continue
+        kept = previous.get(d.isoformat())
+        if kept is not None and kept["leadStartH"] == ed.FIRST_LEAD_H:
+            continue  # a longer-lead record (left by missed runs) is replaced when the right run can be read
         past_run = dt.datetime.combine(d - dt.timedelta(days=1), dt.time(ed.RUN_HOUR_UTC), tzinfo=dt.timezone.utc)
         print(f"backfill {d} from run {run_id(past_run)}")
         try:
             days, _ = days_from_run(od, past_run, 1)
         except FetchError as e:
-            print(f"  skipped: {e}", file=sys.stderr)
+            print(f"  skipped: {e}" + (" (keeping the longer-lead record)" if kept else ""), file=sys.stderr)
             continue
         assert days[0]["date"] == d.isoformat() and days[0]["leadStartH"] == ed.FIRST_LEAD_H
         previous[d.isoformat()] = days[0]

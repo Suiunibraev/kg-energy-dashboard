@@ -133,7 +133,7 @@ def test_tile_addressing():
     assert ed.nearest_grid(42.87, 74.59) == (42.75, 74.5)
     assert ed.tile_origin(42.87, 74.59) == (42, 74)
     assert ed.tile_origin(42.9, 74.9) == (43, 75)  # nearest grid point 43.0, 75.0 starts the next tile
-    assert ed.tile_name(42, 74) == "t+42+074"
+    assert ed.tile_name(42, 74) == "n42e074" and ed.tile_name(-5, -70) == "s05w070"
     assert ed.tile_index(42, 74, 42.75, 74.5) == 3 * 4 + 2
     with pytest.raises(ValueError):
         ed.tile_index(42, 74, 43.0, 74.5)
@@ -277,7 +277,7 @@ def test_store_refuses_untrusted_hosts_and_names(monkeypatch):
         ecmwf_store.fetch_manifest()
     assert e.value.code == "untrusted_host"
     monkeypatch.delenv("DALA_WEATHER_STORE_URL")
-    man = {"schema": ed.STORE_SCHEMA, "run": "2026121912", "tiles": {"t+42+074": "../evil.json"}}
+    man = {"schema": ed.STORE_SCHEMA, "run": "2026121912", "tiles": {"n42e074": "../evil.json"}}
     with pytest.raises(ProviderError) as e:
         ecmwf_store.fetch_tile(man, 42, 74)
     assert e.value.code == "bad_response"
@@ -292,13 +292,13 @@ def test_store_checks_manifest_and_tile_identity(monkeypatch):
     def fake_get_json(url, **k):
         calls.append(url)
         if url.endswith("manifest.json"):
-            return {"schema": ed.STORE_SCHEMA, "run": "2026121912", "tiles": {"t+42+074": "t+42+074-2026121912.json"}}
+            return {"schema": ed.STORE_SCHEMA, "run": "2026121912", "tiles": {"n42e074": "n42e074-2026121912.json"}}
         return make_tile(lat0=41)  # wrong tile served
     monkeypatch.setattr(ecmwf_store, "get_json", fake_get_json)
     man = ecmwf_store.fetch_manifest()
     with pytest.raises(ProviderError):
         ecmwf_store.fetch_tile(man, 42, 74)
-    assert calls[-1] == f"{ecmwf_store.DEFAULT_URL}/t+42+074-2026121912.json"
+    assert calls[-1] == f"{ecmwf_store.DEFAULT_URL}/n42e074-2026121912.json"
 
 
 def test_status_reports_weather_source(client, monkeypatch):
@@ -307,3 +307,54 @@ def test_status_reports_weather_source(client, monkeypatch):
     assert j["weatherSource"] == "ecmwf" and any(p["id"] == "ecmwf-open-data" for p in j["providers"])
     monkeypatch.setenv("DALA_WEATHER_SOURCE", "typo")
     assert client.get("/api/v1/fields/analysis/status").json()["weatherSource"] == "invalid_setting"
+
+
+@pytest.mark.parametrize("name", ["..", "?x=1", "#frag", "%2e%2e%2fmanifest.json", "n42e074-2026121912.json?x",
+                                  "n41e074-2026121912.json", "n42e074-20261219.json", "t+42+074-2026121912.json"])
+def test_store_tile_names_are_allow_listed(name):
+    """Review of PR #29 (F8): the old check refused only '/' and schemes."""
+    with pytest.raises(ProviderError) as e:
+        ecmwf_store.fetch_tile({"tiles": {"n42e074": name}}, 42, 74)
+    assert e.value.code == "bad_response"
+
+
+@pytest.mark.parametrize("body", [[1, 2], "x", None])
+def test_store_non_object_json_is_a_provider_error(monkeypatch, body):
+    """Review of PR #29 (F4): a list manifest raised AttributeError (HTTP 500) instead of falling back."""
+    monkeypatch.setattr(ecmwf_store, "get_json", lambda url, **k: body)
+    with pytest.raises(ProviderError):
+        ecmwf_store.fetch_manifest()
+    with pytest.raises(ProviderError):
+        ecmwf_store.fetch_tile({"tiles": {"n42e074": "n42e074-2026121912.json"}}, 42, 74)
+
+
+def test_service_flags_past_days_from_longer_leads():
+    """Review of PR #29 (F6)."""
+    t = make_tile()
+    for d in t["days"]:
+        if d["date"] == "2026-12-15":
+            d["leadStartH"] = 54
+    assert "past_days_from_longer_leads" in run_ecmwf(t)["flags"]
+    assert "past_days_from_longer_leads" not in run_ecmwf(make_tile())["flags"]
+
+
+def test_fallback_is_logged_and_shown_in_status(client, caplog):
+    """Review of PR #29 (F5): a fallback was invisible to the operator."""
+    from tests.test_fa_service import fixture
+    service.WEATHER_CACHE.clear()
+
+    def store(lat0, lon0):
+        raise ProviderError("ecmwf-store", "unreachable", "offline")
+    with caplog.at_level("WARNING"):
+        service.weather_summary(42.8012, 74.6049, 7, 7, fetch_store=store, source="ecmwf", today="2026-12-18",
+                                fetch_forecast=lambda *a, **k: fixture("openmeteo_forecast_20261218.json"), fetch_archive=down)
+    assert "falling back to Open-Meteo" in caplog.text and "42.8" not in caplog.text
+    last = client.get("/api/v1/fields/analysis/status").json()["weatherLast"]
+    assert last["source"] == "openmeteo" and last["fallbackReason"] == "unreachable"
+    run_ecmwf(make_tile())
+    assert client.get("/api/v1/fields/analysis/status").json()["weatherLast"]["source"] == "ecmwf"
+    with pytest.raises(ProviderError):  # both down: the error is Open-Meteo's, the tiles' reason is kept
+        service.weather_summary(42.8012, 74.6049, 7, 7, fetch_store=store, source="ecmwf", today="2026-12-18",
+                                fetch_forecast=down, fetch_archive=down)
+    last = client.get("/api/v1/fields/analysis/status").json()["weatherLast"]
+    assert last == {**last, "source": "none", "fallbackReason": "unreachable", "openMeteoReason": "unreachable"}

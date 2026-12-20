@@ -203,7 +203,17 @@ def nearest_grid(lat: float, lon: float) -> tuple[float, float]:
 
 
 def tile_name(lat0: int, lon0: int) -> str:
-    return f"t{lat0:+03d}{lon0:+04d}"
+    """e.g. ``n42e074``. Letters, digits only: GitHub renames release assets with other characters."""
+    return f"{'n' if lat0 >= 0 else 's'}{abs(lat0):02d}{'e' if lon0 >= 0 else 'w'}{abs(lon0):03d}"
+
+
+TILE_FILE_RE = r"[ns]\d{2}[ew]\d{3}-\d{10}\.json"  # <tile>-<run YYYYMMDDHH>.json
+
+
+def tile_file_ok(fname: str, lat0: int, lon0: int) -> bool:
+    import re
+
+    return bool(re.fullmatch(TILE_FILE_RE, fname)) and fname.startswith(tile_name(lat0, lon0) + "-")
 
 
 def tile_index(lat0: int, lon0: int, glat: float, glon: float) -> int:

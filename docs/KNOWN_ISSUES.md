@@ -298,7 +298,8 @@ REVIEW_HANDOFF Entry F1.
   `weather-data` pre-release; the backend downloads one small tile per point and never calls a weather
   service per request. Open-Meteo remains only as a fallback (reported in `fallbackFrom`) and for the
   past-years baseline (WX-02). IMPLEMENTED and TESTED (unit tests; a real ingest run in the container,
-  2026-12-20, 70 days, no missing values). Not LIVE VERIFIED: the workflow runs only after the merge, and
+  2026-12-20, 70 days, no missing values; that run covered the calculation only: upload, asset names,
+  pruning and the backend reading a real release have not run). Not LIVE VERIFIED: the workflow runs only after the merge, and
   its first run must be started by hand (docs/DEPLOYMENT.md). **Status:** Fix implemented, not deployed.
 
 ### WX-01 · Medium · ECMWF daily precipitation has a packing resolution of about 0.2 mm (up to 1 mm)
@@ -321,8 +322,9 @@ REVIEW_HANDOFF Entry F1.
 ### WX-03 · Low · Scheduled GitHub workflows stop after 60 days without repository activity
 - **Description:** GitHub disables `schedule` triggers in public repositories after 60 days with no
   commits. The tiles would then go stale; after 2 days the backend falls back to Open-Meteo (`fallbackFrom`
-  reason `stale`). **Proposed solution:** re-enable the workflow in the Actions tab if it happens; the
-  weekly review of `main` would notice the stale `weatherSource` fallback. **Status:** Open (watch).
+  reason `stale`, logged as a warning and shown in `/status` `weatherLast.fallbackReason`). **Proposed
+  solution:** re-enable the workflow in the Actions tab if it happens; the weekly review of `main` can read
+  `weatherLast` on production. **Status:** Open (watch).
 
 ### WX-04 · Low (testing) · Browser suites still exercise the Open-Meteo path
 - **Description:** the fixture backend serves recorded Open-Meteo responses, so the browser suites test

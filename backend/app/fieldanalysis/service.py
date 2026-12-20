@@ -11,6 +11,7 @@ Each section fails independently and returns an explicit unavailable state with 
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import os
 import threading
 import time
@@ -270,7 +271,11 @@ def _baseline(lat: float, lon: float, ref_day: dt.date, fetch_archive=openmeteo.
     return out
 
 
+log = logging.getLogger(__name__)
 WEATHER_SOURCES = ("ecmwf", "openmeteo")
+# What the last weather request in this process used (no coordinates): shown in /status so an operator can
+# see a fallback without reading logs. Empty until the first weather request after a start.
+LAST_WEATHER: dict = {}
 ECMWF_MAX_RUN_AGE_DAYS = 2  # a store older than this is stale: fall back rather than show old forecasts
 ECMWF_SOURCE = {
     "name": "ECMWF IFS HRES open data (0.25 deg), daily tiles built by DALA",
@@ -332,6 +337,8 @@ def _ecmwf_days(clat: float, clon: float, past_days: int, forecast_days: int, to
             precip_mm=r.get("precip_mm"), et0_provider_mm=None, run=r.get("run"), lead_start_h=r.get("leadStartH"),
             precip_resolution_mm=r.get("precipResolutionMm"),
         ))
+    if any(d.date < today and d.lead_start_h not in (None, ed.FIRST_LEAD_H) for d in days):
+        flags.append("past_days_from_longer_leads")  # a daily run was missed and could not be backfilled
     meta = {"gridLatitude": glat, "gridLongitude": glon, "gridElevationM": elev, "timezone": "Asia/Bishkek",
             "utcOffsetSeconds": ed.UTC_OFFSET_H * 3600,
             "units": {"tmax": "°C", "wind10": "m/s", "rs_mj": "MJ/m²", "pressure_kpa": "kPa", "precip_mm": "mm"}}
@@ -354,7 +361,10 @@ def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: 
             days, meta, info = _ecmwf_days(clat, clon, past_days, forecast_days, today, fetch_store or _store_tile)
         except ProviderError as e:
             fallback = {"source": "ecmwf", "reason": e.code}
+            log.warning("weather: ECMWF tiles not used (%s); falling back to Open-Meteo", e.code)
         else:
+            LAST_WEATHER.clear()
+            LAST_WEATHER.update({"source": "ecmwf", "run": info["issueTime"], "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
             # The daily dew point is a time mean of the model's 3-hourly values; the RH extremes from those
             # samples understate the daily range, so dew point comes first (FAO-56 eq. 14; ecmwf_daily docstring).
             wx.compute_et0(days, clat, meta["gridElevationM"] if meta["gridElevationM"] is not None else 0.0,
@@ -363,8 +373,9 @@ def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: 
                 days, meta, clat, clon, today, field_elevation_m, fetch_archive, cwb_et0="dala",
                 head={"retrievedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                       "issueTime": info["issueTime"],
-                      "issueTimeNote": "Run of the ECMWF IFS model. Past days are its 6-30 h forecasts from the run issued "
-                                       "the day before (12 UTC); they are model values, not station observations.",
+                      "issueTimeNote": "Run of the ECMWF IFS model. Past days are 6-30 h forecasts from the run issued the "
+                                       "day before (12 UTC), or longer leads when a run was missed (flag "
+                                       "past_days_from_longer_leads); model values, not station observations.",
                       "storeGeneratedAt": info["storeGeneratedAt"]},
                 extra_flags=info["flags"], src=ECMWF_SOURCE,
                 comparison_note="ECMWF open data has no ET0 field, so there is no provider ET0 to compare with.")
@@ -372,7 +383,13 @@ def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: 
     resp = WEATHER_CACHE.get(key)
     retrieved = None
     if resp is None:
-        resp = fetch_forecast(clat, clon, past_days=past_days, forecast_days=forecast_days)
+        try:
+            resp = fetch_forecast(clat, clon, past_days=past_days, forecast_days=forecast_days)
+        except ProviderError as e:
+            LAST_WEATHER.clear()
+            LAST_WEATHER.update({"source": "none", "fallbackReason": fallback["reason"] if fallback else None,
+                                 "openMeteoReason": e.code, "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
+            raise
         retrieved = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         resp = {**resp, "_retrieved_at": retrieved}
         WEATHER_CACHE.put(key, resp)
@@ -387,6 +404,9 @@ def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: 
              "attribution": "Weather data by Open-Meteo.com"})
     if fallback:
         out["fallbackFrom"] = fallback
+    LAST_WEATHER.clear()
+    LAST_WEATHER.update({"source": "openmeteo", "fallbackReason": fallback["reason"] if fallback else None,
+                         "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
     return out
 
 

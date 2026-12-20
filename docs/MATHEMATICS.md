@@ -746,7 +746,9 @@ before each step to 144 h), `mx2t6`/`mn2t6` (over the 6 h before each later step
   (binary and decimal scale factors). A day's amount is uncertain by up to q(a) + q(a+24), stored per day as
   `resolution` and returned as `precip_resolution_mm` (median 0.18 mm, maximum 0.98 mm on the 2026-12-20 run).
   A negative difference within that bound is set to 0; a larger negative difference is missing, never zero.
-- **Kinds.** Days before today are `model_past` (6–30 h forecasts, not observations), today is
+- **Kinds.** Days before today are `model_past` (6–30 h forecasts, not observations; when a daily run was
+  missed and the ingest could not read the right run later, a longer-lead forecast stays and the response
+  is flagged `past_days_from_longer_leads`), today is
   `today_partial`, later days `forecast`. A date the store lacks is returned with every value missing, so
   7- and 30-day windows report it instead of shifting.
 - **Water balance indicator.** CWB30 = Σ(P − ET₀) with DALA's own ET₀ (no provider ET₀ exists); its

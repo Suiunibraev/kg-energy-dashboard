@@ -36,6 +36,26 @@ quota fails on production (KNOWN_ISSUES PROD-02), with a free source; the owner 
 - Not done: comparison with Open-Meteo's own ECMWF daily values (the container's Open-Meteo quota was spent);
   no live run of the workflow (runs only from `main`); no browser suite with ECMWF-shaped data (WX-04).
 
+### Pre-check by the `dala-reviewer` role (same model, started by this thread; not the fresh-thread review)
+Run on `5339841`. It reproduced against real run 2026121912, with its own eccodes reads, the grid-point
+choice at four towns, precipitation at leads 6 and 126 h, Tmax across the 144 h step change, the packing
+clamp and the §15.11 point-day. It found nine defects; each now has a test that fails on `5339841`:
+
+| # | Finding | Fix | Test |
+| --- | --- | --- | --- |
+| F1 | `+` in tile names (GitHub renames such assets; prune would then delete fresh tiles) | names `n42e074-<run>.json` | `test_full_offline_run_writes_tiles_and_backfills` (name pattern) |
+| F2 | redirects to any host were followed (`check_host` saw only the first URL) | redirects followed by hand, each hop checked, at most 3 | `test_redirect_to_another_host_is_refused`, `…_loop_is_bounded` |
+| F3 | workflow token in every step, `contents: write` for all, credentials kept by checkout, unpinned packages | read-only build job, no stored credentials, write only in a publish job that runs only `gh`; all packages pinned by hash | `test_workflow_publishes_only_weather_assets` |
+| F4 | non-object JSON raised AttributeError (HTTP 500) instead of falling back | type checks → `bad_response` | `test_store_non_object_json_is_a_provider_error` |
+| F5 | a fallback was invisible | warning log (no coordinates); `/status` `weatherLast`; source line names the fallback | `test_fallback_is_logged_and_shown_in_status` |
+| F6 | past days could keep 30–78 h forecasts after missed runs | re-backfilled; otherwise flagged `past_days_from_longer_leads` | `test_past_days_from_longer_leads_are_backfilled_again`, `test_service_flags_past_days_from_longer_leads` |
+| F7 | an old page names Open-Meteo for ECMWF data | not fixable in the old page; DEPLOYMENT states it | docs only |
+| F8 | tile-name check was a deny-list | full-match allow-list of the scheme | `test_store_tile_names_are_allow_listed` |
+| F9 | a failed download of published tiles let prune delete them; `--force` overwrote tiles | download failure stops the job; the workflow never rebuilds a published run | workflow test |
+
+After the fixes: backend 489 passed, 1 skipped; frontend unit 288 passed, 3 skipped; type check, lint, build
+clean; field-analysis browser suite 7/7; a new real ingest (same run) wrote 61 files with the new names.
+
 ### For the reviewer
 1. Check the window arithmetic and the 3 h/6 h step change at 144 h (`required_fields`, `aggregate_window`).
 2. Check that a missing field or date can never become zero rain or shift a 7/30-day window.
