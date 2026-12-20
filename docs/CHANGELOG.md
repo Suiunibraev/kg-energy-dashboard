@@ -6,6 +6,22 @@ and labelled as such.
 
 ---
 
+## 2026-12-19 · Morning review: observation history and withdrawals (draft, branch `claude/phase8-pilot-1797620000`)
+
+- **Status:** IMPLEMENTED and locally TESTED with fictional records; not merged; no field data.
+- **Added:** each observation keeps its correction history; views "as known at" any time ignore later corrections.
+- **Added:** a consent withdrawal record; withdrawn participants leave every evaluation view.
+- **Changed:** corrections can no longer be backdated or follow a retraction.
+
+---
+
+## 2026-12-18 · Phase 8 pilot data capture (draft, branch `claude/phase8-pilot-1797620000`)
+
+- **Status:** IMPLEMENTED and TESTED with fictional data only; draft PR; not merged; not deployed. **Preparation, not field validation.** No grower contacted.
+- Added `backend/app/pilot/` (schema `dala.pilot.v1`, units, snapshots, append-only store with corrections, audit, export, deletion, separate contacts file), CLI `scripts/pilot/pilot.py`, synthetic dry run `scripts/pilot/dry_run.py`.
+- Added pilot protocol, English consent draft, data dictionary, area comparison sheet and feedback questions in `docs/pilot/`; dry-run report in `docs/reports/pilot/`.
+- Tests: backend 172 → 204 (32 new in `tests/test_pilot.py`). Irrigation records must say whether the depth is gross or net (self-review fix).
+
 ## 2026-12-19 · Morning review: number entry, Kyrgyz numbers (draft, branch `claude/phase6-i18n-1797612127`)
 
 - **Status:** IMPLEMENTED and locally TESTED (Chromium only); not merged; not deployed; ru/ky drafts pending native review.

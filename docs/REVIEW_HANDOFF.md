@@ -5,6 +5,87 @@ history. **Nothing here is field-validated.** All field geometries are fictional
 
 ---
 
+## Entry 11 (PR #15) — 2026-12-19, morning review finding 4 (store part): what was known when
+
+| | |
+| --- | --- |
+| Branch | `claude/phase8-pilot-1797620000` (PR #15), base PR #12 branch |
+| Reviewed head | `3b256d8` (GitHub reported it unmergeable: doc conflicts with later #12 commits) |
+| Commits | `3caf373` refresh on #12, `e49e02b` fix, `e796568` refresh on corrected #12, this docs commit |
+| Merged / deployed | **No.** Preparation only; no grower contacted; no field data. |
+| Report | `docs/reports/morning-review-2026-12-19/PR15.md` |
+
+Cause of finding 4 in the store: `effective_observations()` returned only the latest corrected value with the
+original `entered_at`, so a correction recorded in October 2026 looked as if it had been known in May 2025.
+
+Fix: `observation_versions()` keeps every observation's version history (original available from `entered_at`,
+each correction from `corrected_at`, retractions as versions). `effective_observations(as_of=t)` applies only
+what was recorded by `t`. Corrections must be recorded when made (refused if > 1 h backdated or in the future)
+and cannot follow a retraction. New `Withdrawal` record: blocks new records and removes the participant from
+every evaluation view; `delete_participant` removes it too.
+
+Tests: `backend/tests/test_pilot_versions.py` (8: correction before and after issue, delayed entry, altered
+observation time, retraction, multiple corrections, backdating, withdrawal; all fail on `3b256d8`, where neither
+`as_of` nor `Withdrawal` existed). Existing pilot tests 32 passed; dry run unchanged (28 steps, 13 refused).
+
+---
+
+## Entry 6 — 2026-12-18, Phase 8 pilot data capture (preparation only)
+
+**Branch:** `claude/phase8-pilot-1797620000`, cut from the audit-2 fix branch `claude/fa-audit-fixes-1797608817` (draft PR #12).
+Independent of Phase 5 (#13) and Phase 6 (#14). Entries 4 and 5 live on those branches; the numbering
+is shared so the docs merge in order.
+
+**Status:** IMPLEMENTED and locally TESTED (fictional data only). **This is NOT field validation.** No
+grower has been contacted; no real observation exists; nothing here measures DALA's accuracy.
+
+### 1. What was built
+
+| Item | Where | State |
+| --- | --- | --- |
+| Record schema `dala.pilot.v1` (participant, field, observation, correction, snapshot) | `backend/app/pilot/records.py` | implemented, tested |
+| Explicit unit conversion (mm/cm/in, ha/m²/sotka/acre, m³→mm, L/s×min→mm, vol%→m³/m³; gravimetric refused) | `backend/app/pilot/units.py` | implemented, tested |
+| Prediction snapshot: frozen water-balance output + sha256 of the canonical request + engine version | `backend/app/pilot/snapshot.py` | implemented, tested |
+| Append-only store: repeats, conflicts, consent gating, withdrawal, synthetic/real separation, late-entry and duplicate warnings, late-snapshot refusal, corrections, audit, export, deletion | `backend/app/pilot/store.py` | implemented, tested |
+| Separate contacts file (0600), never exported | `ContactBook` in `store.py` | implemented, tested |
+| CLI (add, audit, export, delete, snapshot) | `scripts/pilot/pilot.py` | implemented, smoke-tested |
+| Synthetic dry run (28 steps) | `backend/app/pilot/dryrun.py`, `scripts/pilot/dry_run.py` | run; report `docs/reports/pilot/DRY_RUN.md` |
+| Protocol, consent (English draft), data dictionary, area sheet, feedback questions | `docs/pilot/` | drafts; consent not reviewed; no ky/ru consent yet |
+
+### 2. How to reproduce
+
+```bash
+cd backend && python -m pytest -q tests/test_pilot.py     # 31 passed
+cd backend && python -m pytest -q                         # 203 passed (172 + 31)
+python scripts/pilot/dry_run.py                           # 28 steps, 13 refused as intended
+python scripts/pilot/pilot.py audit --store /tmp/emptystore
+```
+
+### 3. What to check (reviewer)
+
+1. Snapshot ordering: `PilotStore.add` refuses a snapshot recorded >1 h after `issued_at` when
+   soil-moisture outcomes dated after the issue day are already stored. Is that rule strict enough?
+   (It does not look at rain/irrigation, which are inputs, not outcomes.)
+2. Unit conversions in MATHEMATICS §17 (1 mm on 1 ha = 10 m³; 1 sotka = 100 m²; 1 acre = 0.40468564224 ha).
+3. Location minimisation: 0.01° rounding (≈1.1 km N–S, ≈0.8 km E–W at 42° N). Is 1 km enough privacy
+   for an isolated plot? (P8-04.)
+4. Snapshot content: depletion from the "recorded" start, else "intermediate"; the no-additional-irrigation
+   branch only. Phase 7 needs the same choice when scoring.
+5. Consent text and protocol for ethics and clarity (owner and native-speaker review required).
+
+### 3a. Self-review fix (math pass)
+
+Irrigation depth now needs `depth_basis` (`gross` or `net`). Flow × time gives gross water, while the
+water balance takes net depth; without the label a furrow field's irrigation could be overstated by
+1/efficiency in any comparison. Test `test_irrigation_needs_gross_or_net_basis`; pilot tests 31 → 32.
+
+### 4. Limits
+
+- Consent is English only; Kyrgyz and Russian versions deliberately not drafted by machine (P8-02).
+- The store is local files, single writer, no encryption at rest (P8-03); where it lives is an owner decision.
+- No sensor has been chosen or bought; calibration rules are generic (P8-05).
+- No farmer-facing change: the pilot tools are for the field team only.
+
 ## Entry 10 (PR #14) — 2026-12-19, morning review finding 6: number entry; Kyrgyz number format
 
 | | |

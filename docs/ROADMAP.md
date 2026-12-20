@@ -104,6 +104,6 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Required features (PLANNED):** field tests of drawing on a phone; comparison of DALA areas with farmers' known areas or documents; feedback on attributes and wording.
 - **Technical dependencies:** none beyond a deployed Phase 1; translation help.
 - **Completion criteria:** documented sessions with real farmers; findings recorded without invented quotes or figures.
-- **Current status:** NOT STARTED. The owner plans interviews with 2–3 Kyrgyz farmers (December 2026 plan); not yet held for My Land.
-- **Remaining work:** all.
+- **Current status:** PREPARATION IMPLEMENTED (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR): protocol, English consent draft, data dictionary, area comparison sheet, feedback questions, capture/store/export/delete tools, prediction snapshots, synthetic dry run. **No field session has been held; no validation exists.** (Earlier note kept: the owner plans interviews with 2–3 Kyrgyz farmers, December 2026 plan.)
+- **Remaining work:** owner review of the protocol and consent; native-speaker Kyrgyz/Russian consent; choose and calibrate a moisture sensor (optional); run the sessions; record area comparisons and season observations; Phase 7 scoring.
 - **Recommended next steps:** after deployment, ask 2–3 farmers to map one field each and compare the area with what they know.

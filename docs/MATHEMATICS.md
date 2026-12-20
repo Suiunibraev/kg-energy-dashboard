@@ -717,6 +717,26 @@ comparison), wv1500 (WP), cfvo. Mapped values ÷ 1000 → m³/m³ (wv) and cm³/
 (1 − cfvo) assuming retention refers to fine earth (ASSUMPTION, not verified against the product
 definition). Layers 0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm. The user can replace them with own values.
 
+## 17. Pilot unit conversions (Phase 8, `backend/app/pilot/units.py`)
+
+IMPLEMENTED and unit-tested. Applied only on explicit request; unknown units raise.
+
+| Quantity | Conversion |
+| --- | --- |
+| Depth | 1 cm = 10 mm; 1 in = 25.4 mm (exact) |
+| Area | 1 m² = 10⁻⁴ ha; 1 sotka (сотка) = 100 m² = 0.01 ha; 1 acre = 0.40468564224 ha (exact, international acre) |
+| Volume → depth | d [mm] = V [m³] / (A [ha] × 10), because 1 mm over 10 000 m² = 10 m³ |
+| Flow × time → depth | V = Q [L/s] × t [min] × 60 / 1000 m³, then as above. Example: 25 L/s × 90 min on 1.512 ha = 135 m³ → 8.93 mm (gross, before application losses) |
+| Moisture | vol% / 100 → m³/m³. Gravimetric w is refused: θ_v = w × ρ_b / ρ_w needs a measured bulk density |
+| Site calibration | θ = a + b × raw, coefficients from a gravimetric calibration on the site |
+| Location | round to 0.01°: ≈1.11 km north–south; ≈0.83 km east–west at 42° N (111.32 km × cos 42°) |
+
+Phase 7 will convert a moisture reading to observed depletion with D_obs = (θ_FC − θ_obs) × Z_r × 1000
+(mm, Z_r in m), using the same θ_FC as the prediction's soil profile. Sensor error scales with root depth: an
+ILLUSTRATIVE error of ±0.03 m³/m³ (not a measured figure for any sensor; confirm for the chosen one)
+would give 0.03 × 0.6 × 1000 = ±18 mm at Z_r = 0.6 m, so calibration uncertainty must be carried into
+any comparison.
+
 ## 16. Number entry and display in other languages (Phase 6, 2026-12-18)
 
 No equation changed. Two conversions were added at the edge of the interface:
