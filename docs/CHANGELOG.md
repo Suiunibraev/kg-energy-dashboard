@@ -4,6 +4,31 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · Production check of field analysis; satellite reads fixed in the image (draft, PR #24)
+
+- **Found on production:** every satellite request answered HTTP 500 because `rasterio` could not load
+  (`libexpat.so.1` missing from `python:3.12-slim`); weather answered 503 while Open-Meteo's shared free
+  quota was spent. Soil and the water balance worked (KNOWN_ISSUES PROD-01 to PROD-03).
+- **Fixed:** `backend/Dockerfile` installs `libexpat1` and fails the build if the satellite libraries cannot
+  load (`python -m app.fieldanalysis.selfcheck`).
+- **Added:** `rasterReady` in `/api/v1/fields/analysis/status`; CI job `backend-image` builds and checks the
+  image Render builds.
+- **Changed:** a provider 429 with a `Retry-After` over 10 s is not retried.
+- **Status:** IMPLEMENTED and TESTED in CI; not deployed. Details: REVIEW_HANDOFF Entry F1.
+
+---
+
+## 2026-12-20 · First pilot plan (documents only, draft)
+
+- **Status:** PLANNED. No grower contacted, nothing bought, no data.
+- **Added:** `docs/pilot/PILOT_PLAN.md`: one season on 3 fields, what to measure, list prices with sources,
+  sampling frequency, proposed success criteria, owner's steps.
+- **Found, not changed:** KNOWN_ISSUES P7-11 (irrigation inside a forecast window is scored as error), P8-11,
+  P8-12, P8-13.
+- No product code, test or deployment changed. Details: REVIEW_HANDOFF Entry P1.
+
+---
+
 ## 2026-12-20 · Independent verification of the mathematics (draft PR, branch `claude/project-thread-d8e9rg`)
 
 - **Status:** TESTED (numerical correctness). Not field-validated.
@@ -70,10 +95,20 @@ and labelled as such.
 - No product code, CI job or browser suite changed. Placed below the PR #17 entry on purpose, to keep
   clear of another open change to this file.
 
+## 2026-12-20 · Known recurring mistakes and a mandatory self-review loop (draft, branch `claude/project-thread-65pexx`, cut from `main` `b40ddbb`)
+
+- `CLAUDE.md`: "Known recurring mistakes" (thirteen, each with what to do instead and a link to the detail) and
+  "Self-review loop before every report" (suites, the mistakes list, `dala-review`, the `dala-reviewer`
+  pre-check, fix and repeat up to three rounds, confirm on GitHub, report).
+- `scripts/dala/check_docs.py`: checks that relative links in Markdown files resolve.
+  `backend/tests/test_dala_docs.py` (9 tests) runs it in CI and keeps the two `CLAUDE.md` sections in place.
+- `docs/SKILLS.md`, `ARCHITECTURE` §15.6, `TESTING` §1, `HANDOFF`, `KNOWN_ISSUES` DOC-06.
+- No product code changed.
+
 ## 2026-12-20 · Merge states refreshed after #18, #19 and #20 merged (documents only)
 
 - `HANDOFF` "Current state", `PROJECT_CONTEXT`, `ROADMAP` priorities, `DEVELOPMENT_STATUS` and `docs/README.md`
-  no longer call #18 and #19 open. `main` is at `c719524`; no pull request is open.
+  no longer call #18 and #19 open (merged as PR #21).
 - The entry below was written while #20 was a draft; it merged on 2026-12-20.
 
 ## 2026-12-20 · Documentation audit: every document checked against `main` (draft, branch `claude/project-thread-65pexx`)

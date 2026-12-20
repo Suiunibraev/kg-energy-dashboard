@@ -19,6 +19,23 @@ that `shapely` and `pyproj` built on Render (the API imports them at start). The
 is read, so the satellite path on Render is still unverified (KNOWN_ISSUES FA-06, ENV-04). The v2 rollout
 described below is therefore complete as far as the version check in step 2; step 3 has not been done.
 
+### Field analysis run on production (2026-12-20, `main` `b40ddbb`)
+
+One analysis of a fictional field: soil and water balance answered 200; `/observations` and `/history`
+answered 500 (`rasterio` could not load in the image, KNOWN_ISSUES PROD-01); `/weather` answered 503
+(Open-Meteo quota, PROD-02). So the v2 backend was never fully working on production. PR #24 fixes the
+image. Details: REVIEW_HANDOFF Entry F1.
+
+After PR #24 is deployed (backend only; no frontend change, `rasterReady` is additive). **Merging PR #24
+is the deploy:** the Render service deploys every commit to `main` automatically. If Render's build fails
+the self-check, the build stops and the previous deploy (with the satellite fault) stays live.
+
+1. `curl -s https://kg-energy-dashboard.vercel.app/api/v1/fields/analysis/status` must show
+   `"rasterReady":true`. A response without the field is the old image; `false` means the image is broken.
+2. Run one analysis of a fictional field on `/my-land` and record the times of `/observations` and
+   `/history` (FA-06). Weather may still be unavailable (PROD-02).
+3. Rollback: redeploy the previous Render deploy. It is no worse than before the fix (satellite already fails).
+
 ## Local
 
 ```bash
@@ -72,7 +89,7 @@ So either order is safe, and **backend first** avoids the message entirely:
 2. Check the backend: `curl -s https://<render-host>/api/v1/fields/analysis/status` must show
    `"waterBalanceSchema":"dala.waterbalance.v2"` and `"engineVersion":"dala-fa-0.2.0"`. A v1 backend
    has no `waterBalanceSchema` and shows `dala-fa-0.1.0`.
-3. Then check the site: open `/my-land`, run one analysis, and confirm the "Root-zone water" section shows
+3. (Since PR #24, first confirm `"rasterReady":true` in the same response.) Then check the site: open `/my-land`, run one analysis, and confirm the "Root-zone water" section shows
    numbers, not "Unavailable".
 4. Rollback: redeploy the previous Render image and Vercel deployment together; a v2 page with a v1
    backend degrades to the version message, never to wrong numbers.

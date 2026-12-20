@@ -1,6 +1,6 @@
 # DALA handoff
 
-## Current state (2026-12-20, `main` at `c719524`)
+## Current state (2026-12-20, `main` at `b40ddbb`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
@@ -9,20 +9,37 @@ describes the pull request when the section was written. As of 2026-12-20:
 | Pull requests | State |
 | --- | --- |
 | #3–#17 (version 2 site, My Land, field analysis and its audit fixes, accounts behind a flag, languages, pilot capture, evaluation pipeline, engineering tooling) | **merged** to `main` |
-| #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 (documentation audit) | **merged** to `main` on 2026-12-20 |
+| #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 and #21 (documentation audit and its follow-up) | **merged** to `main` on 2026-12-20 |
 
-No pull request is open. The sections below that say "draft" for #18 and #19 were written before they merged.
+One pull request is open: the recurring-mistakes list and self-review loop (REVIEW_HANDOFF Entry D2). The sections below that say "draft" for #18 and #19 were written before they merged.
+
+**Update later on 2026-12-20 (`main` `b40ddbb`; PR #24 open as a draft, refreshed on `main` after #22 and #23 merged).** The first
+field analysis on production, with a fictional field, found that **every satellite request fails**
+(KNOWN_ISSUES PROD-01: `rasterio` cannot load in the Render image) and that **weather is unavailable** while
+Open-Meteo's shared free quota is spent (PROD-02, owner decision). Soil and the water balance work. Draft PR #24
+fixes the image and adds a build-time check, a CI image job and `rasterReady` in the status response. After it
+merges, check `rasterReady: true` and run one analysis (`docs/DEPLOYMENT.md`). REVIEW_HANDOFF Entry F1.
 
 - Production (observed before #18–#20 merged; those three changed no product code): Vercel was on `main` `e49a6f6`; the API reported engine `dala-fa-0.2.0` and
-  `dala.waterbalance.v2`. No analysis was run on production (`docs/DEPLOYMENT.md`).
+  `dala.waterbalance.v2`. No analysis was run on production (`docs/DEPLOYMENT.md`). *(Superseded by the update above.)*
 - Nothing is field-validated. No pilot session has been held. Russian and Kyrgyz are unreviewed drafts.
 - Off by default and not configured anywhere: cloud sync, the experimental irrigation scheduler.
 - Start a session with `CLAUDE.md`, then `bash scripts/dala/bootstrap.sh`. Every document is listed in
   `docs/README.md`, which says which are current reference and which are dated records.
 - Review is by a separate fresh Claude thread per pull request. ChatGPT reviewed until 2026-12-20; older
   entries that say "independent reviewer" mean ChatGPT.
+- `CLAUDE.md` lists the project's known recurring mistakes and a self-review loop that is mandatory before
+  every report. There is no scheduled or automatic recurring review; the loop is a rule each thread follows,
+  and CI is the only part that runs by itself (KNOWN_ISSUES DOC-06).
 - Next priorities are in `docs/ROADMAP.md` ("Next priorities").
 - Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
+
+## First pilot plan (2026-12-20, branch `claude/project-thread-vg2k9k`, draft, not merged)
+
+`docs/pilot/PILOT_PLAN.md` plans one season on 3 fields. Documents only. Before any real scoring, close
+KNOWN_ISSUES P7-11 (irrigation after the issue time is scored as forecast error). The success thresholds in
+the plan are proposals; record the owner's accepted values in `DECISIONS.md` before the first reading. See
+REVIEW_HANDOFF Entry P1.
 
 ## Mathematics verification (2026-12-20, branch `claude/project-thread-d8e9rg`, draft)
 

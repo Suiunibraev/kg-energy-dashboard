@@ -405,6 +405,21 @@ pixels, so it keeps the phone viewport, user agent and touch but not the 2.6 to 
 a failure bound, not an assertion; 60 s leaves about five times the slowest step measured on the hosted runner.
 Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REVIEW_HANDOFF Entry T3.
 
+## Production check decisions (2026-12-20, PR #24, open)
+
+### D-PROD-01. Check native libraries when the image is built, not when a user asks — Accepted
+- **Problem:** `rasterio` is imported lazily, so an image without one of its system libraries started, passed
+  `/health` and failed every satellite request (KNOWN_ISSUES PROD-01).
+- **Alternatives:** import `rasterio` at start-up (the service would crash-loop and Render would keep the
+  previous deploy, but nothing would say why); a check at start-up only; a check in the build plus CI.
+- **Choice:** `RUN python -m app.fieldanalysis.selfcheck` in `backend/Dockerfile`, the same check in CI job
+  `backend-image`, and `rasterReady` in `/status` for a post-deploy check.
+- **Limits:** offline; proves the libraries load and read a local GeoTIFF, not that Earth Search or S3 are
+  reachable from Render. Adds about 20 s to CI and one second to the image build.
+- **Migration:** if the image moves to a GDAL base image or another host, keep the build-time check.
+
+## Mathematics decisions (2026-12-20, PR #27)
+
 ### D-MATH-01. Follow FAO-56 as printed, with the ASCE-EWRI lower limit on Rs/Rso — Accepted (2026-12-20)
 - **Problem:** FAO-56 prints rounded constants (4098, 5.26, 0.665e-3, 900, 0.34) and limits Rs/Rso only above; below 0.26 eq. 39 gives a negative net longwave loss.
 - **Alternatives:** unrounded physical constants; FAO-56 exactly as printed including the missing lower limit; ASCE-EWRI (2005) standardized form.

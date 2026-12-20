@@ -67,6 +67,7 @@ In order. Each needs the owner's decision before it starts.
 - **Update 2026-12-20:** merged to `main` as PR #11 (2026-12-18) with the audit fixes of PR #12 (2026-12-19). The production API reports engine `dala-fa-0.2.0`. The field-analysis browser suite runs in CI on Chromium and Playwright WebKit against fixtures.
 - **Remaining work:** deployed timing on Render/Vercel; tile-seam mosaicking; Safari and physical phones; comparison with ground observations (Phase 8).
 - **Recommended next steps:** time `/observations` and `/history` on production with a fictional field.
+- **Update 2026-12-20 (production check):** done once; satellite requests failed on production (KNOWN_ISSUES PROD-01, fix in draft PR #24) and weather was rate limited (PROD-02, owner decision). Timings remain to be taken after the fix is deployed.
 
 ## Phase 3 — Historical environmental intelligence
 
@@ -132,6 +133,7 @@ In order. Each needs the owner's decision before it starts.
 - **Completion criteria:** documented sessions with real farmers; findings recorded without invented quotes or figures.
 - **Current status:** PREPARATION IMPLEMENTED (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR): protocol, English consent draft, data dictionary, area comparison sheet, feedback questions, capture/store/export/delete tools, prediction snapshots, synthetic dry run. **No field session has been held; no validation exists.** (Earlier note kept: the owner plans interviews with 2–3 Kyrgyz farmers, December 2026 plan.)
 - **Update 2026-12-20:** merged to `main` as PR #15.
+- **Update 2026-12-20 (plan):** PLANNED. `docs/pilot/PILOT_PLAN.md` sets out one season on 3 fields: measurements, sourced list prices, frequency, proposed success criteria and the owner's steps. Nothing bought, nobody contacted. It found four gaps to close first (KNOWN_ISSUES P7-11, P8-11, P8-12, P8-13).
 - **Remaining work:** owner review of the protocol and consent; native-speaker Kyrgyz/Russian consent; choose and calibrate a moisture sensor (optional); run the sessions; record area comparisons and season observations; Phase 7 scoring.
 - **Recommended next steps:** after deployment, ask 2–3 farmers to map one field each and compare the area with what they know.
 
