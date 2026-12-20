@@ -467,6 +467,14 @@ browser suite).** Fix judged sound and tests-only. Findings and outcome:
 
 Not audited: other first actions after `DOMContentLoaded` in the suites (including `stage.e2e.mjs` in #28).
 
+**Fresh-thread review of `316d84b` (2026-12-20, posted on the pull request; separate-context review, not external
+validation): fix sound, no blocking finding.** It reproduced the failure on `main` with its own script delay
+(Chromium 0/7, WebKit 0/7) and saw 7/7 with the fix. Two wording points, both applied in the helper comment,
+KNOWN_ISSUES T-08 and here: (F1) the wait `chooseFile` prints is an upper bound on the risky window, not a
+near-miss measure, because React replays a change event once `hydrateRoot` has run; (F2) the trigger is the
+app's scripts arriving late, not a slow CPU (CPU throttling ×8 did not reproduce it). Where this entry says "slow
+runner" above, read it that way. It did not check the merge rehearsal below.
+
 ### Merge rehearsal of the open pull requests #25 to #32 (integration thread, 2026-12-20, `main` `26ec3a9`)
 
 Recorded here because this branch belongs to the integrating thread. The owner asked for one thread to make the
@@ -478,7 +486,7 @@ once more when #29 and #31 arrived.
 | PR | Head tested | Base | Content |
 | --- | --- | --- | --- |
 | #29 | `05964f8` | `main` | ECMWF weather tiles, production check records |
-| #32 | `92523a1` | #29's branch (retarget to `main` after #29 merges) | ERA5 past-years baseline; contains #29. Arrived last |
+| #32 | `f8cbb97` (first rehearsed at `92523a1`) | #29's branch (retarget to `main` after #29 merges) | ERA5 past-years baseline; contains #29. Arrived last |
 | #26 | `6b6d30f` | `main` | P7-11 irrigation after a forecast |
 | #31 | `7a8413a` | #26's branch (retarget to `main` after #26 merges) | P7-13 follow-up; contains #26 |
 | #27 | `c68a70e` | `main` | mathematics verification, engine 0.2.1 |
@@ -500,7 +508,12 @@ once more when #29 and #31 arrived.
   passed; `verify.py --quick` 278 checks, 0 failed; frontend unit 303 passed, 3 skipped; lint, type check, build
   clean; `check_docs.py` 0 broken links; field-analysis 7/7, stage 8/8, i18n 12/12 (Chromium). Not rerun with #32:
   a11y, stress, my-land, WebKit.
-- **CI:** all five jobs green on each of the eight heads above (read 2026-12-20, about 17:10 UTC). On #27's
+- **Repeated with #32 at its final head `f8cbb97` and #30 at `316d84b`** (other heads as in the table): same
+  `merge_check.py` order clean, result tree `99bf482`; 56 ordered pairs and 62 full orders without conflict, one
+  tree. On it: backend 655 passed, 5 skipped; shared analytics 29; `verify.py --quick` 278 checks, 0 failed;
+  frontend unit 316 passed, 3 skipped; lint, type check, build clean; field-analysis 8/8, stage 8/8, i18n 12/12,
+  a11y pass (Chromium). Not rerun on this last result: stress, my-land, WebKit.
+- **CI:** all five jobs green on each of the eight heads above, `f8cbb97` included (read 2026-12-20, 17:58 UTC). On #27's
   earlier head `b517ade` the Chromium job failed once and passed on one re-run (T-08, this entry).
 - **Not checked:** any deployed environment; a real phone; the ECMWF ingest job itself (needs `eccodes`); the
   failure rate of T-06 and T-08 on GitHub's runners. This entry's own commit comes after `4acee7b` and changes

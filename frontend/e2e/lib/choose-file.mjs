@@ -2,11 +2,12 @@
 
    The My Land page is rendered on the server, so its hidden file input is in the HTML before React has
    hydrated it. A file set in that gap fires a change event that nobody listens to: the import dialog never
-   opens and the step times out. Locally hydration finishes within about 0.3 s of DOMContentLoaded; a slow
-   CI runner can lose the race. chooseFile waits until React has attached its props to the input, which is
-   when the change handler exists, and only then sets the file. It prints how long it waited, so a CI log
-   shows how close each run came. `frontend/lib/e2eChooseFile.test.ts` fails if a suite calls setInputFiles
-   directly. */
+   opens and the step times out. The event is lost only while the app's scripts have not yet run (React
+   replays a change event that arrives after hydrateRoot has started), so the trigger is scripts arriving
+   late after DOMContentLoaded, not a slow CPU. chooseFile waits until React has attached its props to the
+   input and only then sets the file. That is later than strictly needed, so the time it prints is an upper
+   bound on the risky window, not a measure of how close a run came. `frontend/lib/e2eChooseFile.test.ts`
+   fails if a suite calls setInputFiles directly. */
 
 const FILE_INPUT = 'input[type="file"]';
 
@@ -41,7 +42,7 @@ export function slowScriptsMs(value = process.env.E2E_SLOW_JS_MS) {
 }
 
 /** Regression aid: E2E_SLOW_JS_MS=<ms> delays every script of the app by that long, which widens the gap
-    between DOMContentLoaded and hydration the way a slow runner does. Off unless the variable is set. */
+    between DOMContentLoaded and hydration the way late-arriving scripts do. Off unless the variable is set. */
 export async function slowScripts(ctx) {
   const ms = slowScriptsMs();
   if (!ms) return;

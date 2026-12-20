@@ -543,8 +543,14 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Re-run:** after the local reproduction, the integrating thread re-ran the failed job once (attempt 2, job
   156272644571, same commit): it passed. So one failure in two attempts on `b517ade`; the rate on GitHub's
   runners is otherwise unmeasured.
-- **Status:** Fix applied (pending review). Watch the `[choose-file] input hydrated … ms` lines in the browser
-  job logs: they show how late hydration is on the runner, which is the measurement still missing.
+- **Fresh-thread review of `316d84b` (2026-12-20): no blocking finding.** It reproduced the failure on `main` with
+  its own 1.5 s hold on the app's scripts (0/7 on Chromium and on Playwright WebKit) and 7/7 with the fix; CPU
+  throttling ×8 did not reproduce it. So the trigger is the app's scripts arriving late after
+  `DOMContentLoaded`, not a slow CPU. React replays a change event once `hydrateRoot` has run, so the risky
+  window ends before the input gets its props: the time `chooseFile` prints is an upper bound on that window,
+  not a measure of how close a run came. Figures from the runner's logs on this pull request: Chromium 0.15 to
+  0.26 s; WebKit's first load 2.9 s and 5.1 s (two runs).
+- **Status:** Fix applied, reviewed. The failure rate on GitHub's runners is still unmeasured.
 
 ### T-06 · Low (process) · Language suite check 6b failed once in two runs
 - **Description:** on 2026-12-20 (`cd58552`, whose page is identical to `main` `b40ddbb`), `i18n.e2e.mjs`
