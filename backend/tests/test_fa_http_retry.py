@@ -74,3 +74,28 @@ def test_non_numeric_retry_after_is_treated_as_absent(value):
     with pytest.raises(ProviderError):
         get_json(URL, provider="p", allowed=ALLOWED, session=s, retries=2)
     assert s.calls == 3
+
+
+def test_short_retry_after_is_honoured_before_retrying(monkeypatch):
+    """Review R2 (fresh-thread review of 4adfe44): a Retry-After of 8 s was retried after 1 s."""
+    slept = []
+    monkeypatch.setattr(http.time, "sleep", lambda s: slept.append(s))
+    s = FakeSession([FakeResponse(429, {"Retry-After": "8"}), FakeResponse(200, body=b'{"ok": true}')])
+    assert get_json(URL, provider="p", allowed=ALLOWED, session=s) == {"ok": True}
+    assert slept == [8.0]
+
+
+def test_backoff_still_used_when_longer_than_retry_after(monkeypatch):
+    slept = []
+    monkeypatch.setattr(http.time, "sleep", lambda s: slept.append(s))
+    s = FakeSession([FakeResponse(429, {"Retry-After": "0"}), FakeResponse(429, {"Retry-After": "1"}), FakeResponse(200)])
+    get_json(URL, provider="p", allowed=ALLOWED, session=s)
+    assert slept == [1.0, 2.0]
+
+
+def test_nan_retry_after_falls_back_to_backoff(monkeypatch):
+    slept = []
+    monkeypatch.setattr(http.time, "sleep", lambda s: slept.append(s))
+    s = FakeSession([FakeResponse(429, {"Retry-After": "nan"}), FakeResponse(200)])
+    get_json(URL, provider="p", allowed=ALLOWED, session=s)
+    assert slept == [1.0]

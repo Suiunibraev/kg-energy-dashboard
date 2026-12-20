@@ -64,7 +64,8 @@ def run() -> dict:
 @lru_cache(maxsize=1)
 def raster_ready() -> bool:
     """True when the raster library can be loaded in this process (cached; no file or network access).
-    Reported by ``/api/v1/fields/analysis/status`` so a deployment can be checked without an analysis."""
+    Reported by ``/api/v1/fields/analysis/status`` so a deployment can be checked without an analysis.
+    Only the import is checked: a GDAL driver or PROJ data fault is caught by ``run()`` at build time, not here."""
     try:
         import rasterio  # noqa: F401
     except Exception:  # noqa: BLE001 - ImportError and OSError (missing shared library) both mean "not ready"

@@ -26,7 +26,9 @@ answered 500 (`rasterio` could not load in the image, KNOWN_ISSUES PROD-01); `/w
 (Open-Meteo quota, PROD-02). So the v2 backend was never fully working on production. PR #24 fixes the
 image. Details: REVIEW_HANDOFF Entry P1.
 
-After PR #24 is deployed (backend only; no frontend change, `rasterReady` is additive):
+After PR #24 is deployed (backend only; no frontend change, `rasterReady` is additive). **Merging PR #24
+is the deploy:** the Render service deploys every commit to `main` automatically. If Render's build fails
+the self-check, the build stops and the previous deploy (with the satellite fault) stays live.
 
 1. `curl -s https://kg-energy-dashboard.vercel.app/api/v1/fields/analysis/status` must show
    `"rasterReady":true`. A response without the field is the old image; `false` means the image is broken.

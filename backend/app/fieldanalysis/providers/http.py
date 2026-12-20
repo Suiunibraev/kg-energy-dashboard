@@ -52,7 +52,9 @@ def get_json(
             if r.status_code == 429 and (_retry_after_s(r) or 0.0) > MAX_RETRY_AFTER_S:
                 raise ProviderError(provider, "rate_limited", "rate limited")
             if r.status_code in (429, 500, 502, 503, 504) and attempt < retries:
-                time.sleep(delay)
+                # Honour a short Retry-After (<= MAX_RETRY_AFTER_S, checked above) instead of retrying early.
+                ra = _retry_after_s(r) if r.status_code == 429 else None
+                time.sleep(max(delay, ra) if ra is not None and ra == ra else delay)
                 delay *= 2
                 continue
             if r.status_code == 429:

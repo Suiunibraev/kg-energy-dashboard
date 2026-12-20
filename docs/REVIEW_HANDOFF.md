@@ -75,6 +75,20 @@ Screenshots were not committed. This is browser emulation, not a phone.
   the project thread (paid plan, accept for now, self-host). No code change restores it.
 - PROD-03: the "http 500" wording (Low).
 
+### Fresh-thread review of `4adfe44` (2026-12-20) and outcome
+
+A separate Claude thread reviewed `4adfe44` (review posted on PR #24): all six acceptance checks pass, no
+blocking findings. It reproduced check 2 by hiding `libexpat.so.1` in a mount namespace (`rasterReady:
+false`, self-check exit 1).
+
+| Finding | Outcome |
+| --- | --- |
+| R1 · Low · the merge is also the deploy (Render deploys every commit to `main`); a failed self-check leaves the previous, broken deploy live | Fixed: said in `docs/DEPLOYMENT.md` |
+| R2 · Low · a short 429 was retried after the fixed 1 s / 2 s back-off, ignoring `Retry-After` (pre-existing) | Fixed: sleep `max(back-off, Retry-After)` when it is 10 s or less. `test_short_retry_after_is_honoured_before_retrying` failed before (slept 1 s, not 8 s) and passes; two more tests cover the back-off and `nan` |
+| Note · `rasterReady` checks only the import, cached | Documented in `selfcheck.raster_ready` and `docs/API_REFERENCE.md` |
+
+Not done by the review and still open: a rehearsal of the merge order with the open sibling PRs (below, once run).
+
 ### For the reviewer
 
 Reproduce PROD-01 with step 1 above, or read job `backend-image` on `ee89aae` and `350499c`. Check that the
