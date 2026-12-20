@@ -3,6 +3,81 @@
 Shared progress record for the Phases 2–4 build. Newest entry first. Earlier entries are kept as
 history. **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-1o3852` (draft PR #19), base `main` `e49a6f6` (PR #17 merged) |
+| Changed | `frontend/e2e/field-analysis.e2e.mjs`, `frontend/e2e/run-smoke.mjs` (one option), documents. No product code, no CI workflow change in the final diff |
+| Status | IMPLEMENTED and TESTED on GitHub's hosted runner (numbers below). UNVERIFIED: long-run failure rate (12 runs is a small sample); WebKit timing was not measured separately |
+
+### What was failing
+
+The Chromium job failed on `80351dd` (PR #17), on `2698d73` and `89292ad` (PR #18), and in 2 of 6 identical
+runs of unchanged `main` code on this branch (`0481e5d`, run 50576086013). Signatures: check 6 "Phone layout"
+`page.screenshot: Timeout 20000ms exceeded` after "fonts loaded" (four times), and once check 5 `locator.click:
+Timeout 20000ms exceeded`.
+
+### How the cause was found
+
+1. `0481e5d` (temporary) ran the Chromium job six times with `DEBUG=pw:api,pw:browser`, which timestamps every
+   Playwright call. Per-step durations were read from the job logs.
+2. The runner was not generally starved: ordinary clicks became "visible, enabled and stable" in about 0.3 s.
+   The slow steps were the ones that need fresh rendered frames from a page that has just loaded or changed:
+   | Step (hosted runner, unchanged code, 6 runs) | Duration | Developer container |
+   | --- | --- | --- |
+   | first desktop screenshot (consent dialog) | 4.7 to 8.2 s | 0.2 s |
+   | outage screenshot, check 5 | 3.2 to 11.9 s | 0.25 s |
+   | phone screenshots, check 6 | 9.1 to 16 s in passing runs, over 20 s in the two failures | 0.2 to 0.3 s |
+   | "Import" click in a new page | 4 to 8 s | 0.7 to 1.4 s |
+3. Reason: the suite launches Chromium with `--use-angle=swiftshader`, so the MapLibre map (and the hidden 3D
+   stage canvas) are WebGL drawn on the CPU. Cost grows with the number of pixels. The phone context used the
+   device's own pixel ratio (Pixel 7: 2.625, iPhone 13: 3), about 6.9 times the pixels per CSS pixel. The first
+   page (checks 1 to 4) also stayed open, with its map, a perpetual `requestAnimationFrame` loop
+   (`components/stage/StageHost.tsx`) and a CSS pulse animation, while checks 5 and 6 loaded their own pages.
+4. Reproduced in the development container by pinning the run to one CPU core (`taskset -c 0`): phone
+   screenshot 9.8 s at ratio 2.625 against 2.2 s at ratio 1; browser CPU in the first 15 s of a page 17.0 s
+   against 7.5 s. Leaving the first page open raised the slowest wait in check 5 from about 6.6 s to 10 to 12 s.
+   Idle `/my-land` page: 60 `requestAnimationFrame` requests per second and about 23 % of one core.
+
+So this was not a random flake. Several steps normally took 50 to 80 % of the 20 s limit on the hosted runner,
+and ordinary run-to-run variation pushed them over.
+
+### Fix (test harness only)
+
+| Change | Effect measured on the hosted runner (6 runs each) |
+| --- | --- |
+| Phone context keeps viewport, user agent and touch but uses `deviceScaleFactor: 1` (`6bdba96`) | phone screenshots 1.5 to 5.6 s (was 9.1 to over 20 s); 6 of 6 passed. A check 5 "Import" click still took 12.7, 17.4 and 19.7 s in three runs |
+| First page closed after check 4; step limit 20 s to 60 s (`STEP_MS`) (`e69f739`) | check 5 clicks at most 8.3 s; slowest step in any run 11.0 s (first desktop screenshot); phone screenshots 0.7 to 3.6 s; 6 of 6 passed |
+
+No assertion was removed, skipped or loosened. The phone check asserts horizontal overflow in CSS pixels, which
+the pixel ratio does not change; its screenshots are now 412 px wide instead of 1081 px. The step limit only
+bounds how long a broken step takes to fail. `run-smoke.mjs` now passes `DEBUG` through to the suite so the same
+call log can be obtained again.
+
+### Reproduce
+
+```bash
+cd frontend && npm ci && BACKEND_URL=http://127.0.0.1:8000 npm run build
+DEBUG=pw:api npm run test:e2e:smoke 2> calls.log          # timestamps for every Playwright call
+taskset -c 0 npm run test:e2e:smoke                        # one core: approximates the hosted runner
+```
+CI evidence: runs for `0481e5d` (baseline, 4 of 6 passed), `6bdba96` (6 of 6), `e69f739` (6 of 6) on PR #19.
+
+### Not done, and limits
+
+- **Product finding, not changed here:** `/my-land` mounts the full-screen 3D terrain scene invisibly and keeps a
+  `requestAnimationFrame` loop running on every page (`StageHost`). In the one-core measurement the hidden scene
+  added roughly 10 to 25 % to page-load CPU. It also costs real phones battery. Recorded as KNOWN_ISSUES T-05;
+  needs the owner's go-ahead because it is product code.
+- The other browser suites (`my-land`, `i18n`, `a11y`, `stress`) are not run in CI and were not changed; they
+  share the 20 s limit and would show the same behaviour on a hosted runner.
+- 12 passing runs do not prove the failure is gone; they show the slowest step is now about a fifth of the limit
+  instead of 50 to 100 %.
+- Software WebGL is not a real GPU, Playwright WebKit is not Safari, and no physical phone was used.
+
+---
+
 ## Entry T2 (PR #17) — 2026-12-19, independent review of `1ce757f`: merge-check hardening, safe test cleanup, three-PR rehearsal
 
 | | |

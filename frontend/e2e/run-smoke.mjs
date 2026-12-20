@@ -17,6 +17,8 @@
  *   SMOKE_SUITE_MS=600000     time budget for the suite
  *   SHOT_DIR=<dir>            screenshots (default: a new scratch directory, never docs/screenshots)
  *   PYTHON=python3            interpreter for the fixture backend
+ *   DEBUG=pw:api              Playwright's own call log with timestamps, passed to the suite (add ,pw:browser
+ *                             for the browser's stderr). Use it to see which step is slow on a CI runner.
  *
  * Safety:
  *   - Refuses to run unless the build forwards /api/v1 to this runner's loopback backend, so a build made

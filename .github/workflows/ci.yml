@@ -34,7 +34,7 @@ jobs:
     permissions: { contents: read }
     strategy:
       fail-fast: false
-      matrix: { browser: [chromium], attempt: [1, 2, 3, 4, 5, 6] }
+      matrix: { browser: [chromium, webkit] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -53,7 +53,6 @@ jobs:
         working-directory: frontend
         env:
           BROWSER: ${{ matrix.browser }}
-          DEBUG: "pw:api,pw:browser"
           SHOT_DIR: ${{ runner.temp }}/dala-smoke
       - uses: actions/upload-artifact@v4
         if: failure()

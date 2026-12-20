@@ -4,6 +4,18 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · Browser test in CI: cause of the intermittent Chromium failure fixed (draft, PR #19)
+
+- **Status:** IMPLEMENTED and TESTED on GitHub's hosted runner (12 of 12 runs passed after the fix; 4 of 6 before).
+- **Fixed (test harness):** `frontend/e2e/field-analysis.e2e.mjs` renders the phone check at one device pixel per
+  CSS pixel, closes the first page before checks 5 and 6, and uses a 60 s step limit. The map is drawn in software
+  on the runner, and single steps had been taking 9 to 20 s against a 20 s limit.
+- **Added:** `run-smoke.mjs` passes `DEBUG` (for example `pw:api`) to the suite.
+- **Found, not changed:** My Land loads the 3D scene invisibly (KNOWN_ISSUES T-05).
+- No product code and no assertion changed. Details: REVIEW_HANDOFF Entry T3.
+
+---
+
 ## 2026-12-19 · Engineering tooling: project skills, check scripts, browser test in CI (draft, PR #17)
 
 - Eight Claude Code skills in `.claude/skills/` (`dala-audit`, `dala-math`, `dala-test`, `dala-merge-check`,
