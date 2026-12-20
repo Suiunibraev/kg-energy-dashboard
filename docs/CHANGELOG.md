@@ -15,7 +15,9 @@ and labelled as such.
   redraws again.
 - **Fixed (product):** removing the scene could throw a DOM error from the map labels; labels now sit in an
   element the scene owns (`scene/runtime.ts` `labelLayer`).
-- **Added:** `frontend/e2e/stage.e2e.mjs` (5 checks), run in CI after the field-analysis suite.
+- **Added:** `frontend/e2e/stage.e2e.mjs` (8 checks: no stage without a slot, scene back after returning, no
+  page or console errors, the fly-between-pages animation and its reduced-motion jump, the 2D setting, the no-WebGL
+  fallback, no outside requests), run in CI after the field-analysis suite, also when that one fails.
 - **Found, not changed:** the story page's scroll animations keep a frame loop after the visitor leaves
   (KNOWN_ISSUES T-06). Decision D-STAGE-01 supersedes D-P1-13. Details: REVIEW_HANDOFF Entry S1.
 

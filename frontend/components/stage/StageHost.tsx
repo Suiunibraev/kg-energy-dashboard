@@ -84,12 +84,16 @@ export function StageHost() {
     if (!el) return;
     const a = anim.current;
     if (!slot) {
-      // Nothing to follow: fade out and stop. No frame is requested until a slot appears again.
-      el.style.opacity = "0";
-      a.id = null;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the scene's render loop follows this flag
-      setVisible(false);
-      return;
+      /* Nothing to follow: fade out and stop after one frame. A route change can commit the old page's removal
+         before the new page's slot; acting at once would cut the flight between the two slots and dip the
+         opacity, so, as the per-frame loop did before, only a slot gap that lasts into the next frame counts.
+         One frame is requested, then none until a slot appears again. */
+      const raf = requestAnimationFrame(() => {
+        el.style.opacity = "0";
+        a.id = null;
+        setVisible(false);
+      });
+      return () => cancelAnimationFrame(raf);
     }
     let raf = 0;
     // Starts unknown so the first frame always reports, whatever an earlier slot left in the state.

@@ -244,13 +244,17 @@ both are installed only as dependencies of other packages (KNOWN_ISSUES DOC-02).
 
 ### 3D stage lifecycle suite (added 2026-12-20, KNOWN_ISSUES T-05)
 
-`SMOKE_SUITE=stage.e2e.mjs npm run test:e2e:smoke` (about one minute; `BROWSER=webkit` for WebKit). Five checks:
-`/my-land` (emulated phone) and `/methodology` opened directly create no terrain canvas, load no three.js, request
-neither `/api/v1/geography` nor the scene's textures, and make at most 12 animation-frame requests in 2 s of idle;
-`/electricity` → My Land → `/electricity` → Methodology removes the scene, brings it back drawing (at least 2
-WebGL clears in 5 s) and removes it again with no page error; Overview → My Land → story → My Land does the same
-for the story page (frames are not counted there, KNOWN_ISSUES T-06); no request leaves the machine. It counts
-frames and canvases in a desktop engine with software WebGL; it says nothing about battery or a real phone.
+`SMOKE_SUITE=stage.e2e.mjs npm run test:e2e:smoke` (about two minutes; `BROWSER=webkit` for WebKit). Eight checks:
+1–2 `/my-land` (emulated phone) and `/methodology` opened directly create no terrain canvas, neither download nor run
+three.js, request neither `/api/v1/geography` nor the scene's textures, and stop requesting animation frames (one
+2-second window out of five with at most 12; a perpetual loop never gets there, a short burst does);
+3 `/electricity` → My Land → `/electricity` → My Land and back within 200 ms → Methodology removes the scene, brings
+it back drawing (at least 2 WebGL clears in 5 s), keeps one canvas on a quick return, and removes it again;
+4 Overview → My Land → story → My Land does the same for the story page (frames not counted, KNOWN_ISSUES T-06);
+5 Electricity → Water: the map flies (a frame more than 100 px from its slot), and with reduced motion it jumps;
+6 the 2D setting; 7 no WebGL; 8 no request leaves the machine. Page errors and console errors or warnings (minus
+404s from stubs, three.js notices and software-WebGL driver notes) fail checks 1–5. It counts frames, canvases
+and positions in desktop engines with software WebGL; it says nothing about battery or a real phone.
 
 ### Suites as of 2026-12-18 (Phase 1 record, kept as written)
 

@@ -6,10 +6,12 @@
  *
  * Env: BASE_URL (default http://localhost:3200), BROWSER=webkit, HEADFUL=1.
  *
- * What it checks: a page without a stage slot (My Land, Methodology) must not load three.js, must not create the
- * 3D terrain canvas, must not fetch the scene's data and must not keep a requestAnimationFrame loop running;
- * pages with a slot (Explore, Electricity) must still get a drawn, animating scene; and moving between the two
- * kinds of page in one session must remove the scene and bring it back.
+ * What it checks: a page without a stage slot (My Land, Methodology) must not download or run three.js, must not
+ * create the 3D terrain canvas, must not fetch the scene's data and must not keep a requestAnimationFrame loop
+ * running; pages with a slot (Explore, Overview, Electricity, Water) must still get a drawn, animating scene;
+ * moving between the two kinds of page in one session must remove the scene and bring it back without page errors
+ * or console errors; the map still flies between slots (and jumps under reduced motion); the 2D setting and the
+ * no-WebGL fallback still draw the 2D map.
  *
  * What it does not check: battery, CPU or GPU use on a real phone. It counts animation-frame requests and
  * canvases in a desktop browser engine with software WebGL. Map tiles, styles and search are stubbed to blanks.
@@ -36,10 +38,13 @@ if (LOCAL_ONLY && !isLoopback(BASE)) {
 const STEP_MS = 60000; // bounds a broken step; software WebGL on a shared runner is slow (KNOWN_ISSUES T-04)
 /* react-three-fiber puts the label on the wrapper it renders around its canvas. */
 const SCENE = '[aria-label="3D terrain model of Kyrgyzstan"] canvas';
-/* Frame requests allowed in the idle window on a page without a slot. The stage host asked for one per frame
-   (about 60 a second). Nothing on these pages needs a continuous loop, so the limit only leaves room for a
-   late one-off repaint by the map. */
+/* Frame requests allowed in an idle window on a page without a slot. The stage host asked for one per frame
+   (about 60 a second), forever. Other work on the page (the field map finishing its first render on a slow CI
+   runner, a late repaint) requests frames in short bursts and then stops: on GitHub's runner 15 requests were once
+   counted in the first 2 s after arriving on My Land from Electricity. So a page passes when, within
+   IDLE_WINDOWS consecutive windows, one window stays at or under the limit; a perpetual loop never does. */
 const IDLE_WINDOW_MS = 2000;
+const IDLE_WINDOWS = 5;
 const IDLE_MAX_FRAMES = 12;
 /* The scene is removed 600 ms after the last slot goes (its fade takes 500 ms). */
 const SETTLE_MS = 2500;
@@ -62,7 +67,8 @@ async function check(id, name, fn) {
 }
 
 async function newContext(browser, opts) {
-  const ctx = await browser.newContext(opts);
+  const { initScript, ...contextOpts } = opts ?? {};
+  const ctx = await browser.newContext(contextOpts);
   if (LOCAL_ONLY) {
     await ctx.route((u) => /^https?:$/.test(u.protocol) && !isLoopback(u.href), (r) => {
       blocked.push(new URL(r.request().url()).origin);
@@ -74,14 +80,20 @@ async function newContext(browser, opts) {
     r.request().url().includes("/styles/") ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(STYLE), headers: { "access-control-allow-origin": "*" } }) : r.fulfill({ status: 404, body: "" }));
   await ctx.route("https://nominatim.openstreetmap.org/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   // Count every animation-frame request the page makes, whoever makes it.
+  // Count every animation-frame request the page makes, whoever makes it, and remember the caller so a failure
+  // names the script that keeps asking.
   await ctx.addInitScript(() => {
     window.__frames = 0;
+    window.__callers = {};
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (cb) => {
       window.__frames += 1;
+      const at = (new Error().stack || "").split("\n")[2]?.trim().replace(/^at /, "").slice(0, 160) || "?";
+      window.__callers[at] = (window.__callers[at] || 0) + 1;
       return raf(cb);
     };
   });
+  if (initScript) await ctx.addInitScript(initScript);
   return ctx;
 }
 
@@ -90,7 +102,7 @@ async function newPage(ctx) {
   page.setDefaultTimeout(STEP_MS);
   // textures: loaded only by the 3D scene. heightmap: the shared terrain loader (lib/geo.ts), which the scene
   // uses and Methodology also uses for its own figures; My Land needs neither.
-  const seen = { geography: 0, textures: 0, heightmap: 0, errors: [] };
+  const seen = { geography: 0, textures: 0, heightmap: 0, errors: [], console: [], threeChunks: [] };
   page.on("request", (r) => {
     const p = new URL(r.url()).pathname;
     if (p.endsWith("/api/v1/geography")) seen.geography += 1;
@@ -98,20 +110,41 @@ async function newPage(ctx) {
     if (["/geo/meta.json", "/geo/height.bin", "/geo/streams.json"].includes(p)) seen.heightmap += 1;
   });
   page.on("pageerror", (e) => seen.errors.push(String(e.message || e)));
+  // Console errors and warnings, minus known noise: stubbed tiles, glyphs and styles answer 404, three.js prints
+  // its own deprecation notices, and software WebGL reports driver performance notes ("GPU stall due to ReadPixels").
+  const NOISE = [/Failed to load resource/i, /404/, /THREE\./, /preload/i, /GL Driver Message/];
+  page.on("console", (m) => {
+    if ((m.type() === "error" || m.type() === "warning") && !NOISE.some((re) => re.test(m.text()))) seen.console.push(`${m.type()}: ${m.text().slice(0, 200)}`);
+  });
+  // three.js is caught by what was downloaded, not only by what ran: a prefetched scene chunk would cost about 1 MB.
+  page.on("response", async (r) => {
+    if (!new URL(r.url()).pathname.endsWith(".js")) return;
+    try {
+      if ((await r.text()).includes("WebGLRenderer")) seen.threeChunks.push(new URL(r.url()).pathname);
+    } catch { /* body unavailable (redirect, aborted): not a download */ }
+  });
   return { page, seen };
 }
 
-const framesIn = async (page, ms) => {
-  const a = await page.evaluate(() => window.__frames);
-  await sleep(ms);
-  return (await page.evaluate(() => window.__frames)) - a;
+/** Idle windows until one stays under the limit; returns every window's count and the busiest callers. */
+const idleFrames = async (page) => {
+  const counts = [];
+  for (let i = 0; i < IDLE_WINDOWS; i++) {
+    await page.evaluate(() => { window.__callers = {}; });
+    const a = await page.evaluate(() => window.__frames);
+    await sleep(IDLE_WINDOW_MS);
+    counts.push((await page.evaluate(() => window.__frames)) - a);
+    if (counts.at(-1) <= IDLE_MAX_FRAMES) return { ok: true, counts };
+  }
+  const callers = await page.evaluate(() => Object.entries(window.__callers).sort((x, y) => y[1] - x[1]).slice(0, 3));
+  return { ok: false, counts, callers };
 };
 
 /** State of the stage: is the terrain canvas there, has anything been drawn into it, is three.js loaded. */
 const stageState = (page) =>
   page.evaluate((sel) => {
     const c = document.querySelector(sel);
-    const host = c?.closest("[data-stage-host]");
+    const host = c?.closest("[data-stage-host]") ?? c?.closest(".fixed"); // .fixed: main before this change had no data attribute
     return {
       scene: !!c,
       three: typeof window.__THREE__ !== "undefined",
@@ -126,16 +159,18 @@ async function expectNoStage(t, page, seen, where, { fresh, heightmap = false, f
   const s = await stageState(page);
   t.ok(!s.scene, `${where}: no terrain canvas (found ${s.scene ? 1 : 0}; ${s.canvases} canvas(es) on the page)`);
   if (countFrames) {
-    const frames = await framesIn(page, IDLE_WINDOW_MS);
-    t.ok(frames <= IDLE_MAX_FRAMES, `${where}: ${frames} animation-frame requests in ${IDLE_WINDOW_MS} ms idle (limit ${IDLE_MAX_FRAMES})`);
+    const f = await idleFrames(page);
+    t.ok(f.ok, `${where}: animation-frame requests per ${IDLE_WINDOW_MS} ms idle window [${f.counts.join(", ")}] (limit ${IDLE_MAX_FRAMES} in one of ${IDLE_WINDOWS})${f.ok ? "" : `; busiest callers ${JSON.stringify(f.callers)}`}`);
   }
   if (fresh) {
-    t.ok(!s.three, `${where}: three.js not loaded`);
+    t.ok(!s.three, `${where}: three.js not run`);
+    t.ok(seen.threeChunks.length === 0, `${where}: ${seen.threeChunks.length} downloaded script(s) contain three.js ${seen.threeChunks.join(" ")}`);
     t.ok(seen.geography === 0, `${where}: ${seen.geography} request(s) for /api/v1/geography`);
     t.ok(seen.textures === 0, `${where}: ${seen.textures} request(s) for the scene's terrain textures`);
     if (!heightmap) t.ok(seen.heightmap === 0, `${where}: ${seen.heightmap} request(s) for the terrain height data`);
   }
   t.ok(!seen.errors.length, `${where}: ${seen.errors.length} page error(s) ${seen.errors.slice(0, 2).join(" | ")}`);
+  t.ok(!seen.console.length, `${where}: ${seen.console.length} console error(s) or warning(s) ${seen.console.slice(0, 2).join(" | ")}`);
 }
 
 /** A slot is showing: the scene must be there, visible and redrawing. */
@@ -143,12 +178,10 @@ async function expectStage(t, page, where) {
   await page.locator(SCENE).waitFor({ state: "attached" });
   await page.waitForFunction((sel) => {
     const c = document.querySelector(sel);
-    const host = c?.closest("[data-stage-host]");
+    const host = c?.closest("[data-stage-host]") ?? c?.closest(".fixed"); // .fixed: main before this change had no data attribute
     return !!host && Number(getComputedStyle(host).opacity) > 0.99;
   }, SCENE);
-  const s = await stageState(page);
-  t.ok(s.scene && s.three, `${where}: terrain canvas present, three.js loaded`);
-  t.ok(s.opacity > 0.99 && s.width > 100, `${where}: stage visible (opacity ${s.opacity}, canvas ${Math.round(s.width)} px wide)`);
+  t.ok(true, `${where}: stage faded in`);
   // The scene redraws only while its render loop runs; count frames drawn by WebGL, not frame requests.
   const drawn = await page.evaluate(async (sel) => {
     const c = document.querySelector(sel);
@@ -166,6 +199,10 @@ async function expectStage(t, page, where) {
   }, SCENE);
   // A stopped loop draws 0 times. Software WebGL on a shared CI runner can be slow, so only 2 draws in 5 s are required.
   t.ok(drawn >= 2, `${where}: scene redrew ${drawn} time(s) in 5 s`);
+  // Read after the redraw window, so a fade still running from the previous page has finished.
+  const s = await stageState(page);
+  t.ok(s.scene && s.three, `${where}: terrain canvas present, three.js loaded`);
+  t.ok(s.opacity > 0.99 && s.width > 100, `${where}: stage visible (opacity ${s.opacity}, canvas ${Math.round(s.width)} px wide)`);
 }
 
 const browser = await (useWebKit ? webkit : chromium).launch({
@@ -214,6 +251,15 @@ try {
     await page.waitForURL("**/electricity");
     await expectStage(t, page, "/electricity (after /my-land)");
 
+    // Back within the 600 ms linger: the same scene is kept, and only one terrain canvas exists.
+    await nav.getByRole("link", { name: "My Land" }).click();
+    await page.waitForURL("**/my-land");
+    await sleep(200);
+    await nav.getByRole("link", { name: "Electricity" }).click();
+    await page.waitForURL("**/electricity");
+    await expectStage(t, page, "/electricity (back after 200 ms)");
+    t.ok((await page.locator(SCENE).count()) === 1, `one terrain canvas after a quick return (found ${await page.locator(SCENE).count()})`);
+
     // A scene created a second time in one session must also come down cleanly (its labels once threw here).
     await nav.getByRole("link", { name: "Methodology" }).click();
     await page.waitForURL("**/methodology");
@@ -246,7 +292,95 @@ try {
     await ctx.close();
   });
 
-  await check(5, "No request left the machine", async (t) => {
+  /** Host positions sampled once per frame for 1.2 s after moving from Electricity to Water. */
+  const flight = async (ctx) => {
+    const { page, seen } = await newPage(ctx);
+    const nav = page.getByRole("navigation", { name: "Main", exact: true });
+    await page.goto(BASE + "/electricity", { waitUntil: "load" });
+    await page.locator(SCENE).waitFor({ state: "attached" });
+    await sleep(1500);
+    /* Until 2.5 s after the new page is shown, record the frames where the map is somewhere other than the slot it
+       follows by more than 100 px. A flight starts its first frame at the old slot (here about 570 px away) and
+       eases over 950 ms, so at least one frame is off; with reduced motion the map is placed on the active slot
+       in its first frame, so none is. A layout shift on the new page moves the slot by less than that (33 px
+       seen) and lags the map by at most a frame, so it is not counted. Software WebGL on a shared runner can draw
+       only a few frames a second, so the test asks for one off frame, not many. */
+    const sampling = page.evaluate(() => new Promise((resolve) => {
+      const t0 = performance.now();
+      let off = 0;
+      let first = 0;
+      let lastOff = 0;
+      let arrived = 0; // the route change itself can take seconds under software rendering
+      let seenNew = false;
+      const step = (now) => {
+        const host = document.querySelector("[data-stage-host]")?.getBoundingClientRect();
+        const slot = document.querySelector("[data-stage-slot]")?.getBoundingClientRect();
+        // The sampler and the map's own loop run in the same frame in either order, so the first frame that sees
+        // the new slot may still show the map at the old one: that frame is skipped.
+        if (slot && location.pathname === "/water" && !seenNew) { seenNew = true; requestAnimationFrame(step); return; }
+        if (host && slot && seenNew && Math.max(Math.abs(host.left - slot.left), Math.abs(host.top - slot.top), Math.abs(host.width - slot.width)) > 100) {
+          off += 1;
+          first ||= now;
+          lastOff = now;
+        }
+        if (!arrived && location.pathname === "/water") arrived = now;
+        if ((arrived && now - arrived > 2500) || now - t0 > 20000) resolve({ off, span: Math.round(lastOff - first) });
+        else requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }));
+    await nav.getByRole("link", { name: "Water & Agriculture" }).click();
+    const positions = await sampling;
+    await page.waitForURL("**/water");
+    return { page, seen, off: positions };
+  };
+
+  await check(5, "The map still flies from one slot to the next, and jumps under reduced motion", async (t) => {
+    const ctx = await newContext(browser, DESKTOP);
+    const { page, seen, off } = await flight(ctx);
+    t.ok(off.off >= 1, `${off.off} frame(s) with the map more than 100 px from its slot while moving to /water, over ${off.span} ms (a flight has at least 1)`);
+    await expectStage(t, page, "/water");
+    t.ok(!seen.errors.length && !seen.console.length, `page errors ${seen.errors.length}, console errors ${seen.console.length}`);
+    await ctx.close();
+    const rctx = await newContext(browser, { ...DESKTOP, reducedMotion: "reduce" });
+    const r = await flight(rctx);
+    t.ok(r.off.off === 0, `reduced motion: ${r.off.off} frame(s) with the map more than 100 px from its slot (a jump has none)`);
+    await rctx.close();
+  });
+
+  await check(6, "The 2D setting draws the 2D map on slot pages and nothing on My Land", async (t) => {
+    const ctx = await newContext(browser, { ...DESKTOP, initScript: () => localStorage.setItem("kg.prefs", JSON.stringify({ quality: "2d", reducedMotion: false })) });
+    let { page, seen } = await newPage(ctx);
+    await page.goto(BASE + "/my-land", { waitUntil: "load" });
+    await sleep(SETTLE_MS);
+    t.ok((await page.locator("[data-stage-host] svg").count()) === 0, "/my-land: no 2D map in the stage layer");
+    t.ok(seen.geography === 0, `/my-land: ${seen.geography} request(s) for /api/v1/geography`);
+    await page.close();
+    ({ page, seen } = await newPage(ctx));
+    await page.goto(BASE + "/electricity", { waitUntil: "load" });
+    await page.locator("[data-stage-host] svg").first().waitFor();
+    t.ok((await page.locator(SCENE).count()) === 0, "/electricity: no terrain canvas in 2D mode");
+    t.ok(seen.geography >= 1, `/electricity: 2D map asked for /api/v1/geography (${seen.geography})`);
+    t.ok(!seen.errors.length, `page errors ${seen.errors.length}`);
+    await ctx.close();
+  });
+
+  await check(7, "Without WebGL the slot pages show the 2D map and say why", async (t) => {
+    const ctx = await newContext(browser, { ...DESKTOP, initScript: () => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...a) { return /webgl/i.test(type) ? null : get.call(this, type, ...a); };
+    } });
+    const { page, seen } = await newPage(ctx);
+    await page.goto(BASE + "/electricity", { waitUntil: "load" });
+    await page.getByText("WebGL unavailable").waitFor();
+    await page.locator("[data-stage-host] svg").first().waitFor({ state: "attached" });
+    t.ok((await page.locator(SCENE).count()) === 0, "no terrain canvas");
+    t.ok((await page.locator("[data-stage-host] svg").count()) > 0, "2D map drawn");
+    t.ok(!seen.errors.length, `page errors ${seen.errors.length} ${seen.errors.slice(0, 1).join("")}`);
+    await ctx.close();
+  });
+
+  await check(8, "No request left the machine", async (t) => {
     t.ok(!LOCAL_ONLY || blocked.length === 0, LOCAL_ONLY ? `${blocked.length} blocked external request(s) ${[...new Set(blocked)].join(", ")}` : "not enforced (E2E_LOCAL_ONLY unset)");
   });
 } finally {

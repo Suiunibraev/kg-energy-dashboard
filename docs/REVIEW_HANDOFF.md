@@ -13,7 +13,7 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 | --- | --- |
 | Branch | `claude/project-thread-983zhv` (draft PR), cut from `main` `b40ddbb`. No dependency on another open PR |
 | Request | Owner (2026-12-20): fix T-05 so the hidden scene on My Land does not mount or animate. Do not merge or deploy; do not touch site-title or metadata files |
-| Changed | `frontend/components/stage/StageHost.tsx`, `frontend/scene/{Scene.tsx,Markers.tsx,runtime.ts}`, new `frontend/e2e/stage.e2e.mjs`, `.github/workflows/ci.yml` (one extra step), documents |
+| Changed | `frontend/components/stage/StageHost.tsx`, `frontend/scene/{Scene.tsx,Markers.tsx,runtime.ts}`, new `frontend/e2e/stage.e2e.mjs`, `.github/workflows/ci.yml` (one extra step), documents. Draft PR #28; first head `3d22aa1`, then the commit after the pre-check (see the PR) |
 | Status | IMPLEMENTED and TESTED (Chromium and Playwright WebKit, software WebGL, emulated screens). Not measured on a real phone; not deployed; no mathematics changed |
 
 ### What was wrong, and the fix
@@ -38,7 +38,7 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 | --- | --- | --- | --- |
 | 1 `/my-land` direct (emulated Pixel 7): no terrain canvas, no three.js, no `/geography`, no textures, ≤ 12 frame requests in 2 s | FAIL (120 frames, three.js loaded, 1 + 5 requests) | PASS | PASS (0 frames; WebKit 1) |
 | 2 `/methodology` direct, same (its own height-data figures allowed) | FAIL | PASS | PASS |
-| 3 `/electricity` → My Land → `/electricity` → Methodology | FAIL (scene kept; 0 redraws after returning) | FAIL (page error on the second removal) | PASS |
+| 3 `/electricity` → My Land → `/electricity` → Methodology | FAIL, but by a 60 s timeout: the first suite looked for `data-stage-host`, which `main` lacks (corrected below) | FAIL (page error on the second removal) | PASS |
 | 4 Overview → My Land → story → My Land | not run on `main` | FAIL (page error) | PASS |
 | 5 no request leaves the machine | PASS | PASS | PASS |
 
@@ -47,10 +47,10 @@ before).
 
 ### Suites run on the working tree that became this branch's head (base `b40ddbb`)
 
-Backend 409 passed, 1 skipped; shared analytics 29 passed; frontend unit 288 passed, 3 skipped; lint, type check
-and production build clean; browser (Chromium): field-analysis 7/7, i18n 12/12, a11y 27 states with 0 serious or
-critical, stress PASS, stage 5/5; browser (Playwright WebKit): field-analysis 7/7, stage 5/5. my-land: see the
-pull request (it was interrupted once at check 13 with all earlier checks passing, and was rerun).
+On `3d22aa1`: backend 409 passed, 1 skipped; shared analytics 29 passed; frontend unit 288 passed, 3 skipped;
+lint, type check and production build clean; browser (Chromium): field-analysis 7/7, i18n 12/12, a11y 27 states
+with 0 serious or critical, stress PASS, my-land 22/22, stage 5/5; browser (Playwright WebKit): field-analysis 7/7,
+stage 5/5. Results on the commit after the pre-check are in the pull request.
 
 ### Reproduce
 
@@ -61,6 +61,35 @@ SMOKE_SUITE=stage.e2e.mjs npm run test:e2e:smoke            # BROWSER=webkit for
 ```
 To see the failures, build `main` (`git stash` the product files, or check out `b40ddbb` in a worktree) and run the
 same command; keep `stage.e2e.mjs`.
+
+### Pre-check review (same day) and what changed after it
+
+A `dala-reviewer` role started by this thread reviewed `3d22aa1` (a pre-check, not the fresh-thread review). It
+found no product defect and reproduced: stage suite 5/5 at head in both engines and 1/5 on `b40ddbb`; the frozen map
+on `main` (17 redraws in 3 s, then 0 after My Land and back; head 20 then 22); the 982 KB three.js chunk no longer
+downloaded on `/my-land`; the label portal is required (without it checks 3 and 4 hit the `removeChild` error);
+labels in the same places; fly transition, reduced motion, 2D quality and no-WebGL correct by hand. Findings and
+outcomes:
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| F1 | The evidence row for check 3 on `main` stated a reason the suite could not reproduce | Corrected above; the suite now finds the host by `.fixed` when `data-stage-host` is absent |
+| F2 | Fly transition, quick return, reduced motion, 2D setting and no-WebGL only checked by hand | Checks 3 (200 ms return), 5, 6 and 7 added |
+| F3 | three.js caught only when run, not when downloaded | Checks 1–2 fail if any downloaded script contains `WebGLRenderer` |
+| F4 | Console errors and warnings not collected | Collected; known noise filtered by pattern (listed in the suite) |
+| F5 | The CI stage step was skipped when the step before failed | `if: ${{ !cancelled() }}` |
+| F6 | "Fixed" is not a status word | KNOWN_ISSUES K-04 and T-05 reworded |
+
+Also after `3d22aa1`:
+- **CI result on `3d22aa1`:** WebKit passed; Chromium failed check 3 with 15 frame requests in the 2 s after
+  arriving on My Land from Electricity (0 locally; 120 when the stage loop runs). A burst, not a loop: the idle check
+  now passes when one of five consecutive 2 s windows stays at or under 12, and a failure prints the busiest callers
+  of `requestAnimationFrame` so the next one names its source. The cause of the burst on the runner was not
+  established.
+- **Product change:** with no slot, `StageHost` now waits one frame before fading out and forgetting the active slot.
+  A route change can commit the old page's removal before the new page's slot; acting at once could cut the flight
+  between them (the old per-frame loop never saw such a gap). This came from reasoning plus the reviewer's 6 vs 7
+  distinct positions; a failing case was not isolated, so there is no test that fails without it.
 
 ### Not done, and limits
 
