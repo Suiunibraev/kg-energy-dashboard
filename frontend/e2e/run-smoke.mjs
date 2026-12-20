@@ -86,7 +86,7 @@ function baseEnv(extra = {}) {
 /** Options that belong to the suites themselves. Nothing else from the caller's environment is passed on. */
 function suiteOptions() {
   const out = {};
-  for (const k of ["BROWSER", "QA_NO_SHIM", "ONLY", "STEPS", "SEED", "HEADFUL", "A11Y_VERBOSE"]) {
+  for (const k of ["BROWSER", "QA_NO_SHIM", "ONLY", "STEPS", "SEED", "HEADFUL", "A11Y_VERBOSE", "DEBUG"]) {
     if (process.env[k]) out[k] = process.env[k];
   }
   return out;
