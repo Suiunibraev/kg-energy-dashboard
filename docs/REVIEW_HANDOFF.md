@@ -175,7 +175,9 @@ without `irrigationLog`?
 
 **Placement (integration thread, 2026-12-20).** This entry and the CHANGELOG entry were moved from the top of
 their files to just above #26's entries (documents only, on `da27635`), because PR #29 also inserts at the top
-and the two collided in every merge order. No code or test changed.
+and the two collided in every merge order. No code or test changed. Later: the sentence above the
+`CLAUDE.md` recurring-mistakes table no longer counts the rows (same words as on PR #28, which adds row 15), so
+the two tables merge.
 
 ## Entry P2 — 2026-12-20, irrigation after a forecast is not scored as forecast error (P7-11)
 

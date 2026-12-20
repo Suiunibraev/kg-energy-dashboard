@@ -49,7 +49,7 @@ outcome in `docs/REVIEW_HANDOFF.md`. Call it a fresh-thread review, never extern
 
 ## Known recurring mistakes
 
-Items 1–8 and 10–14 are taken from the review entries cited in the last column; item 9 is from the owner's
+Every item except 9 is taken from the review entries cited in the last column; item 9 is from the owner's
 report on 2026-12-20. Read the list before starting and check your work against it before reporting. When a
 new kind of mistake is found, add it here in the same pull request as its fix, with a link to the detail.
 "Entry N" means that entry of `docs/REVIEW_HANDOFF.md`.
