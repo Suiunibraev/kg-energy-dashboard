@@ -446,6 +446,68 @@ line in June 2026; confirm with the owner that removing it is intended.
 needs the owner's decision on the public name; DOC-04 needs the owner's agreement to run one analysis on
 production.
 
+## Entry D2 — 2026-12-20, known recurring mistakes, self-review loop, Markdown link check
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-65pexx`, restarted from `main` `b40ddbb` (after #18–#21 merged). Draft |
+| Changed | `CLAUDE.md`; `scripts/dala/check_docs.py` (new); `backend/tests/test_dala_docs.py` (new, 9 tests after the fresh-thread review); documents. **No product code** |
+| Merged / deployed | **No** |
+
+**Request.** The owner asked whether role sub-agents and a recurring review exist, and asked for the
+project's errors to be written down where every session reads them so they stop recurring, with all files
+brought up to date.
+
+**What exists (checked on `b40ddbb`).** Eight role files in `.claude/agents/` and eight skills in
+`.claude/skills/`, all on `main`; a session started after the merge lists the eight roles as agent types.
+There was no recurring or automatic review. CI runs the suites on every pull request.
+
+**What was added.** `CLAUDE.md` "Known recurring mistakes": thirteen items, each with the rule that
+prevents it and a link. `CLAUDE.md` "Self-review loop before every report". `scripts/dala/check_docs.py`
+and its tests, so one kind of stale document (a link to a file that does not exist) fails CI.
+
+**What went wrong during this work (now item 13).** The first version was pushed as a second commit
+(`bac277c`) to the branch of PR #21 about a minute after the owner had merged that pull request at its
+first commit. The commit was therefore in no pull request, no test CI ran on it, and its documents said
+"draft PR #21". The reviewer-role pre-check found this. The branch was restarted from `main` and the
+commit carried over.
+
+**Pre-check by the `dala-reviewer` role** (started by the implementing thread on `bac277c`, so not the
+independent review). Findings and outcome:
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| 1 | The commit was in no pull request; four documents named a stale state | New pull request from `main`; documents corrected |
+| 2 | `check_docs.py` missed `<…>` targets, single-quoted titles, nested brackets, a link around an image, reference definitions and HTML attributes; reported existing files with parentheses or `%20` as broken; a longer or different fence inside a fence flipped its state | Parser rewritten. Each case is now a test; 3 of the 8 tests fail on the first version |
+| 3 | The escape test passed without the escape rule, because its target did not exist; `"dala-review"` matched `dala-reviewer` | Target now exists outside the fictional repository; needles are exact phrases |
+| 4 | Five statements in the mistakes list were not supported by the cited entry (a "flake" label, "simulated past the season", "reported from memory", Entry 16 cited for the wrong mistake, the draft item cited to rules that do not mention it) | Reworded to what the entries say; the draft item is marked as the owner's report; the evidence rule moved out of the incident list |
+| 5 | Three recorded mistakes were missing (duplicated table from "keep both", capacity rounded up, verdict from zero rows and the 240-hour boundary); T-04 still said "pending merge" | Added to items 1, 3 and 6; T-04 updated |
+
+Not addressed: indented code blocks are still scanned as prose, and links after an unclosed fence are not
+checked. Both are stated in the script's docstring.
+
+**Reproduction.** `python scripts/dala/check_docs.py` → 63 files, 0 broken links.
+`cd backend && python -m pytest -q tests/test_dala_docs.py` → 8 passed. On the README as it was at
+`e49a6f6`, `broken_links` reports the four `docs/screenshots/*-placeholder.png` links that Entry D1 removed
+by hand.
+
+**Limits.** The link check does not read prose: it cannot tell that a document describes an old state. The
+self-review loop is a rule, not a mechanism (KNOWN_ISSUES DOC-06). The pre-check is the same model as the
+implementer.
+
+**Questions for the reviewer.** (1) Is any recurring mistake recorded in this file still missing from the
+list? (2) Is the reduced loop for documents-only changes too weak? (3) Should the three-round limit be lower?
+
+**Tests executed:** in the pull request description, with the commit they ran on.
+
+**Fresh-thread review of `71ec9f5` (2026-12-20, posted on PR #22).** Verdict: ready. Two items:
+(1) Low: `[^1]: Source text` footnote definitions were reported as broken links, and so were links inside
+HTML comments. Reproduced on `71ec9f5` (`(3, 'Source')`, `(4, 'GONE.md')`). Test
+`test_footnotes_and_html_comments_are_not_links` failed on `71ec9f5`; the checker now skips footnote
+definitions and HTML comments, including comments over several lines; 9 passed. (2) For the owner: the
+loop read literally required a sub-agent pre-check from read-only threads. Scoped: steps 3–5 apply to
+threads that change the repository or call a pull request ready. The owner can reverse this.
+
 ## Entry T1 (PR #17) — 2026-12-19, engineering tooling: eight skills, check scripts, browser test in CI
 
 | | |

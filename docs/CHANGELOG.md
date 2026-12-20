@@ -74,10 +74,20 @@ and labelled as such.
 - No product code, CI job or browser suite changed. Placed below the PR #17 entry on purpose, to keep
   clear of another open change to this file.
 
+## 2026-12-20 · Known recurring mistakes and a mandatory self-review loop (draft, branch `claude/project-thread-65pexx`, cut from `main` `b40ddbb`)
+
+- `CLAUDE.md`: "Known recurring mistakes" (thirteen, each with what to do instead and a link to the detail) and
+  "Self-review loop before every report" (suites, the mistakes list, `dala-review`, the `dala-reviewer`
+  pre-check, fix and repeat up to three rounds, confirm on GitHub, report).
+- `scripts/dala/check_docs.py`: checks that relative links in Markdown files resolve.
+  `backend/tests/test_dala_docs.py` (9 tests) runs it in CI and keeps the two `CLAUDE.md` sections in place.
+- `docs/SKILLS.md`, `ARCHITECTURE` §15.6, `TESTING` §1, `HANDOFF`, `KNOWN_ISSUES` DOC-06.
+- No product code changed.
+
 ## 2026-12-20 · Merge states refreshed after #18, #19 and #20 merged (documents only)
 
 - `HANDOFF` "Current state", `PROJECT_CONTEXT`, `ROADMAP` priorities, `DEVELOPMENT_STATUS` and `docs/README.md`
-  no longer call #18 and #19 open. `main` is at `c719524`; no pull request is open.
+  no longer call #18 and #19 open (merged as PR #21).
 - The entry below was written while #20 was a draft; it merged on 2026-12-20.
 
 ## 2026-12-20 · Documentation audit: every document checked against `main` (draft, branch `claude/project-thread-65pexx`)
