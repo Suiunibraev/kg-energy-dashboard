@@ -38,6 +38,11 @@ returned HTTP 200; Vercel's production deployment was READY on `main` at `e49a6f
 and the field-analysis backend are deployed. It is not a check of any user journey, and the API's
 deployed commit was not identified.
 
+Production check, later on 2026-12-20 (Render deploy of `main` `b40ddbb`): one analysis of a fictional
+field. Soil and water balance worked; satellite and history failed with HTTP 500 because `rasterio` could
+not load in the image (KNOWN_ISSUES PROD-01, fix in draft PR #24); weather was rate limited by Open-Meteo
+(PROD-02). Field analysis on production is therefore **not working** until PR #24 is merged and deployed.
+
 ---
 
 # Record of 2026-12-18 (Phases 0 and 1, kept as written)

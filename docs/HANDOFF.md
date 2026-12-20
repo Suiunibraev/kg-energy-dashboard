@@ -1,6 +1,6 @@
 # DALA handoff
 
-## Current state (2026-12-20, `main` at `135eebf`)
+## Current state (2026-12-20, `main` at `b40ddbb`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
@@ -10,12 +10,18 @@ describes the pull request when the section was written. As of 2026-12-20:
 | --- | --- |
 | #3–#17 (version 2 site, My Land, field analysis and its audit fixes, accounts behind a flag, languages, pilot capture, evaluation pipeline, engineering tooling) | **merged** to `main` |
 | #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 and #21 (documentation audit and its follow-up) | **merged** to `main` on 2026-12-20 |
-| #22 (recurring-mistakes list, self-review loop, link check), #23 (first pilot plan, `docs/pilot/PILOT_PLAN.md`) | **merged** to `main` on 2026-12-20 |
 
-Open on 2026-12-20: #24 (satellite reads on production), #25 ("by DALA" name), #26 (irrigation after a forecast, P7-11; REVIEW_HANDOFF Entry P2), #27 (independent check of the mathematics). Check GitHub for later changes. The sections below that say "draft" for #18 and #19 were written before they merged.
+One pull request is open: the recurring-mistakes list and self-review loop (REVIEW_HANDOFF Entry D2). The sections below that say "draft" for #18 and #19 were written before they merged.
+
+**Update later on 2026-12-20 (`main` `b40ddbb`; PR #24 open as a draft, refreshed on `main` after #22 and #23 merged).** The first
+field analysis on production, with a fictional field, found that **every satellite request fails**
+(KNOWN_ISSUES PROD-01: `rasterio` cannot load in the Render image) and that **weather is unavailable** while
+Open-Meteo's shared free quota is spent (PROD-02, owner decision). Soil and the water balance work. Draft PR #24
+fixes the image and adds a build-time check, a CI image job and `rasterReady` in the status response. After it
+merges, check `rasterReady: true` and run one analysis (`docs/DEPLOYMENT.md`). REVIEW_HANDOFF Entry F1.
 
 - Production (observed before #18–#20 merged; those three changed no product code): Vercel was on `main` `e49a6f6`; the API reported engine `dala-fa-0.2.0` and
-  `dala.waterbalance.v2`. No analysis was run on production (`docs/DEPLOYMENT.md`).
+  `dala.waterbalance.v2`. No analysis was run on production (`docs/DEPLOYMENT.md`). *(Superseded by the update above.)*
 - Nothing is field-validated. No pilot session has been held. Russian and Kyrgyz are unreviewed drafts.
 - Off by default and not configured anywhere: cloud sync, the experimental irrigation scheduler.
 - Start a session with `CLAUDE.md`, then `bash scripts/dala/bootstrap.sh`. Every document is listed in
