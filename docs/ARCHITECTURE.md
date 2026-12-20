@@ -774,5 +774,6 @@ model as functions of a pair), `metrics.py` (bias, MAE, RMSE, interval coverage 
 | `scripts/dala/merge_check.py` | Rehearse a pull-request merge order in a throwaway worktree; never pushes |
 | `scripts/dala/irrigation_check.py` | Irrigation arithmetic that does not import the engine, for independent comparison |
 | `scripts/dala/validate_skills.py` | Static check of `.claude/skills/` |
+| `scripts/dala/check_docs.py` | Checks that relative links in Markdown files resolve |
 | `frontend/e2e/run-smoke.mjs` | Run any browser suite against its own fixture backend on loopback |
 | `.claude/skills/`, `.claude/agents/` | Project skills (`docs/SKILLS.md`) and role files (`docs/TARGET_ENVIRONMENT.md`) |

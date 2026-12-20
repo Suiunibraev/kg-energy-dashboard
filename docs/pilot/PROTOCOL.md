@@ -4,6 +4,9 @@
 folder is validation evidence. The only data produced so far is a SYNTHETIC dry run with fictional
 people and fields (`docs/reports/pilot/DRY_RUN.md`).
 
+**Plan for the first season:** `PILOT_PLAN.md` (2026-12-20) gives the measurements, equipment list prices,
+frequency, proposed success criteria and the gaps to close before a first visit.
+
 **Owner decisions needed before use:** who runs the visits (Suiun or a field helper), whether a
 soil-moisture sensor is bought (not provisioned by Claude), and a native-speaker review of the
 Kyrgyz and Russian consent text (D-P8-05).
