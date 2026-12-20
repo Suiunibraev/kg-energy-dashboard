@@ -1,6 +1,6 @@
 # DALA handoff
 
-## Current state (2026-12-20, `main` at `e49a6f6`)
+## Current state (2026-12-20, `main` at `c719524`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
@@ -9,9 +9,11 @@ describes the pull request when the section was written. As of 2026-12-20:
 | Pull requests | State |
 | --- | --- |
 | #3–#17 (version 2 site, My Land, field analysis and its audit fixes, accounts behind a flag, languages, pilot capture, evaluation pipeline, engineering tooling) | **merged** to `main` |
-| #18 (setup, fresh-thread review, role files), #19 (intermittent browser check) | open, draft |
+| #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 (documentation audit) | **merged** to `main` on 2026-12-20 |
 
-- Production: Vercel was on `main` `e49a6f6`; the API reported engine `dala-fa-0.2.0` and
+No pull request is open. The sections below that say "draft" for #18 and #19 were written before they merged.
+
+- Production (observed before #18–#20 merged; those three changed no product code): Vercel was on `main` `e49a6f6`; the API reported engine `dala-fa-0.2.0` and
   `dala.waterbalance.v2`. No analysis was run on production (`docs/DEPLOYMENT.md`).
 - Nothing is field-validated. No pilot session has been held. Russian and Kyrgyz are unreviewed drafts.
 - Off by default and not configured anywhere: cloud sync, the experimental irrigation scheduler.

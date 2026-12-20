@@ -1,7 +1,7 @@
 # DALA documentation index
 
 Which document answers which question, and how far each can be trusted as a description of today's code.
-Checked against `main` at `e49a6f6` plus the open setup pull request #18 on 2026-12-20.
+Checked on 2026-12-20 against `main` at `e49a6f6` plus pull request #18, which has since merged.
 
 GitHub is the source of truth. If a document and the code disagree, the code is right and the document
 needs a correction.

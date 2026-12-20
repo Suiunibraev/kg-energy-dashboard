@@ -26,9 +26,9 @@ Nothing is FIELD VALIDATED. All phases below are on `main`.
 | 6 Languages | English, Russian, Kyrgyz for My Land and field analysis; locale numbers and dates; data saver (PR #14) | IMPLEMENTED, TESTED | `frontend/lib/i18n/__tests__`, `i18n` and `a11y` browser suites | Russian and Kyrgyz unreviewed (P6-01); other pages English only; Safari and screen readers |
 | 7 Evaluation | Offline pipeline: audit, leakage-safe splits, baselines, metrics (PR #16) | IMPLEMENTED, TESTED on synthetic data only | `backend/tests/test_evaluation*.py` | No ground truth, no trained model, no accuracy result |
 | 8 Pilot capture | Protocol, consent draft, data dictionary, capture, export and delete tools, prediction snapshots (PR #15) | IMPLEMENTED, TESTED on synthetic data only | `backend/tests/test_pilot*.py`; synthetic dry run | No field session held |
-| Tooling | Eight project skills, merge rehearsal, irrigation check, browser runner, CI browser job (PR #17) | IMPLEMENTED, TESTED | `backend/tests/test_dala_*.py` | Intermittent Chromium check (T-04, PR #19 open) |
+| Tooling | Eight project skills, merge rehearsal, irrigation check, browser runner, CI browser job (PR #17) | IMPLEMENTED, TESTED | `backend/tests/test_dala_*.py` | Intermittent Chromium check (T-04; fix merged as PR #19, keep watching the failure rate) |
 
-Suite sizes on `89292ad` (pull request #18's head, which contains `main` `e49a6f6`), run 2026-12-20:
+Suite sizes on `89292ad` (pull request #18's head, since merged), run 2026-12-20:
 backend 409 passed and 1 skipped; shared analytics 29 passed; frontend unit tests 288 passed and
 3 skipped in 13 files. The skipped tests need services that are not present in a plain checkout.
 

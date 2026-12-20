@@ -21,7 +21,9 @@ written while the work was on draft branches; each now has a 2026-12-20 line say
 
 In order. Each needs the owner's decision before it starts.
 
-1. Merge the open setup and browser-check pull requests (#18, #19) after fresh-thread review.
+1. Done 2026-12-20: the setup, browser-check and documentation pull requests (#18, #19, #20) merged.
+   No fresh-thread review of #20 was run before it merged; its questions for a reviewer are in
+   REVIEW_HANDOFF Entry D1 and can still be answered on `main`.
 2. Restrict `BACKEND_URL` on Vercel to Production (KNOWN_ISSUES ENV-01), so previews cannot call production.
 3. Native-speaker review of the Russian and Kyrgyz text (P6-01) and of the consent draft.
 4. A check of real providers on a physical phone: imagery, search, one analysis (K-03, T-02).

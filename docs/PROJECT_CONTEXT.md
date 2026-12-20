@@ -10,16 +10,16 @@ the DALA name appears in the My Land workspace, the IndexedDB name (`dala-my-lan
 (`dala.fields.v1`) and the API schema names (`dala.observation.v2`, `dala.waterbalance.v2`). The meaning
 of the name is not recorded in the repository.
 
-*Updated 2026-12-20 against `main` at `e49a6f6`. Earlier versions of this page described Phase 1 only.*
+*Updated 2026-12-20 against `main` at `e49a6f6`; merge states refreshed at `c719524`. Earlier versions of this page described Phase 1 only.*
 
 - **Owner:** Suiun (GitHub `Suiunibraev`). Repository: `Suiunibraev/kg-energy-dashboard`.
 - **Production:** `https://kg-energy-dashboard.vercel.app` (Vercel frontend, Render API `kg-energy-api`)
   deploys from `main`. On 2026-12-20 the Vercel production deployment was on `e49a6f6` and the API
   reported `engineVersion` `dala-fa-0.2.0` and `waterBalanceSchema` `dala.waterbalance.v2`
   (`docs/DEPLOYMENT.md`). The legacy Streamlit app is at `https://kg-energy-dashboard.streamlit.app/`.
-- **Merged to `main`:** pull requests #3–#17 (Phases 0–8 as described below, and the engineering tooling).
-- **Open:** #18 (setup, review protocol, role files) and #19 (a fix for an intermittent browser check),
-  both drafts. Check GitHub for the current list.
+- **Merged to `main`:** pull requests #3–#20 (Phases 0–8 as described below, the engineering tooling, the
+  setup and review protocol, the browser-check fix and the documentation audit).
+- **Open:** none on 2026-12-20. Check GitHub for the current list.
 - **Review:** a separate fresh Claude thread per pull request (`docs/TARGET_ENVIRONMENT.md` §1.1).
   ChatGPT was the reviewer until 2026-12-20.
 
