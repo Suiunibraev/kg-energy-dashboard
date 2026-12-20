@@ -808,7 +808,8 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
   the mean ET₀ ratio is outside 0.8–1.25 (Open-Meteo sums hourly FAO-56, DALA uses daily aggregates, a few
   tenths of a mm per day apart), or when the mean absolute daily P difference exceeds 1 mm (catches the right
   total on the wrong days). A failure publishes nothing from the run. With `--crosscheck auto` (the workflow)
-  it is required until one has passed, and the passed record is kept as `crossCheck` in the release manifest.
+  it is required until one has passed for the build's last year, and that record is kept as `crossCheck` in the
+  release manifest; a build for a new year range is checked again.
   Not yet run on real data (KNOWN_ISSUES WX-08).
 - **ET₀** is `weather.compute_et0` (FAO-56 eq. 6) with the dew point (eq. 14), the day's mean surface
   pressure for γ, and the grid height for Rso (eq. 37) only. That height is z = (293 / 0.0065)(1 −

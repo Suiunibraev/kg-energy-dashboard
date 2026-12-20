@@ -655,3 +655,21 @@ def test_open_meteo_path_says_why_the_water_balance_is_withheld(monkeypatch, yea
                              cwb_et0="provider", head={}, extra_flags=[], src={})
     b = out["baseline"]
     assert b["cwb30Percentile"] is None and b["cwb30PercentileReason"] == reason
+
+
+# ---------------------------------------------------------------- re-review of bc3ac40, L1
+
+@pytest.mark.parametrize("ref", [dt.date(2026, 12, 31), dt.date(2026, 1, 30)])
+def test_archive_fallback_never_ranks_the_reference_year_against_itself(ref):
+    """The archive stub answers through the reference year whatever it is asked (SYNTHETIC); that year is
+    marked with 9 mm a day, so using it would show in p30."""
+    start = dt.date(1991, 1, 1)
+    n = (dt.date(2026, 12, 31) - start).days + 1
+    dates = [(start + dt.timedelta(days=k)).isoformat() for k in range(n)]
+    p = [9.0 if d.startswith("2026") else 1.0 for d in dates]
+
+    def fetch(lat, lon, s, e, daily):
+        return {"daily": {"time": dates, "precipitation_sum": p, "et0_fao_evapotranspiration": [0.5] * n}}
+    service.BASELINE_CACHE.clear()
+    b = service._baseline(42.75, 74.5, ref, fetch)
+    assert b["years"].endswith("-2025") and b["n"] == 35 and set(b["p30"]) == {30.0}

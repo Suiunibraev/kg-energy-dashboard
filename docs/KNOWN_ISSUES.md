@@ -351,6 +351,15 @@ REVIEW_HANDOFF Entry F1.
   with "required (none has passed yet)" and `not_run`, compare one point by hand and decide with the owner.
   **Status:** Open (needs the CDS key).
 
+### WX-10 · Low · The daily Rs ≤ 1.1 Rso limit may refuse whole mountain tiles
+- **Description:** one day above the limit in about 12,800 refuses the point, so the whole tile, and every run
+  retries it (fresh-thread re-review of bc3ac40, R1). Only one real point was measured (max Rs/Rso 1.045,
+  MATHEMATICS §15.12); high mountain cells were not. The effect is a visible fallback, never wrong numbers.
+  The cross-check also uses Open-Meteo's free API, once per new year range; its terms are non-commercial
+  (DATA_SOURCES). **Proposed solution:** after the first build, compare the failed tiles with the Kyrgyz tiles;
+  if mountain tiles fail on a few days, limit the share of days above 1.1 Rso instead of the maximum.
+  **Status:** Open (needs the first build).
+
 ### WX-09 · Low (owner action) · Weather workflows: tag-pinned actions and an unprotected `main`
 - **Description:** fresh-thread review of 92523a1, m5. The `weather-baseline` publish job has
   `contents: write`, which could push to `main` (no ruleset); every workflow in the repository pins actions by

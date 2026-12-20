@@ -103,7 +103,7 @@ windows and merge order found sound). Each fix has a test that fails on 92523a1.
 
 | Finding | Fix | Test (fails on 92523a1) |
 | --- | --- | --- |
-| M1 units guard one-sided: `ssrd` as W m⁻² passed, July ET₀ 5.37 → 2.34 | `era5_daily.check_plausible` (Rs ≤ 1.1 Rso daily, mean Rs/Ra 0.3–0.85, annual P 30–3000 mm), hourly `tp` ≤ 0.1 m; builder `crosscheck` against Open-Meteo ERA5, mismatch publishes nothing, result in manifest `crossCheck`; workflow `--crosscheck optional` | `test_mean_flux_in_w_m2_read_as_j_m2_is_refused` and 6 more in `test_fa_era5.py` (7 failed on the old module); cross-check tests in `test_weather_baseline.py` (new code) |
+| M1 units guard one-sided: `ssrd` as W m⁻² passed, July ET₀ 5.37 → 2.34 | `era5_daily.check_plausible` (Rs ≤ 1.1 Rso daily, mean Rs/Ra 0.3–0.85, annual P 30–3000 mm), hourly `tp` ≤ 0.1 m; builder `crosscheck` against Open-Meteo ERA5, mismatch publishes nothing, result in manifest `crossCheck`; workflow `--crosscheck auto` (after the pre-check below) | `test_mean_flux_in_w_m2_read_as_j_m2_is_refused` and 6 more in `test_fa_era5.py` (7 failed on the old module); cross-check tests in `test_weather_baseline.py` (new code) |
 | m2 leakage guard untested | none needed (code was right) | `test_service_never_ranks_the_reference_year_against_itself` ×3: fails with the mutant `last_year = ref_day.year` |
 | m3 rank and fallback not shown | `describeWeather`: rank line with the compared value, reason line, fallback line; en/ru/ky strings (ru/ky drafts); English ordinals | `baseline-display.test.ts` (10 of 12 failed on the old `explain.ts`); browser check 8 |
 | m4 licence notice | `baseline.licence`, `licenceUrl`, `citation` (Hersbach et al. 2020); panel links the licence (https only) | `test_baseline_carries_licence_link_and_citation`, fallback and archive variants; browser check 8 |
@@ -125,6 +125,13 @@ annual P 49.6 mm, recorded in MATHEMATICS §15.12; mountain cells unchecked. F3 
 gives `cwb30PercentileReason` (`insufficient_baseline_years`, `current_window_incomplete`);
 `test_open_meteo_path_says_why_the_water_balance_is_withheld` fails on d8f0eb6. F5 (low): ru/ky now say
 "эвапотранспирация" for ET₀ (drafts, pending native review).
+
+**Fresh-thread re-review of bc3ac40** (github.com/Suiunibraev/kg-energy-dashboard/pull/32#pullrequestreview-6431587184):
+the four items fixed, no blocking findings. L1: the Open-Meteo archive path's leakage guard was untested; added
+`test_archive_fallback_never_ranks_the_reference_year_against_itself` ×2 (fails with `last_year = ref_day.year`
+in `service._baseline`). L2: the table row above said "optional"; corrected. R2: `auto` now checks again when the
+last baseline year changes (`test_auto_checks_again_when_the_year_range_moves`). R1 (mountain tiles refused by
+the daily Rso limit) is recorded as KNOWN_ISSUES WX-10, to be judged on the first build's failed-tile list.
 
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 

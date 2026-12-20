@@ -266,7 +266,7 @@ def main(argv=None) -> int:
     ap.add_argument("--crosscheck", choices=("off", "optional", "required", "auto"), default="off",
                     help="compare the first built tile with Open-Meteo's ERA5; a mismatch always stops the run, "
                          "'required' also stops it when the comparison cannot run; 'auto' is 'required' until a "
-                         "published manifest records a passed cross-check, then keeps that record")
+                         "published manifest records a passed cross-check for the same last year, then keeps that record")
     a = ap.parse_args(argv)
     if a.max_minutes <= 0 or not 1 <= a.workers <= 8:
         ap.error("--max-minutes must be > 0 and --workers 1..8")
@@ -298,9 +298,14 @@ def main(argv=None) -> int:
         # The conventions are the same for every tile and run: once a cross-check has passed, its record is kept
         # and later runs need none. Until then no tile is published unchecked (a dry point can hide a wrong
         # accumulation convention from the plausibility limits; pre-check of d8f0eb6, F1).
+        # A new year range (one new year each spring) is checked again: one request a year, and it would notice
+        # a change in the CDS format (re-review of bc3ac40, R2).
         cross = previous_crosscheck(a.previous)
+        if cross is not None and cross.get("year") != years[1]:
+            cross = None
         mode = "off" if cross else "required"
-        print("cross-check: " + ("passed in an earlier run, record kept" if cross else "required (none has passed yet)"))
+        print("cross-check: " + ("passed in an earlier run for these years, record kept" if cross
+                                 else "required (none has passed for these years yet)"))
     for lat0, lon0 in todo:
         if (time.monotonic() - t0) / 60 > a.max_minutes:
             print(f"time budget reached; {len(todo) - built - len(failed)} tiles left for the next run")

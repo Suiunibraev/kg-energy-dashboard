@@ -376,3 +376,10 @@ def test_auto_first_build_publishes_after_a_pass(tmp_path):
     man = json.loads((tmp_path / "out/manifest.json").read_text())
     assert rc == 0 and len(calls) == 1 and man["crossCheck"]["status"] == "passed"
 
+
+
+def test_auto_checks_again_when_the_year_range_moves(tmp_path):
+    # re-review of bc3ac40, R2: a pass for 2019 does not cover a 2020 build
+    rc, calls = _build_auto(tmp_path, {"status": "passed", "year": 2019}, "passed")
+    man = json.loads((tmp_path / "out/manifest.json").read_text())
+    assert rc == 0 and len(calls) == 1 and man["crossCheck"] == {"status": "passed", "reason": "x"}
