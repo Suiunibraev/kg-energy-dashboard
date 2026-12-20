@@ -61,6 +61,13 @@ The Render build of the new backend dependencies (rasterio, shapely, pyproj) has
 (KNOWN_ISSUES FA-06). Vercel PR previews call the production backend, so until it is v2 they show the
 version message in the water-balance section; that is expected.
 
+## Previews and staging (2026-12-20)
+
+There is no deployed staging backend (`docs/TARGET_ENVIRONMENT.md` §4). Behaviour is checked by the CI
+browser job against the fixture backend; a Vercel preview is for appearance only. `BACKEND_URL` should be
+set for Production only, so a preview cannot reach the production API. As of 2026-12-20 it is still set
+for both (KNOWN_ISSUES ENV-01).
+
 ## Environment variables
 
 See `.env.example`. No API keys or paid services are required.

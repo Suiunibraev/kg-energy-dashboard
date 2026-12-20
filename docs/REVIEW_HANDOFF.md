@@ -99,6 +99,81 @@ hand through the runner. WebKit on Linux is not Safari; phones are emulation. Th
 doubles for git and GitHub, so they prove the argument handling and exit codes, not git itself; the live runs
 above cover the real path once. Accessibility observations A11Y-T1 to T3 are open product items.
 
+## Entry E1 — 2026-12-20, target environment revision 2, session bootstrap and readiness report
+
+Placed below Entry T2 on purpose, to keep clear of another open change at the top of this file.
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-dtvg9k` (draft), base `main` |
+| Contains | PR #17 head `1f22482` merged with `main` `d0f6c82` (merge `795b59d`), then this change |
+| **Tested revision** | `a989436`; later commits are documents, a merge of `main` after #17 merged (`e49a6f6`, no file changed by it) and `.claude/settings.json` (attribution off; effect unverified) |
+| Merge order | #17 first, then this. Merging this alone would also bring in #17, because it contains it |
+| Merged / deployed | **No** |
+| Product code, CI jobs, browser suites | **unchanged** |
+
+**Request.** The owner asked for the target environment plan to be revised now that ChatGPT is no longer
+used, with reasons, the setup automated where possible and the manual steps listed.
+
+**Changed.** `docs/TARGET_ENVIRONMENT.md` (new; revision 2 of the owner's 19 December design);
+`scripts/dala/bootstrap.sh`, `scripts/dala/check_environment.py`, `backend/tests/test_dala_environment.py`
+(new); `CLAUDE.md`, `docs/SKILLS.md`, `.claude/skills/dala-review/SKILL.md` (reviewer wording); records.
+**Mathematical changes:** none. The only number introduced is 0.8^20 ≈ 0.0115, the chance of 20 clean runs
+if one run in five still failed (independent runs assumed).
+
+**Observed, not assumed (cloud thread, 2026-12-20, Python 3.13.18, Node 22.23.5, Playwright 1.63.0).**
+
+| Observation | How |
+| --- | --- |
+| Fresh thread: `fastapi` not importable, `frontend/node_modules` empty, WebKit launch fails, Chromium launches | before any install |
+| After `bash scripts/dala/bootstrap.sh --network`: 13 READY, 0 missing, 0 warning | 51 s for the first full run |
+| Vercel `BACKEND_URL` has targets `production` and `preview` | Vercel project settings, read only; value not decrypted |
+| `main` has no branch protection and no rulesets; repository is public; squash, rebase and merge commits all allowed | GitHub API |
+| Render connector: no workspace selected | connector answer |
+| The `dala-` skills were not in this thread's skill list at first; after the session restarted on this branch all eight were listed and `dala-math` was invoked natively (12.5 h; 34.72 h not feasible) | KNOWN_ISSUES ENV-05. A brand-new thread from `main` is still unverified |
+
+**Reproduce.**
+```bash
+bash scripts/dala/bootstrap.sh --network
+cd backend && python -m pytest -q tests/test_dala_environment.py     # 13 passed
+python scripts/dala/check_environment.py --quik                      # exit 2, unknown argument
+```
+
+**Results on `a989436`.**
+
+| Suite | Result |
+| --- | --- |
+| Backend pytest | 397 passed, 1 skipped (384 on #17 merged with main, + 13 new) |
+| Root pytest | 29 passed |
+| vitest | 288 passed, 3 skipped |
+| eslint, `tsc --noEmit`, build | clean, clean, success |
+| `field-analysis` through the runner | Chromium 7/7, Playwright WebKit on Linux 7/7 (fixtures) |
+| `python scripts/dala/validate_skills.py` | 8 skills, 0 problems |
+| Not rerun | `a11y`, `i18n`, `stress`, `my-land`: no product file changed |
+
+**Mergeability.** GitHub: see the pull request. Simulated: this branch already is `main` + #17 + this
+change, so the tested tree is the tree `main` will have after #17 and then this merge, provided neither
+#17 nor `main` moves. If either moves (a fix to the browser check is being prepared elsewhere), merge the
+new head into this branch and rerun.
+
+**Added after the tested revision, at the owner's request:** eight role files in `.claude/agents/` and
+`backend/tests/test_dala_agents.py` (12 tests: exactly eight roles, no `model` or `effort` key, `Agent`
+disallowed everywhere, no editing tools on the two review roles, every preloaded skill exists). Backend
+suite with them: 409 passed, 1 skipped. After a session restart at `834d780` Claude Code listed all eight roles with the intended tool limits; no role has been run, so behaviour and skill preloading are unverified.
+
+**Self-review only.** No fresh-thread review of this change has been done.
+
+**Known limitations.** The readiness report checks that tools start, not that suites pass. `--network`
+asks only each host's front page, so "answered" does not show that an API call would succeed. An HTTP
+answer from a filtering proxy would be read as the host answering; in this container a refused host fails
+the connection instead and is reported as WARNING (seen with a host outside the allow list). The setup
+script line in the owner's manual steps is unverified.
+
+**Questions for the reviewer.** (1) Is the review protocol in §1.1 strict enough about what the reviewer
+may read first? (2) Should a missing WebKit be MISSING, not WARNING? (3) Is 20 runs the right bar?
+
+**Deployment.** None. Owner steps are in `docs/TARGET_ENVIRONMENT.md` ("Manual steps for the owner").
+
 ## Entry T1 (PR #17) — 2026-12-19, engineering tooling: eight skills, check scripts, browser test in CI
 
 | | |

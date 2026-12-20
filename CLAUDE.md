@@ -32,6 +32,20 @@ how branches and pull requests are managed; `frontend/AGENTS.md` covers Next.js 
 7. **Never force-push, merge or deploy without the owner's authorization.** Refresh a branch by merging the
    base into it, not by rebasing.
 
+## Setup and independent review
+
+`docs/TARGET_ENVIRONMENT.md` describes the intended setup and the reason for each choice. Prepare a
+checkout with `bash scripts/dala/bootstrap.sh`; it ends with a readiness report.
+
+Role files for sub-agents are in `.claude/agents/`. The lead thread alone is the default; start a role only
+with a written brief, and only the lead edits the shared records in `docs/`.
+
+The thread that wrote a change never acts as its independent reviewer. Independent review is a separate
+thread started fresh for the pull request, given the exact commit, the owner's request and the acceptance
+checks, and not the implementer's conclusions. It changes nothing and returns findings with a
+reproduction. Reproduce each finding, add a test that fails on the reviewed commit, fix it and record the
+outcome in `docs/REVIEW_HANDOFF.md`. Call it a fresh-thread review, never external validation.
+
 ## Frontend and backend versions
 
 The page shows water balances only for the response version in `BALANCE_SCHEMA`
