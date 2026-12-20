@@ -12,7 +12,7 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 | | |
 | --- | --- |
 | Branch | `claude/project-thread-vg2k9k` (draft), base `main` `b40ddbb` |
-| Dependencies | none; no other pull request is open |
+| Dependencies | none. Pull request #22 (`71ec9f5`) is open from a sibling branch and edits some of the same records. Rehearsed locally on 2026-12-20 in a throwaway worktree from `main` `b40ddbb`: #22 then this (`c10851d`), and the reverse, both merge with no conflict; on the #22-then-this result `scripts/dala/check_docs.py` reports 0 broken links in 64 files and the three document test files pass (38). Recheck after either merges |
 | Changed | `docs/pilot/PILOT_PLAN.md` (new); pointers and entries in `PROTOCOL`, `README` (docs index), `ROADMAP`, `KNOWN_ISSUES`, `CHANGELOG`, `HANDOFF`. **No product code, test, CI job or deployment** |
 | Merged / deployed | **No** |
 
