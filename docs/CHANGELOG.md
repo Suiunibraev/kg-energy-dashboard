@@ -10,6 +10,10 @@ and labelled as such.
 - **Fixed:** readings after water that was not in the forecast's `irrigationLog` are skipped
   (`irrigation_not_in_forecast_inputs`); water that was in it but entered late is no longer skipped; depth
   corrections after issue beyond max(5 mm, 20 %) are skipped; the audit counts logged water with no store record.
+- **After the fresh-thread review of `4211255`:** the store's net depth on a logged date must match the log
+  within max(5 mm, 20 %) (`irrigation_depth_differs_from_forecast_inputs`; gross without `efficiency`:
+  `irrigation_depth_unverifiable`); a request without `irrigationLog` skips readings after recorded water
+  (`irrigation_log_missing_from_inputs`) instead of falling back to store entry times.
 - **Tests:** 5 new and 1 changed in `backend/tests/test_evaluation.py`; 6 fail on `d0a0484`. Details:
   REVIEW_HANDOFF Entry P3.
 

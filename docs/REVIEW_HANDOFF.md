@@ -50,8 +50,27 @@ tolerance boundaries (inclusive). Found and fixed, each with a test that fails o
 
 Not changed: `irrigation_log_dates_without_record` also counts log dates before the replay start (informational).
 
-**Questions for a reviewer.** Is comparing dates (not depths) between the log and the store right? Is
-max(5 mm, 20 %) a sensible tolerance? Should an event spanning midnight be matched on its start date only?
+**Fresh-thread review of `4211255` (posted on PR #31; separate context, not external validation).** All six
+acceptance checks passed; an independent oracle agreed with `build_pairs` on 4,000 random single-version cases.
+Findings and outcome:
+
+| Finding | Test (fails on `4211255`) | Fix |
+| --- | --- | --- |
+| M1: the log's depth was never compared with the store's (log 5 mm, record 50 mm net was scored) | `test_review31_m1_…` (3) | per logged date, store net depth (current versions, summed; gross × request `efficiency`) within max(5 mm, 20 % of the log) or skipped as `irrigation_depth_differs_from_forecast_inputs`; gross without efficiency → `irrigation_depth_unverifiable` |
+| L1: a request without `irrigationLog` fell back to store entry times | `test_review31_l1_…` | treated as unknown: readings after recorded water skipped as `irrigation_log_missing_from_inputs`. The store-time reason `irrigation_unknown_at_issue` is no longer produced. Choice (coordinator's request): unknown rather than the API's empty-log default, because a hand-built request may have left it out (D-P7-08) |
+| L2: logged water with no store record is scored (audit only) | — | not changed; recorded in KNOWN_ISSUES P7-13 |
+| I1: with `stageOverride`, no lower bound on the replay start | — | not changed (can only skip extra pairs) |
+
+Six earlier tests were changed because the rule they encoded changed, each with a comment: window boundaries,
+the store end-to-end test (later forecasts now skip readings after the water as `irrigation_log_missing_from_inputs`;
+synthetic requests carry no log), #26's M1 and M2 tests, review-2 Low 1 and pre-check L3 (now reported as
+`irrigation_depth_differs_from_forecast_inputs`), and two log depths in review-2 M1a and pre-check L2 set to the
+record's depth. Known conservative case: with a log, a record corrected after issue to the depth the log already
+had is still skipped as corrected.
+
+**Questions for a reviewer.** Is max(5 mm, 20 %) a sensible tolerance for log-vs-store depth? Should an event
+spanning midnight be matched on its start date only? Is "unknown" (not the API's empty log) right for a request
+without `irrigationLog`?
 
 ## Entry F1 (PR #24) — 2026-12-20, first field analysis on production; satellite reads fixed in the image
 

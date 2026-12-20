@@ -63,9 +63,14 @@ a later reading with the same day's. Uncalibrated readings are excluded unless `
     simulated period follows the planner: for a recorded state it starts at the start of `initialDate` (or of
     `today` when no date was given); otherwise at the earlier of the first weather day and `today`, not before
     `plantingDate` unless a stage override shifts the season; with no weather days listed, no lower bound.
-    Log dates are parsed as the planner parses them. Dates are compared, not depths
-    (the store holds gross or net, the log net). Store availability remains the rule only for requests with no
-    `irrigationLog`. An event whose depth changed after issue by more than max(5 mm, 20 % of the depth known at
+    Log dates are parsed as the planner parses them. **Since the review of #31:** depths are compared too. On
+    each logged local date inside the simulated period, the store's net depth (current versions, summed; a
+    gross record times the request's `efficiency`) must lie within max(5 mm, 20 % of the logged value) of the
+    log's, or the reading is skipped as `irrigation_depth_differs_from_forecast_inputs`; a gross record with no
+    `efficiency` in the request cannot be compared and is skipped as `irrigation_depth_unverifiable`. A request
+    with **no** `irrigationLog` says nothing about what the forecast knew: a reading after any recorded water
+    (inside the simulated period) is skipped as `irrigation_log_missing_from_inputs`, and the store-time rule
+    `irrigation_unknown_at_issue` above is no longer used (CLAUDE.md known mistake 14). An event whose depth changed after issue by more than max(5 mm, 20 % of the depth known at
     issue) is skipped as `irrigation_corrected_after_issue` (a judgement, D-P7-08); this includes a change to
     0 mm or a retraction, and, with a log, a record first written after issue compared with its first version. The audit reports
     `irrigation_observations` and `irrigation_log_dates_without_record` (logged water with no store record,

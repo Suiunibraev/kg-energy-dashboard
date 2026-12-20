@@ -356,11 +356,15 @@ response to water. Revisit with (b) after the pilot if too few pairs remain.
 
 ### D-P7-08 What a frozen forecast knew is read from its own request — Proposed (2026-12-20)
 The store says when a record was written; the request says what the model was actually given. Where the request
-carries `irrigationLog`, that decides (by local date, because the log holds net depth and the store may hold gross).
-Store availability is the fallback for requests without a log. A depth change after issue beyond max(5 mm, 20 %)
-skips the pair: 5 mm is about one day of crop water use in mid-season and 20 % covers ordinary gauge and timing
-error; both are judgements to revisit with pilot data. Alternative not taken: compare depths between the log and
-the store, which would need each record's gross/net basis and the field's efficiency.
+carries `irrigationLog`, that decides, by local date and by depth: the store's net depth on a logged date (gross
+records times the request's `efficiency`) must be within max(5 mm, 20 % of the logged value), or the pair is
+skipped; a gross record with no efficiency cannot be checked and is skipped. A request without `irrigationLog`
+is treated as unknown and readings after recorded water are skipped; store availability is no longer used
+(revised after the fresh-thread review of #31; the first version compared dates only and fell back to store
+times). A depth change after issue beyond max(5 mm, 20 %) also skips the pair: 5 mm is about one day of crop
+water use in mid-season and 20 % covers ordinary gauge and timing error; both are judgements to revisit with
+pilot data. Alternative not taken: treat a missing log as an empty one, as the API does; rejected because a
+hand-built snapshot request may simply have left it out.
 
 ### D-PROC-01 Stacked PRs are planned for sequential merging — Accepted (2026-12-19)
 PRs #13, #14 and #15 were siblings off #12 and each appended to the same docs, so every merge made the others
