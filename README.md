@@ -1,15 +1,85 @@
-PAUSED 
-# Kyrgyzstan Energy Intelligence Dashboard
+# DALA
 
-> **Version 2 (branch `v2-redesign`):** a new interface, *Kyrgyzstan Water & Energy Intelligence*,
-> built with Next.js and a FastAPI backend, with a scroll-driven 3D model of Kyrgyzstan that
-> turns into an analytical dashboard. It uses the same analysis code as the Streamlit app below.
-> Run both with `npm run dev` (web on :3000, API on :8000). See
-> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md),
-> [docs/GEO_DATA.md](docs/GEO_DATA.md) and [docs/VERIFICATION.md](docs/VERIFICATION.md).
-> The Streamlit app (`app.py`) is kept unchanged as the legacy version until v2 is deployed.
+DALA is an agricultural, water and energy intelligence platform for the Kyrgyz Republic. It began as the
+Kyrgyzstan Energy Intelligence Dashboard (a Streamlit app), was rebuilt as a Next.js site with a FastAPI
+backend, and now also lets a grower map a field and analyse it with satellite, weather and soil data.
+The repository keeps its original name, `kg-energy-dashboard`.
 
-**Live Dashboard:** [https://kg-energy-dashboard.streamlit.app/#appropriate-uses](https://kg-energy-dashboard.streamlit.app/#appropriate-uses)
+**Nothing in DALA is field-validated.** Field analysis is tested against published FAO-56 examples,
+independent calculations and synthetic or recorded data. No comparison with measurements on real farms
+exists yet, so no real-world accuracy is claimed. Russian and Kyrgyz interface text is an unreviewed draft.
+
+| Site | Address | Serves |
+| --- | --- | --- |
+| DALA (Next.js on Vercel, API on Render) | <https://kg-energy-dashboard.vercel.app> | `main` |
+| Legacy Streamlit dashboard | <https://kg-energy-dashboard.streamlit.app/> | `app.py` at the repository root |
+
+## What is in the repository
+
+| Part | Folder | What it does |
+| --- | --- | --- |
+| Web frontend | `frontend/` | Next.js 16 and React 19. Pages `/`, `/dashboard`, `/water`, `/electricity`, `/methodology` and the field workspace `/my-land` (English, Russian, Kyrgyz) |
+| API | `backend/` | FastAPI. National electricity and water analytics, field analysis (`/api/v1/fields/analysis/*`) and an optional account store (`/api/v1/land/*`, off by default) |
+| Shared analytics | `energy_dashboard/` | Electricity balance, forecast, Energy Security Index and river-flow analysis, used by both the API and the Streamlit app |
+| Legacy app | `app.py` | The original Streamlit dashboard, described in the second half of this file |
+| Pilot and evaluation tools | `backend/app/pilot/`, `backend/app/evaluation/`, `scripts/pilot/`, `scripts/evaluation/` | Offline capture of pilot records and scoring of forecasts against them. No pilot has been run |
+| Engineering tooling | `scripts/dala/`, `.claude/` | Session setup, merge rehearsal, an independent irrigation check, project skills and role files |
+| Render Workflows starter | `workflows/` | A separate learning example. It is not part of the product |
+
+Field analysis in `/my-land` (all values are estimates with stated limits):
+
+- Sentinel-2 L2A vegetation and moisture indices for the drawn field, with cloud masking and quality gates.
+- The same calendar window in earlier years.
+- Weather, FAO-56 reference evapotranspiration and a dry-period percentile against ERA5.
+- A SoilGrids soil prior and a root-zone water balance with irrigation scenarios.
+
+Field boundaries stay in the browser. One is sent to the API only when the user agrees to an analysis, and
+it is not stored or logged there. Cloud sync and the experimental irrigation optimiser are off by default.
+
+## Quick start
+
+```bash
+bash scripts/dala/bootstrap.sh   # backend and frontend packages, test browsers, then a readiness report
+npm run dev                      # API on http://localhost:8000/docs, site on http://localhost:3000
+```
+
+Tests (CI runs the same on every pull request):
+
+```bash
+cd backend && python -m pytest -q         # API, field analysis, pilot, evaluation, tooling
+python -m pytest -q tests                 # shared analytics (from the repository root)
+cd frontend && npm test && npm run typecheck && npm run lint && npm run build
+cd frontend && npm run test:e2e:smoke     # browser suite against a fixture backend
+```
+
+No API key or paid service is needed. Configuration names are in `.env.example`.
+
+## Documentation
+
+Start with [docs/README.md](docs/README.md), which lists every document and says which ones describe the
+current system and which are dated records. The most used:
+
+| Question | Document |
+| --- | --- |
+| What state is the project in? | [docs/HANDOFF.md](docs/HANDOFF.md), [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) |
+| How is it built? | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API_REFERENCE.md](docs/API_REFERENCE.md) |
+| What are the formulas? | [docs/MATHEMATICS.md](docs/MATHEMATICS.md) |
+| Where does the data come from? | [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) |
+| How is it tested and deployed? | [docs/TESTING.md](docs/TESTING.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| What is wrong or unfinished? | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md), [docs/ROADMAP.md](docs/ROADMAP.md) |
+| How do contributors and Claude sessions work here? | [CLAUDE.md](CLAUDE.md), [docs/SKILLS.md](docs/SKILLS.md), [docs/TARGET_ENVIRONMENT.md](docs/TARGET_ENVIRONMENT.md) |
+
+Screenshots of the site are in `docs/screenshots/`.
+
+---
+
+# Legacy: Kyrgyzstan Energy Intelligence Dashboard (Streamlit)
+
+Everything below describes the original Streamlit app (`app.py`). It is kept running and shares the
+`energy_dashboard/` analytics with the API. The same analysis is shown on the DALA site under `/water`,
+`/electricity` and `/methodology`.
+
+**Live dashboard:** <https://kg-energy-dashboard.streamlit.app/>
 
 A Streamlit-based electricity intelligence and policy-support dashboard for the Kyrgyz Republic.
 
@@ -315,26 +385,6 @@ python3 -m pytest -q
 
 Some tests use pytest fixtures (`tmp_path`, `monkeypatch`), so install `requirements-dev.txt` rather than calling test functions directly.
 
-## Screenshots
-
-> Add final screenshots after deployment. Recommended files and views are listed below.
-
-### Executive situation briefing
-
-![Placeholder: Executive situation briefing](docs/screenshots/executive-situation-placeholder.png)
-
-### Scenario Impact Analysis
-
-![Placeholder: Dry, Normal, and Wet year comparison](docs/screenshots/scenario-impact-placeholder.png)
-
-### Regional planning layer
-
-![Placeholder: ПЭС useful-supply ranking, provenance, derived context, and reference map](docs/screenshots/regional-planning-placeholder.png)
-
-### Executive Energy Briefing PDF
-
-![Placeholder: Downloadable executive PDF](docs/screenshots/executive-pdf-placeholder.png)
-
 ## Ministry Handoff Roadmap
 
 ### Data readiness
@@ -362,7 +412,7 @@ Some tests use pytest fixtures (`tmp_path`, `monkeypatch`), so install `requirem
 
 ### Communication and reporting
 
-- Add verified screenshots and a live deployment link.
+- Add verified screenshots of the Streamlit app.
 - Embed selected charts in the PDF briefing.
 - Add Kyrgyz and Russian language support if required.
 - Provide user guidance, data dictionaries, and analyst training materials.

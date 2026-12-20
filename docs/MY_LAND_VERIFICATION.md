@@ -1,5 +1,10 @@
 # Claude Code prompt for DALA My Land
 
+*Historical record. This is the review brief written for pull request #10 (`fix/my-land-safe-imports`),
+which merged on 2026-12-18; the branch instructions below no longer apply. The five failure cases remain
+a useful manual checklist for My Land. To run the browser suite today use the runner described in
+`docs/TESTING.md` §3 (`SMOKE_SUITE=my-land.e2e.mjs`), which starts and stops its own servers.*
+
 Review and test the current head of `fix/my-land-safe-imports` in `Suiunibraev/kg-energy-dashboard` against `main`. PR #9 already merged. Use a separate worktree if another session has changes. Preserve unrelated work. Read the repository instructions, the latest handoff update, and the diff before changing anything. Keep this work on the fix branch. Do not merge, deploy, edit production data, or begin Phase 2.
 
 ## Verify the build

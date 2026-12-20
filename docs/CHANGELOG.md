@@ -50,6 +50,33 @@ and labelled as such.
 - No product code, CI job or browser suite changed. Placed below the PR #17 entry on purpose, to keep
   clear of another open change to this file.
 
+## 2026-12-20 · Documentation audit: every document checked against `main` (draft, branch `claude/project-thread-65pexx`)
+
+Documents and `.env.example` only. No product code, test, CI job or deployment changed.
+
+- `README.md`: now describes DALA (site, API, field analysis, tooling, quick start, document map). The
+  Streamlit description is kept below it as the legacy section. Removed a stray "PAUSED" first line, the
+  note about a `v2-redesign` branch that merged on 2026-12-18, and four links to screenshot files that
+  never existed.
+- New `docs/README.md`: index of every document, separating current reference from dated records.
+- `docs/ARCHITECTURE.md`: system overview, repository layout, backend, deployment, CI, environment
+  variables and local development brought up to date; new §15 for field analysis, accounts, languages,
+  pilot capture, evaluation and tooling, which the document did not mention.
+- `docs/API_REFERENCE.md`: the introduction said the API was GET-only, had no authentication and that the
+  field-analysis and account endpoints did not exist. Corrected; all 36 route and method pairs in the
+  generated OpenAPI document are described.
+- `docs/PROJECT_CONTEXT.md`, `DEVELOPMENT_STATUS.md`, `ROADMAP.md`: said Phases 2–8 were not started or
+  still on draft branches. Now state what is on `main`, with a "Next priorities" list in the roadmap.
+- `docs/DEPLOYMENT.md`: what was observed live on 2026-12-20, field-analysis hosts, flags that must stay
+  unset in production, the state of accounts.
+- `docs/TESTING.md`: current suites, counts and skip reasons. `docs/KNOWN_ISSUES.md`: K-19 resolved;
+  DOC-01 to DOC-05 added. `docs/HANDOFF.md`: "Current state" section.
+- `.env.example`: lists the optional variables the code reads (commented out, no values).
+- Headers of `DATA_SOURCES`, `DECISIONS`, `MATHEMATICS`, `VERIFICATION`, `MY_LAND_VERIFICATION` and
+  `frontend/README.md` corrected. `CLAUDE.md`: points to the index and names `DEPLOYMENT` and
+  `ARCHITECTURE` among the documents to keep current.
+- Not changed, with reasons: REVIEW_HANDOFF Entry D1.
+
 ## 2026-12-19 · Evaluation: verdict from compared rows, exact 240-hour baseline limit (draft, branch `claude/phase7-evaluation-1797630000`)
 
 - **Status:** IMPLEMENTED and TESTED on generated data; not merged; no ground truth.

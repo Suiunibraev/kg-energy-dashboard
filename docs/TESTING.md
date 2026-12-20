@@ -1,7 +1,8 @@
 # Testing
 
-How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
-`feature/my-land`. Results are copied from actual runs; nothing is estimated.
+How to test DALA, what the tests cover, and the results observed. Results are copied from actual runs;
+nothing is estimated. §1–§3 are the reference (suites, commands, CI); every other section is a dated
+record of one piece of work and keeps the branch names and counts of its day.
 
 ## PR #16 review round 2 (2026-12-19)
 
@@ -203,6 +204,46 @@ Use [the verification prompt](MY_LAND_VERIFICATION.md) for the current acceptanc
 
 ## 1. Test suites
 
+### Current suites (2026-12-20, `89292ad`: pull request #18's head, which contains `main` `e49a6f6`)
+
+| Suite | Command | Result | Inputs |
+| --- | --- | --- | --- |
+| Backend (20 files) | `cd backend && python -m pytest -q` | 409 passed, 1 skipped | offline: recorded and synthetic fixtures, FastAPI TestClient |
+| Shared analytics (4 files) | `python -m pytest -q tests` | 29 passed | makes live calls to OWID and World Bank and falls back when blocked |
+| Frontend unit (13 files) | `cd frontend && npm test` | 288 passed, 3 skipped | none |
+| Type check, lint, build | `npm run typecheck`, `npm run lint`, `npm run build` | not rerun for this documents-only change; they run in CI | — |
+| Browser suites | `npm run test:e2e:smoke` with `SMOKE_SUITE=<file>` (§3) | not rerun for this change; last full run on `d0a575e`: field-analysis 7/7 (Chromium and WebKit), a11y 27 states with 0 serious or critical, i18n 12/12, stress PASS, my-land 22/22 | fixture backend, stubbed map tiles and search |
+
+Skipped tests: `backend/tests/test_land_sync.py` needs `backend/requirements-sync.txt` and a disposable
+PostgreSQL with PostGIS (`scripts/land/dev_stack.py`); three tests in
+`frontend/lib/land/sync/__tests__/migration.test.ts` need `LAND_IT_TOKENS` from that same stack. A skip
+is not a pass: the account store is untested in any run that shows these skips.
+
+| Backend file (`backend/tests/`) | Tests | Covers |
+| --- | --- | --- |
+| `test_api.py` | 21 | national analytics endpoints, parity with the legacy functions, errors, exports |
+| `test_fa_fao56.py`, `test_fa_indices.py`, `test_fa_service.py`, `test_fa_scheduler.py` | 13, 9, 24, 39 | FAO-56 known answers, index and mask arithmetic, the field-analysis API, the experimental scheduler |
+| `test_fa_audit.py`, `test_fa_audit2.py`, `test_fa_review3.py`, `test_fa_mutation_gaps.py`, `test_fa_stress.py` | 2, 53, 59, 13, 12 | regression tests from the audits and reviews, mutation gaps, stress |
+| `test_schema_contract.py` | 3 | `PLAN_SCHEMA` equals the frontend's `BALANCE_SCHEMA` |
+| `test_land_sync.py` | skipped without PostgreSQL | account store, row-level security |
+| `test_pilot.py`, `test_pilot_versions.py` | 32, 8 | pilot records, store, export, deletion, correction history |
+| `test_evaluation.py`, `test_evaluation_review3.py`, `test_evaluation_review4.py` | 19, 17, 20 | pairs, splits, metrics, evidence status, issue-time baselines |
+| `test_dala_tooling.py`, `test_dala_merge_check.py`, `test_dala_environment.py`, `test_dala_agents.py` | 18, 22, 13, 12 | skills validator, irrigation check, merge rehearsal arguments, readiness report, role files |
+
+| Frontend file (`frontend/lib/`) | Tests |
+| --- | --- |
+| `land/__tests__/{geometry,coords,format,geojson}.test.ts` | 70, 26, 10, 21 |
+| `land/storage/__tests__/{repository,index}.test.ts` | 46, 5 |
+| `land/analysis/__tests__/{analysis,audit2,review3}.test.ts` | 14, 26, 8 |
+| `land/sync/__tests__/{migration,oidc}.test.ts` | 19 (3 skipped), 4 |
+| `i18n/__tests__/{i18n,numbers}.test.ts` | 29, 13 |
+
+Browser scripts in `frontend/e2e/`: `field-analysis`, `my-land`, `i18n`, `a11y`, `stress` (`*.e2e.mjs`).
+Only `field-analysis` runs in CI. `a11y.e2e.mjs` needs `axe-core` and `my-land.e2e.mjs` needs `sharp`;
+both are installed only as dependencies of other packages (KNOWN_ISSUES DOC-02).
+
+### Suites as of 2026-12-18 (Phase 1 record, kept as written)
+
 | Suite | Framework | Location | Tests | Network |
 | --- | --- | --- | --- | --- |
 | My Land unit tests | vitest 4.1.12 (Node environment) | `frontend/lib/land/**/__tests__/*.test.ts` | 163 | none |
@@ -227,6 +268,8 @@ Reference fixtures: `lib/land/__tests__/fixtures/geodesic-reference.json`, gener
 
 ## 2. Commands
 
+`bash scripts/dala/bootstrap.sh` installs everything the commands below need and reports what is ready.
+
 ```bash
 # Frontend (from the repo root)
 cd frontend
@@ -248,6 +291,10 @@ pip install pyproj && python3 tools/land/make_geodesic_fixtures.py
 ```
 
 ### End-to-end (My Land)
+
+*These by-hand instructions are from 2026-12-18. Prefer the runner in §3
+(`QA_NO_SHIM=1 SMOKE_SUITE=my-land.e2e.mjs SMOKE_SUITE_MS=1500000 npm run test:e2e:smoke`), which starts
+its own fixture backend and frontend, writes to a temporary directory and stops only what it started.*
 
 Requires Playwright with Chromium, `sharp`, and the frontend's dev dependencies (`@turf/area`,
 `geographiclib-geodesic`). The script falls back to a Playwright install at `/opt/node-tools` if
@@ -276,7 +323,7 @@ tiles, fonts and sprites → 404; Nominatim → a canned response ("Sokuluk" →
 ## 3. CI
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `main`: backend job (Python 3.12, both
-pytest suites) and frontend job (Node 22, `npm ci`, `npm test`, lint, `tsc --noEmit`, build). Run the browser script separately.
+pytest suites) and frontend job (Node 22, `npm ci`, `npm test`, lint, `tsc --noEmit`, build), plus the browser job described next.
 
 ### Browser smoke test in CI (added 2026-12-19, PR #17)
 

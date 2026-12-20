@@ -1,4 +1,26 @@
-# DALA — Phase 1 "My Land" handoff
+# DALA handoff
+
+## Current state (2026-12-20, `main` at `e49a6f6`)
+
+This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
+above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
+describes the pull request when the section was written. As of 2026-12-20:
+
+| Pull requests | State |
+| --- | --- |
+| #3–#17 (version 2 site, My Land, field analysis and its audit fixes, accounts behind a flag, languages, pilot capture, evaluation pipeline, engineering tooling) | **merged** to `main` |
+| #18 (setup, fresh-thread review, role files), #19 (intermittent browser check) | open, draft |
+
+- Production: Vercel was on `main` `e49a6f6`; the API reported engine `dala-fa-0.2.0` and
+  `dala.waterbalance.v2`. No analysis was run on production (`docs/DEPLOYMENT.md`).
+- Nothing is field-validated. No pilot session has been held. Russian and Kyrgyz are unreviewed drafts.
+- Off by default and not configured anywhere: cloud sync, the experimental irrigation scheduler.
+- Start a session with `CLAUDE.md`, then `bash scripts/dala/bootstrap.sh`. Every document is listed in
+  `docs/README.md`, which says which are current reference and which are dated records.
+- Review is by a separate fresh Claude thread per pull request. ChatGPT reviewed until 2026-12-20; older
+  entries that say "independent reviewer" mean ChatGPT.
+- Next priorities are in `docs/ROADMAP.md` ("Next priorities").
+- Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
 
 ## Browser job in CI (2026-12-20, PR #19, draft)
 

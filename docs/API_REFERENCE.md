@@ -1,11 +1,14 @@
 # API reference
 
-Scope: the FastAPI service in `backend/app/`. It is unchanged since `main` at `1c04758` (merge of
-PR #7). Branch `feature/my-land` (commit `8f72ee4` and the working-tree fixes) adds **no backend
-code and no endpoint**. All facts are from code unless stated.
+Scope: the FastAPI service in `backend/app/`. *Updated 2026-12-20 against `main` at `e49a6f6`*: the route
+list was compared with the service's generated OpenAPI document (36 path and method pairs), and all are
+described here. All facts are from code unless stated.
 
-Sections 1–4 describe IMPLEMENTED endpoints. Section 5 states what My Land does instead of calling
-the API. Section 6 lists PROPOSED endpoints for Phases 2 and 5; none of them exist.
+Sections 1–4 describe the national analytics endpoints (GET, written 2026-12-18, still accurate apart
+from the corrected rows in §1). Section 5 states what field mapping does instead of calling the API.
+Section 6.1 describes the field-analysis endpoints, which are IMPLEMENTED and deployed. Section 6.2 keeps
+the original proposal for accounts, and §6.2a describes what is IMPLEMENTED behind a development flag
+(every `/land` route answers 503 unless the server is configured; it is not configured in production).
 
 
 ## 1. Service basics
@@ -14,10 +17,10 @@ the API. Section 6 lists PROPOSED endpoints for Phases 2 and 5; none of them exi
 | --- | --- | --- |
 | App object | `app = FastAPI(title="Kyrgyzstan Water & Energy Intelligence API", version=meta.API_VERSION, lifespan=lifespan)` | `backend/app/main.py` |
 | API version string | `"2.0.0"` (`API_VERSION`) | `backend/app/api/meta.py` |
-| Prefix | `/api/v1` (`Settings.api_prefix`) for routers `overview`, `water`, `electricity`, `meta`; `/health` is unprefixed | `backend/app/core/config.py`, `backend/app/main.py` |
+| Prefix | `/api/v1` (`Settings.api_prefix`) for routers `overview`, `water`, `electricity`, `meta`, `fields`, `land`; `/health` is unprefixed | `backend/app/core/config.py`, `backend/app/main.py` |
 | OpenAPI / Swagger | FastAPI defaults: `/openapi.json`, `/docs`, `/redoc` (not disabled; `/docs` returned 200 in a TestClient check) | `backend/app/main.py` |
-| HTTP methods | GET only. Every route is `@router.get`; CORS `allow_methods=["GET"]` | all `backend/app/api/*.py` |
-| Authentication / authorisation | **None.** No dependencies, API keys or auth middleware anywhere in `backend/app` | — |
+| HTTP methods | GET for the national analytics. Field analysis uses POST (plus one GET status route). The account store uses GET, POST, PATCH and DELETE. CORS `allow_methods=["GET", "POST"]`, so PATCH and DELETE work only same-origin through the Next.js rewrite | `backend/app/api/*.py`, `backend/app/main.py` |
+| Authentication / authorisation | **None** for national analytics and field analysis. The account store requires an OpenID Connect bearer token verified in `backend/app/land/auth.py` (§6.2a) | — |
 | Rate limiting | None found | — |
 | Middleware | `GZipMiddleware(minimum_size=1024)`; `CORSMiddleware` (below) | `backend/app/main.py` |
 | Startup | `lifespan`: if `WARM_CACHE_ON_STARTUP` is true, a daemon thread runs `_warm()` → `datasets.national_bundle()` and `datasets.water_bundle()`; failures only logged | `backend/app/main.py` |
@@ -234,8 +237,10 @@ Error examples: `GET /api/v1/electricity/briefing.pdf` (fallback) → **503** `{
 
 ## 5. My Land and the API
 
-My Land (Phase 1) added **no backend endpoint** and makes **no request to the DALA backend**. Its only
-network traffic goes from the browser directly to third parties:
+Field mapping (drawing, measuring, saving, import and export) uses **no backend endpoint** and makes
+**no request to the DALA backend**. Its only network traffic goes from the browser directly to third
+parties, listed below. Field analysis (§6.1) and the optional cloud copy (§6.2a) are the two features of
+`/my-land` that do call the backend, each only after an explicit user action.
 
 | Request | Destination | What is sent | When |
 | --- | --- | --- | --- |
@@ -253,7 +258,7 @@ Field boundaries, names and notes are never sent anywhere. Import reads a local 
 Section 6.2 is a proposal. Requirements common to all of them: authentication (none
 exists today), CORS changes (the API currently allows GET only), request size limits, and rate limits.
 
-### 6.1 Phases 2–4 — field analysis (IMPLEMENTED on branch `claude/project-thread-1o3852`, not deployed)
+### 6.1 Phases 2–4 — field analysis (IMPLEMENTED; merged as PRs #11 and #12; deployed)
 
 Superseded proposal: the earlier `/latest` endpoint and the Phase 1 `SatelliteObservation` shape were
 replaced by the contracts below (`frontend/lib/land/analysis/types.ts`). Router:
@@ -297,7 +302,7 @@ PROPOSED PostGIS schema in `docs/ARCHITECTURE.md` §8.
 PROPOSED error mapping to `LandStorageError` codes: 422 → `validation` (FastAPI detail → property/issues),
 404 → `not_found`, 401/403/network → `unavailable`, 413/507 → `quota`.
 
-#### 6.2a Implemented behind a development flag (Phase 5 branch, 2026-12-18)
+#### 6.2a Implemented behind a development flag (merged as PR #13; off in production)
 
 `backend/app/api/land.py`. Every route answers **503 `sync_unavailable`** unless the server sets
 `DALA_LAND_SYNC=1`, `DALA_LAND_DATABASE_URL`, `DALA_AUTH_ISSUER`, `DALA_AUTH_AUDIENCE` and
@@ -311,7 +316,7 @@ starts and sync reports unavailable. Requests need `Authorization: Bearer <OIDC 
 | --- | --- |
 | `GET /land/status` | `{available, reason}` (no auth) |
 | `GET/POST /land/farms`, `PATCH/DELETE /land/farms/{id}` | PATCH `{name, ifUpdatedAt?}` → 412 `conflict` when stale |
-| `GET /land/fields[?farmId]`, `GET/POST /land/fields/{id}` | server re-validates geometry (Polygon, one ring, closed, WGS 84 ranges, ≤ 5000 vertices, `ST_IsValid`, 1 m²–10 000 km²) and rounds positions to 8 decimals |
+| `GET /land/fields[?farmId]`, `POST /land/fields`, `GET /land/fields/{id}` | server re-validates geometry (Polygon, one ring, closed, WGS 84 ranges, ≤ 5000 vertices, `ST_IsValid`, 1 m²–10 000 km²) and rounds positions to 8 decimals |
 | `PATCH /land/fields/{id}` | partial; `ifUpdatedAt` → 412; `newFarm {id,name}` creates a farm and moves the field in one transaction |
 | `DELETE /land/fields/{id}` | 204; 404 when not the caller's |
 | `GET /land/export` | `{schema: "dala.land.export.v1", farms, fields}` |

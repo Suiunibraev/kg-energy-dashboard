@@ -1,15 +1,19 @@
 # Known issues
 
-State: branch `feature/my-land` (commit `8f72ee4` plus uncommitted fixes in the working tree),
-2026-12-18.
+*Header updated 2026-12-20 against `main` at `e49a6f6`.* The file began on 2026-12-18 for branch
+`feature/my-land`; each later pull request appended a section. Everything described here is on `main`
+unless a section names an open pull request. Entries are kept after they are resolved, with the
+resolution added, and section numbers are not reordered because other documents cite the ids.
 
 Severity: **High** = blocks a core flow, or a legal/product risk; **Medium** = correctness,
 robustness or accessibility gap with limited reach; **Low** = polish, hygiene or scale concern.
 Status: **Open**, **Deferred** (known and consciously postponed), **By design**, **Resolved
 (pending re-test)**.
 
-Sections: 1. Open issues in My Land (Phase 1). 2. Resolved in this session. 3. Pre-existing issues
-(water and electricity analytics, backend, process). 4. Field analysis (Phases 2–4, added 2026-12-18).
+Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. Documentation audit
+(DOC-xx, 2026-12-20). 3. Pre-existing issues (water and electricity analytics, backend, process).
+5. Accounts and sync (P5-xx). 4. Field analysis (FA-xx). 7. Pilot capture. 8. Evaluation pipeline.
+6. Interface languages (P6-xx). Environment and process (ENV-xx). Tooling and accessibility (A11Y-Tx, T-xx).
 
 ## 1. Open issues — My Land
 
@@ -140,6 +144,7 @@ Sections: 1. Open issues in My Land (Phase 1). 2. Resolved in this session. 3. P
 - **Description:** `feature/my-land` has no production deployment. `.github/workflows/ci.yml` runs lint, typecheck and build for the frontend but not `vitest` or the e2e script.
 - **Proposed solution:** add `npm test` to the frontend CI job.
 - **Follow-up on `fix/my-land-safe-imports`** PR #9 merged. The frontend job now runs Vitest. Browser checks still run separately.
+- **Update 2026-12-20:** **Resolved.** My Land is on `main` and production serves it (`docs/DEPLOYMENT.md`). CI runs `npm test` and a `browser` job with the field-analysis suite. The other browser suites are still manual; that remainder is tracked as T-01.
 
 ### K-20 · Low · Multi-step writes are rolled back, not atomic
 
@@ -228,6 +233,26 @@ and build pass, and the final end-to-end run passed 22/22 (`docs/TESTING.md` §6
 | F26 | Low | Download URL revoked after 0 ms | Revoked after 10 s | `lib/land/geojson.ts` |
 | F28 (part) | Nit | Export filename collapsed for non-Latin names; two coordinate parsers | Filename falls back to the field id; `search.ts` delegates to `lib/land/coords.ts` | `MyLandWorkspace.tsx`, `search.ts` |
 | — | Nit | `@turf/kinks` dependency unused | Removed | `frontend/package.json` |
+
+## Documentation audit (added 2026-12-20)
+
+Found while checking every document against the code on `main` at `e49a6f6`. None was fixed in code:
+that pull request changed documents and `.env.example` only.
+
+### DOC-01 · Low (developer setup) · `scripts/dev.sh` runs `npm install`, which K-12 warns against
+- **Description:** when `frontend/node_modules` is missing, `scripts/dev.sh` (and so `npm run dev` and `make dev`) runs `npm install`. K-12 and `docs/TESTING.md` say to use `npm ci` so the lockfile is respected. With the committed lockfile present `npm install` works, but it may rewrite `package-lock.json`. **Proposed solution:** change that line to `npm ci`, or run `bash scripts/dala/bootstrap.sh` first. **Status:** Open.
+
+### DOC-02 · Low (testing) · Two browser suites depend on packages that are not declared
+- **Description:** `frontend/e2e/a11y.e2e.mjs` loads `axe-core` and `frontend/e2e/my-land.e2e.mjs` loads `sharp`. Neither is in `frontend/package.json`; both are present only because other packages depend on them (`axe-core` 4.14.1 through the lint plugins, `sharp` through Next.js). An upgrade of those packages could remove them and break the suites without any change to DALA's code. **Proposed solution:** add both as pinned dev dependencies. **Status:** Open.
+
+### DOC-03 · Low (product) · The site still carries the old name
+- **Description:** the browser title is "Kyrgyzstan · Water & Energy Intelligence" (`frontend/app/layout.tsx`), the API title is "Kyrgyzstan Water & Energy Intelligence API" (`backend/app/main.py`) and the home link's label uses the same name (`frontend/components/nav/SiteNav.tsx`). Only the My Land workspace says DALA. **Proposed solution:** the owner decides the public name and where it appears; then one change with its translations. **Status:** Open (owner decision).
+
+### DOC-04 · Low (process) · The satellite path has not been exercised on production
+- **Description:** on 2026-12-20 production reported engine `dala-fa-0.2.0` and the page loaded, which shows `shapely` and `pyproj` built on Render. `rasterio` is imported only when a scene is read, and no analysis was run on production, so whether satellite reads work and how long they take on the deployed stack is unverified (see also FA-06, ENV-04). **Proposed solution:** with the owner's agreement, run one analysis of a fictional field on production and record the timings. **Status:** Open.
+
+### DOC-05 · Note · Documents written on 2026-12-18 use an older set of status words
+- **Description:** `VERIFIED` in those documents means "an automated test or recorded check is cited", never field validation. The words now in use are in `docs/SKILLS.md`. Old entries are kept as written; `docs/README.md` explains the difference. **Status:** By design.
 
 ## 3. Pre-existing issues (water and electricity analytics, backend, process)
 
