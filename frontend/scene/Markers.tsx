@@ -2,13 +2,13 @@
 
 import { Html, Line } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import type { Line2 } from "three-stdlib";
 import { VSCALE, centroid, polygons, sampleHeight, toScene, type GeoMeta, type HeightField, type Vectors } from "@/lib/geo";
 import { store, useApp, type Selection } from "@/lib/store";
 import type { Plant, RegionRow } from "@/lib/types";
-import { runtime } from "./runtime";
+import { labelLayer, runtime } from "./runtime";
 import type { Layers } from "./presets";
 
 const lift = (hf: HeightField, lon: number, lat: number, dy = 0): THREE.Vector3 => {
@@ -25,7 +25,7 @@ function Label({ position, layer, children, className = "", min = 0, yieldToFlow
     if (ref.current) ref.current.style.opacity = String(Math.max(min, runtime.layers[layer]) * runtime.layers.labels * k);
   });
   return (
-    <Html position={position} center zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
+    <Html position={position} center zIndexRange={[10, 0]} style={{ pointerEvents: "none" }} portal={labelLayer as RefObject<HTMLElement>}>
       <div ref={ref} className={`geo-label ${className}`} style={{ opacity: 0 }}>
         {children}
       </div>

@@ -7,6 +7,78 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry S1 — 2026-12-20, the 3D stage only exists while a page has a slot (KNOWN_ISSUES T-05)
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-983zhv` (draft PR), cut from `main` `b40ddbb`. No dependency on another open PR |
+| Request | Owner (2026-12-20): fix T-05 so the hidden scene on My Land does not mount or animate. Do not merge or deploy; do not touch site-title or metadata files |
+| Changed | `frontend/components/stage/StageHost.tsx`, `frontend/scene/{Scene.tsx,Markers.tsx,runtime.ts}`, new `frontend/e2e/stage.e2e.mjs`, `.github/workflows/ci.yml` (one extra step), documents |
+| Status | IMPLEMENTED and TESTED (Chromium and Playwright WebKit, software WebGL, emulated screens). Not measured on a real phone; not deployed; no mathematics changed |
+
+### What was wrong, and the fix
+
+1. **T-05.** `StageHost` (mounted on every route by `components/Providers.tsx`) always rendered `<Scene>` and ran
+   its own `requestAnimationFrame` loop, also with no slot. Now it renders nothing in its layer until a
+   `<StageSlot>` exists, its loop runs only while a slot exists, and the scene is removed 600 ms after the last
+   slot goes (D-STAGE-01). The 2D fallback fetches `/geography` itself; the 3D scene already did.
+2. **Frozen map after returning (found while testing, present on `main`).** The loop's `lastVisible` started at
+   `true` in every new loop while `visible` state had been set to `false` by the no-slot branch, so `setVisible(true)`
+   was never called and the scene's `frameloop` stayed `"never"`. It now starts at `null`.
+3. **Label removal error (appeared once the scene could unmount).** drei `<Html>` chooses its parent from
+   `events.connected || gl.domElement.parentNode`; a label mounted before the canvas connected was attached to one
+   parent and removed from another, and React threw `removeChild … not a child of this node`. Labels now get
+   `portal={labelLayer}`, an element `Scene.tsx` renders before the canvas (`absolute inset-0 z-10`).
+
+### Evidence (each a test that failed before the fix)
+
+`frontend/e2e/stage.e2e.mjs`, run through `npm run test:e2e:smoke` (fixture backend, stubbed tiles):
+
+| Check | `main` `b40ddbb` | without fix 3 (labels) | with all fixes |
+| --- | --- | --- | --- |
+| 1 `/my-land` direct (emulated Pixel 7): no terrain canvas, no three.js, no `/geography`, no textures, ≤ 12 frame requests in 2 s | FAIL (120 frames, three.js loaded, 1 + 5 requests) | PASS | PASS (0 frames; WebKit 1) |
+| 2 `/methodology` direct, same (its own height-data figures allowed) | FAIL | PASS | PASS |
+| 3 `/electricity` → My Land → `/electricity` → Methodology | FAIL (scene kept; 0 redraws after returning) | FAIL (page error on the second removal) | PASS |
+| 4 Overview → My Land → story → My Land | not run on `main` | FAIL (page error) | PASS |
+| 5 no request leaves the machine | PASS | PASS | PASS |
+
+Overview's labels were checked by eye on a screenshot after a trip to My Land and back (placed on the terrain as
+before).
+
+### Suites run on the working tree that became this branch's head (base `b40ddbb`)
+
+Backend 409 passed, 1 skipped; shared analytics 29 passed; frontend unit 288 passed, 3 skipped; lint, type check
+and production build clean; browser (Chromium): field-analysis 7/7, i18n 12/12, a11y 27 states with 0 serious or
+critical, stress PASS, stage 5/5; browser (Playwright WebKit): field-analysis 7/7, stage 5/5. my-land: see the
+pull request (it was interrupted once at check 13 with all earlier checks passing, and was rerun).
+
+### Reproduce
+
+```
+bash scripts/dala/bootstrap.sh
+cd frontend && BACKEND_URL=http://127.0.0.1:8000 npm run build
+SMOKE_SUITE=stage.e2e.mjs npm run test:e2e:smoke            # BROWSER=webkit for WebKit
+```
+To see the failures, build `main` (`git stash` the product files, or check out `b40ddbb` in a worktree) and run the
+same command; keep `stage.e2e.mjs`.
+
+### Not done, and limits
+
+- No battery, CPU or GPU measurement on a real phone; the numbers are frame requests in a desktop engine.
+- The story page's GSAP ScrollTrigger keeps its own frame loop after the visitor leaves (new T-06); check 4 does not
+  count frames for that reason. Needs the owner's go-ahead.
+- Returning to a slot page after more than 600 ms rebuilds the scene; the camera restart was not tested.
+- Questions for the reviewer: is 600 ms the right linger; is the label portal correct for every label size and
+  page; does anything else read `stage` state while no scene exists?
+
+### Merge order
+
+Six other pull requests (#22 to #27) are open, all cut from `main` and all editing the same append-only documents;
+only #24 also edits `.github/workflows/ci.yml` (a different step). None touches the 3D stage. Whichever merges
+first, the others need `main` merged in, keeping both sides in the documents. Merge method: "Create a merge commit".
+
+---
+
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
 | | |

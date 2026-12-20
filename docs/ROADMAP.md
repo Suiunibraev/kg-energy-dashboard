@@ -103,7 +103,7 @@ In order. Each needs the owner's decision before it starts.
 ## Phase 6 — Multilingual accessibility and distribution
 
 - **Objectives:** usable by Kyrgyz- and Russian-speaking farmers on low-end phones and slow networks.
-- **Required features (PLANNED):** Kyrgyz and Russian interface; plain-language help; contrast and keyboard fixes (KNOWN_ISSUES K-07, K-08); lighter `/my-land` (KNOWN_ISSUES K-04); possibly offline support.
+- **Required features (PLANNED):** Kyrgyz and Russian interface; plain-language help; contrast and keyboard fixes (KNOWN_ISSUES K-07, K-08); lighter `/my-land` (KNOWN_ISSUES K-04: the hidden 3D stage is gone, TESTED; real-phone measurement still PLANNED); possibly offline support.
 - **Technical dependencies:** an i18n approach for Next.js; translated copy reviewed by native speakers; Cyrillic map labels (untested, K-15).
 - **Completion criteria:** all My Land flows usable in Kyrgyz and Russian; WCAG 2.1 AA checks pass.
 - **Current status (2026-12-18):** IMPLEMENTED on draft branch `claude/phase6-i18n-1797612127` for My Land and field analysis: en/ru/ky switcher, typed catalogues, locale numbers and dates, decimal-comma inputs, chart summaries, data saver. Locally tested in Chromium. Russian and Kyrgyz are **unreviewed drafts**.
@@ -135,8 +135,10 @@ In order. Each needs the owner's decision before it starts.
 
 ## Engineering follow-ups (added 2026-12-20)
 
-- **PLANNED, needs the owner's go-ahead (product code):** stop mounting the 3D terrain scene and its animation
-  loop on pages that have no stage slot, such as My Land (KNOWN_ISSUES T-05). Measure on a real phone before and
-  after.
+- **IMPLEMENTED and TESTED (draft pull request, branch `claude/project-thread-983zhv`, approved by the owner
+  2026-12-20):** the 3D terrain scene and its animation loop no longer run on pages without a stage slot, such as
+  My Land (KNOWN_ISSUES T-05). **PLANNED:** measure battery or CPU on a real phone before and after.
+- **PLANNED, needs the owner's go-ahead:** stop the story page's scroll-animation loop after the visitor leaves it
+  (KNOWN_ISSUES T-06).
 - **PLANNED:** apply the same step limit and page hygiene to the browser suites that are not in CI (`my-land`,
   `i18n`, `a11y`, `stress`) if they are ever added to CI.

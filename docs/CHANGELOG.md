@@ -4,6 +4,23 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · My Land no longer runs the hidden 3D scene (draft, branch `claude/project-thread-983zhv`)
+
+- **Status:** IMPLEMENTED and TESTED (Chromium and Playwright WebKit, software WebGL, emulated screens). Not
+  measured on a real phone; not deployed.
+- **Fixed (product):** `components/stage/StageHost.tsx` creates the 3D scene only while a page has a stage slot.
+  On `/my-land` and `/methodology` there is no scene, no three.js download, no `/geography` request and no
+  animation loop (120 frame requests per 2 s on `main`, 0 now). KNOWN_ISSUES T-05 and K-04.
+- **Fixed (product):** after visiting a page without a slot, the 3D map on the next page stayed frozen; it now
+  redraws again.
+- **Fixed (product):** removing the scene could throw a DOM error from the map labels; labels now sit in an
+  element the scene owns (`scene/runtime.ts` `labelLayer`).
+- **Added:** `frontend/e2e/stage.e2e.mjs` (5 checks), run in CI after the field-analysis suite.
+- **Found, not changed:** the story page's scroll animations keep a frame loop after the visitor leaves
+  (KNOWN_ISSUES T-06). Decision D-STAGE-01 supersedes D-P1-13. Details: REVIEW_HANDOFF Entry S1.
+
+---
+
 ## 2026-12-20 · Browser test in CI: cause of the intermittent Chromium failure fixed (draft, PR #19)
 
 - **Status:** IMPLEMENTED and TESTED on GitHub's hosted runner (12 of 12 runs passed after the fix; 4 of 6 before).

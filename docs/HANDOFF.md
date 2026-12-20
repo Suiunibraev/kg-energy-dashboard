@@ -24,6 +24,14 @@ No pull request is open. The sections below that say "draft" for #18 and #19 wer
 - Next priorities are in `docs/ROADMAP.md` ("Next priorities").
 - Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
 
+## Hidden 3D scene on My Land (2026-12-20, branch `claude/project-thread-983zhv`, draft)
+
+The owner approved fixing KNOWN_ISSUES T-05. `StageHost` now creates the 3D scene only while a page has a stage
+slot, so My Land and Methodology run no 3D scene or animation loop. Two defects found on the way were fixed too
+(frozen map after returning; label error when the scene is removed). New browser suite `e2e/stage.e2e.mjs`, also
+in CI. Open follow-up: T-06 (story page scroll-animation loop). Not measured on a real phone. See REVIEW_HANDOFF
+Entry S1 and DECISIONS D-STAGE-01.
+
 ## Browser job in CI (2026-12-20, PR #19, draft)
 
 The intermittent Chromium failure (T-04) was slow software rendering against a 20 s step limit, not a product

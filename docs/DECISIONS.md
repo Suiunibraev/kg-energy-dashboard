@@ -188,6 +188,14 @@ trigger for review), **Superseded**.
 - **Trade-off:** a second WebGL context, three.js download and a rAF loop on `/my-land` (KNOWN_ISSUES K-04).
 - **Migration:** mount the 3D `Scene` only after a slot has existed, or skip `StageHost` on `/my-land`.
 
+### D-STAGE-01. Create the 3D scene only while a page has a stage slot (2026-12-20) — Accepted, supersedes D-P1-13
+
+- **Problem:** the stage host mounted the full 3D scene on every page and animated it while invisible (KNOWN_ISSUES T-05, K-04), which costs CPU and battery on My Land.
+- **Choice:** `StageHost` renders nothing inside its layer until a `<StageSlot>` exists, and removes the scene 600 ms after the last slot goes (the fade takes 500 ms; the margin lets a slot that is replaced by the next page keep the same scene). Its own frame loop runs only while a slot exists. The owner approved the fix on 2026-12-20.
+- **Rejected:** skipping `StageHost` on `/my-land` only (Methodology has the same problem and any future page would too); keeping the scene mounted with its loop paused (it would still download three.js and hold a second WebGL context next to MapLibre's).
+- **Trade-off:** coming back to a page with a slot after more than 600 ms on a page without one rebuilds the scene (three.js stays cached; the terrain data is cached by `lib/geo.ts`; the textures come from the browser cache). The rebuilt scene's camera is expected to start from its preset rather than where the visitor left it (not separately tested).
+- **Consequence:** the scene must be safe to unmount, so its HTML labels are given an element the scene owns (`labelLayer` in `scene/runtime.ts`).
+
 ### D-P1-14. Vitest for unit tests and a Playwright script for end-to-end checks — Accepted
 
 - **Choice:** `vitest` 4.1.12 (`frontend/vitest.config.mts`, Node environment, `fake-indexeddb` for storage); a plain Node ESM Playwright script `frontend/e2e/my-land.e2e.mjs` that stubs external providers.

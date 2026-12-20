@@ -238,9 +238,19 @@ is not a pass: the account store is untested in any run that shows these skips.
 | `land/sync/__tests__/{migration,oidc}.test.ts` | 19 (3 skipped), 4 |
 | `i18n/__tests__/{i18n,numbers}.test.ts` | 29, 13 |
 
-Browser scripts in `frontend/e2e/`: `field-analysis`, `my-land`, `i18n`, `a11y`, `stress` (`*.e2e.mjs`).
-Only `field-analysis` runs in CI. `a11y.e2e.mjs` needs `axe-core` and `my-land.e2e.mjs` needs `sharp`;
+Browser scripts in `frontend/e2e/`: `field-analysis`, `my-land`, `i18n`, `a11y`, `stress`, `stage` (`*.e2e.mjs`).
+Only `field-analysis` and `stage` (added 2026-12-20, see below) run in CI. `a11y.e2e.mjs` needs `axe-core` and `my-land.e2e.mjs` needs `sharp`;
 both are installed only as dependencies of other packages (KNOWN_ISSUES DOC-02).
+
+### 3D stage lifecycle suite (added 2026-12-20, KNOWN_ISSUES T-05)
+
+`SMOKE_SUITE=stage.e2e.mjs npm run test:e2e:smoke` (about one minute; `BROWSER=webkit` for WebKit). Five checks:
+`/my-land` (emulated phone) and `/methodology` opened directly create no terrain canvas, load no three.js, request
+neither `/api/v1/geography` nor the scene's textures, and make at most 12 animation-frame requests in 2 s of idle;
+`/electricity` → My Land → `/electricity` → Methodology removes the scene, brings it back drawing (at least 2
+WebGL clears in 5 s) and removes it again with no page error; Overview → My Land → story → My Land does the same
+for the story page (frames are not counted there, KNOWN_ISSUES T-06); no request leaves the machine. It counts
+frames and canvases in a desktop engine with software WebGL; it says nothing about battery or a real phone.
 
 ### Suites as of 2026-12-18 (Phase 1 record, kept as written)
 

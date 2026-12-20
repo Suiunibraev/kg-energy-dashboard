@@ -181,9 +181,9 @@ My Land additions are marked `[My Land]`; additions after Phase 1 are marked `[+
 | Concern | Implementation |
 | --- | --- |
 | Framework | Next.js App Router; feature components are client components (`"use client"`) |
-| Root layout | `app/layout.tsx` → `components/Providers.tsx` renders `<StageHost />` and `<SiteNav />` once around all pages (including `/my-land`) |
+| Root layout | `app/layout.tsx` → `components/Providers.tsx` renders `<StageHost />` and `<SiteNav />` once around all pages. On a page without a `<StageSlot>` (`/my-land`, `/methodology`) the host renders an empty layer: no scene, no WebGL context, no animation loop |
 | Routes | `/` → `features/Experience.tsx` (Explore ⇄ Overview ⇄ Analytics via `?view=`); `/dashboard`; `/water`; `/electricity`; `/methodology`; **`/my-land` → `features/my-land/MyLandWorkspace.tsx`** |
-| Persistent 3D canvas | `components/stage/StageHost.tsx`: one fixed WebGL layer for the session; follows `<StageSlot>` elements; SVG fallback without WebGL |
+| Persistent 3D canvas | `components/stage/StageHost.tsx`: one fixed WebGL layer that follows `<StageSlot>` elements; created when the first slot appears, removed 600 ms after the last one goes; SVG fallback without WebGL |
 | Global state | `lib/store.ts` (external store via `useSyncExternalStore`): mode, scenario, horizon, selection, layers, quality, `reducedMotion`, … |
 | Data fetching | `lib/api.ts` (`API_BASE = (NEXT_PUBLIC_API_URL ?? "") + "/api/v1"`, 5-minute in-memory cache, `useApi`), hooks in `features/data.ts` |
 | Proxy | `next.config.ts` rewrite `/api/v1/:path*` → `${BACKEND_URL}/api/v1/:path*` |
@@ -217,14 +217,15 @@ The site now has two independent map renderers.
 | | 3D stage (existing) | My Land map (new) |
 | --- | --- | --- |
 | Library | three.js via @react-three/fiber | MapLibre GL JS 6 + Terra Draw |
-| Mounted by | `components/Providers.tsx` (`StageHost`), on every route | `MyLandWorkspace` via `next/dynamic(..., { ssr: false })`, only on `/my-land` |
+| Mounted by | `components/Providers.tsx` (`StageHost`) on every route, but the scene itself only while a page has a `<StageSlot>` | `MyLandWorkspace` via `next/dynamic(..., { ssr: false })`, only on `/my-land` |
 | Data | `public/geo/*` (DEM heightmap, hillshade, masks, Natural Earth vectors) | Raster tiles from EOX, vector style from OpenFreeMap, `public/geo/vectors.json` for oblast lines, fields from IndexedDB |
 | Projection | Custom mesh in local units | Web Mercator (EPSG:3857) display; all stored geometry is WGS 84 lon/lat |
 | Purpose | Illustrative national story | Measurement-grade field boundaries |
 
-Known interaction: `StageHost` is still mounted on `/my-land`, so that route holds a second WebGL
-context and a rAF loop (see KNOWN_ISSUES.md K-04). MapLibre and Terra Draw are in a lazy chunk that
-only `/my-land` loads (independent review, inspection of the production build).
+`/my-land` has no stage slot, so it holds only MapLibre's WebGL context: the 3D scene, three.js and the
+scene's data are not loaded there and no 3D animation loop runs (KNOWN_ISSUES T-05, fixed 2026-12-20; checked by
+`frontend/e2e/stage.e2e.mjs`). MapLibre and Terra Draw are in a lazy chunk that only `/my-land` loads
+(independent review, inspection of the production build).
 
 ### My Land map internals (`features/my-land/map/LandMap.tsx`)
 
@@ -654,7 +655,11 @@ startup. Forecasts are memoised per (data version, scenario, months, start month
 session. Pages place `<StageSlot preset="…">` elements where the map should appear; the host tracks
 the active slot's rectangle every frame and eases between slots, so the map travels from full screen
 (story) to a grid cell (Overview), an inset (Analytics) or a page section (Water, Electricity). When
-no slot is visible the render loop stops drawing.
+the active slot is scrolled out of view the scene stops drawing. When no page has a slot, the host stops its
+own frame loop at once and removes the scene 600 ms later (after its fade), which releases the WebGL context;
+a page without a slot therefore never downloads three.js. The scene's HTML labels are placed in an element
+that `scene/Scene.tsx` owns (`labelLayer` in `scene/runtime.ts`), so the scene can be removed without a DOM
+error.
 
 **Scene.** `scene/` draws the Copernicus DEM as a displaced mesh with a custom shader (baked
 hillshade, contour lines from elevation, graticule, glacier/cropland/water masks from a data texture),
