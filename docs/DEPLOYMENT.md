@@ -36,6 +36,9 @@ the self-check, the build stops and the previous deploy (with the satellite faul
    `/history` (FA-06). Weather may still be unavailable (PROD-02).
 3. Rollback: redeploy the previous Render deploy. It is no worse than before the fix (satellite already fails).
 
+Done on 2026-12-20: #24 merged as `26ec3a9`, Render deploy `dep-dcjup4tbedkc73bkkp2g` live about 80 s later,
+`"rasterReady":true`, and the analysis ran (HANDOFF "Current state").
+
 ## Local
 
 ```bash

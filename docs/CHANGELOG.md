@@ -4,6 +4,14 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · Satellite reads confirmed on production after PR #24 merged
+
+- **Status:** LIVE VERIFIED for one fictional field: `rasterReady` is `true`; `/observations` 200 in 4.0 s,
+  `/history` 200 in 12.0 s, page 17 s. Weather still limited by Open-Meteo's shared quota (PROD-02).
+- **Recorded:** free weather sources tested as replacements (KNOWN_ISSUES PROD-02). Documents only.
+
+---
+
 ## 2026-12-20 · Production check of field analysis; satellite reads fixed in the image (draft, PR #24)
 
 - **Found on production:** every satellite request answered HTTP 500 because `rasterio` could not load

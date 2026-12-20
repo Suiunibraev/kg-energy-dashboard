@@ -246,7 +246,15 @@ that pull request changed documents and `.env.example` only.
 - **Description:** `frontend/e2e/a11y.e2e.mjs` loads `axe-core` and `frontend/e2e/my-land.e2e.mjs` loads `sharp`. Neither is in `frontend/package.json`; both are present only because other packages depend on them (`axe-core` 4.14.1 through the lint plugins, `sharp` through Next.js). An upgrade of those packages could remove them and break the suites without any change to DALA's code. **Proposed solution:** add both as pinned dev dependencies. **Status:** Open.
 
 ### DOC-03 · Low (product) · The site still carries the old name
-- **Description:** the browser title is "Kyrgyzstan · Water & Energy Intelligence" (`frontend/app/layout.tsx`), the API title is "Kyrgyzstan Water & Energy Intelligence API" (`backend/app/main.py`) and the home link's label uses the same name (`frontend/components/nav/SiteNav.tsx`). Only the My Land workspace says DALA. **Proposed solution:** the owner decides the public name and where it appears; then one change with its translations. **Status:** Open (owner decision).
+- **Description:** the browser title is "Kyrgyzstan · Water & Energy Intelligence" (`frontend/app/layout.tsx`), the API title is "Kyrgyzstan Water & Energy Intelligence API" (`backend/app/main.py`) and the home link's label uses the same name (`frontend/components/nav/SiteNav.tsx`). Only the My Land workspace says DALA. **Proposed solution:** the owner decides the public name and where it appears; then one change with its translations. **Status:** Open (owner decision). *2026-12-20, free alternatives tested from the development container
+  (owner asked for free sources):* ECMWF open data (IFS 0.25°, 15 days, CC BY 4.0, commercial use allowed
+  with attribution; on AWS `ecmwf-forecasts`; every variable FAO-56 needs; values read at the test point;
+  S3 slows bursts, so cache) and ERA5 on Google Cloud (`gcp-public-data-arco-era5`, hourly from 1940 to about
+  six days ago; one global field per chunk, so baselines must be precomputed) both work. NOAA GFS files are
+  present (values not read). NOAA GHCN-Daily has about 40 Kyrgyz stations with temperature but little
+  recent rainfall. NASA POWER and MET Norway could not be tested (hosts not reachable from this
+  environment). Recommendation to the owner: ECMWF for forecast and recent days, ERA5 for the baseline.
+  After #24 is live, a quota answer is no longer retried (weather fails in 0.3 s instead of about 3.5 s).
 
 ### DOC-04 · Low (process) · The satellite path has not been exercised on production
 - **Description:** on 2026-12-20 production reported engine `dala-fa-0.2.0` and the page loaded, which shows `shapely` and `pyproj` built on Render. `rasterio` is imported only when a scene is read, and no analysis was run on production, so whether satellite reads work and how long they take on the deployed stack is unverified (see also FA-06, ENV-04). **Proposed solution:** with the owner's agreement, run one analysis of a fictional field on production and record the timings. **Status:** Done 2026-12-20 (owner approved): the run found PROD-01 and PROD-02 below. Timings of a working satellite read on production are still to be taken after PROD-01's fix is deployed.
@@ -269,7 +277,9 @@ REVIEW_HANDOFF Entry F1.
   if the libraries cannot load; CI job `backend-image` builds the image and checks `rasterReady` in
   `/api/v1/fields/analysis/status`. **Status:** IMPLEMENTED and TESTED in CI (image job red without the fix
   on `ee89aae`, green with it on `350499c`). Not deployed; LIVE VERIFIED only after the owner merges and
-  `rasterReady` is `true` on production.
+  `rasterReady` is `true` on production. *2026-12-20, after merge:* PR #24 merged as `26ec3a9`; Render
+  deployed it; `rasterReady` is `true`; `/observations` and `/history` answer 200 on production for the
+  fictional field (HANDOFF "Current state"). **Status:** Fixed, LIVE VERIFIED.
 
 ### PROD-02 · High · Weather is unavailable on production when Open-Meteo's free quota is used up
 - **Description:** `/weather` answered 503 `rate_limited` three times between 08:35 and 08:42 UTC and 503
@@ -369,7 +379,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** `sentinel-2-c1-l2a` has no items for tile 43TDH in 2017 and 2022, few in 2018. History shows `no_scene` for those years. The older `sentinel-2-l2a` collection could fill gaps but has different offsets; not used. **Status:** Open.
 
 ### FA-06 · Medium · Deployed timing untested
-- **Description:** history took about 30 s live in the container. Vercel's proxy to an external backend allows 120 s; a sleeping Render free instance adds a cold start. Not measured on the deployed stack. **Status:** Open. *2026-12-20:* still unmeasured: the production run failed before any scene was read (PROD-01). Locally, against live Earth Search, `/observations` (up to 4 scenes) and `/history` (1 year back, 1 scene per season, smaller than the page's request) each took about 3 s for a 1.4 ha fictional field.
+- **Description:** history took about 30 s live in the container. Vercel's proxy to an external backend allows 120 s; a sleeping Render free instance adds a cold start. Not measured on the deployed stack. **Status:** Open. *2026-12-20:* still unmeasured: the production run failed before any scene was read (PROD-01). *After #24 (production, 2026-12-20):* `/observations` 4.0 s (repeat 3.6 s), `/history` 5 years × 2 scenes 12.0 s, whole page 17 s, on a warm instance; a cold start added about 33 s to the first request of the morning. **Status:** Measured once on production; not under load. Locally, against live Earth Search, `/observations` (up to 4 scenes) and `/history` (1 year back, 1 scene per season, smaller than the page's request) each took about 3 s for a 1.4 ha fictional field.
 
 ### FA-07 · Medium · SoilGrids basis assumption and coarse resolution
 - **Description:** retention values are assumed to refer to fine earth and are reduced by coarse fragments (unverified); 250 m model values; the REST service is labelled beta by ISRIC and may be unavailable. Manual soil values are offered. **Status:** Open.

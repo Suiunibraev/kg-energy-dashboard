@@ -43,6 +43,10 @@ field. Soil and water balance worked; satellite and history failed with HTTP 500
 not load in the image (KNOWN_ISSUES PROD-01, fix in draft PR #24); weather was rate limited by Open-Meteo
 (PROD-02). Field analysis on production is therefore **not working** until PR #24 is merged and deployed.
 
+*Update, 2026-12-20 after #24 merged (`26ec3a9`):* satellite and history work on production for the
+fictional field (`rasterReady: true`; LIVE VERIFIED). Weather still depends on Open-Meteo's shared free
+quota (PROD-02), so the water balance is skipped on days the quota is spent.
+
 ---
 
 # Record of 2026-12-18 (Phases 0 and 1, kept as written)

@@ -1,6 +1,6 @@
 # DALA handoff
 
-## Current state (2026-12-20, `main` at `b40ddbb`)
+## Current state (2026-12-20, `main` at `26ec3a9`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
@@ -10,10 +10,21 @@ describes the pull request when the section was written. As of 2026-12-20:
 | --- | --- |
 | #3–#17 (version 2 site, My Land, field analysis and its audit fixes, accounts behind a flag, languages, pilot capture, evaluation pipeline, engineering tooling) | **merged** to `main` |
 | #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 and #21 (documentation audit and its follow-up) | **merged** to `main` on 2026-12-20 |
+| #22 (recurring mistakes, self-review loop, link check), #23 (pilot plan), #24 (satellite reads fixed on production) | **merged** to `main` on 2026-12-20 |
+| #25 (public name), #26 (P7-11), #27 (maths verification), #28 (hidden 3D scene, T-05) | open; each needs a refresh on `main` before it is reported ready |
 
-One pull request is open: the recurring-mistakes list and self-review loop (REVIEW_HANDOFF Entry D2). The sections below that say "draft" for #18 and #19 were written before they merged.
+The sections below that say "draft" for #18 and #19 were written before they merged.
 
-**Update later on 2026-12-20 (`main` `b40ddbb`; PR #24 open as a draft, refreshed on `main` after #22 and #23 merged).** The first
+**Production, 2026-12-20 after #24 merged (Render deploy of `26ec3a9`, live about 80 s after the merge).**
+`/api/v1/fields/analysis/status` reports `"rasterReady":true`. One analysis of the fictional field
+`narrow_irregular_1p1ha`: `/observations` 200 in 4.0 s (4 scenes, NDVI identical to a local run of the same
+request), `/history` 200 in 12.0 s (5 years, 2 scenes per season, as the page asks; 2022 has no scene,
+FA-05), the page finished in 17 s with no page errors. **Satellite reads on production are LIVE VERIFIED
+(PROD-01 closed).** Weather is still unavailable while Open-Meteo's shared free quota is spent (PROD-02);
+free replacements were tested and are listed under PROD-02. The water balance needs weather, so it is
+skipped on such days.
+
+**Update earlier on 2026-12-20, before #24 merged (kept as written).** The first
 field analysis on production, with a fictional field, found that **every satellite request fails**
 (KNOWN_ISSUES PROD-01: `rasterio` cannot load in the Render image) and that **weather is unavailable** while
 Open-Meteo's shared free quota is spent (PROD-02, owner decision). Soil and the water balance work. Draft PR #24
