@@ -528,6 +528,11 @@ absent); root 29 passed; frontend unit 288 passed, 3 skipped; lint, type check a
 `SMOKE_SUITE=stage.e2e.mjs` 8/8 (Chromium, software WebGL, emulated screens, fixture backend). The other browser
 suites were run on the combined rehearsal of all open pull requests, not on this branch alone.
 
+Later the same day (integration thread, on `d57db9f`, documents only): this branch's new row in the `CLAUDE.md`
+"Known recurring mistakes" table is numbered 15 and sits after row 7, because PR #31 adds row 14 at the end of the
+table and the two collided; the sentence above the table no longer counts the rows, with the same words on both
+branches.
+
 ---
 
 ## Entry E1 — 2026-12-20, target environment revision 2, session bootstrap and readiness report

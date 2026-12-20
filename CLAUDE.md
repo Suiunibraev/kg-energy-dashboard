@@ -49,7 +49,7 @@ outcome in `docs/REVIEW_HANDOFF.md`. Call it a fresh-thread review, never extern
 
 ## Known recurring mistakes
 
-Items 1–8 and 10–14 are taken from the review entries cited in the last column; item 9 is from the owner's
+Every item except 9 is taken from the review entries cited in the last column; item 9 is from the owner's
 report on 2026-12-20. Read the list before starting and check your work against it before reporting. When a
 new kind of mistake is found, add it here in the same pull request as its fix, with a link to the detail.
 "Entry N" means that entry of `docs/REVIEW_HANDOFF.md`.
@@ -63,13 +63,13 @@ new kind of mistake is found, add it here in the same pull request as its fix, w
 | 5 | **Synthetic and real records were mixed**: one unmatched "real" snapshot marked a synthetic run "evidence ready"; a later correction changed a past baseline | Count only matched, qualified real pairs. Label synthetic output. Use only values known at issue time, and version corrections | Entries 11 and 12; `docs/evaluation/METHOD.md` |
 | 6 | **A verdict was reported from nothing**: "scored" with zero compared rows, and a 240-hour limit that accepted 241 hours | Compute a verdict from the rows actually compared and say "insufficient data" below the threshold. Test each limit at, just below and just above its boundary | Entry 16 |
 | 7 | **A browser check failed intermittently and its cause was not known** | "Flake" is not a cause. Print the failing step, measure, find the cause, then fix. Change a time limit only after the measurements show what the step needs, and never re-run until green | Entry T3; `docs/KNOWN_ISSUES.md` T-04 |
+| 15 | **A rewritten animation hid all of the story's text under reduced motion**: the preference is applied after mount, and the full-motion start state stayed. The tests only ran full motion | Run every changed animation or visual state with reduced motion on as well (and with the setting changed after load where it can be), and assert the content is shown, not only that it animates | Entry S1 (re-review of `257f6df`); `docs/KNOWN_ISSUES.md` T-07 |
 | 8 | **Documents went on describing a branch after it merged** ("draft, not merged", "not started", an API reference without the endpoints) | Edit reference documents in place in the same PR as the code. After a merge, update the `docs/HANDOFF.md` "Current state" section and the status tables. Run `python scripts/dala/check_docs.py` | `docs/README.md`; Entry D1; `docs/DECISIONS.md` D-DOC-01 |
 | 9 | **The owner could not merge a pull request** because it was still a draft (owner's report; not recorded in a review entry) | Pull requests are opened as drafts. In the report, say that it is a draft and that "Ready for review" comes before "Create a merge commit". Before reporting, confirm on GitHub that it has no conflict with today's `main` | rules 3–5 above |
 | 10 | **A fresh thread had no project packages**, so no suite could run until they were installed | `bash scripts/dala/bootstrap.sh` first. A check that did not run is reported as not run, never as passed | `docs/KNOWN_ISSUES.md` ENV-03; `docs/TESTING.md` |
 | 11 | **A check accepted input it could not verify** and exited 0 (an expected commit for a pull request that was not being checked) | A check refuses what it cannot verify. Test the refusal as well as the pass | Entry T2 |
 | 12 | **Instructions cleaned up unsafely**: `git checkout`, `git clean`, or stopping processes by name | Write test output to a temporary directory and stop only the processes the run started | Entry T2 |
 | 13 | **Work was pushed to a branch whose pull request had just merged**, so the new commit was in no pull request and its documents named the wrong state | Before every push, read the pull request's state from GitHub. If it merged, restart the branch from `main` and open a new pull request | Entry D2 |
-| 14 | **A rewritten animation hid all of the story's text under reduced motion**: the preference is applied after mount, and the full-motion start state stayed. The tests only ran full motion | Run every changed animation or visual state with reduced motion on as well (and with the setting changed after load where it can be), and assert the content is shown, not only that it animates | Entry S1 (re-review of `257f6df`); `docs/KNOWN_ISSUES.md` T-07 |
 
 A standing rule that is not tied to one incident: never state more than the evidence shows. Use the status
 words in `docs/SKILLS.md`, name the commit, the command and the kind of input, and say what was not checked
