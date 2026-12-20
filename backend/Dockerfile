@@ -13,6 +13,9 @@ COPY data/ data/
 COPY backend/app/ backend/app/
 
 WORKDIR /app/backend
+# Fail the build if the satellite libraries cannot load or read (KNOWN_ISSUES PROD-01). The API imports
+# rasterio only when a scene is read, so without this a broken image starts and passes /health.
+RUN python -m app.fieldanalysis.selfcheck
 ENV PORT=8000
 EXPOSE 8000
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers"]

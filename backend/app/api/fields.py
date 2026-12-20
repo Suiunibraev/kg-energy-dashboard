@@ -15,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.fieldanalysis import ENGINE_VERSION, planner, service
+from app.fieldanalysis import ENGINE_VERSION, planner, selfcheck, service
 from app.fieldanalysis.fao56 import InputError
 from app.fieldanalysis.providers.http import ProviderError
 from app.fieldanalysis.waterbalance import SoilLayer
@@ -221,6 +221,9 @@ def status():
             "engineVersion": ENGINE_VERSION,
             # Checked during a rollout: the frontend shows water balances only for this version.
             "waterBalanceSchema": planner.PLAN_SCHEMA,
+            # False when the raster library cannot load in this deployment: every satellite request
+            # would fail. Checked after a deploy (docs/DEPLOYMENT.md); see KNOWN_ISSUES PROD-01.
+            "rasterReady": selfcheck.raster_ready(),
             "providers": [
                 {"id": "earth-search", "use": "Sentinel-2 L2A scenes (STAC API, S3 inventory fallback)", "account": False},
                 {"id": "open-meteo", "use": "weather, ET0, ERA5 baseline", "account": False, "terms": "non-commercial free tier"},
