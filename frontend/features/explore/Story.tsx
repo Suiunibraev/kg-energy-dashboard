@@ -4,7 +4,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowDown, ArrowRight } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StageSlot } from "@/components/stage/StageSlot";
 import { KindBadge, Label, Num } from "@/components/ui";
 import { useBalance, useFlow, useGeography, useOverview, useReservoirs, useRisk, useSeasons } from "@/features/data";
@@ -16,6 +16,26 @@ import { EChart } from "@/visualizations/EChart";
 import { balanceOption, climatologyOption, flowOption, reservoirOption, seasonsOption } from "@/visualizations/options";
 
 gsap.registerPlugin(ScrollTrigger);
+
+/**
+ * Once enabled, ScrollTrigger keeps a requestAnimationFrame loop running (and with it GSAP's ticker) for the rest
+ * of the session, also on pages that never scroll-animate, such as My Land (KNOWN_ISSUES T-07). So it is enabled
+ * only while the story is open. A layout effect declared before useGSAP: it enables before the story's triggers
+ * are created and disables when the story closes.
+ */
+let scrollTriggerOff = false;
+function useScrollTriggerWhileOpen() {
+  useLayoutEffect(() => {
+    if (scrollTriggerOff) {
+      ScrollTrigger.enable();
+      scrollTriggerOff = false;
+    }
+    return () => {
+      ScrollTrigger.disable();
+      scrollTriggerOff = true;
+    };
+  }, []);
+}
 
 function useGeoMeta() {
   const [m, setM] = useState<GeoMeta | null>(null);
@@ -113,6 +133,7 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
   const geo = useGeography();
   const meta = useGeoMeta();
   useStoryProgress(root);
+  useScrollTriggerWhileOpen();
 
   useGSAP(
     () => {

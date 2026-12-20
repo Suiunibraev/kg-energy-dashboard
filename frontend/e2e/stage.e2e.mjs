@@ -154,6 +154,22 @@ const stageState = (page) =>
     };
   }, SCENE);
 
+/**
+ * Scroll the story's first chapter into view and check its text is shown and stays shown. The text's animation is
+ * tied to the scroll position (ScrollTrigger scrub). If ScrollTrigger were off, the same timeline would play once on
+ * its own in 1 s and end hidden, so the opacity is read 2.5 s after scrolling, when only a scroll-tied animation
+ * still shows the text.
+ */
+async function revealWorks(page) {
+  await page.locator("[data-chapter] [data-reveal]").first().waitFor({ state: "attached" });
+  await page.evaluate(() => {
+    const sec = document.querySelector("[data-chapter]");
+    window.scrollTo(0, sec.getBoundingClientRect().top + window.scrollY + window.innerHeight * 0.4);
+  });
+  await sleep(2500);
+  return page.evaluate(() => Number(getComputedStyle(document.querySelector("[data-chapter] [data-reveal]")).opacity) > 0.5);
+}
+
 /** No slot: nothing of the 3D stage may exist or run. */
 async function expectNoStage(t, page, seen, where, { fresh, heightmap = false, frames: countFrames = true }) {
   const s = await stageState(page);
@@ -268,7 +284,7 @@ try {
     await ctx.close();
   });
 
-  await check(4, "Leaving the story page for My Land removes the scene without an error", async (t) => {
+  await check(4, "Leaving the story for My Land removes the scene and every frame loop; the story still animates on return", async (t) => {
     const ctx = await newContext(browser, DESKTOP);
     const { page, seen } = await newPage(ctx);
     const nav = page.getByRole("navigation", { name: "Main", exact: true });
@@ -281,14 +297,21 @@ try {
     await nav.getByRole("link", { name: "Explore" }).click();
     await page.waitForURL((u) => u.pathname === "/");
     await expectStage(t, page, "/ (story)");
+    t.ok(await revealWorks(page), "/ (first visit): a chapter's text fades in when scrolled to");
+    await page.evaluate(() => window.scrollTo(0, 0));
     await nav.getByRole("link", { name: "My Land" }).click();
     await page.waitForURL("**/my-land");
     await page.locator(".maplibregl-canvas").waitFor();
     await sleep(SETTLE_MS);
-    /* Frames are not counted here: the story's scroll animations (GSAP ScrollTrigger) keep their own loop running
-       after the story page closes. That is not the 3D stage; it is recorded as KNOWN_ISSUES T-06. */
-    await expectNoStage(t, page, seen, "/my-land (after /)", { fresh: false, frames: false });
+    // Frames are counted too: the story's scroll animations (GSAP ScrollTrigger) once kept their own loop running
+    // after the story closed (KNOWN_ISSUES T-07).
+    await expectNoStage(t, page, seen, "/my-land (after /)", { fresh: false });
     t.ok((await page.locator(".maplibregl-canvas").count()) === 1, "the field map canvas is there");
+
+    // Back to the story: its scroll animations must work again (ScrollTrigger is re-enabled when it opens).
+    await nav.getByRole("link", { name: "Explore" }).click();
+    await page.waitForURL((u) => u.pathname === "/");
+    t.ok(await revealWorks(page), "/ (again): a chapter's text fades in when scrolled to");
     await ctx.close();
   });
 

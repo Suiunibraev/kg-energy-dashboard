@@ -140,7 +140,7 @@ In order. Each needs the owner's decision before it starts.
 - **IMPLEMENTED and TESTED (draft pull request, branch `claude/project-thread-983zhv`, approved by the owner
   2026-12-20):** the 3D terrain scene and its animation loop no longer run on pages without a stage slot, such as
   My Land (KNOWN_ISSUES T-05). **PLANNED:** measure battery or CPU on a real phone before and after.
-- **PLANNED, needs the owner's go-ahead:** stop the story page's scroll-animation loop after the visitor leaves it
-  (KNOWN_ISSUES T-07).
+- **IMPLEMENTED and TESTED (same draft pull request, owner's choice 2026-12-20):** the story page's
+  scroll-animation loop stops when the visitor leaves it (KNOWN_ISSUES T-07).
 - **PLANNED:** apply the same step limit and page hygiene to the browser suites that are not in CI (`my-land`,
   `i18n`, `a11y`, `stress`) if they are ever added to CI.

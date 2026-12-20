@@ -71,8 +71,10 @@ and labelled as such.
 - **Added:** `frontend/e2e/stage.e2e.mjs` (8 checks: no stage without a slot, scene back after returning, no
   page or console errors, the fly-between-pages animation and its reduced-motion jump, the 2D setting, the no-WebGL
   fallback, no outside requests), run in CI after the field-analysis suite, also when that one fails.
-- **Found, not changed:** the story page's scroll animations keep a frame loop after the visitor leaves
-  (KNOWN_ISSUES T-07). Decision D-STAGE-01 supersedes D-P1-13. Details: REVIEW_HANDOFF Entry S1.
+- **Fixed (product, added after the fresh-thread review at the owner's choice):** the story page's scroll
+  animations (GSAP ScrollTrigger) kept a frame loop running after the visitor left, also on My Land (128 frame
+  requests per 2 s); they now run only while the story is open (KNOWN_ISSUES T-07).
+- Decision D-STAGE-01 supersedes D-P1-13. Details: REVIEW_HANDOFF Entry S1.
 
 ---
 

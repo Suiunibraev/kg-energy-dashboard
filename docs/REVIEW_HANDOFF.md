@@ -423,11 +423,22 @@ KNOWN_ISSUES T-07 (T-06 when the review was written); it recommends not calling 
 named: `labelLayer` assumes one scene at a time; no real-phone measurement; merge order against #22–#27 not
 rehearsed (append-only documents only).
 
+### T-07 fixed after the fresh-thread review
+
+The owner chose on 2026-12-20 (decision card) to fix T-07 in this pull request. The commit was prepared locally and
+pushed after the answer, on top of the refreshed head `fa41ef6`. `features/explore/Story.tsx` enables ScrollTrigger
+only while the story is open (`useScrollTriggerWhileOpen`, a layout effect declared before `useGSAP`). Check 4 now
+counts frames on My Land after the story (before: 128 per 2 s in all five windows, callers ScrollTrigger's
+`_rafBugFix` 120 and its scroll handler 8; after: within the limit) and checks that a chapter's text is still shown
+2.5 s after scrolling to it, on the first visit and after returning (a timeline that ScrollTrigger does not drive
+plays once in 1 s and ends hidden). A variant build without `ScrollTrigger.enable()` fails that check on both
+visits, so it is not vacuous. Local runs on the fixed build: stage 8/8 in Chromium and WebKit; unit 288 passed (3
+skipped), lint, type check; field-analysis 7/7, i18n 12/12, a11y 0 serious or critical, stress PASS, my-land 22/22.
+Reviewer question: disabling ScrollTrigger is global; `Story.tsx` is its only importer today.
+
 ### Not done, and limits
 
 - No battery, CPU or GPU measurement on a real phone; the numbers are frame requests in a desktop engine.
-- The story page's GSAP ScrollTrigger keeps its own frame loop after the visitor leaves (new T-07); check 4 does not
-  count frames for that reason. Needs the owner's go-ahead.
 - Returning to a slot page after more than 600 ms rebuilds the scene; the camera restart was not tested.
 - Questions for the reviewer: is 600 ms the right linger; is the label portal correct for every label size and
   page; does anything else read `stage` state while no scene exists?
