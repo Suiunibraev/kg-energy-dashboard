@@ -11,7 +11,7 @@ describes the pull request when the section was written. As of 2026-12-20:
 | #3–#17 (version 2 site, My Land, field analysis and its audit fixes, accounts behind a flag, languages, pilot capture, evaluation pipeline, engineering tooling) | **merged** to `main` |
 | #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 and #21 (documentation audit and its follow-up) | **merged** to `main` on 2026-12-20 |
 | #22 (recurring mistakes, self-review loop, link check), #23 (pilot plan), #24 (satellite reads fixed on production) | **merged** to `main` on 2026-12-20 |
-| #25 (public name), #26 (P7-11), #27 (maths verification), #28 (hidden 3D scene, T-05) | open; each needs a refresh on `main` before it is reported ready |
+| #25 (public name), #26 (P7-11), #27 (maths verification), #28 (hidden 3D scene, T-05), #29 (this record) | open drafts on 2026-12-20, each refreshed on `main` `26ec3a9`; their log entries are placed so that they merge in any order without conflict (rehearsed: #29, #26, #27, #25, #28). Check GitHub for later changes |
 
 The sections below that say "draft" for #18 and #19 were written before they merged.
 

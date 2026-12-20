@@ -25,6 +25,8 @@ and labelled as such.
 - **Status:** LIVE VERIFIED for one fictional field: `rasterReady` is `true`; `/observations` 200 in 4.0 s,
   `/history` 200 in 12.0 s, page 17 s. Weather still limited by Open-Meteo's shared quota (PROD-02).
 - **Recorded:** free weather sources tested as replacements (KNOWN_ISSUES PROD-02). Documents only.
+- **Corrected before merge:** the free-source note had been appended to KNOWN_ISSUES DOC-03 (same closing words
+  as PROD-02); it is now under PROD-02 and DOC-03 reads as on `main`.
 
 ---
 
