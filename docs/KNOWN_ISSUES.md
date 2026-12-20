@@ -246,15 +246,7 @@ that pull request changed documents and `.env.example` only.
 - **Description:** `frontend/e2e/a11y.e2e.mjs` loads `axe-core` and `frontend/e2e/my-land.e2e.mjs` loads `sharp`. Neither is in `frontend/package.json`; both are present only because other packages depend on them (`axe-core` 4.14.1 through the lint plugins, `sharp` through Next.js). An upgrade of those packages could remove them and break the suites without any change to DALA's code. **Proposed solution:** add both as pinned dev dependencies. **Status:** Open.
 
 ### DOC-03 · Low (product) · The site still carries the old name
-- **Description:** the browser title is "Kyrgyzstan · Water & Energy Intelligence" (`frontend/app/layout.tsx`), the API title is "Kyrgyzstan Water & Energy Intelligence API" (`backend/app/main.py`) and the home link's label uses the same name (`frontend/components/nav/SiteNav.tsx`). Only the My Land workspace says DALA. **Proposed solution:** the owner decides the public name and where it appears; then one change with its translations. **Status:** Open (owner decision). *2026-12-20, free alternatives tested from the development container
-  (owner asked for free sources):* ECMWF open data (IFS 0.25°, 15 days, CC BY 4.0, commercial use allowed
-  with attribution; on AWS `ecmwf-forecasts`; every variable FAO-56 needs; values read at the test point;
-  S3 slows bursts, so cache) and ERA5 on Google Cloud (`gcp-public-data-arco-era5`, hourly from 1940 to about
-  six days ago; one global field per chunk, so baselines must be precomputed) both work. NOAA GFS files are
-  present (values not read). NOAA GHCN-Daily has about 40 Kyrgyz stations with temperature but little
-  recent rainfall. NASA POWER and MET Norway could not be tested (hosts not reachable from this
-  environment). Recommendation to the owner: ECMWF for forecast and recent days, ERA5 for the baseline.
-  After #24 is live, a quota answer is no longer retried (weather fails in 0.3 s instead of about 3.5 s).
+- **Description:** the browser title is "Kyrgyzstan · Water & Energy Intelligence" (`frontend/app/layout.tsx`), the API title is "Kyrgyzstan Water & Energy Intelligence API" (`backend/app/main.py`) and the home link's label uses the same name (`frontend/components/nav/SiteNav.tsx`). Only the My Land workspace says DALA. **Proposed solution:** the owner decides the public name and where it appears; then one change with its translations. **Status:** Open (owner decision).
 
 ### DOC-04 · Low (process) · The satellite path has not been exercised on production
 - **Description:** on 2026-12-20 production reported engine `dala-fa-0.2.0` and the page loaded, which shows `shapely` and `pyproj` built on Render. `rasterio` is imported only when a scene is read, and no analysis was run on production, so whether satellite reads work and how long they take on the deployed stack is unverified (see also FA-06, ENV-04). **Proposed solution:** with the owner's agreement, run one analysis of a fictional field on production and record the timings. **Status:** Done 2026-12-20 (owner approved): the run found PROD-01 and PROD-02 below. Timings of a working satellite read on production are still to be taken after PROD-01's fix is deployed.
@@ -292,7 +284,15 @@ REVIEW_HANDOFF Entry F1.
   free tier is also non-commercial only (K-01, FA terms). **Partial fix in PR #24:** a 429 with a
   Retry-After over 10 s is no longer retried, which saves two calls and the 3 s of back-off per request (unit-tested with doubles); it does not
   restore weather. **Proposed solution:** owner decision between a paid Open-Meteo plan (needed for
-  commercial use anyway), accepting the outages for now, or self-hosting. **Status:** Open (owner decision).
+  commercial use anyway), accepting the outages for now, or self-hosting. **Status:** Open (owner decision). *2026-12-20, free alternatives tested from the development container
+  (owner asked for free sources):* ECMWF open data (IFS 0.25°, 15 days, CC BY 4.0, commercial use allowed
+  with attribution; on AWS `ecmwf-forecasts`; every variable FAO-56 needs; values read at the test point;
+  S3 slows bursts, so cache) and ERA5 on Google Cloud (`gcp-public-data-arco-era5`, hourly from 1940 to about
+  six days ago; one global field per chunk, so baselines must be precomputed) both work. NOAA GFS files are
+  present (values not read). NOAA GHCN-Daily has about 40 Kyrgyz stations with temperature but little
+  recent rainfall. NASA POWER and MET Norway could not be tested (hosts not reachable from this
+  environment). Recommendation to the owner: ECMWF for forecast and recent days, ERA5 for the baseline.
+  After #24 is live, a quota answer is no longer retried (weather fails in 0.3 s instead of about 3.5 s).
 
 ### PROD-03 · Low (UX) · A server error is shown as "http 500 (Internal Server Error)"
 - **Description:** when the API fails without a coded reason, the section reads "Unavailable: http 500
