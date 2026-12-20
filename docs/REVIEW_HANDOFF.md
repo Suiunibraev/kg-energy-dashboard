@@ -64,6 +64,7 @@ Screenshots were not committed. This is browser emulation, not a phone.
   libexpat.so.1 …"}`) and passed on `350499c` (`libexpat1` 2.9.0-1~deb13u1, `ready: true`).
 - `backend/tests/test_fa_selfcheck.py` (7): self-check passes and fails correctly (rasterio import blocked by a
   test double), status flag both ways, Dockerfile keeps `libexpat1` and the build-time check, CI keeps the job.
+- Local suites on `cd58552`: backend 422 passed / 1 skipped, analytics 29, frontend unit 288 / 3 skipped, lint, types, build; browser field-analysis 7/7 (Chromium) and 7/7 (Playwright WebKit), a11y, stress, my-land 22/22; i18n 11/12 then 12/12 on rerun (T-06). Details: `docs/TESTING.md`.
 - PROD-02: `providers/http.py` no longer retries a 429 whose `Retry-After` exceeds 10 s.
   `backend/tests/test_fa_http_retry.py` (6, hand-written response doubles): the quota case failed on
   `350499c` (3 calls instead of 1) and passes now; short and missing `Retry-After` keep the old retries.
