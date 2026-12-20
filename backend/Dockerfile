@@ -5,6 +5,12 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 
+# rasterio's wheel bundles GDAL but links the system libexpat.so.1, which python:3.12-slim (Debian 13)
+# does not ship. Without it every satellite read fails with ImportError (KNOWN_ISSUES PROD-01).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install -r backend/requirements.txt
 
