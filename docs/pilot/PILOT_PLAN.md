@@ -26,13 +26,17 @@ evaluation treats one sensor depth as the whole root zone (KNOWN_ISSUES P7-02).
 | Irrigation | start and end time; flow by meter, bucket and stopwatch, or float method [S2] | mm, `depth_basis: gross` | every event |
 | Rain | manual gauge at the field | mm | after each rain |
 | Crop stage | observation | stage | weekly |
-| DALA forecast | `pilot.py snapshot`, frozen at the visit | snapshot | weekly per field |
+| DALA forecast | `pilot.py snapshot`, frozen from a phone or laptop; no visit needed | snapshot | daily per field, same hour |
 | Area | phone drawing against a reference with an uncertainty | ha | visit 1 |
 | Feedback | `FEEDBACK_QUESTIONS.md` | text | visit 1 and after harvest |
 
 The float method needs a straight uniform reach and a velocity coefficient of 0.66 at 1 ft depth rising to
 0.80 above 20 ft; its source says to use it only when other methods are impractical [S2]. Record the method
 of every event. A satellite index is never used as observed soil water.
+
+Meter, bucket and float methods give a volume. Depth in mm is volume divided by the field area
+(`units.flow_time_to_mm`), and that area is itself a phone drawing or document value with its own
+uncertainty, so every irrigation depth carries the area's relative uncertainty as well as the flow's.
 
 ## 3. Equipment and list prices (estimates only, nothing bought)
 
@@ -55,10 +59,20 @@ Sensor accuracy stated by the maker: ±0.03 m³/m³ with the generic mineral-soi
 ## 4. Expected number of pairs (arithmetic, not data)
 
 Potato season in the FAO-56 stage lengths used by `crops.py`: 25 + 30 + 45 + 30 = 130 days, about 18 weeks.
-18 weeks × 2 visits × 2 depths × 3 fields = 216 readings, each matched to the snapshot issued 1–7 days
-earlier, so about 200 pairs, about 70 per period of a three-way temporal split against a minimum of 30
-(`MIN_TEST_PAIRS`). One visit a week gives about 108, or 36 per period. Pairs lost to §7 item 1 reduce
-this on frequently irrigated fields.
+18 weeks × 2 visits × 2 depths × 3 fields = 216 readings.
+
+**Why forecasts are frozen daily, not at visits.** A reading is compared only with forecasts issued 1–7
+days before it; a reading at the visit where the forecast was frozen is lead 0 and skipped
+(METHOD §3 rule 1). Frozen only at twice-weekly visits, forecasts would meet readings at leads of about
+3–4 and 7 days only; frozen weekly, at 6–7 only. Most leads would then have fewer than 10 pairs, and the
+per-lead comparison with persistence (§6) could not be reported. Freezing one forecast per field every day
+needs no visit, and each reading then meets one forecast at every lead 1–7: about 216 pairs per lead
+before losses, 7 × 216 = 1,512 in total.
+
+Those pairs are not independent: one reading is compared with up to seven forecasts, and readings on one
+field are correlated in time. The effective sample is closer to the 216 readings, or to the 3 fields when
+asking how DALA does on a new field (KNOWN_ISSUES P7-03). Pairs lost to §7 item 1 reduce the counts on
+frequently irrigated fields, mostly at longer leads. One visit a week halves the readings.
 
 ## 5. Calendar
 
@@ -68,7 +82,7 @@ this on frequently irrigated fields.
 3. Sowing: visit 1. Spring sowing was under way in the Chuy Valley by 12 March in 2026 [S9]; each field's
    planting date comes from the grower.
 4. Within two weeks of emergence: sensors, gauge, bulk density and first calibration cores.
-5. Season: twice-weekly visits to harvest.
+5. Season: twice-weekly visits to harvest; one forecast frozen per field every day.
 6. After harvest: visit 2, `pilot.py audit`, `evaluate.py audit`, one sealed `evaluate.py run`.
 
 ## 6. Success criteria

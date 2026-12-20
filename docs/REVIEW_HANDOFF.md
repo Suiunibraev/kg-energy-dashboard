@@ -49,6 +49,13 @@ The Digital Code's consent articles were not read. Thresholds marked proposed ar
 **Next steps.** Owner decisions in plan §8; then a separate code pull request for P7-11, P8-11 and P8-12 with
 a fresh-thread review.
 
+**Fresh-thread review of `420394e` (2026-12-20): ready, four notes.** Arithmetic re-checked independently.
+(1) Forecasts frozen only at visits give pairs at few leads (lead 0 is skipped), so per-lead results would
+have n < 10: §2, §4 and §5 now freeze one forecast per field daily, and §4 states that pairs from one
+reading are not independent. (2) Irrigation depth carries the area's uncertainty: added to §2. (3) Prices and
+the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
+them. (4) P7-11 is handled in #26. No test applies (documents only).
+
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
 | | |
