@@ -111,8 +111,8 @@ that was never agreed.
 
 1. **Irrigation inside a forecast window (P7-11).** The snapshot stores the no-additional-irrigation
    branch and `build_pairs` did not read irrigation observations, so water applied after the issue time
-   would have been scored as forecast error. Fixed on branch `claude/p7-11-irrigation-windows-1797756000`
-   (pending review): such readings are now skipped and counted. Every irrigation event must therefore be
+   would have been scored as forecast error. Fixed in pull request #26 (KNOWN_ISSUES P7-11): such readings,
+   and readings after irrigation that was written down only after the forecast, are skipped and counted. Every irrigation event must therefore be
    recorded with its start and end time, or the reading after it is scored wrongly.
 2. **No way to save a forecast from the web page (P8-11)** for `pilot.py snapshot --request --response`.
 3. **No record shape for a direct core measurement (P8-12).** `Calibration.method` is factory,

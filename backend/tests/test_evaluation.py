@@ -311,3 +311,50 @@ def test_irrigation_recorded_in_the_store_reaches_the_evaluation(tmp_path):
     assert lost and skipped["irrigation_after_issue"] == len(lost)
     assert {(p.snapshot_id, p.observation_id) for p in after} == {(p.snapshot_id, p.observation_id) for p in before} - lost
     assert audit_dataset(snaps2, o2, after, skipped)["irrigation_observations"] == 1
+
+
+# --- Fresh-thread review of eb1dff1 (2026-12-20) ------------------------------------------------------
+
+def _versioned(row, *later):
+    v0 = {"version": 0, "source": row["observation_id"], "available_at": row["entered_at"], "value": row["value"],
+          "observed_at": row["observed_at"], "retracted": False}
+    vs, cur = [v0], v0
+    for i, (avail, changes) in enumerate(later, 1):
+        cur = {**cur, **changes, "version": i, "source": f"C-{i}", "available_at": avail.isoformat()}
+        vs.append(cur)
+    return {**row, "versions": vs}
+
+
+def test_review_m1_irrigation_entered_after_issue_is_not_scored():
+    """Water applied before the forecast but written down after it: the frozen forecast never saw it."""
+    s = snap(issued=t(2))
+    reading = obs("O-D3", t(3, 15), 0.27)
+    late = irr("O-I", t(1, 18), end=t(1, 20), entered=t(3, 10))
+    pairs, skipped = build_pairs([s], [reading, late])
+    assert pairs == [] and skipped == {"irrigation_unknown_at_issue": 1}
+    known = irr("O-I", t(1, 18), end=t(1, 20), entered=t(1, 21))
+    assert len(build_pairs([s], [reading, known])[0]) == 1
+    # a later correction of an event that was known at issue does not make it unknown
+    corrected = _versioned(known, (t(4), {"value": 30.0}))
+    assert len(build_pairs([s], [reading, corrected])[0]) == 1
+
+
+def test_review_m2_redated_irrigation_keeps_its_duration():
+    s = snap(issued=t(2))
+    reading = obs("O-D3", t(3, 15), 0.27)
+    moved_earlier = _versioned(irr("O-I", t(5, 9), end=t(5, 11), entered=t(1, 12)), (t(1, 13), {"observed_at": t(1, 9).isoformat()}))
+    assert len(build_pairs([s], [reading, moved_earlier])[0]) == 1      # real event: day 1 09:00-11:00
+    span = _versioned(irr("O-I", t(0, 9), end=t(0, 11), entered=t(0, 12)), (t(0, 13), {"observed_at": t(1, 23).isoformat()}))
+    pairs, skipped = build_pairs([s], [reading, span])                   # moved to day 1 23:00-day 2 01:00, known at 00:13 day 0
+    assert len(pairs) == 1
+    crossing = _versioned(irr("O-I", t(0, 9), end=t(0, 11), entered=t(0, 12)), (t(0, 13), {"observed_at": t(2, 8).isoformat()}))
+    pairs, skipped = build_pairs([s], [reading, crossing])               # now 08:00-10:00 on issue day: runs past issue
+    assert pairs == [] and skipped == {"irrigation_after_issue": 1}
+
+
+def test_review_low1_synthetic_irrigation_cannot_remove_real_pairs():
+    from app.evaluation.dataset import EvidenceError
+    s = snap()
+    syn = {**irr("SYN-O-I", t(1, 9)), "synthetic": True}
+    with pytest.raises(EvidenceError):
+        build_pairs([s], [obs("O-D3", t(3, 15), 0.27), syn])

@@ -52,8 +52,13 @@ a later reading with the same day's. Uncalibrated readings are excluded unless `
     no-additional-irrigation branch. A reading is not an outcome of a forecast if an irrigation record for the
     field, with a positive depth, ends after `issued_at` and starts at or before the reading's `observed_at`;
     it is skipped as `irrigation_after_issue` and counted. The latest effective version of the irrigation
-    record decides (a retracted event excludes nothing; a re-dated one uses its corrected start). An event
-    without an end time is treated as instantaneous at its start. The audit reports `irrigation_observations`.
+    record decides (a retracted event excludes nothing; a re-dated one uses its corrected start, and its end
+    moves by the same amount, keeping the recorded duration). An event without an end time is treated as
+    instantaneous at its start. Water applied before `issued_at` that the forecast could not have known (no
+    version of the record available by `issued_at`, or the version then available had a different start) is
+    skipped as `irrigation_unknown_at_issue`, with no time limit, because unseen water changes the state the
+    forecast started from. The audit reports `irrigation_observations`. Irrigation rows count in the
+    synthetic/real check, so a synthetic event cannot remove a real pair.
     The same rule removes the pair for every model, so persistence and climatology are compared on the same
     dry-down pairs. Pairs after irrigation are lost, not rescored; a hindcast replay with the recorded
     irrigation is a possible later addition, labelled HINDCAST.

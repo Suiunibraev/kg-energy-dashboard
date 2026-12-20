@@ -20,8 +20,10 @@ Leakage rules enforced here:
 - the frozen forecast is the NO-ADDITIONAL-IRRIGATION branch, so it is only a forecast of what was
   measured while that scenario held: a reading taken after water was applied (an irrigation record with
   a positive depth that ends after issued_at and starts by the reading time) is not an outcome of it and
-  is skipped as "irrigation_after_issue" (KNOWN_ISSUES P7-11). The latest effective version of the
-  irrigation record decides, so a retracted or re-dated event counts as corrected;
+  is skipped as "irrigation_after_issue" (KNOWN_ISSUES P7-11). Irrigation before the issue time that the
+  forecast could not have known (recorded, or re-dated, after issued_at) is skipped as
+  "irrigation_unknown_at_issue". The latest effective version of the irrigation record decides whether
+  and when water was applied; a re-dated event keeps its duration;
 - `kind` is "forecast" for snapshots from the pilot store (frozen before outcomes, enforced by the
   store) and "hindcast" for anything replayed after the fact. They are never pooled.
 """
@@ -131,10 +133,19 @@ def _known(o: dict, t: datetime | None) -> dict | None:
     return hist[-1]
 
 
-def irrigation_events(observations: list[dict]) -> dict[str, list[tuple[datetime, datetime]]]:
-    """(start, end) of every effective irrigation with a positive depth, by field. The latest version of
-    each record is used; retracted records are left out. Without an end time the event is its start."""
-    out: dict[str, list[tuple[datetime, datetime]]] = {}
+@dataclass(frozen=True)
+class IrrigationEvent:
+    start: datetime
+    end: datetime
+    row: dict  # the observation row with its versions, to ask what was known at a given time
+
+
+def irrigation_events(observations: list[dict]) -> dict[str, list[IrrigationEvent]]:
+    """Every effective irrigation with a positive depth, by field. The latest version of each record is
+    used; retracted records are left out. Without an end time the event is its start. A correction can
+    move the start but not the end, so a re-dated event keeps its recorded duration: the end moves by the
+    same amount as the start (fresh-thread review of eb1dff1, finding M2)."""
+    out: dict[str, list[IrrigationEvent]] = {}
     for o in observations:
         if o.get("obs_kind") != "irrigation":
             continue
@@ -142,19 +153,34 @@ def irrigation_events(observations: list[dict]) -> dict[str, list[tuple[datetime
         if cur is None or cur.get("value") is None or float(cur["value"]) <= 0:
             continue
         start = _dt(cur["observed_at"])
-        end = _dt(o["irrigation_end_at"]) if o.get("irrigation_end_at") else start
-        out.setdefault(o["field_id"], []).append((start, max(start, end)))
+        first_start = _dt(_versions(o)[0]["observed_at"])
+        end = _dt(o["irrigation_end_at"]) + (start - first_start) if o.get("irrigation_end_at") else start
+        out.setdefault(o["field_id"], []).append(IrrigationEvent(start, max(start, end), o))
     return out
 
 
-def irrigated_between(events: list[tuple[datetime, datetime]], issued: datetime, outcome_at: datetime) -> bool:
-    """True if any water was applied after the forecast was issued and by the time of the reading."""
-    return any(end > issued and start <= outcome_at for start, end in events)
+def irrigation_skip_reason(events: list[IrrigationEvent], issued: datetime, outcome_at: datetime) -> str | None:
+    """Why a reading at ``outcome_at`` cannot be scored against a forecast issued at ``issued``, or None.
+
+    - ``irrigation_after_issue``: water applied after the issue time and by the reading. The frozen
+      forecast is the no-additional-irrigation branch, so this is outside its scenario (P7-11).
+    - ``irrigation_unknown_at_issue``: water applied before the issue time that the forecast could not
+      have known, because the record (or its current date) was written down after the issue time
+      (review finding M1). Any such water changes the state the forecast started from."""
+    reason = None
+    for ev in events:
+        if ev.end > issued and ev.start <= outcome_at:
+            return "irrigation_after_issue"
+        if ev.start <= outcome_at:
+            known = _known(ev.row, issued)
+            if known is None or _dt(known["observed_at"]) != ev.start:
+                reason = "irrigation_unknown_at_issue"
+    return reason
 
 
 def evidence_kind(snapshots: list, observations: list[dict]) -> str:
     """'synthetic', 'real' or 'none'. Raises EvidenceError for a mix (finding 3)."""
-    flags = {bool(_snap_get(s, "synthetic")) for s in snapshots} | {bool(o.get("synthetic")) for o in observations if o.get("obs_kind") == "soil_moisture"}
+    flags = {bool(_snap_get(s, "synthetic")) for s in snapshots} | {bool(o.get("synthetic")) for o in observations if o.get("obs_kind") in ("soil_moisture", "irrigation")}
     if flags == {True, False}:
         raise EvidenceError("synthetic and real records were passed together; evaluate them separately")
     return "none" if not flags else ("synthetic" if flags == {True} else "real")
@@ -224,8 +250,9 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
                 continue
             if cd not in pred or cd not in taw:
                 skip("no_prediction_for_date"); continue
-            if irrigated_between(irrigations.get(fid, []), issued, oat):
-                skip("irrigation_after_issue"); continue
+            why = irrigation_skip_reason(irrigations.get(fid, []), issued, oat)
+            if why:
+                skip(why); continue
             try:
                 lay = layer_at(layers, float(o["depth_cm"]) / 100)
                 f_obs = fractional_depletion(float(cur["value"]), lay)

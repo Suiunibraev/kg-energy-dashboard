@@ -9,6 +9,9 @@ and labelled as such.
 - **Status:** IMPLEMENTED and TESTED (unit and store-level tests, fictional data). No real data exists.
 - **Fixed (P7-11):** `build_pairs` skips a reading when the field was irrigated after the forecast was issued and
   by the time of the reading (`irrigation_after_issue`); the audit reports `irrigation_observations`.
+- **After fresh-thread review of `eb1dff1`:** readings after irrigation recorded only after the forecast are skipped
+  (`irrigation_unknown_at_issue`); a re-dated event keeps its duration; synthetic irrigation rows can no longer
+  remove real pairs. 3 more tests, each failing on `eb1dff1`.
 - **Tests:** 5 new in `backend/tests/test_evaluation.py`; 4 fail without the fix. Synthetic benchmark values
   unchanged (one audit key added). Details: REVIEW_HANDOFF Entry P2.
 

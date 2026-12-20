@@ -43,6 +43,23 @@ the existing lead and date checks, so other skip counts are unchanged. Audit gai
    error. Is that the right line?
 4. Exclusion rather than a labelled hindcast replay (D-P7-07 alternatives).
 
+**Fresh-thread review of `eb1dff1` (2026-12-20): needs changes, two Medium.** The reviewer's independent
+reference (400 random fictional scenarios, 1,824 candidate pairs) agreed with `build_pairs` with 0 mismatches
+on the original rule. Each finding was reproduced with a test that fails on `eb1dff1`, then fixed:
+
+| Finding | Test | Fix |
+| --- | --- | --- |
+| M1: irrigation applied before issue but recorded after it was scored as error | `test_review_m1_…` | skipped as `irrigation_unknown_at_issue` when no version was available at issue, or the version then had a different start; no time limit |
+| M2: a re-dated event kept its old end time | `test_review_m2_…` | the end moves by the same amount as the start |
+| Low 1: a synthetic irrigation row could remove a real pair | `test_review_low1_…` | irrigation rows join the synthetic/real check (`EvidenceError`) |
+| Low 2: PILOT_PLAN named the branch | — | now names #26 and P7-11 |
+| Low 3: training pairs filter on the latest outcome time | — | recorded as KNOWN_ISSUES P7-12, not fixed |
+| Design note: report lost pairs by lead | — | recorded in P7-12, not done |
+
+A value correction made after issue (40 → 30 mm) does not mark an event unknown; only its existence and start
+time are checked. After the fixes: backend 417 passed, 1 skipped; root 29 passed; synthetic benchmark
+unchanged; ruff findings unchanged. Plan branch `e6e6612` (review notes on #23) merged in.
+
 ## Entry P1 — 2026-12-20, plan for the first pilot season (documents only)
 
 | | |

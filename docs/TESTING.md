@@ -19,6 +19,12 @@ root `python -m pytest -q tests` 29 passed. `ruff check backend/app/evaluation b
 reports the same 14 findings before and after (none new; ruff is not part of CI). Frontend suites not run (no
 frontend change).
 
+## Fresh-thread review of `eb1dff1` (P7-11, 2026-12-20)
+
+`cd backend && python -m pytest -q tests/test_evaluation.py -k review` → 3 passed; all 3 fail on `eb1dff1`
+(M1 late-entered irrigation, M2 re-dated duration, Low 1 synthetic irrigation). Evaluation and pilot suites
+together 104 passed. Full backend and root results are in REVIEW_HANDOFF Entry P2.
+
 ## Session setup and readiness report (2026-12-20)
 
 `bash scripts/dala/bootstrap.sh` then `python scripts/dala/check_environment.py [--quick] [--network]`.
