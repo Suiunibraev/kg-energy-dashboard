@@ -12,7 +12,10 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 - **Branch:** `claude/project-thread-io66sq`, cut from `main` at `b40ddbb`. Draft, not merged, not deployed.
 - **Dependencies:** none in code. Pull request #22 (documents and `scripts/dala/check_docs.py`) was open at the
   same time and is a sibling off the same base: both add entries to this file, `HANDOFF`, `KNOWN_ISSUES`,
-  `TESTING` and `PROJECT_CONTEXT`. Whichever merges second needs `main` merged into it, keeping both sides.
+  `TESTING` and `PROJECT_CONTEXT`. Rehearsed locally on a throwaway branch, never pushed: `main` `b40ddbb`, then
+  #22 at `71ec9f5`, then this branch at `1350a92` merged with no conflict; on the result the backend suite gave
+  418 passed, 1 skipped, the frontend unit tests 290 passed, 3 skipped, and `check_docs.py` 0 broken links.
+  The reverse order was not rehearsed. Re-run the rehearsal if either head changes.
 - **Owner's request:** choose the public name; apply it everywhere in one change. The owner chose "keep the old
   name, add 'by DALA'" (DECISIONS D-BRAND-01).
 - **Changed:** new `frontend/lib/brand.ts` and its test; `frontend/app/layout.tsx` (title, template,
