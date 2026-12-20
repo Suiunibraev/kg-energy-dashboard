@@ -24,6 +24,11 @@ No pull request is open. The sections below that say "draft" for #18 and #19 wer
 - Next priorities are in `docs/ROADMAP.md` ("Next priorities").
 - Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
 
+## Irrigation after a forecast (2026-12-20, branch `claude/p7-11-irrigation-windows-1797756000`, draft, not merged)
+
+Readings taken after post-issue irrigation are now skipped in evaluation (P7-11). This branch is cut from the
+pilot-plan branch below and merges after it. See REVIEW_HANDOFF Entry P2.
+
 ## First pilot plan (2026-12-20, branch `claude/project-thread-vg2k9k`, draft, not merged)
 
 `docs/pilot/PILOT_PLAN.md` plans one season on 3 fields. Documents only. Before any real scoring, close

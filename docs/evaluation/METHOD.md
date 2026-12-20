@@ -48,6 +48,15 @@ a later reading with the same day's. Uncalibrated readings are excluded unless `
 8. **Untouched final period.** Sealed by default; `--open-final --seal FILE` opens it once per
    configuration; a different configuration afterwards is refused.
 9. **Synthetic and real never mixed.**
+10. **The forecast's scenario must still hold (2026-12-20, P7-11).** The frozen DALA prediction is the
+    no-additional-irrigation branch. A reading is not an outcome of a forecast if an irrigation record for the
+    field, with a positive depth, ends after `issued_at` and starts at or before the reading's `observed_at`;
+    it is skipped as `irrigation_after_issue` and counted. The latest effective version of the irrigation
+    record decides (a retracted event excludes nothing; a re-dated one uses its corrected start). An event
+    without an end time is treated as instantaneous at its start. The audit reports `irrigation_observations`.
+    The same rule removes the pair for every model, so persistence and climatology are compared on the same
+    dry-down pairs. Pairs after irrigation are lost, not rescored; a hindcast replay with the recorded
+    irrigation is a possible later addition, labelled HINDCAST.
 
 ## 4. Models compared
 

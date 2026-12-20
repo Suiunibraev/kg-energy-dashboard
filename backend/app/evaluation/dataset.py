@@ -17,6 +17,11 @@ Leakage rules enforced here:
 - each pair keeps the outcome's version history; training uses the outcome as known at the training
   cut-off (Pair.as_known_at), scoring uses the latest corrected outcome, and both are recorded;
 - synthetic and real inputs are never mixed: build_pairs refuses them (finding 3);
+- the frozen forecast is the NO-ADDITIONAL-IRRIGATION branch, so it is only a forecast of what was
+  measured while that scenario held: a reading taken after water was applied (an irrigation record with
+  a positive depth that ends after issued_at and starts by the reading time) is not an outcome of it and
+  is skipped as "irrigation_after_issue" (KNOWN_ISSUES P7-11). The latest effective version of the
+  irrigation record decides, so a retracted or re-dated event counts as corrected;
 - `kind` is "forecast" for snapshots from the pilot store (frozen before outcomes, enforced by the
   store) and "hindcast" for anything replayed after the fact. They are never pooled.
 """
@@ -126,6 +131,27 @@ def _known(o: dict, t: datetime | None) -> dict | None:
     return hist[-1]
 
 
+def irrigation_events(observations: list[dict]) -> dict[str, list[tuple[datetime, datetime]]]:
+    """(start, end) of every effective irrigation with a positive depth, by field. The latest version of
+    each record is used; retracted records are left out. Without an end time the event is its start."""
+    out: dict[str, list[tuple[datetime, datetime]]] = {}
+    for o in observations:
+        if o.get("obs_kind") != "irrigation":
+            continue
+        cur = _known(o, None)
+        if cur is None or cur.get("value") is None or float(cur["value"]) <= 0:
+            continue
+        start = _dt(cur["observed_at"])
+        end = _dt(o["irrigation_end_at"]) if o.get("irrigation_end_at") else start
+        out.setdefault(o["field_id"], []).append((start, max(start, end)))
+    return out
+
+
+def irrigated_between(events: list[tuple[datetime, datetime]], issued: datetime, outcome_at: datetime) -> bool:
+    """True if any water was applied after the forecast was issued and by the time of the reading."""
+    return any(end > issued and start <= outcome_at for start, end in events)
+
+
 def evidence_kind(snapshots: list, observations: list[dict]) -> str:
     """'synthetic', 'real' or 'none'. Raises EvidenceError for a mix (finding 3)."""
     flags = {bool(_snap_get(s, "synthetic")) for s in snapshots} | {bool(o.get("synthetic")) for o in observations if o.get("obs_kind") == "soil_moisture"}
@@ -150,6 +176,7 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
     by_field: dict[str, list[dict]] = {}
     for o in moist:
         by_field.setdefault(o["field_id"], []).append(o)
+    irrigations = irrigation_events(observations)
     pairs: list[Pair] = []
     for s in snapshots:
         fid = _snap_get(s, "field_id")
@@ -197,6 +224,8 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
                 continue
             if cd not in pred or cd not in taw:
                 skip("no_prediction_for_date"); continue
+            if irrigated_between(irrigations.get(fid, []), issued, oat):
+                skip("irrigation_after_issue"); continue
             try:
                 lay = layer_at(layers, float(o["depth_cm"]) / 100)
                 f_obs = fractional_depletion(float(cur["value"]), lay)
@@ -254,6 +283,7 @@ def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], 
         "fields": fields,
         "snapshots": len(snapshots),
         "moisture_observations": len(moist),
+        "irrigation_observations": sum(len(v) for v in irrigation_events(observations).values()),
         "uncalibrated_moisture": sum((o.get("calibration") or {}).get("method") == "none" for o in moist),
         "corrected_moisture": sum(bool(o.get("corrected")) or len(o.get("versions") or []) > 1 for o in moist),
         "pairs": len(pairs),

@@ -7,6 +7,42 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry P2 — 2026-12-20, irrigation after a forecast is not scored as forecast error (P7-11)
+
+| | |
+| --- | --- |
+| Branch | `claude/p7-11-irrigation-windows-1797756000` (draft), cut from `claude/project-thread-vg2k9k` (`420394e`, PR #23) |
+| Merge order | #23 first, then this, with merge commits. Linear chain: this branch contains #23 |
+| Changed | `backend/app/evaluation/dataset.py`, `backend/tests/test_evaluation.py`, the synthetic benchmark JSON (one key), METHOD, MATHEMATICS, DECISIONS (D-P7-07, proposed), KNOWN_ISSUES, PILOT_PLAN, CHANGELOG, TESTING, HANDOFF |
+| Merged / deployed | **No**. Offline evaluation code only; no API, schema, frontend or deployment change |
+
+**Request.** The owner, away, asked work to continue; the coordinator asked for this fix in a separate draft
+pull request with a failing regression test first. Found while planning the pilot (Entry P1).
+
+**Defect.** `backend/app/pilot/snapshot.py` freezes the `no_additional_irrigation` branch, and `build_pairs`
+never read irrigation observations. A reading taken after the grower irrigated would be compared with a
+forecast that assumed no water, and the difference counted as DALA error.
+
+**Fix.** `irrigation_events()` collects, per field, (start, end) of every effective irrigation with depth > 0
+(latest version; retracted ones dropped; no end time means end = start). A pair is skipped as
+`irrigation_after_issue` when an event satisfies end > issued_at and start ≤ observed_at. The check runs after
+the existing lead and date checks, so other skip counts are unchanged. Audit gains `irrigation_observations`.
+
+**Reproduce.** `cd backend && python -m pytest -q tests/test_evaluation.py -k irrigation` (5 tests). Revert
+`dataset.py` to `c10851d` and 4 fail. Tests use fictional fields (`F-1`, `SYN-` store).
+
+**Results.** Full backend 414 passed, 1 skipped (psycopg absent); root 29 passed; benchmark values unchanged.
+
+**Choices a reviewer should challenge.**
+1. Exclusion uses the latest version of the irrigation record, not the version known at issue time. This is
+   selection by what actually happened, not a value known later entering a prediction; is that acceptable for
+   training pairs too?
+2. A zero-depth irrigation record excludes nothing; an event with no end time is instantaneous. An unrecorded
+   irrigation still corrupts pairs, which only field practice can prevent (PILOT_PLAN §2).
+3. Rain after issue is not excluded: rain is part of the forecast's weather input, so its error is forecast
+   error. Is that the right line?
+4. Exclusion rather than a labelled hindcast replay (D-P7-07 alternatives).
+
 ## Entry P1 — 2026-12-20, plan for the first pilot season (documents only)
 
 | | |

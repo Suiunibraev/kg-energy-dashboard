@@ -226,3 +226,88 @@ def test_bias_is_prediction_minus_observation():
     res = evaluate_models({"dala_fao56": FaoSnapshot()}, {}, drier)
     o = res["models"]["dala_fao56"]["overall"]
     assert o["bias_mm"] == pytest.approx(7.0) and o["mae_mm"] == pytest.approx(7.0) and o["rmse_mm"] == pytest.approx(7.0)
+
+
+# --- P7-11 (2026-12-20): the frozen forecast is the no-additional-irrigation branch ---------------------
+
+def irr(oid, at, mm=40.0, fid="F-1", entered=None, end=None):
+    return {"observation_id": oid, "field_id": fid, "obs_kind": "irrigation", "observed_at": at.isoformat(),
+            "entered_at": (entered or at + timedelta(hours=1)).isoformat(), "value": mm, "depth_basis": "net",
+            "irrigation_end_at": end.isoformat() if end else None, "synthetic": False, "corrected": False}
+
+
+def test_irrigation_after_issue_is_not_scored_as_forecast_error():
+    """Fictional field. Forecast issued day 0 09:00 predicts drying 30 → 65 mm with no further irrigation.
+    The grower applies 40 mm on day 2 at 18:00. Readings on days 1 and 2 (before the water) test the
+    forecast; readings on days 3 and 5 measure a field the forecast's scenario no longer describes."""
+    s = snap()
+    o = [obs("O-D1", t(1, 15), 0.26), obs("O-D2", t(2, 15), 0.255), obs("O-D3", t(3, 15), 0.29), obs("O-D5", t(5, 15), 0.28),
+         irr("O-IRR", t(2, 18))]
+    pairs, skipped = build_pairs([s], o)
+    assert {p.observation_id: p.lead_days for p in pairs} == {"O-D1": 1, "O-D2": 2}
+    assert skipped == {"irrigation_after_issue": 2}
+    # without the irrigation record the same readings are all outcomes of the forecast
+    pairs0, skipped0 = build_pairs([s], o[:4])
+    assert len(pairs0) == 4 and skipped0 == {}
+
+
+def test_irrigation_window_boundaries():
+    s = snap()
+    reading = obs("O-D3", t(3, 15), 0.27)
+
+    def kept(*events):
+        return [p.observation_id for p in build_pairs([s], [reading, *events])[0]]
+
+    assert kept(irr("O-I", t(0, 8))) == ["O-D3"]            # before the forecast was issued
+    assert kept(irr("O-I", t(3, 16))) == ["O-D3"]           # after the reading was taken
+    assert kept(irr("O-I", t(3, 14))) == []                 # one hour before the reading
+    assert kept(irr("O-I", t(0, 8), end=t(0, 11))) == []    # started before issue, still running after it
+    assert kept(irr("O-I", t(1, 9), fid="F-2")) == ["O-D3"]  # another field
+    assert kept(irr("O-I", t(1, 9), mm=0.0)) == ["O-D3"]    # a recorded zero is not water
+    # a morning reading is compared with the previous day's value but has already seen that morning's water
+    early = obs("O-E4", t(4, 10), 0.29)
+    assert [p.observation_id for p in build_pairs([s], [early, irr("O-I", t(4, 7))])[0]] == []
+
+
+def test_retracted_irrigation_does_not_exclude_and_corrected_time_is_used():
+    s = snap()
+    reading = obs("O-D3", t(3, 15), 0.27)
+    base = irr("O-I", t(1, 9))
+    v0 = {"version": 0, "source": "O-I", "available_at": base["entered_at"], "value": 40.0, "observed_at": base["observed_at"], "retracted": False}
+    retracted = {**base, "versions": [v0, {**v0, "version": 1, "source": "C-1", "available_at": t(6).isoformat(), "retracted": True}]}
+    assert len(build_pairs([s], [reading, retracted])[0]) == 1
+    moved = {**base, "versions": [v0, {**v0, "version": 1, "source": "C-2", "available_at": t(6).isoformat(), "observed_at": t(4, 9).isoformat()}]}
+    assert len(build_pairs([s], [reading, moved])[0]) == 1  # corrected to day 4, after the day-3 reading
+
+
+def test_audit_reports_pairs_lost_to_irrigation():
+    s = snap()
+    o = [obs("O-D1", t(1, 15), 0.26), obs("O-D3", t(3, 15), 0.29), irr("O-IRR", t(2, 18))]
+    pairs, skipped = build_pairs([s], o)
+    a = audit_dataset([s], o, pairs, skipped)
+    assert a["skipped"]["irrigation_after_issue"] == 1 and a["irrigation_observations"] == 1
+
+
+def test_irrigation_recorded_in_the_store_reaches_the_evaluation(tmp_path):
+    """End to end through the real record types (all fictional, SYN- ids): one irrigation record added to a
+    synthetic store removes exactly the pairs whose forecast window contains it, and no others."""
+    from app.evaluation.dataset import load_from_store
+    from app.pilot.records import Observation
+
+    store = synthetic.generate(tmp_path / "store", n_fields=2, seed=7)
+    snaps, o = load_from_store(store)
+    before, skipped_before = build_pairs(snaps, o)
+    assert "irrigation_after_issue" not in skipped_before
+    fid = "SYN-F-EV00"
+    mid = sorted(p.outcome_at for p in before if p.field_id == fid)[len(before) // 4]
+    start = mid - timedelta(hours=30)
+    store.add(Observation(observation_id="SYN-O-IRR01", field_id=fid, obs_kind="irrigation", observed_at=start,
+                          entered_at=start + timedelta(hours=3), irrigation_end_at=start + timedelta(hours=2), value=35.0, unit="mm",
+                          depth_basis="gross", method="fictional", synthetic=True), now=start + timedelta(hours=3))
+    snaps2, o2 = load_from_store(store)
+    after, skipped = build_pairs(snaps2, o2)
+    end = start + timedelta(hours=2)
+    lost = {(p.snapshot_id, p.observation_id) for p in before if p.field_id == fid and p.issued_at < end and start <= p.outcome_at}
+    assert lost and skipped["irrigation_after_issue"] == len(lost)
+    assert {(p.snapshot_id, p.observation_id) for p in after} == {(p.snapshot_id, p.observation_id) for p in before} - lost
+    assert audit_dataset(snaps2, o2, after, skipped)["irrigation_observations"] == 1

@@ -10,6 +10,15 @@ record of one piece of work and keeps the branch names and counts of its day.
 and pilot suites together 96 passed; full backend 359. Synthetic benchmark regenerated: values unchanged, keys
 added. Frontend suites not rerun (no frontend change). Report: `docs/reports/pr16-review-2026-12-19/REPORT.md`.
 
+## Irrigation after a forecast (P7-11, 2026-12-20)
+
+`cd backend && python -m pytest -q tests/test_evaluation.py -k irrigation` → 5 passed; with
+`backend/app/evaluation/dataset.py` reverted to `c10851d`, 4 of the 5 fail (the retraction test passes on both,
+because without the fix nothing is excluded). Full backend 414 passed, 1 skipped (psycopg not installed);
+root `python -m pytest -q tests` 29 passed. `ruff check backend/app/evaluation backend/tests/test_evaluation.py`
+reports the same 14 findings before and after (none new; ruff is not part of CI). Frontend suites not run (no
+frontend change).
+
 ## Session setup and readiness report (2026-12-20)
 
 `bash scripts/dala/bootstrap.sh` then `python scripts/dala/check_environment.py [--quick] [--network]`.
