@@ -1,0 +1,70 @@
+# Daily ECMWF weather tiles for Kyrgyzstan (scripts/weather/ecmwf_ingest.py).
+# Publishes to the assets of the "weather-data" pre-release, never to a branch: a commit to main would
+# redeploy the Render backend, and a branch push would start a Vercel preview build.
+# The backend reads manifest.json and one tile per request (backend/app/fieldanalysis/providers/ecmwf_store.py).
+name: weather-ingest
+
+on:
+  schedule:
+    - cron: "40 21 * * *"  # 03:40 Asia/Bishkek; the 12 UTC run is complete on the open-data mirrors by then
+    - cron: "40 1 * * *"   # second try; does nothing if the run is already published
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild even if the newest run is already published"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weather-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120  # the first run backfills about 62 days
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: weather-data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r scripts/weather/requirements.txt
+      - name: Make sure the release exists
+        run: |
+          gh release view "$RELEASE" >/dev/null 2>&1 || gh release create "$RELEASE" --prerelease \
+            --title "Weather data (automatic)" \
+            --notes "Daily ECMWF IFS open-data tiles for Kyrgyzstan, written by the weather-ingest workflow. Contains ECMWF open data, licensed under CC BY 4.0. Not a software release."
+      - name: Download the current tiles
+        run: |
+          mkdir -p prev
+          gh release download "$RELEASE" --dir prev --pattern '*.json' || echo "no previous tiles"
+      - name: Build tiles
+        run: |
+          python scripts/weather/ecmwf_ingest.py --out out --previous prev ${{ inputs.force && '--force' || '' }}
+      - name: Publish (tiles first, then the manifest that names them)
+        if: hashFiles('out/manifest.json') != ''
+        run: |
+          gh release upload "$RELEASE" out/t*.json --clobber
+          gh release upload "$RELEASE" out/manifest.json --clobber
+      - name: Remove tiles that neither the new nor the previous manifest names
+        if: hashFiles('out/manifest.json') != ''
+        run: |
+          keep=$(python - <<'PY'
+          import json, pathlib
+          names = set()
+          for m in ("out/manifest.json", "prev/manifest.json"):
+              p = pathlib.Path(m)
+              if p.exists():
+                  names |= set(json.loads(p.read_text())["tiles"].values())
+          print("\n".join(sorted(names | {"manifest.json"})))
+          PY
+          )
+          gh release view "$RELEASE" --json assets --jq '.assets[].name' | while read -r name; do
+            if ! grep -qxF "$name" <<<"$keep"; then gh release delete-asset "$RELEASE" "$name" --yes; fi
+          done

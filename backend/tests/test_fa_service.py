@@ -250,6 +250,7 @@ def api(client, monkeypatch):
     monkeypatch.setattr(service.openmeteo, "fetch_forecast", fake_forecast)
     monkeypatch.setattr(service.openmeteo, "fetch_archive", fake_archive)
     monkeypatch.setattr(service.weather_summary, "__defaults__", None, raising=False)
+    monkeypatch.setenv("DALA_WEATHER_SOURCE", "openmeteo")  # these fixtures are Open-Meteo responses
     service.WEATHER_CACHE.clear()
     return client
 
@@ -289,7 +290,7 @@ def test_api_weather_with_recorded_fixture(client, monkeypatch):
     service.WEATHER_CACHE.clear()
     # weather_summary binds the fetchers as defaults; call the service directly with injected fetchers
     out = service.weather_summary(42.8012, 74.6049, 7, 7, fetch_forecast=lambda *a, **k: fixture("openmeteo_forecast_20261218.json"),
-                                  fetch_archive=down, today="2026-12-18")
+                                  fetch_archive=down, today="2026-12-18", source="openmeteo")
     assert out["point"] == {"lat": 42.8, "lon": 74.6, "precision": "0.01 deg (~1 km)"}
     assert out["indicators"]["p7Mm"] == pytest.approx(4.7 + 0.2 + 4.4)
     assert out["indicators"]["p30Mm"] is None  # only 7 past days: unknown, not partial

@@ -4,6 +4,22 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · Weather from ECMWF open data instead of Open-Meteo (draft, PR #29)
+
+- **Added:** `scripts/weather/ecmwf_ingest.py` and the daily `weather-ingest` workflow, which turn the 12 UTC
+  ECMWF IFS open-data run into daily Asia/Bishkek values for Kyrgyzstan and publish 1°×1° tiles to the
+  `weather-data` pre-release; `ecmwf_daily.py` (aggregation), `providers/ecmwf_store.py` (reader).
+- **Changed:** `/weather` uses the ECMWF tiles first (CC BY 4.0, commercial use allowed) and Open-Meteo only
+  as a reported fallback; DALA's own FAO-56 ET₀ (dew point first) feeds CWB30; `/status` reports
+  `weatherSource`; the panel's source line shows the response's attribution and model run; privacy text
+  names the tile request (en, ru and ky drafts).
+- **Fixed before release:** a negative difference within GRIB packing resolution made a dry day missing
+  (WX-01).
+- **Status:** IMPLEMENTED and TESTED (unit tests, a real ingest in the container); not deployed; the
+  past-years baseline source awaits the owner (WX-02). Details: REVIEW_HANDOFF Entry W1.
+
+---
+
 ## 2026-12-20 · Satellite reads confirmed on production after PR #24 merged
 
 - **Status:** LIVE VERIFIED for one fictional field: `rasterReady` is `true`; `/observations` 200 in 4.0 s,

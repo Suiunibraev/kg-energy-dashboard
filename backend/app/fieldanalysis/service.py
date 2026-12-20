@@ -11,17 +11,18 @@ Each section fails independently and returns an explicit unavailable state with 
 from __future__ import annotations
 
 import datetime as dt
+import os
 import threading
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from zoneinfo import ZoneInfo
 
-from . import ENGINE_VERSION, drought, history, soil as soilmod, weather as wx
+from . import ENGINE_VERSION, drought, ecmwf_daily as ed, history, soil as soilmod, weather as wx
 from .fao56 import InputError
 from .geometry import Boundary, coarse_bbox, coarse_point, mgrs_tiles_for_bbox, parse_boundary
 from .indices import MetadataError
-from .providers import openmeteo
+from .providers import ecmwf_store, openmeteo
 from .providers.http import ProviderError
 from .providers.raster import ReadError
 from .providers.sentinel import EarthSearchStac, S3Inventory, deduplicate, parse_item, same_pass_groups
@@ -269,11 +270,104 @@ def _baseline(lat: float, lon: float, ref_day: dt.date, fetch_archive=openmeteo.
     return out
 
 
+WEATHER_SOURCES = ("ecmwf", "openmeteo")
+ECMWF_MAX_RUN_AGE_DAYS = 2  # a store older than this is stale: fall back rather than show old forecasts
+ECMWF_SOURCE = {
+    "name": "ECMWF IFS HRES open data (0.25 deg), daily tiles built by DALA",
+    "url": "https://www.ecmwf.int/en/forecasts/datasets/open-data", "licence": "CC BY 4.0",
+    "attribution": "Contains ECMWF open data, licensed under CC BY 4.0",
+}
+
+
+def weather_source() -> str:
+    src = os.environ.get("DALA_WEATHER_SOURCE", "ecmwf")
+    if src not in WEATHER_SOURCES:
+        raise ValueError(f"DALA_WEATHER_SOURCE must be one of {WEATHER_SOURCES}")
+    return src
+
+
+def _store_tile(lat0: int, lon0: int) -> tuple[dict, dict]:
+    """Manifest (cached 30 min) and the tile it names (immutable, cached by file name)."""
+    man = WEATHER_CACHE.get(("ecmwf-manifest",))
+    if man is None or time.time() - man[1] > 1800:
+        man = (ecmwf_store.fetch_manifest(), time.time())
+        WEATHER_CACHE.put(("ecmwf-manifest",), man)
+    manifest = man[0]
+    fname = manifest["tiles"].get(ed.tile_name(lat0, lon0))
+    tile = WEATHER_CACHE.get(("ecmwf-tile", fname)) if fname else None
+    if tile is None:
+        tile = ecmwf_store.fetch_tile(manifest, lat0, lon0)
+        WEATHER_CACHE.put(("ecmwf-tile", fname), tile)
+    return manifest, tile
+
+
+def _ecmwf_days(clat: float, clon: float, past_days: int, forecast_days: int, today: str, fetch_store) -> tuple[list, dict, dict]:
+    """Days today-past_days .. today+forecast_days-1 (forecast_days counts today, as Open-Meteo does).
+    A past date the store lacks becomes a day with every value missing, so no window shifts or shrinks."""
+    glat, glon = ed.nearest_grid(clat, clon)
+    lat0, lon0 = ed.tile_origin(clat, clon)
+    manifest, tile = fetch_store(lat0, lon0)
+    try:
+        recs = {r["date"]: r for r in ed.point_days(tile, glat, glon)}
+        elev = tile["elevationM"][ed.tile_index(lat0, lon0, glat, glon)]
+        run = dt.datetime.strptime(tile["run"], "%Y%m%d%H").replace(tzinfo=dt.timezone.utc)
+    except (KeyError, IndexError, ValueError, TypeError):
+        raise ProviderError(ecmwf_store.PROVIDER, "bad_response", "unexpected tile content") from None
+    t = dt.date.fromisoformat(today)
+    if today not in recs or (t - run.date()).days > ECMWF_MAX_RUN_AGE_DAYS:
+        raise ProviderError(ecmwf_store.PROVIDER, "stale", "stored weather does not cover today")
+    days, flags = [], []
+    for k in range(-past_days, forecast_days):
+        d = (t + dt.timedelta(days=k)).isoformat()
+        r = recs.get(d)
+        if r is None and k >= 0:
+            flags.append("forecast_shorter_than_requested")
+            break
+        kind = "model_past" if d < today else ("today_partial" if d == today else "forecast")
+        r = r or {}
+        days.append(wx.WeatherDay(
+            date=d, kind=kind, tmax=r.get("tmax"), tmin=r.get("tmin"), rh_max=r.get("rh_max"), rh_min=r.get("rh_min"),
+            tdew=r.get("tdew"), pressure_kpa=r.get("pressure_kpa"), wind10=r.get("wind10"), rs_mj=r.get("rs_mj"),
+            rain_liquid_mm=r.get("rain_liquid_mm"), snow_we_mm=r.get("snow_we_mm"), snow_cm=None,
+            precip_mm=r.get("precip_mm"), et0_provider_mm=None, run=r.get("run"), lead_start_h=r.get("leadStartH"),
+            precip_resolution_mm=r.get("precipResolutionMm"),
+        ))
+    meta = {"gridLatitude": glat, "gridLongitude": glon, "gridElevationM": elev, "timezone": "Asia/Bishkek",
+            "utcOffsetSeconds": ed.UTC_OFFSET_H * 3600,
+            "units": {"tmax": "°C", "wind10": "m/s", "rs_mj": "MJ/m²", "pressure_kpa": "kPa", "precip_mm": "mm"}}
+    info = {"issueTime": run.isoformat().replace("+00:00", "Z"), "storeGeneratedAt": tile.get("generatedAt"),
+            "flags": flags}
+    return days, meta, info
+
+
 def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: int = 7, *,
-                    fetch_forecast=openmeteo.fetch_forecast, fetch_archive=openmeteo.fetch_archive, today: str | None = None,
-                    field_elevation_m: float | None = None) -> dict:
+                    fetch_forecast=openmeteo.fetch_forecast, fetch_archive=openmeteo.fetch_archive, fetch_store=None,
+                    source: str | None = None, today: str | None = None, field_elevation_m: float | None = None) -> dict:
+    """Daily weather around a coarse point. ECMWF tiles first (``DALA_WEATHER_SOURCE``, default ecmwf);
+    if they are unavailable or stale, Open-Meteo, with the reason in ``fallbackFrom``."""
     clat, clon = coarse_point(lon, lat)[1], coarse_point(lon, lat)[0]
     today = today or today_bishkek()
+    source = source or weather_source()
+    fallback = None
+    if source == "ecmwf":
+        try:
+            days, meta, info = _ecmwf_days(clat, clon, past_days, forecast_days, today, fetch_store or _store_tile)
+        except ProviderError as e:
+            fallback = {"source": "ecmwf", "reason": e.code}
+        else:
+            # The daily dew point is a time mean of the model's 3-hourly values; the RH extremes from those
+            # samples understate the daily range, so dew point comes first (FAO-56 eq. 14; ecmwf_daily docstring).
+            wx.compute_et0(days, clat, meta["gridElevationM"] if meta["gridElevationM"] is not None else 0.0,
+                           ea_preference=("dewpoint", "rh_extremes", "rh_max"))
+            return _summarize(
+                days, meta, clat, clon, today, field_elevation_m, fetch_archive, cwb_et0="dala",
+                head={"retrievedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                      "issueTime": info["issueTime"],
+                      "issueTimeNote": "Run of the ECMWF IFS model. Past days are its 6-30 h forecasts from the run issued "
+                                       "the day before (12 UTC); they are model values, not station observations.",
+                      "storeGeneratedAt": info["storeGeneratedAt"]},
+                extra_flags=info["flags"], src=ECMWF_SOURCE,
+                comparison_note="ECMWF open data has no ET0 field, so there is no provider ET0 to compare with.")
     key = ("fc", clat, clon, past_days, forecast_days, today)
     resp = WEATHER_CACHE.get(key)
     retrieved = None
@@ -285,7 +379,21 @@ def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: 
     days, meta = wx.parse_daily(resp, source="forecast", today=today)
     elev = meta["gridElevationM"] if meta["gridElevationM"] is not None else 0.0
     wx.compute_et0(days, clat, elev)
-    flags = []
+    out = _summarize(
+        days, meta, clat, clon, today, field_elevation_m, fetch_archive, cwb_et0="provider",
+        head={"retrievedAt": resp.get("_retrieved_at", retrieved), "issueTime": None,
+              "issueTimeNote": "Open-Meteo does not return the model run time; data reflect the latest run available at retrieval."},
+        extra_flags=[], src={"name": "Open-Meteo forecast API (best-match models)", "url": "https://open-meteo.com/", "licence": "CC BY 4.0",
+             "attribution": "Weather data by Open-Meteo.com"})
+    if fallback:
+        out["fallbackFrom"] = fallback
+    return out
+
+
+def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, *, cwb_et0: str, head: dict,
+               extra_flags: list, src: dict, comparison_note: str | None = None) -> dict:
+    elev = meta["gridElevationM"] if meta["gridElevationM"] is not None else 0.0
+    flags = list(extra_flags)
     if field_elevation_m is not None and abs(field_elevation_m - elev) > 300:
         flags.append("large_grid_to_field_elevation_difference")
     # rolling indicators ending yesterday (last complete local day)
@@ -294,20 +402,29 @@ def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: 
         vals = [getattr(d, attr) for d in past[-n:]] if len(past) >= n else [None]
         return drought.window_sum(vals)
     p7, p30 = last(7, "precip_mm"), last(30, "precip_mm")
-    cwb_vals = [None if d.precip_mm is None or d.et0_provider_mm is None else d.precip_mm - d.et0_provider_mm for d in past[-30:]] if len(past) >= 30 else [None]
+    et0_attr = "et0_provider_mm" if cwb_et0 == "provider" else "et0_mm"
+    cwb_vals = [None if d.precip_mm is None or getattr(d, et0_attr) is None else d.precip_mm - getattr(d, et0_attr) for d in past[-30:]] if len(past) >= 30 else [None]
     cwb30 = drought.window_sum(cwb_vals)
     indicators = {"p7Mm": p7.value, "p30Mm": p30.value, "cwb30Mm": cwb30.value, "windowEnd": past[-1].date if past else None,
-                  "missingDays30": p30.missing}
+                  "missingDays30": p30.missing, "cwbEt0": cwb_et0}
     baseline = {"status": "unavailable"}
     notice = None
     if p30.value is not None:
         try:
             base = _baseline(clat, clon, dt.date.fromisoformat(indicators["windowEnd"]), fetch_archive)
             pp = drought.empirical_percentile(p30.value, base["p30"]) if base["n"] else None
-            pc = drought.empirical_percentile(cwb30.value, base["cwb30"]) if base["n"] and cwb30.value is not None else None
+            # The baseline's water balance uses Open-Meteo's ET0; a current value built on DALA's own ET0 is not
+            # comparable with it (drought.py: one ET0 definition for both), so that percentile is withheld.
+            same_et0 = cwb_et0 == "provider"
+            pc = drought.empirical_percentile(cwb30.value, base["cwb30"]) if same_et0 and base["n"] and cwb30.value is not None else None
             baseline = {"status": "ok", "years": base["years"], "n": base["n"], "p30Percentile": pp, "cwb30Percentile": pc,
                         "source": base["source"],
-                        "note": "Current window uses the forecast API's model past days; the baseline uses ERA5. Both come from models, at different grids."}
+                        "note": "Current window uses the forecast API's model past days; the baseline uses ERA5. Both come from models, at different grids."
+                        if same_et0 else "Current window uses ECMWF IFS short-range forecasts; the baseline uses ERA5. Both come from "
+                        "models, at different grids. The water-balance percentile is withheld because the baseline's ET0 is "
+                        "computed differently."}
+            if not same_et0:
+                baseline["cwb30PercentileReason"] = "baseline_et0_definition_differs"
             notice = drought.dry_notice(pp, base["n"], "30-day precipitation")
         except ProviderError as e:
             baseline = {"status": "unavailable", "reason": e.code}
@@ -315,15 +432,17 @@ def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: 
         flags.append("snowfall_in_window")
     if any(d.tmin is not None and d.tmin < 0 for d in days):
         flags.append("freezing_temperatures")
+    cmp = wx.compare_et0([d for d in days if d.kind != "forecast"])
+    if comparison_note and cmp.get("n") == 0:
+        cmp["note"] = comparison_note
     return {
         "schema": wx.WEATHER_SCHEMA,
         "point": {"lat": clat, "lon": clon, "precision": "0.01 deg (~1 km)"},
-        "grid": meta, "today": today, "retrievedAt": resp.get("_retrieved_at", retrieved),
-        "issueTime": None, "issueTimeNote": "Open-Meteo does not return the model run time; data reflect the latest run available at retrieval.",
+        "grid": meta, "today": today, **head,
         "days": [d.to_dict() for d in days],
-        "et0Comparison": wx.compare_et0([d for d in days if d.kind != "forecast"]),
+        "et0Comparison": cmp,
         "indicators": indicators, "baseline": baseline, "notice": notice, "flags": flags,
-        "source": {"name": "Open-Meteo forecast API (best-match models)", "url": "https://open-meteo.com/", "licence": "CC BY 4.0"},
+        "source": src,
     }
 
 

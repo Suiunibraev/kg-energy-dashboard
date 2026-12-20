@@ -292,7 +292,42 @@ REVIEW_HANDOFF Entry F1.
   free tier is also non-commercial only (K-01, FA terms). **Partial fix in PR #24:** a 429 with a
   Retry-After over 10 s is no longer retried, which saves two calls and the 3 s of back-off per request (unit-tested with doubles); it does not
   restore weather. **Proposed solution:** owner decision between a paid Open-Meteo plan (needed for
-  commercial use anyway), accepting the outages for now, or self-hosting. **Status:** Open (owner decision).
+  commercial use anyway), accepting the outages for now, or self-hosting. **Status:** see the update below.
+  *Update 2026-12-20 (this branch, owner chose ECMWF):* weather now comes first from daily ECMWF IFS
+  open-data tiles for Kyrgyzstan, built by the `weather-ingest` workflow and published as assets of the
+  `weather-data` pre-release; the backend downloads one small tile per point and never calls a weather
+  service per request. Open-Meteo remains only as a fallback (reported in `fallbackFrom`) and for the
+  past-years baseline (WX-02). IMPLEMENTED and TESTED (unit tests; a real ingest run in the container,
+  2026-12-20, 70 days, no missing values). Not LIVE VERIFIED: the workflow runs only after the merge, and
+  its first run must be started by hand (docs/DEPLOYMENT.md). **Status:** Fix implemented, not deployed.
+
+### WX-01 · Medium · ECMWF daily precipitation has a packing resolution of about 0.2 mm (up to 1 mm)
+- **Description:** ECMWF open data packs accumulated precipitation in as few as 12 bits, so a field's
+  step can be 2^-12 m = 0.24 mm, and coarser at long leads where totals are larger. A day's amount is the
+  difference of two packed values. On the real run of 2026-12-20 the uncertainty (`precip_resolution_mm`
+  per day) had a median of 0.18 mm and a maximum of 0.98 mm. Before the fix in this branch, a -0.06 mm
+  difference on 2026-12-14 was read as missing and blanked the 7- and 30-day sums (regression test
+  `test_packing_step_sets_the_tolerance`). Small rains near the resolution are uncertain, and a 30-day sum
+  can be off by a few millimetres in the worst case. **Status:** Documented; resolution reported per day.
+
+### WX-02 · Medium · The past-years comparison still calls Open-Meteo, and its water-balance percentile is withheld
+- **Description:** ECMWF open data goes back only to 2023, too short for the 20-year minimum. Until the
+  owner picks a baseline source (Copernicus ERA5 directly, a one-off table from Open-Meteo, or none), the
+  30-day rainfall percentile still uses Open-Meteo's ERA5 archive (one cached call per point and day, which
+  fails when the quota is used up). The water-balance percentile is not shown with ECMWF weather because
+  the baseline's ET0 is Open-Meteo's (hourly) and the current one is DALA's daily FAO-56 value (drought.py
+  requires one definition for both). **Status:** Open (owner decision asked 2026-12-20).
+
+### WX-03 · Low · Scheduled GitHub workflows stop after 60 days without repository activity
+- **Description:** GitHub disables `schedule` triggers in public repositories after 60 days with no
+  commits. The tiles would then go stale; after 2 days the backend falls back to Open-Meteo (`fallbackFrom`
+  reason `stale`). **Proposed solution:** re-enable the workflow in the Actions tab if it happens; the
+  weekly review of `main` would notice the stale `weatherSource` fallback. **Status:** Open (watch).
+
+### WX-04 · Low (testing) · Browser suites still exercise the Open-Meteo path
+- **Description:** the fixture backend serves recorded Open-Meteo responses, so the browser suites test
+  the page with Open-Meteo-shaped weather. The ECMWF response has the same fields (plus optional ones), and
+  the service path is covered by unit tests with synthetic tiles. **Status:** Open.
 
 ### PROD-03 · Low (UX) · A server error is shown as "http 500 (Internal Server Error)"
 - **Description:** when the API fails without a coded reason, the section reads "Unavailable: http 500
@@ -388,7 +423,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** recorded ERA5 summer days show light rain on most days, likely reanalysis drizzle bias; P7/P30 can be overstated. A field rain gauge is the suggested measurement. **Status:** Open.
 
 ### FA-09 · Low · Model run time unknown
-- **Description:** Open-Meteo does not return the forecast model run time; the panel shows the retrieval time instead. **Status:** By design.
+- **Description:** Open-Meteo does not return the forecast model run time; the panel shows the retrieval time instead. **Status:** By design for Open-Meteo; ECMWF tiles report the run (`issueTime`), shown in the panel (2026-12-20).
 
 ### FA-10 · Low · WebKit / Safari untested
 - **Description:** the WebKit binary cannot be downloaded in the container; the analysis panel was tested in Chromium (desktop and Pixel 7 emulation) only. **Status:** Open.

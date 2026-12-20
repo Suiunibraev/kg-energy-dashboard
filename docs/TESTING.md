@@ -4,6 +4,17 @@ How to test DALA, what the tests cover, and the results observed. Results are co
 nothing is estimated. §1–§3 are the reference (suites, commands, CI); every other section is a dated
 record of one piece of work and keeps the branch names and counts of its day.
 
+## ECMWF weather, PR #29 (2026-12-20)
+
+- `backend/tests/test_fa_ecmwf.py`: windows, hand-calculated daily values at leads 6, 126 and 150 h, packing
+  tolerance (regression WX-01), snow cap, missing fields, tile addressing, service path with SYNTHETIC tiles,
+  fallback reasons, status field, store host and name checks.
+- `backend/tests/test_weather_ingest.py`: GRIB cropping on a synthetic global field (needs eccodes; CI installs
+  it), packing step, merge rules, an offline two-day run with backfill, CLI refusals, workflow guards.
+- Real data: `python scripts/weather/ecmwf_ingest.py --out /tmp/x --backfill-days 62` (needs network to
+  `storage.googleapis.com`). Results in REVIEW_HANDOFF Entry W1.
+- Browser suites still use recorded Open-Meteo responses (KNOWN_ISSUES WX-04).
+
 ## Production check and image fix, PR #24 (2026-12-20)
 
 On `cd58552` (local container; the page is identical to `main` `b40ddbb`): backend 422 passed, 1 skipped

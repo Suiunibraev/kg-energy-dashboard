@@ -24,6 +24,12 @@ FA-05), the page finished in 17 s with no page errors. **Satellite reads on prod
 free replacements were tested and are listed under PROD-02. The water balance needs weather, so it is
 skipped on such days.
 
+**Weather, later on 2026-12-20 (draft PR #29, owner chose ECMWF).** The branch replaces Open-Meteo with daily
+ECMWF open-data tiles built by a GitHub Actions workflow (`weather-ingest`) and published as release assets;
+the backend reads one tile per point and falls back to Open-Meteo, saying so. IMPLEMENTED and TESTED, not
+deployed. After the merge the first ingest must be started by hand (`docs/DEPLOYMENT.md`). Open: the
+past-years baseline source (KNOWN_ISSUES WX-02, owner decision). REVIEW_HANDOFF Entry W1.
+
 **Update earlier on 2026-12-20, before #24 merged (kept as written).** The first
 field analysis on production, with a fictional field, found that **every satellite request fails**
 (KNOWN_ISSUES PROD-01: `rasterio` cannot load in the Render image) and that **weather is unavailable** while

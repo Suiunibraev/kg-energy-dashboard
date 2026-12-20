@@ -118,6 +118,10 @@ export interface WeatherDay {
   et0_error: string | null;
   /** Wind at 2 m (m/s), converted once on the server from wind10 (FAO-56 eq. 47). */
   u2_ms?: number | null;
+  /** ECMWF days only: model run (YYYYMMDDHH UTC), lead at the start of the day, packing uncertainty of precip. */
+  run?: string | null;
+  lead_start_h?: number | null;
+  precip_resolution_mm?: number | null;
 }
 
 export interface WeatherResponse {
@@ -126,15 +130,18 @@ export interface WeatherResponse {
   grid: { gridLatitude: number; gridLongitude: number; gridElevationM: number | null };
   today: string;
   retrievedAt: string | null;
-  issueTime: null;
+  /** Model run time (ISO, UTC) for ECMWF tiles; null for Open-Meteo, which does not report it. */
+  issueTime: string | null;
   issueTimeNote: string;
   days: WeatherDay[];
   et0Comparison: { n: number; meanDifferenceMm?: number; meanAbsDifferenceMm?: number; maxAbsDifferenceMm?: number; note?: string };
-  indicators: { p7Mm: number | null; p30Mm: number | null; cwb30Mm: number | null; windowEnd: string | null; missingDays30: number };
-  baseline: { status: "ok" | "unavailable"; reason?: string; years?: string; n?: number; p30Percentile?: number | null; cwb30Percentile?: number | null; note?: string };
+  indicators: { p7Mm: number | null; p30Mm: number | null; cwb30Mm: number | null; windowEnd: string | null; missingDays30: number; cwbEt0?: "provider" | "dala" };
+  baseline: { status: "ok" | "unavailable"; reason?: string; years?: string; n?: number; p30Percentile?: number | null; cwb30Percentile?: number | null; cwb30PercentileReason?: string; note?: string };
   notice: { level: "dry_period"; text: string; percentile: number; n: number } | null;
   flags: string[];
-  source: { name: string; url: string; licence: string };
+  source: { name: string; url: string; licence: string; attribution?: string };
+  /** Present when the preferred source (ECMWF tiles) was unavailable and Open-Meteo answered instead. */
+  fallbackFrom?: { source: "ecmwf"; reason: string };
 }
 
 export interface SoilLayerIn { topM: number; bottomM: number; thetaFc: number; thetaWp: number }
