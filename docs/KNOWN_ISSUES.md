@@ -521,19 +521,30 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Update 2026-12-20:** PR #19 merged. Status: Resolved, with the failure rate still to be watched (`docs/TARGET_ENVIRONMENT.md` asks for 20 consecutive green runs before any required check).
 
 ### T-08 · Medium (process) · Browser suites chose a file before the page had hydrated
-- **Description:** on 2026-12-20 the Chromium browser job failed on PR #27's head `b517ade` (run 50642196394, job
-  156264673630): field-analysis checks 1 to 4 timed out, the first one waiting for the import dialog. That head's
-  `frontend/` is identical to `main` `26ec3a9`, and the same job passed on four sibling heads with the same
-  frontend, so the pull request did not cause it. **Cause:** `/my-land` is rendered on the server, so the hidden
-  file input exists before React attaches its change handler. The suites called `setInputFiles` right after
-  `DOMContentLoaded`; a file set before hydration fires an event nobody handles, the dialog never opens, and
-  the checks that share the page fail after it. Measured in the container: hydration ends about 0.3 s after
-  `DOMContentLoaded`; with the app's scripts delayed by 1.5 s the unfixed suite fails 7 of 7 with the same
-  messages as the CI job. **Fix:** `frontend/e2e/lib/choose-file.mjs` waits until React has attached its props to
-  the input and only then sets the file; all five suites use it. `E2E_SLOW_JS_MS=1500 npm run test:e2e:smoke`
-  reproduces the slow case (0/7 without the wait, 7/7 with it). Not a product defect a person can reach: the
-  import button itself only works after hydration. **Status:** Resolved (pending review). The failure rate on
-  GitHub's runners was not measured; one occurrence was seen.
+- **Description:** on 2026-12-20 the Chromium browser job failed on PR #27's head `b517ade` (run 50642196394,
+  attempt 1, job 156264673630): field-analysis checks 1 to 4 timed out, the first one waiting for the import
+  dialog; checks 5 to 7 passed. That head's `frontend/` is identical to `main` `26ec3a9`, and the same job passed
+  on four sibling heads, so the pull request did not cause it. **Most likely cause (inferred, not observed on
+  the runner):** `/my-land` is rendered on the server, so the hidden file input exists before React attaches
+  its change handler. The suites called `setInputFiles` right after `DOMContentLoaded`; a file set before
+  hydration fires an event nobody handles, the dialog never opens, and the checks that share the page fail
+  after it. This fits the log (the first failure is the dialog after `setInputFiles` on the first page; checks 5
+  and 6 open new pages and pass) and was reproduced locally only under an artificial delay: with every app
+  script delayed by 1.5 s the unfixed suite fails 0/7, checks 1 to 4 with the same messages as the job (locally
+  every new page is slow, so 5 and 6 fail too; on the runner only the first, cold load lost the race). The job
+  log has no hydration timing, the run's screenshots could not be downloaded, and a page error on the first load
+  was not ruled out (the suite does not print page errors for a failed check).
+- **Fix:** `frontend/e2e/lib/choose-file.mjs` waits until React has attached its props to the input, then sets
+  the file, and prints how long it waited (0.16 to 0.22 s in the local container, 1.6 s with the 1.5 s delay);
+  all five suites use it. `frontend/lib/e2eChooseFile.test.ts` (unit
+  tests, in CI) fails if a suite calls `setInputFiles` directly. `E2E_SLOW_JS_MS=1500 npm run test:e2e:smoke`
+  reproduces the slow case (7/7 with the wait). Not a product defect a person can reach: the import button only
+  works after hydration.
+- **Re-run:** after the local reproduction, the integrating thread re-ran the failed job once (attempt 2, job
+  156272644571, same commit): it passed. So one failure in two attempts on `b517ade`; the rate on GitHub's
+  runners is otherwise unmeasured.
+- **Status:** Fix applied (pending review). Watch the `[choose-file] input hydrated … ms` lines in the browser
+  job logs: they show how late hydration is on the runner, which is the measurement still missing.
 
 ### T-06 · Low (process) · Language suite check 6b failed once in two runs
 - **Description:** on 2026-12-20 (`cd58552`, whose page is identical to `main` `b40ddbb`), `i18n.e2e.mjs`

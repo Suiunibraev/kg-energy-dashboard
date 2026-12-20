@@ -408,22 +408,23 @@ may read first? (2) Should a missing WebKit be MISSING, not WARNING? (3) Is 20 r
 | | |
 | --- | --- |
 | Branch | `claude/project-thread-93x9ja` (draft), cut from `main` `26ec3a9`. No dependency on the open pull requests #25 to #29; it touches no file they touch except the append-only documents, where its entries are placed apart from theirs |
-| Changed | `frontend/e2e/lib/choose-file.mjs` (new), the five suites that import a file (`field-analysis`, `a11y`, `stress`, `i18n`, `my-land`), `frontend/e2e/run-smoke.mjs` (passes `E2E_SLOW_JS_MS` through), documents |
+| Changed | `frontend/e2e/lib/choose-file.mjs` (new), `frontend/lib/e2eChooseFile.test.ts` (new), the five suites that import a file (`field-analysis`, `a11y`, `stress`, `i18n`, `my-land`), `frontend/e2e/run-smoke.mjs` (passes `E2E_SLOW_JS_MS` through), documents |
 | Maths | none |
 | Product code | none. Tests only; nothing to deploy |
 
 **Request.** The owner asked for the open pull requests to be made merge-ready by one integrating thread. After
 the refresh, CI's Chromium browser job failed on PR #27's head `b517ade` (run 50642196394, job 156264673630):
-checks 1 to 4 timed out, 5 to 7 passed. Project rule: "flake" is not a cause; find it before any re-run.
+checks 1 to 4 timed out, 5 to 7 passed. Project rule: "flake" is not a cause; find it, and never re-run until green.
 
 **What the evidence shows.**
 - `git diff origin/main b517ade -- frontend` is empty, and the same job passed on `6b6d30f` (#26), `f474c89`
   (#25), `fa41ef6` (#28) and `dcb17d5` (#29), whose suites and (for #26 and #29) frontends are the same. The
-  refresh of #27 changed documents only. So the failure is not caused by #27.
+  refresh of #27 merged `main` in and otherwise changed documents only; no frontend file differs from `main`.
+  So the failure is not caused by #27.
 - The job log's first failure is `importFields`: `getByRole('dialog')` never became visible after
   `setInputFiles`. Checks 2 to 4 reuse that page and fail after it; check 5 opens a new page.
 - `/my-land` is server-rendered, so the hidden file input is in the HTML before hydration. A throwaway script
-  against a local production build: without delay the input has React's props 290 ms after navigation and the
+  (not in the repository; the figures cannot be reproduced from the commit, the suite run below can) against a local production build: without delay the input has React's props 290 ms after navigation and the
   dialog opens; with the app's scripts delayed 1.5 s, the input has no React props at `DOMContentLoaded`, the
   file is set, and no dialog opens within 15 s although the input is hydrated by then; waiting for the props
   first, the dialog opens (1.8 s).
@@ -438,15 +439,33 @@ checks 1 to 4 with the same messages as the CI job.
 **Results (container, Chromium unless stated, fixture backend, on this branch).** Field-analysis 7/7, and 7/7 with
 `E2E_SLOW_JS_MS=1500`; Playwright WebKit (not Safari) 7/7; a11y pass; stress pass; i18n 12/12 (one run; T-06 is
 intermittent and is not addressed here); my-land 22/22 (`QA_NO_SHIM=1`). Lint clean.
-Backend and unit suites not rerun: no file they cover changed.
+After the pre-check review (below): unit tests 297 passed, 3 skipped; type check and lint clean; field-analysis
+7/7 and 7/7 slowed, re-run on the final helper. Backend not rerun locally (no backend file changed); CI runs it.
 
 **Limits and questions for the reviewer.**
-1. `__reactProps` is a React internal. If a React upgrade renames it, `chooseFile` times out with a clear
-   message instead of passing wrongly. Is a visible "ready" marker in the page preferable?
-2. One CI occurrence was seen; the rate on GitHub's runners is unknown, and the fix is shown by the slowed
-   local run, not by a count of CI runs.
+1. `__reactProps` is a React internal. If a React upgrade renames it, `chooseFile` fails with an error that
+   names hydration and the key, instead of passing wrongly. Is a visible "ready" marker in the page preferable?
+2. The cause is inferred: it fits the log and the local run under an artificial delay, but hydration was not
+   timed on the runner and a page error on the first load was not ruled out. One failure in two attempts was
+   seen on `b517ade` (the integrating thread re-ran the failed job once, after reproducing the race locally;
+   attempt 2, job 156272644571, passed). `chooseFile` now prints its wait so later job logs give the timing.
 3. Other first actions after `DOMContentLoaded` (clicks on server-rendered buttons) could lose the same race.
    Playwright's click retries do not help if the click lands before the handler exists. Not audited here.
+
+**Pre-check by the `dala-reviewer` role on `411d9f7` (2026-12-20; same model, not external validation; it ran no
+browser suite).** Fix judged sound and tests-only. Findings and outcome:
+
+| Finding | Outcome |
+| --- | --- |
+| F1 Medium: the cause was written as fact; it is inferred from a local simulation (0/7 locally against 3/7 in CI) | Reworded in KNOWN_ISSUES, CHANGELOG, TESTING and here; `chooseFile` prints its wait so job logs give the missing timing |
+| F2 Medium: the re-run of the failed job was not recorded here | Recorded (attempt 2 passed; who and when) |
+| F3 Medium: nothing in CI failed without the fix | `frontend/lib/e2eChooseFile.test.ts`: fails on a raw `setInputFiles` in any suite (seen failing with a scratch suite file) |
+| F4 Low: `E2E_SLOW_JS_MS=abc` was ignored silently, and other suites would ignore the option | `slowScriptsMs` refuses anything but a positive whole number (unit-tested); the runner refuses the option for other suites (seen: exit with the reason for `a11y.e2e.mjs`); a line is printed when the delay is on |
+| F5 Low: "clear message" overstated; figures from a script not in the repository | The helper now raises an error naming hydration; the text says the script is not in the repository |
+| F6 Low: suites not rerun locally | Unit tests, type check and lint rerun; CI covers the backend |
+| F7 Note: #27 cites T-08, which exists only here | #27's text names this branch as the place; if #27 merges first the reference waits for this one |
+
+Not audited: other first actions after `DOMContentLoaded` in the suites (including `stage.e2e.mjs` in #28).
 
 ## Entry D1 — 2026-12-20, documentation audit: every document and instruction file checked against `main`
 

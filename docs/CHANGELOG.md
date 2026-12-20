@@ -78,10 +78,13 @@ and labelled as such.
 ## 2026-12-20 · Browser suites wait for hydration before choosing a file (T-08, draft)
 
 - **Found:** the Chromium browser job failed once on PR #27 (`b517ade`), checks 1 to 4, on a frontend identical
-  to `main`. Cause: the suites set the import file before React had hydrated the page (KNOWN_ISSUES T-08).
+  to `main`, and passed on one re-run. Most likely cause, reproduced locally under an artificial script delay
+  and not observed on the runner: the suites set the import file before React had hydrated the page
+  (KNOWN_ISSUES T-08).
 - **Fixed (tests only):** `frontend/e2e/lib/choose-file.mjs`, used by the five suites that import a file.
   `E2E_SLOW_JS_MS` (field-analysis suite, passed through by `run-smoke.mjs`) delays the app's scripts to
-  reproduce it: 0/7 without the wait, 7/7 with it. No product code changed. Details: REVIEW_HANDOFF Entry T4.
+  reproduce it: 0/7 without the wait, 7/7 with it. A unit test fails if a suite calls `setInputFiles` directly.
+  No product code changed. Details: REVIEW_HANDOFF Entry T4.
 
 ## 2026-12-20 · Known recurring mistakes and a mandatory self-review loop (draft, branch `claude/project-thread-65pexx`, cut from `main` `b40ddbb`)
 

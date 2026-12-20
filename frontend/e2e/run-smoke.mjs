@@ -184,6 +184,9 @@ function checkBuild() {
 
 async function main() {
   if (!fs.existsSync(path.join(HERE, SUITE))) fail(2, `suite not found: frontend/e2e/${SUITE}`);
+  if (process.env.E2E_SLOW_JS_MS && SUITE !== "field-analysis.e2e.mjs") {
+    fail(2, `E2E_SLOW_JS_MS only works with field-analysis.e2e.mjs; ${SUITE} would ignore it and look as if it passed when slow`);
+  }
   if (process.env.NEXT_PUBLIC_API_URL) fail(2, "NEXT_PUBLIC_API_URL is set; the smoke test only runs against the same-origin local API");
   checkBuild();
   for (const p of [BACK_PORT, FRONT_PORT]) {
