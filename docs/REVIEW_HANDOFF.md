@@ -11,7 +11,7 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 
 | | |
 | --- | --- |
-| Branch | `claude/project-thread-kmxnt0` (draft PR #24), base `main` `b40ddbb`, no dependency on other open PRs. PR #22 (open) touches only `CLAUDE.md` and docs; both append to `REVIEW_HANDOFF`, so whichever merges second keeps both entries |
+| Branch | `claude/project-thread-kmxnt0` (draft PR #24), base `main` `b40ddbb`, no dependency on other open PRs. Open siblings on the same base (2026-12-20): #22, #23, #25, #26, #27. None changes a file this PR changes except the append-only documents; resolve those by keeping both sides. #27 changes `backend/app/fieldanalysis/__init__.py`; the tests here do not assert the engine version. PR #22's `check_docs.py`, run on this branch: 0 broken links |
 | Commits | `ee89aae` checks only (expected red), `350499c` image fix, `cd58552` retry policy, then documents |
 | Changed | `backend/Dockerfile`, `backend/app/fieldanalysis/selfcheck.py` (new), `backend/app/api/fields.py` (`rasterReady` in status), `backend/app/fieldanalysis/providers/http.py` (429 retry), `.github/workflows/ci.yml` (job `backend-image`), tests `test_fa_selfcheck.py`, `test_fa_http_retry.py`, documents |
 | Maths | none. No formula, unit or threshold changed |
