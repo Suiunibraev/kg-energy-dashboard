@@ -87,7 +87,12 @@ false`, self-check exit 1).
 | R2 · Low · a short 429 was retried after the fixed 1 s / 2 s back-off, ignoring `Retry-After` (pre-existing) | Fixed: sleep `max(back-off, Retry-After)` when it is 10 s or less. `test_short_retry_after_is_honoured_before_retrying` failed before (slept 1 s, not 8 s) and passes; two more tests cover the back-off and `nan` |
 | Note · `rasterReady` checks only the import, cached | Documented in `selfcheck.raster_ready` and `docs/API_REFERENCE.md` |
 
-Not done by the review and still open: a rehearsal of the merge order with the open sibling PRs (below, once run).
+Merge rehearsal (`scripts/dala/merge_check.py`, 2026-12-20, base `main` `b40ddbb`, #24 at `2c15f37`): #24
+merges clean on its own and is followed cleanly by #22. Merged after #24, each of #23, #25, #26, #27 and #28
+conflicts **only in append-only documents** (`CHANGELOG`, `REVIEW_HANDOFF`, and for #25 and #27 also
+`DECISIONS`, `TESTING`); no code file conflicts. Resolve by keeping both sides. Whichever of these merges
+first, the others (and #24, if it is still open) need a refresh by merging `main` in before they are reported
+ready. The combined result of #24 with the siblings was not tested.
 
 ### For the reviewer
 
