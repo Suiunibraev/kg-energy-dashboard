@@ -20,5 +20,5 @@ export const BRAND = {
   /** Browser title of every other page; Next.js replaces %s with the page's own title. */
   titleTemplate: "%s · Kyrgyzstan Water & Energy, by DALA",
   /** Accessible name of the logo link in the header. */
-  homeLabel: "Kyrgyzstan Water & Energy Intelligence by DALA, home",
+  homeLabel: "Kyrgyzstan Water & Energy Intelligence, by DALA, home",
 } as const;

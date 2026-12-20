@@ -11,7 +11,7 @@ describe("public site name (owner decision 2026-12-20, KNOWN_ISSUES DOC-03)", ()
     expect(BRAND.byline).toBe("by DALA");
     expect(BRAND.titleDefault).toBe("Kyrgyzstan · Water & Energy Intelligence, by DALA");
     expect(BRAND.titleTemplate).toBe("%s · Kyrgyzstan Water & Energy, by DALA");
-    expect(BRAND.homeLabel).toBe("Kyrgyzstan Water & Energy Intelligence by DALA, home");
+    expect(BRAND.homeLabel).toBe("Kyrgyzstan Water & Energy Intelligence, by DALA, home");
   });
 
   // Each surface must use the wording that carries the byline, so dropping "by DALA" from any of them fails here.
