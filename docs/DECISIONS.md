@@ -275,6 +275,74 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-FA-08. Fixture backend for browser tests — Accepted
 - `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.
 
+## Phase 8 decisions (pilot capture, 2026-12-18)
+
+### D-P8-01 Append-only records with corrections — Accepted
+Problem: field records get mistyped, repeated and remembered late. Alternatives: editable rows; append-only
+log. Choice: append-only JSONL; a `Correction` points at the original; identical repeats are ignored and
+conflicting repeats refused. Why: an evaluation must be able to show what was known when. Trade-off: the
+file only grows; deletion for withdrawal is the one rewrite (atomic, logged). Migration: load the JSONL into
+a database table with the same columns.
+
+### D-P8-02 Contacts in a separate file — Accepted
+Names and phones never enter records or exports; a 0600 contacts file in a different folder maps them to
+ids. Deleting a participant removes both. Trade-off: two files to back up.
+
+### D-P8-03 Location minimised to 0.01°, no boundary — Accepted, revisit
+Enough for weather and soil lookups (both ~1 km or coarser), not enough to outline the plot. Revisit for
+anonymised reuse (P8-04).
+
+### D-P8-04 Predictions frozen before outcomes — Accepted
+A snapshot stores the request hash, engine version, issue time and daily predicted depletion. Snapshots
+stored late with outcomes already present are refused. Why: otherwise Phase 7 would score hindcasts as
+forecasts.
+
+### D-P8-05 No machine-translated consent — Accepted
+The English consent is the master draft. Kyrgyz and Russian versions need a native speaker; until then the
+form is used only with an in-person translator.
+
+### D-P8-06 Irrigation depth must be labelled gross or net — Accepted
+Found in the self-review math pass. Flow × time and meters give gross water; DALA's balance uses net. The
+record requires `depth_basis`; conversion to net needs a measured or assumed efficiency, recorded with the
+comparison, never silently applied at capture.
+
+## Phase 7 decisions (evaluation, 2026-12-18)
+
+### D-P7-01 Score depletion, not a learned model — Accepted
+The brief allows no farmer-facing ML and there is no ground truth. The pipeline scores the existing
+FAO-56 forecast against simple baselines first; a learned correction is only considered after real
+baselines exist.
+
+### D-P7-02 Fractional depletion × TAW as the target — Accepted, revisit
+Uses the snapshot's own soil values so the comparison tests dynamics, not the soil prior. Revisit when
+multi-depth profiles or site-measured FC/WP exist.
+
+### D-P7-03 Purge, don't reassign, straddling pairs; seal the final period — Accepted
+Prevents test outcomes leaking into training; the open-once seal prevents tuning on the final period.
+
+### D-P7-04 Forecasts and hindcasts never pooled — Accepted
+A replay knows the outcome period's weather; it is labelled HINDCAST and reported separately.
+
+### D-P7-05 Evidence status comes from matched real pairs only — Accepted (2026-12-19)
+Synthetic and real records are never evaluated together. A report is evidence ready only with matched,
+calibrated real pairs from ≥ 2 fields, ≥ 30 test pairs and ≥ 5 issue dates. The data label is always first;
+a custom label can only be appended. Training and scoring use the version of each outcome known at the time.
+
+### D-P7-06 The comparison verdict comes from compared rows; three verdicts stay separate — Accepted (2026-12-19)
+Input eligibility (audit), split adequacy (compared rows and training size) and metric availability (n ≥ 10)
+are reported separately. "Scored" and an evidence label need an eligible comparison, not just an eligible
+input. Thresholds were not loosened and no baseline is substituted when persistence is missing.
+
+### D-PROC-01 Stacked PRs are planned for sequential merging — Accepted (2026-12-19)
+PRs #13, #14 and #15 were siblings off #12 and each appended to the same docs, so every merge made the others
+conflict. From now on: one consolidated PR for related phases, or a linear chain; the remaining merge order is
+simulated locally and tested as a whole before anything is called merge-ready. Conventions: `CLAUDE.md`.
+
+### D-P8-07 Corrections are versions with an availability time — Accepted (2026-12-19)
+Any view of the past (baselines, training data) is rebuilt from what was recorded by then. A correction is
+available from `corrected_at`, which must be its recording time; backdating is refused. Withdrawal is its own
+record; deleting data is a separate, explicit step.
+
 ## Phase 6 decisions (interface languages, 2026-12-18)
 
 ### D-P6-01. Own typed catalogues instead of an i18n library — Accepted

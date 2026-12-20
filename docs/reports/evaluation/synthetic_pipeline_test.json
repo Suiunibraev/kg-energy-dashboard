@@ -1,0 +1,1042 @@
+{
+ "eval_version": "dala-eval-0.1.0",
+ "label": "SYNTHETIC — NOT EVIDENCE",
+ "kind": "forecast",
+ "config": {
+  "train_end": "2026-01-01T00:00:00+06:00",
+  "final_start": "2026-08-01T00:00:00+06:00",
+  "open_final": false,
+  "include_uncalibrated": false,
+  "interval_level": 0.8
+ },
+ "audit": {
+  "fields": [
+   "SYN-F-EV00",
+   "SYN-F-EV01",
+   "SYN-F-EV02"
+  ],
+  "snapshots": 234,
+  "moisture_observations": 306,
+  "uncalibrated_moisture": 0,
+  "corrected_moisture": 0,
+  "pairs": 522,
+  "pairs_real_calibrated": 0,
+  "pairs_per_lead": {
+   "1": 78,
+   "2": 78,
+   "3": 72,
+   "4": 72,
+   "5": 78,
+   "6": 72,
+   "7": 72
+  },
+  "pairs_with_persistence": 522,
+  "pairs_with_corrected_outcome": 0,
+  "skipped": {
+   "lead_0_same_day": 72
+  },
+  "evidence_kind": "synthetic",
+  "synthetic_values_present": [
+   true
+  ],
+  "ground_truth_available": false,
+  "evidence_ready": false,
+  "not_ready_because": [
+   "all data is synthetic",
+   "fewer than 2 fields with matched real pairs",
+   "fewer than 30 matched real calibrated pairs",
+   "fewer than 5 forecast issue dates with matched real pairs"
+  ]
+ },
+ "splits": [
+  {
+   "split": "temporal",
+   "train_pairs": 261,
+   "test_pairs": 156,
+   "purged_pairs": 6,
+   "notes": [
+    "final period sealed (99 pairs not looked at)"
+   ],
+   "test": {
+    "pairs_in_test": 156,
+    "pairs_scored_common": 156,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_common": 23,
+    "fields_common": 3,
+    "models": {
+     "persistence": {
+      "overall": {
+       "n": 156,
+       "bias_mm": -2.1794871794871797,
+       "mae_mm": 24.411538461538463,
+       "rmse_mm": 27.594218550919276,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 24,
+        "bias_mm": -3.816666666666667,
+        "mae_mm": 16.200000000000003,
+        "rmse_mm": 20.619307295186555,
+        "insufficient": false
+       },
+       "2": {
+        "n": 24,
+        "bias_mm": -3.624999999999997,
+        "mae_mm": 19.183333333333334,
+        "rmse_mm": 23.446108419095907,
+        "insufficient": false
+       },
+       "3": {
+        "n": 21,
+        "bias_mm": 1.4999999999999973,
+        "mae_mm": 28.31904761904762,
+        "rmse_mm": 30.863640188971324,
+        "insufficient": false
+       },
+       "4": {
+        "n": 21,
+        "bias_mm": -0.042857142857143635,
+        "mae_mm": 28.347619047619055,
+        "rmse_mm": 30.157767695586372,
+        "insufficient": false
+       },
+       "5": {
+        "n": 24,
+        "bias_mm": -7.441666666666664,
+        "mae_mm": 28.825,
+        "rmse_mm": 29.916968429304465,
+        "insufficient": false
+       },
+       "6": {
+        "n": 21,
+        "bias_mm": -0.10476190476190625,
+        "mae_mm": 23.219047619047622,
+        "rmse_mm": 26.706196891001763,
+        "insufficient": false
+       },
+       "7": {
+        "n": 21,
+        "bias_mm": -0.5333333333333375,
+        "mae_mm": 28.076190476190483,
+        "rmse_mm": 30.72641178127347,
+        "insufficient": false
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 156,
+       "observed": 0.7435897435897436,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.0
+     },
+     "climatology": {
+      "overall": {
+       "n": 156,
+       "bias_mm": -1.47461603982621,
+       "mae_mm": 15.973502940106297,
+       "rmse_mm": 18.756002589668494,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 24,
+        "bias_mm": -4.090323188020555,
+        "mae_mm": 15.993422160198476,
+        "rmse_mm": 19.955002647110195,
+        "insufficient": false
+       },
+       "2": {
+        "n": 24,
+        "bias_mm": 0.0013112745098048013,
+        "mae_mm": 16.018770424836607,
+        "rmse_mm": 17.988786503221053,
+        "insufficient": false
+       },
+       "3": {
+        "n": 21,
+        "bias_mm": -0.2992982456140408,
+        "mae_mm": 16.238980785296572,
+        "rmse_mm": 18.675230859462573,
+        "insufficient": false
+       },
+       "4": {
+        "n": 21,
+        "bias_mm": 0.28490456911509604,
+        "mae_mm": 14.305905790116318,
+        "rmse_mm": 16.704450197918263,
+        "insufficient": false
+       },
+       "5": {
+        "n": 24,
+        "bias_mm": -4.090323188020555,
+        "mae_mm": 15.993422160198476,
+        "rmse_mm": 19.955002647110195,
+        "insufficient": false
+       },
+       "6": {
+        "n": 21,
+        "bias_mm": -1.2927871148459398,
+        "mae_mm": 17.012880485527546,
+        "rmse_mm": 18.886810409841488,
+        "insufficient": false
+       },
+       "7": {
+        "n": 21,
+        "bias_mm": -0.2992982456140408,
+        "mae_mm": 16.238980785296572,
+        "rmse_mm": 18.675230859462573,
+        "insufficient": false
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 156,
+       "observed": 0.7756410256410257,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.34565767064319575
+     },
+     "dala_fao56": {
+      "overall": {
+       "n": 156,
+       "bias_mm": 5.8280448717948845,
+       "mae_mm": 6.5571346153846255,
+       "rmse_mm": 7.9225314585389075,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 24,
+        "bias_mm": 4.982000000000013,
+        "mae_mm": 5.56966666666668,
+        "rmse_mm": 6.914786384986898,
+        "insufficient": false
+       },
+       "2": {
+        "n": 24,
+        "bias_mm": 4.919791666666681,
+        "mae_mm": 5.851791666666677,
+        "rmse_mm": 7.009765554210793,
+        "insufficient": false
+       },
+       "3": {
+        "n": 21,
+        "bias_mm": 5.573666666666678,
+        "mae_mm": 6.71385714285715,
+        "rmse_mm": 8.293080463339825,
+        "insufficient": false
+       },
+       "4": {
+        "n": 21,
+        "bias_mm": 5.516047619047633,
+        "mae_mm": 5.85309523809525,
+        "rmse_mm": 6.752590173231251,
+        "insufficient": false
+       },
+       "5": {
+        "n": 24,
+        "bias_mm": 5.656791666666681,
+        "mae_mm": 6.315541666666678,
+        "rmse_mm": 7.2903976600502975,
+        "insufficient": false
+       },
+       "6": {
+        "n": 21,
+        "bias_mm": 6.538380952380965,
+        "mae_mm": 7.4212380952381025,
+        "rmse_mm": 8.901814459236206,
+        "insufficient": false
+       },
+       "7": {
+        "n": 21,
+        "bias_mm": 7.884714285714297,
+        "mae_mm": 8.451095238095249,
+        "rmse_mm": 10.055174088616322,
+        "insufficient": false
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 156,
+       "observed": 0.782051282051282,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.7313919962186857
+     }
+    }
+   },
+   "comparison": {
+    "status": "eligible",
+    "pairs_in_split": 156,
+    "pairs_compared": 156,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_compared": 23,
+    "fields_compared": 3,
+    "because": []
+   },
+   "adequate": true,
+   "inadequate_because": []
+  },
+  {
+   "split": "leave-out SYN-F-EV00",
+   "train_pairs": 174,
+   "test_pairs": 52,
+   "purged_pairs": 6,
+   "notes": [
+    "final period sealed (99 pairs not looked at)"
+   ],
+   "test": {
+    "pairs_in_test": 52,
+    "pairs_scored_common": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_common": 23,
+    "fields_common": 1,
+    "models": {
+     "persistence": {
+      "overall": {
+       "n": 52,
+       "bias_mm": -3.4403846153846165,
+       "mae_mm": 23.555769230769236,
+       "rmse_mm": 26.274501385885966,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "2": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "3": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "4": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "5": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "6": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "7": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 52,
+       "observed": 0.7115384615384616,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.0
+     },
+     "climatology": {
+      "overall": {
+       "n": 52,
+       "bias_mm": -0.9233885785234295,
+       "mae_mm": 16.798293919140853,
+       "rmse_mm": 19.334458836592674,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "2": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "3": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "4": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "5": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "6": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "7": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 52,
+       "observed": 0.8076923076923077,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.28687134966501415
+     },
+     "dala_fao56": {
+      "overall": {
+       "n": 52,
+       "bias_mm": 6.3520192307692485,
+       "mae_mm": 6.842365384615397,
+       "rmse_mm": 8.04091492713266,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "2": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "3": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "4": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "5": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "6": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "7": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 52,
+       "observed": 0.7884615384615384,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.7095248591721768
+     }
+    }
+   },
+   "comparison": {
+    "status": "eligible",
+    "pairs_in_split": 52,
+    "pairs_compared": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_compared": 23,
+    "fields_compared": 1,
+    "because": []
+   },
+   "adequate": true,
+   "inadequate_because": []
+  },
+  {
+   "split": "leave-out SYN-F-EV01",
+   "train_pairs": 174,
+   "test_pairs": 52,
+   "purged_pairs": 6,
+   "notes": [
+    "final period sealed (99 pairs not looked at)"
+   ],
+   "test": {
+    "pairs_in_test": 52,
+    "pairs_scored_common": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_common": 23,
+    "fields_common": 1,
+    "models": {
+     "persistence": {
+      "overall": {
+       "n": 52,
+       "bias_mm": -0.059615384615385805,
+       "mae_mm": 27.582692307692305,
+       "rmse_mm": 31.54423938632121,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "2": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "3": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "4": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "5": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "6": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "7": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 52,
+       "observed": 0.5961538461538461,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.0
+     },
+     "climatology": {
+      "overall": {
+       "n": 52,
+       "bias_mm": 1.7946159307272045,
+       "mae_mm": 17.62806446936805,
+       "rmse_mm": 20.7249070911635,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "2": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "3": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "4": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "5": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "6": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "7": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 52,
+       "observed": 0.7307692307692307,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.36090123934522855
+     },
+     "dala_fao56": {
+      "overall": {
+       "n": 52,
+       "bias_mm": 5.216807692307703,
+       "mae_mm": 6.484576923076931,
+       "rmse_mm": 7.840491990547933,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "2": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "3": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "4": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "5": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "6": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "7": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 52,
+       "observed": 0.7307692307692307,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.7649041344209716
+     }
+    }
+   },
+   "comparison": {
+    "status": "eligible",
+    "pairs_in_split": 52,
+    "pairs_compared": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_compared": 23,
+    "fields_compared": 1,
+    "because": []
+   },
+   "adequate": true,
+   "inadequate_because": []
+  },
+  {
+   "split": "leave-out SYN-F-EV02",
+   "train_pairs": 174,
+   "test_pairs": 52,
+   "purged_pairs": 6,
+   "notes": [
+    "final period sealed (99 pairs not looked at)"
+   ],
+   "test": {
+    "pairs_in_test": 52,
+    "pairs_scored_common": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_common": 23,
+    "fields_common": 1,
+    "models": {
+     "persistence": {
+      "overall": {
+       "n": 52,
+       "bias_mm": -3.0384615384615374,
+       "mae_mm": 22.096153846153847,
+       "rmse_mm": 24.473132835197678,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "2": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "3": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "4": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "5": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "6": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "7": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 52,
+       "observed": 0.8653846153846154,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.0
+     },
+     "climatology": {
+      "overall": {
+       "n": 52,
+       "bias_mm": -5.295075471682404,
+       "mae_mm": 16.315165031245645,
+       "rmse_mm": 19.92385880877323,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "2": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "3": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "4": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "5": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "6": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "7": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 52,
+       "observed": 0.6730769230769231,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.2616287366189961
+     },
+     "dala_fao56": {
+      "overall": {
+       "n": 52,
+       "bias_mm": 5.915307692307702,
+       "mae_mm": 6.344461538461548,
+       "rmse_mm": 7.884788305045656,
+       "insufficient": false
+      },
+      "by_lead": {
+       "1": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "2": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "3": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "4": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "5": {
+        "n": 8,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "6": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       },
+       "7": {
+        "n": 7,
+        "bias_mm": null,
+        "mae_mm": null,
+        "rmse_mm": null,
+        "insufficient": true
+       }
+      },
+      "coverage": {
+       "nominal": 0.8,
+       "n": 52,
+       "observed": 0.8076923076923077,
+       "insufficient": false
+      },
+      "mae_skill_vs_persistence": 0.7128703220191466
+     }
+    }
+   },
+   "comparison": {
+    "status": "eligible",
+    "pairs_in_split": 52,
+    "pairs_compared": 52,
+    "pairs_dropped": 0,
+    "dropped_because": {
+     "persistence": 0,
+     "climatology": 0,
+     "dala_fao56": 0
+    },
+    "issue_dates_compared": 23,
+    "fields_compared": 1,
+    "because": []
+   },
+   "adequate": true,
+   "inadequate_because": []
+  }
+ ],
+ "comparison": {
+  "status": "descriptive_only",
+  "primary_split": "temporal",
+  "pairs_compared": 156,
+  "pairs_dropped": 0,
+  "input_audit_ready": false,
+  "because": [
+   "all data is synthetic",
+   "fewer than 2 fields with matched real pairs",
+   "fewer than 30 matched real calibrated pairs",
+   "fewer than 5 forecast issue dates with matched real pairs"
+  ]
+ },
+ "result": "scored, but NOT evidence: all data is synthetic; fewer than 2 fields with matched real pairs; fewer than 30 matched real calibrated pairs; fewer than 5 forecast issue dates with matched real pairs",
+ "synthetic_truth": {
+  "model_bias_mm": 3.0,
+  "model_bias_per_lead_mm": 0.5,
+  "model_sigma_mm": 4.0,
+  "sensor_sigma_mm": 4.0,
+  "expected_rmse_fao_by_lead_mm": {
+   "1": 6.652,
+   "2": 6.928,
+   "3": 7.228,
+   "4": 7.55,
+   "5": 7.89,
+   "6": 8.246,
+   "7": 8.617
+  }
+ }
+}

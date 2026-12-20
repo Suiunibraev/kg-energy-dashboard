@@ -717,6 +717,40 @@ comparison), wv1500 (WP), cfvo. Mapped values ÷ 1000 → m³/m³ (wv) and cm³/
 (1 − cfvo) assuming retention refers to fine earth (ASSUMPTION, not verified against the product
 definition). Layers 0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm. The user can replace them with own values.
 
+## 17. Pilot unit conversions (Phase 8, `backend/app/pilot/units.py`)
+
+IMPLEMENTED and unit-tested. Applied only on explicit request; unknown units raise.
+
+| Quantity | Conversion |
+| --- | --- |
+| Depth | 1 cm = 10 mm; 1 in = 25.4 mm (exact) |
+| Area | 1 m² = 10⁻⁴ ha; 1 sotka (сотка) = 100 m² = 0.01 ha; 1 acre = 0.40468564224 ha (exact, international acre) |
+| Volume → depth | d [mm] = V [m³] / (A [ha] × 10), because 1 mm over 10 000 m² = 10 m³ |
+| Flow × time → depth | V = Q [L/s] × t [min] × 60 / 1000 m³, then as above. Example: 25 L/s × 90 min on 1.512 ha = 135 m³ → 8.93 mm (gross, before application losses) |
+| Moisture | vol% / 100 → m³/m³. Gravimetric w is refused: θ_v = w × ρ_b / ρ_w needs a measured bulk density |
+| Site calibration | θ = a + b × raw, coefficients from a gravimetric calibration on the site |
+| Location | round to 0.01°: ≈1.11 km north–south; ≈0.83 km east–west at 42° N (111.32 km × cos 42°) |
+
+Phase 7 will convert a moisture reading to observed depletion with D_obs = (θ_FC − θ_obs) × Z_r × 1000
+(mm, Z_r in m), using the same θ_FC as the prediction's soil profile. Sensor error scales with root depth: an
+ILLUSTRATIVE error of ±0.03 m³/m³ (not a measured figure for any sensor; confirm for the chosen one)
+would give 0.03 × 0.6 × 1000 = ±18 mm at Z_r = 0.6 m, so calibration uncertainty must be carried into
+any comparison.
+
+## 18. Forecast evaluation (Phase 7, `backend/app/evaluation/`)
+
+IMPLEMENTED and tested on synthetic data; no real data.
+
+- Observed depletion: f_obs = (θ_FC − θ_obs)/(θ_FC − θ_WP) at the sensor layer; D_obs = f_obs·TAW(date) [mm].
+- Lead L = comparison date − issue date (Asia/Bishkek), L ∈ {1,…,7}; readings before 12:00 compare with the previous day's end-of-day state.
+- Errors e = pred − obs. bias = Σe/n; MAE = Σ|e|/n; RMSE = √(Σe²/n). Skill = 1 − MAE/MAE_persistence.
+- Interval: [pred + q_{0.1}, pred + q_{0.9}] of training residuals r = obs − pred (Hyndman–Fan type 7 quantile: h = (n−1)q, x_⌊h⌋ + (h−⌊h⌋)(x_⌊h⌋+1 − x_⌊h⌋)); coverage = share of test outcomes inside.
+- Synthetic check: with e = b₀ + b₁L + ε_m − ε_s, E[bias | L] = b₀ + b₁L and E[RMSE² | L] = (b₀ + b₁L)² + σ_m² + σ_s².
+- Availability rule (2026-12-19): each observation o has versions v_k with availability times t_k (entry, then each correction's recording time). The value known at time t is v_k with the largest t_k ≤ t. Persistence for a snapshot issued at t_i uses values known at t_i; training pairs use outcomes known at `train_end`; the scored outcome is the latest version, and its index is recorded.
+- Persistence age (2026-12-19): a reading observed at t_o is usable for a forecast issued at t_i iff 0 ≤ t_i − t_o ≤ 240 h (elapsed time on the absolute timeline, inclusive), and its version was recorded by t_i.
+- Comparison set (2026-12-19): C = {test pairs where every model returns a prediction}. Status: |C| < 10 → insufficient_data; else |C| ≥ 30 and ≥ 5 distinct issue dates (Asia/Bishkek) in C → eligible; otherwise descriptive_only. Dropped = |test| − |C|.
+- Groups with n < 10 report no bias/MAE/RMSE/coverage (status `insufficient`); no standard error is reported for them.
+
 ## 16. Number entry and display in other languages (Phase 6, 2026-12-18)
 
 No equation changed. Two conversions were added at the edge of the interface:

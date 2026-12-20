@@ -94,9 +94,9 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Required features (PLANNED):** e.g. crop-condition or water-availability forecasts with backtests and uncertainty.
 - **Technical dependencies:** Phases 2–4 data; labelled ground truth from Phase 8.
 - **Completion criteria:** out-of-sample backtests published with skill scores; limitations stated in the UI.
-- **Current status:** NOT STARTED.
-- **Remaining work:** all.
-- **Recommended next steps:** do not start before Phase 8 provides ground truth.
+- **Current status:** EVALUATION PIPELINE IMPLEMENTED (2026-12-18, branch `claude/phase7-evaluation-1797630000`, draft PR): data audit, leakage-safe splits, baselines, metrics, synthetic pipeline test. **No ground truth, no trained model, no accuracy result.** (Earlier status: NOT STARTED.) 2026-12-19: morning review fixes (evidence status from matched real pairs only; past baselines use values known at the time).
+- **Remaining work:** collect pilot data (Phase 8); score real forecasts; consider any learned correction only after the baselines are reported on real data; optional hindcast with public in-situ data.
+- **Recommended next steps:** run the pilot; then `evaluate.py audit`, then one sealed final evaluation.
 
 ## Phase 8 — Real-world agricultural validation
 
@@ -104,6 +104,6 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Required features (PLANNED):** field tests of drawing on a phone; comparison of DALA areas with farmers' known areas or documents; feedback on attributes and wording.
 - **Technical dependencies:** none beyond a deployed Phase 1; translation help.
 - **Completion criteria:** documented sessions with real farmers; findings recorded without invented quotes or figures.
-- **Current status:** NOT STARTED. The owner plans interviews with 2–3 Kyrgyz farmers (December 2026 plan); not yet held for My Land.
-- **Remaining work:** all.
+- **Current status:** PREPARATION IMPLEMENTED (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR): protocol, English consent draft, data dictionary, area comparison sheet, feedback questions, capture/store/export/delete tools, prediction snapshots, synthetic dry run. **No field session has been held; no validation exists.** (Earlier note kept: the owner plans interviews with 2–3 Kyrgyz farmers, December 2026 plan.)
+- **Remaining work:** owner review of the protocol and consent; native-speaker Kyrgyz/Russian consent; choose and calibrate a moisture sensor (optional); run the sessions; record area comparisons and season observations; Phase 7 scoring.
 - **Recommended next steps:** after deployment, ask 2–3 farmers to map one field each and compare the area with what they know.

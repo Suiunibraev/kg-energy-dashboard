@@ -347,6 +347,37 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-12 · Low · Container cannot reach several providers
 - **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.
 
+## 7. Pilot data capture (Phase 8, branch `claude/phase8-pilot-1797620000`, added 2026-12-18)
+
+| ID | Severity | Status | Issue |
+| --- | --- | --- | --- |
+| P8-01 | High | Open | No field data. Everything is preparation and a synthetic dry run; it must not be cited as validation. |
+| P8-02 | High | Open | Consent exists in English only. Kyrgyz and Russian consent must be written or reviewed by a native speaker before use; not machine-translated on purpose. |
+| P8-03 | Medium | Open | Store is local JSONL, single writer, unencrypted at rest. Keep it on an encrypted device; concurrent writers are not supported. |
+| P8-04 | Medium | Open | Location rounded to 0.01° (~1 km). For an isolated plot this may still identify the farm; consider 0.05° for anonymised reuse. |
+| P8-05 | Medium | Open | No sensor chosen; calibration guidance is generic. Uncalibrated readings are accepted with a warning and should be used for timing/trend only. |
+| P8-06 | Low | Open | The late-snapshot rule checks soil-moisture outcomes only and allows a 1 h grace period. |
+| P8-07 | Low | Open | Free-text contact detection is a regex (phone/e-mail); it will not catch a name. Field teams must not write names. |
+
+## 8. Evaluation pipeline (Phase 7, branch `claude/phase7-evaluation-1797630000`, added 2026-12-18)
+
+| ID | Severity | Status | Issue |
+| --- | --- | --- | --- |
+| P7-01 | High | Open | No ground truth. All results so far are synthetic and say nothing about DALA's accuracy. |
+| P7-02 | Medium | Open | Target treats one sensor depth as representative of the whole root zone and reuses the snapshot's soil values; layered or shallow-sensor setups will be biased. |
+| P7-03 | Medium | Open | With 2–3 fields, metrics have wide uncertainty; no confidence intervals on the metrics themselves yet (bootstrap by field is the next step). |
+| P7-04 | Low | Open | Public in-situ soil-moisture data (e.g. ISMN) not searched; a labelled hindcast could use it. |
+| P7-05 | Low | By design | The synthetic test's forecaster sits in the "dala_fao56" slot but is a generator with an injected error, not DALA. |
+| P7-06 | High | Fixed 2026-12-19 | Unmatched or mixed synthetic/real records could mark a report "evidence ready" and a custom label replaced the data label (morning review finding 3). |
+| P7-07 | High | Fixed 2026-12-19 | Later corrections changed past persistence baselines and training outcomes (finding 4, evaluation part). |
+| P7-09 | High | Fixed 2026-12-19 | Readiness counted raw test rows, so a report could be "scored" and adequate with zero compared rows (review round 2). |
+| P7-10 | Medium | Fixed 2026-12-19 | The 10-day persistence limit used whole days and accepted readings up to 263 h old. |
+| P7-08 | Medium | Open | Eligibility thresholds (2 fields, 30 test pairs, 5 issue dates, n ≥ 10 per group, 3 fields for leave-one-out) are judgement calls. |
+
+| P8-08 | High | Resolved (pending review) | Later corrections changed what the store reported as known in the past (found 2026-12-19). Observations now keep versions; `effective_observations(as_of=…)`. |
+| P8-09 | Medium | Resolved (pending review) | There was no way to record a consent withdrawal (only a field on the participant that could not be changed). New `Withdrawal` record. |
+| P8-10 | Low | Open | A correction's time is when it is recorded (1 h tolerance). A correction typed late on paper and entered days later counts from the entry, which is the safe direction for evaluation. |
+
 ## 6. Interface languages (Phase 6, branch `claude/phase6-i18n-1797612127`, added 2026-12-18)
 
 ### P6-01 · High (product) · Russian and Kyrgyz texts are unreviewed drafts

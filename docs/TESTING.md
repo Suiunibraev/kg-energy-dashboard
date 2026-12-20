@@ -3,6 +3,67 @@
 How to test DALA, what the tests cover, and the results observed on 2026-12-18 for branch
 `feature/my-land`. Results are copied from actual runs; nothing is estimated.
 
+## PR #16 review round 2 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_evaluation_review4.py` → 20 passed (16 failed on `5377419`). Evaluation
+and pilot suites together 96 passed; full backend 359. Synthetic benchmark regenerated: values unchanged, keys
+added. Frontend suites not rerun (no frontend change). Report: `docs/reports/pr16-review-2026-12-19/REPORT.md`.
+
+## Sequential-merge simulation, #15 then #16 (2026-12-19)
+
+`git checkout -B sim origin/main && git merge --no-ff <#15 head> && git merge --no-ff <#16 head>` (local only):
+both clean, tree identical to the #16 head. Complete suite on it: backend 339, root 29, maths scripts unchanged,
+vitest 288 (+3 skipped), tsc/eslint/build clean, my-land 22/22, field-analysis 6/6, i18n 12/12, a11y 0 serious,
+stress PASS. Details: REVIEW_HANDOFF Entry 15.
+
+## Final integration audit, PRs #12–#16 (2026-12-19)
+
+Combined tree: backend 339, root 29, vitest 288 (+3 skipped), tsc/eslint/build clean, my-land 22/22,
+field-analysis 6/6, i18n 12/12, a11y 0 serious (27 states), stress PASS; reviewer cases identical, maths audit
+15/15, strategies and boundary matrix byte-identical. main's own e2e on the combined build: 2 intended text
+changes only. Full table: REVIEW_HANDOFF Entry 14.
+
+## Phase 7 evaluation pipeline (branch `claude/phase7-evaluation-1797630000`, 2026-12-18)
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| Evaluation unit tests (19) | `cd backend && python -m pytest -q tests/test_evaluation.py` | 19 passed (incl. bias-sign test added after the mutation check) |
+| Full backend | `cd backend && python -m pytest -q` | 222 passed (after merging the Phase 8 gross/net fix) |
+| Quantile vs numpy (500 random cases) | ad-hoc check | all equal to 1e-12 |
+| Synthetic pipeline test | `python scripts/evaluation/evaluate.py synthetic` | injected bias recovered within sampling noise (README in `docs/reports/evaluation/`) |
+| Audit on the Phase 8 dry-run store | `evaluate.py audit --store …` | 2 synthetic pairs; not evidence ready (3 reasons listed) |
+
+Covered: target formula, comparison-date rule incl. UTC input, lead window, persistence information
+cut-off, uncalibrated exclusion, purging, sealed final, leave-one-field-out, integrity check catching
+4 kinds of leak, training-only climatology, common-pair scoring, coverage, open-once seal, empty data,
+hindcast labelling, synthetic recovery for two seeds.
+
+## Morning review fixes, PR #16 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_evaluation_review3.py tests/test_evaluation.py` → all passed (17 new).
+On `c0cff2a` the new file fails at import (`EvidenceError` missing). Full backend 321 passed after merging the
+corrected #15. Synthetic report regenerated: metric values unchanged.
+
+## Morning review fixes, PR #15 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_pilot_versions.py tests/test_pilot.py` → 40 passed. Full backend
+285 passed. `python scripts/pilot/dry_run.py` → 28 steps, 13 refused (unchanged).
+
+## Phase 8 pilot capture (branch `claude/phase8-pilot-1797620000`, 2026-12-18)
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| Pilot unit tests (32) | `cd backend && python -m pytest -q tests/test_pilot.py` | 32 passed |
+| Full backend | `cd backend && python -m pytest -q` | 204 passed |
+| Synthetic dry run | `python scripts/pilot/dry_run.py` | 28 steps, 14 added, 13 refused as intended, 1 repeat |
+| CLI smoke | `python scripts/pilot/pilot.py audit --store /tmp/emptystore` | empty audit JSON |
+
+Covered: unit conversion and refusal of unknown units; wrong units, missing values, naive timestamps;
+repeats and conflicting repeats; possible-duplicate and late-entry warnings; consent gating and withdrawal;
+synthetic/real separation; corrections and retractions; late-snapshot refusal; snapshot hashing and
+forbidden keys; export without contacts; deletion completeness; contact-like free text.
+Not covered: any real data (none exists); concurrent writers; encrypted storage.
+
 ## Morning review fixes, PR #14 (2026-12-19)
 
 `cd frontend && npx vitest run` → 264 passed (`lib/i18n/__tests__/numbers.test.ts` new). Browser, Chromium
