@@ -6,7 +6,10 @@ alternatives, the choice, why, its limits and trade-offs, and how to migrate awa
 - Entries V2-xx were made during the version 2 rebuild (PR #7, merged 2026-12-18). They are
   reconstructed from the earlier `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md` and `docs/GEO_DATA.md`.
 - Entries D-P1-xx were made for Phase 1 "My Land" on branch `feature/my-land` (2026-12-18). Phase 1
-  is IMPLEMENTED and awaiting owner acceptance; it is not merged or deployed.
+  merged as PRs #9 and #10 on 2026-12-18.
+- Later sections cover Phases 2–8 and the engineering environment. All of that work has merged to `main`
+  except the entries marked as belonging to an open pull request. A decision is not validation: none of
+  these choices has been checked against field observations.
 
 Decision status values: **Accepted** (in effect), **Accepted, revisit** (in effect with a known
 trigger for review), **Superseded**.
@@ -305,6 +308,14 @@ form is used only with an in-person translator.
 Found in the self-review math pass. Flow × time and meters give gross water; DALA's balance uses net. The
 record requires `depth_basis`; conversion to net needs a measured or assumed efficiency, recorded with the
 comparison, never silently applied at capture.
+
+## Documentation decisions (2026-12-20)
+
+Placed here, away from the end of the file, to keep clear of the entries another open pull request adds there.
+
+### D-DOC-01. Reference documents are edited in place; records are append-only — Accepted (2026-12-20)
+- **Problem:** every document was treated as append-only, so the ones a newcomer reads first (README, project context, architecture, API reference, roadmap, status) still described Phase 1 on a branch after Phases 2–8 had merged, and the API reference said the service was GET-only with no field-analysis endpoints. **Alternatives:** keep appending dated notes everywhere (the current state stays buried); rewrite everything, including the logs (loses the history reviews depend on). **Choice:** two kinds, listed in `docs/README.md`. Reference documents describe today's code and are corrected in place, with a dated "updated" line. Records (`HANDOFF` below its "Current state" section, `REVIEW_HANDOFF`, `CHANGELOG`, `DECISIONS`, dated sections of `TESTING` and `KNOWN_ISSUES`, `reports/`) keep earlier entries as written and are corrected by a new entry.
+- **Limit:** a reference document is only as current as its last check; the "updated" line says which commit that was. **Trade-off:** a reference document no longer shows its own history, which stays in git. **Revisit:** if the status tables drift again, generate them from one source file.
 
 ## Phase 7 decisions (evaluation, 2026-12-18)
 

@@ -1,7 +1,8 @@
 # DALA development conventions
 
 Read `docs/HANDOFF.md` and the newest entry of `docs/REVIEW_HANDOFF.md` before starting. This file records
-how branches and pull requests are managed; `frontend/AGENTS.md` covers Next.js specifics.
+how branches and pull requests are managed; `frontend/AGENTS.md` covers Next.js specifics, and
+`docs/README.md` lists every document and says which describe the current system and which are dated records.
 
 ## Pull requests and branches
 
@@ -57,8 +58,12 @@ order in `docs/DEPLOYMENT.md`.
 ## Documentation at the end of every session
 
 Update `docs/HANDOFF.md`, `REVIEW_HANDOFF.md`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `DECISIONS.md`,
-`TESTING.md`, `MATHEMATICS.md` and `ROADMAP.md` as relevant, in the same commits as the code. Mark each item
-implemented, tested, unverified or planned. Keep earlier entries; correct them with a new entry.
+`TESTING.md`, `MATHEMATICS.md`, `ROADMAP.md`, `DEPLOYMENT.md`, `ARCHITECTURE.md` and `API_REFERENCE.md` as
+relevant, in the same commits as the code. Mark each item with the status words in `docs/SKILLS.md`
+(IMPLEMENTED, TESTED, INTEGRATION VERIFIED, LIVE VERIFIED, FIELD VALIDATED, BLOCKED, PLANNED). Keep earlier
+entries in the dated records and correct them with a new entry; edit the reference documents in place.
+When a pull request merges, update the "Current state" section of `docs/HANDOFF.md` and the status tables
+in `docs/ROADMAP.md` and `docs/DEVELOPMENT_STATUS.md`, so no document goes on saying "not merged".
 
 ## Data and claims
 

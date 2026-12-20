@@ -4,10 +4,13 @@ Every calculation in DALA, with formulas, assumptions, validation and the implem
 Sections 1–10 describe the existing water and electricity analytics (unchanged by My Land).
 Section 11 describes the agricultural area calculations added in Phase 1 (My Land).
 Sections 12–14 cover display formatting, coordinate parsing, and the validation procedure for future changes.
-Section 15 (added 2026-12-18, branch `claude/project-thread-1o3852`) covers field analysis, Phases 2–4:
+Section 15 (added 2026-12-18, merged as PRs #11 and #12) covers field analysis, Phases 2–4:
 Sentinel-2 indices, zonal statistics, quality gates, history, weather, drought percentiles, FAO-56 and the
 root-zone water balance. Section 15 is IMPLEMENTED and TESTED against published examples and synthetic
-and recorded data; it is NOT field-validated.
+and recorded data; it is NOT field-validated. Section 16 covers number entry and display in other
+languages, §17 the pilot unit conversions and §18 forecast evaluation (the sections appear in the order
+15, 17, 18, 16 because each was appended by a separate pull request; the numbers are kept so that
+references elsewhere stay valid).
 
 Status: everything in this document is IMPLEMENTED. Numbers quoted as "observed" come from test runs or
 from the specialist and review notes of 2026-12-18; none are estimates.

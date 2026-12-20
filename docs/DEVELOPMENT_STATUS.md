@@ -1,22 +1,61 @@
 # Development status
 
-State: branch `feature/my-land` at commit `8f72ee4` plus uncommitted fixes in the working tree
-(2026-12-18). `main` is at `1c04758`.
+*Updated 2026-12-20 against `main` at `e49a6f6`.* The per-phase summary below is current. The detailed
+feature tables for Phases 0 and 1 further down are a **record of 2026-12-18** (branch `feature/my-land`
+at `8f72ee4`, before it merged) and are kept as written; their "re-test pending", "not merged" and
+"NOT STARTED" notes are superseded by the summary and by the later entries in `docs/TESTING.md`.
 
-Status labels (used exactly): **NOT STARTED**, **IN PROGRESS**, **IMPLEMENTED**, **VERIFIED**,
-**BLOCKED**. VERIFIED is used only where an automated test run or a recorded check is cited as
-evidence on code that has not materially changed since. Where the end-to-end evidence comes from the
-first QA run on `8f72ee4` and the code was changed by later fixes, the feature is marked IMPLEMENTED
-and the evidence is noted; the re-run result is recorded in `docs/TESTING.md` §6.
+Status words in the summary are the ones defined in `docs/SKILLS.md`: IMPLEMENTED (the code exists),
+TESTED (named tests passed on a named commit), LIVE VERIFIED (checked in the deployed environment),
+FIELD VALIDATED (compared with independent real-world observations), PLANNED. The 2026-12-18 tables use
+an older set (NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, BLOCKED) where VERIFIED means an automated
+test run or recorded check is cited.
 
-## Summary
+## Summary (2026-12-20)
+
+Nothing is FIELD VALIDATED. All phases below are on `main`.
+
+| Phase | What exists | Status | Evidence | Main gaps |
+| --- | --- | --- | --- | --- |
+| 0 Existing infrastructure | Electricity and water analytics, API, 3D story site, legacy Streamlit app | IMPLEMENTED, TESTED | `backend/tests/test_api.py`, `tests/` | Synthetic fallback series, modelled single-cell river flow, uncalibrated forecast range (KNOWN_ISSUES §3) |
+| 1 My Land | Field drawing, editing, measurement, farms, import and export, browser storage (PRs #9, #10) | IMPLEMENTED, TESTED | frontend unit tests; `my-land` browser suite 22/22 on `d0a575e` (Chromium, synthetic tiles) | Real imagery, search and physical phones untested; imagery licence decision (K-01) |
+| 2 Satellite analysis | Sentinel-2 L2A NDVI and NDMI per field with masks and quality gates (PRs #11, #12) | IMPLEMENTED, TESTED | `backend/tests/test_fa_*.py`; spatial audit on a pinned real scene (`docs/reports/fieldanalysis/`) | Deployed timing, tile seams, ground comparison |
+| 3 History | Same calendar window in up to 6 earlier years, common-mask change, Theil–Sen trend | IMPLEMENTED, TESTED | same suites | Links to river-flow analysis; land cover |
+| 4 Weather and water balance | Open-Meteo weather, own FAO-56 ET₀, dry-period percentile, SoilGrids prior, root-zone balance with scenarios (`dala.waterbalance.v2`) | IMPLEMENTED, TESTED | FAO-56 examples, independent oracle (`scripts/fieldanalysis/audit/`), reviewer cases | No field pilot; winter wheat and GDD staging; the constrained scheduler is experimental and off |
+| 5 Accounts and cloud copy | OIDC verification, PostgreSQL/PostGIS store with row-level security, opt-in copy with undo (PR #13) | IMPLEMENTED behind a development flag, off by default | `backend/tests/test_land_sync.py` (needs a local PostgreSQL; otherwise skipped) | Not deployable: no provider, database or privacy policy (P5-01) |
+| 6 Languages | English, Russian, Kyrgyz for My Land and field analysis; locale numbers and dates; data saver (PR #14) | IMPLEMENTED, TESTED | `frontend/lib/i18n/__tests__`, `i18n` and `a11y` browser suites | Russian and Kyrgyz unreviewed (P6-01); other pages English only; Safari and screen readers |
+| 7 Evaluation | Offline pipeline: audit, leakage-safe splits, baselines, metrics (PR #16) | IMPLEMENTED, TESTED on synthetic data only | `backend/tests/test_evaluation*.py` | No ground truth, no trained model, no accuracy result |
+| 8 Pilot capture | Protocol, consent draft, data dictionary, capture, export and delete tools, prediction snapshots (PR #15) | IMPLEMENTED, TESTED on synthetic data only | `backend/tests/test_pilot*.py`; synthetic dry run | No field session held |
+| Tooling | Eight project skills, merge rehearsal, irrigation check, browser runner, CI browser job (PR #17) | IMPLEMENTED, TESTED | `backend/tests/test_dala_*.py` | Intermittent Chromium check (T-04, PR #19 open) |
+
+Suite sizes on `89292ad` (pull request #18's head, which contains `main` `e49a6f6`), run 2026-12-20:
+backend 409 passed and 1 skipped; shared analytics 29 passed; frontend unit tests 288 passed and
+3 skipped in 13 files. The skipped tests need services that are not present in a plain checkout.
+
+Live observation, 2026-12-20: `https://kg-energy-dashboard.vercel.app/api/v1/fields/analysis/status`
+returned `engineVersion` `dala-fa-0.2.0` and `waterBalanceSchema` `dala.waterbalance.v2`, and `/my-land`
+returned HTTP 200; Vercel's production deployment was READY on `main` at `e49a6f6`. That shows the page
+and the field-analysis backend are deployed. It is not a check of any user journey, and the API's
+deployed commit was not identified.
+
+---
+
+# Record of 2026-12-18 (Phases 0 and 1, kept as written)
+
+State then: branch `feature/my-land` at commit `8f72ee4` plus uncommitted fixes in the working tree;
+`main` was at `1c04758`.
+
+## Summary (2026-12-18)
 
 | Phase | Features | VERIFIED | IMPLEMENTED | IN PROGRESS | NOT STARTED |
 | --- | --- | --- | --- | --- | --- |
 | 0 Existing infrastructure | 17 | 7 | 10 | 0 | 0 |
 | 1 Interactive agricultural mapping (My Land) | 35 | 8 | 24 | 1 | 2 |
 
-Phase 1 overall: **IMPLEMENTED, pending owner acceptance**. Not merged, not deployed.
+Phase 1 overall on that date: IMPLEMENTED, pending owner acceptance, not merged, not deployed. Since then:
+merged as PRs #9 and #10; P1-34 (CI runs vitest) is done; P1-35 (deployment) happened with the merge;
+P1-36 (satellite analysis) is Phase 2 above; the e2e script is tracked and Playwright is a pinned dev
+dependency.
 
 ---
 

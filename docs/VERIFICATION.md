@@ -1,5 +1,11 @@
 # Verification
 
+*Record of the version 2 rebuild (PR #7, 2026-12-18), kept as written.* The test counts below are those of
+that day: the backend suite then held only `test_api.py`. For current suites, commands and results see
+`docs/TESTING.md`; for what was observed on production see `docs/DEPLOYMENT.md`. On 2026-12-20
+`backend/tests/test_api.py` still has 21 tests and `tests/` 29, and both pass; the whole backend suite is
+now 409 passed and 1 skipped.
+
 ## Numbers
 
 `backend/tests/test_api.py` (21 tests) runs offline against the packaged data and checks that

@@ -1,17 +1,18 @@
 # Data sources
 
 This file lists every external dataset and service DALA uses, its integration status, licence and
-limitations. Part A covers the existing water/electricity analytics (unchanged by My Land). Part B
-covers the map and search providers added for My Land (Phase 1). Part C lists PLANNED analytical
-sources for Phase 2, which are candidates only and have not been verified.
+limitations. Part A covers the water/electricity analytics. Part B covers the map and search providers
+of My Land. Part C is the original Phase 2 proposal, kept as history and superseded by Part D. **Part D
+lists the sources field analysis actually uses** (Sentinel-2 via Earth Search, Open-Meteo, ERA5,
+SoilGrids); it is on `main` and deployed. *Header updated 2026-12-20; the parts themselves were checked
+against the provider clients in `backend/app/fieldanalysis/providers/` and `soil.py`.*
 
 **Basemap imagery is not measurement data.** The "Satellite" background in My Land is a visual,
 cloud-free mosaic: many Sentinel-2 acquisitions blended into one picture (EOX "Sentinel-2 cloudless
 2025"). It is a JPEG rendering for orientation and for tracing field edges. It has no calibrated
 reflectance, no acquisition date per pixel, and no usable spectral bands. It must never be used to
 compute vegetation indices or any other measurement. Analytical multispectral measurements
-(Phase 2, Part C) must come from Level-2A surface-reflectance products with per-scene dates and
-quality masks.
+(Part D) come from Level-2A surface-reflectance products with per-scene dates and quality masks.
 
 # Part A. Existing sources
 
@@ -118,7 +119,7 @@ Files: `ne_10m_admin_0_countries`, `ne_10m_admin_1_states_provinces`, `ne_10m_ri
 `raw.githubusercontent.com` (OWID), `api.worldbank.org`, `flood-api.open-meteo.com` (`docs/DEPLOYMENT.md`). If unreachable the API falls back and reports it in `/api/v1/status`. The geo build additionally needs `copernicus-dem-90m.s3.amazonaws.com`, `esa-worldcover.s3.eu-central-1.amazonaws.com` and Natural Earth GeoJSON on GitHub (build time only).
 
 ## 4. API keys
-None. `.env.example`: "No API keys are required: every source is public (OWID, World Bank, Open-Meteo, packaged CSVs)."
+None. `.env.example`: no API keys are required; every source is public.
 
 
 # Part B. My Land map and search providers (Phase 1, IMPLEMENTED)
@@ -176,7 +177,7 @@ characteristics of the product and must be confirmed against the provider's docu
 | Interfaces ready | `SatelliteObservation`, `VegetationIndex`, `ObservationQuality`, `FieldAnalysisService` in `frontend/lib/land/types.ts` (interfaces only) |
 
 
-# Part D. Field analysis sources (Phases 2–4, integrated 2026-12-18 on branch `claude/project-thread-1o3852`)
+# Part D. Field analysis sources (Phases 2–4, integrated 2026-12-18; merged as PR #11)
 
 | Source | Use | Access | Licence / terms | Tested how |
 | --- | --- | --- | --- | --- |

@@ -1,7 +1,11 @@
 # DALA review handoff (Claude → independent reviewer)
 
-Shared progress record for the Phases 2–4 build. Newest entry first. Earlier entries are kept as
-history. **Nothing here is field-validated.** All field geometries are fictional.
+Shared progress record, one entry per piece of work, begun with the Phases 2–4 build. Newer entries are
+towards the top, but entries of pull requests that were open at the same time were placed apart on
+purpose, so read the dates. Earlier entries are kept as history: their "draft" and "not merged" lines
+describe the day they were written (all pull requests up to #17 have merged). The reviewer is a separate
+fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
+**Nothing here is field-validated.** All field geometries are fictional.
 
 ## Entry T2 (PR #17) — 2026-12-19, independent review of `1ce757f`: merge-check hardening, safe test cleanup, three-PR rehearsal
 
@@ -173,6 +177,97 @@ script line in the owner's manual steps is unverified.
 may read first? (2) Should a missing WebKit be MISSING, not WARNING? (3) Is 20 runs the right bar?
 
 **Deployment.** None. Owner steps are in `docs/TARGET_ENVIRONMENT.md` ("Manual steps for the owner").
+
+## Entry D1 — 2026-12-20, documentation audit: every document and instruction file checked against `main`
+
+Placed below Entry E1 on purpose, to keep clear of other open changes at the top of this file.
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-65pexx` (draft), base `main` |
+| Contains | pull request #18's head `89292ad` (which contains `main` `e49a6f6`), then this change |
+| Merge order | #18 first, then this, with merge commits. Merging this alone would also bring in #18 |
+| Changed | documents and `.env.example` (comments only). **No product code, test, CI job or deployment** |
+| Merged / deployed | **No** |
+
+**Request.** The owner asked for every documentation and instruction file to be checked against the code,
+outdated or wrong content corrected and missing documents added, with the reviewer references updated
+now that ChatGPT no longer reviews.
+
+**Method.** (1) Every backticked path and relative link in the 62 tracked Markdown files was resolved
+against `git ls-files` by a script; (2) the route list in `docs/API_REFERENCE.md` was compared with the
+service's generated OpenAPI document; (3) every environment variable read by `backend/`, `frontend/` and
+`scripts/` was listed and compared with `docs/ARCHITECTURE.md` §11 and `.env.example`; (4) documented
+versions, constants and limits were compared with the code (`ENGINE_VERSION`, `PLAN_SCHEMA`,
+`BALANCE_SCHEMA`, `API_VERSION`, CORS methods, quality gates, scenario multipliers, `RANGE_Z`, baseline
+years, service limits); (5) the suites were run for current counts; (6) merge states came from the GitHub
+API and the live versions from production, read-only.
+
+**Findings and what was done.**
+
+| # | Finding | Evidence | Action |
+| --- | --- | --- | --- |
+| 1 | `README.md` described only the Streamlit app, began with a stray line "PAUSED", pointed to a `v2-redesign` branch that merged on 2026-12-18 and linked four screenshot files that never existed | `git blame` (line added 2026-06-23); `ls docs/screenshots` | Rewritten top half; legacy section kept; dead links removed |
+| 2 | `docs/API_REFERENCE.md` said GET-only, no authentication, and that the field-analysis and account endpoints did not exist | `app.openapi()` lists 36 route and method pairs, 6 under `/fields/analysis`, 14 under `/land`; `allow_methods=["GET", "POST"]` | Introduction and §1 corrected; §6 headings updated; one wrong route (`GET/POST /land/fields/{id}`) fixed |
+| 3 | `docs/ARCHITECTURE.md` did not mention field analysis, accounts, languages, pilot or evaluation, and said CI did not run unit tests | `grep -c 'fieldanalysis\|pilot\|evaluation\|i18n'` gave 0 | §1, §3, §5, §10, §11, §12 updated; §15 added from the module docstrings and code |
+| 4 | `PROJECT_CONTEXT`, `DEVELOPMENT_STATUS`, `ROADMAP` said Phases 2–8 were not started or on draft branches | GitHub: pull requests #9–#17 merged | Current tables added; 2026-12-18 detail kept and labelled as a record |
+| 5 | Nine environment variables read by the code were in no table and not in `.env.example` | grep of `os.environ` and `process.env` | Added to §11 and, commented out, to `.env.example` |
+| 6 | Headers of `TESTING`, `KNOWN_ISSUES`, `DECISIONS`, `DATA_SOURCES`, `MATHEMATICS`, `HANDOFF` described the `feature/my-land` branch as current | file headers | Corrected; `HANDOFF` gained a "Current state" section |
+| 7 | No index said which documents are current and which are history | — | `docs/README.md`; rule recorded as D-DOC-01 and in `CLAUDE.md` |
+| 8 | Defects in code or configuration noticed on the way | see KNOWN_ISSUES DOC-01 to DOC-04 | Recorded, not fixed (documents-only task) |
+
+Reviewer references: pull request #18 had already replaced ChatGPT with the fresh-thread review in
+`CLAUDE.md`, `docs/SKILLS.md`, the `dala-review` skill and `docs/TARGET_ENVIRONMENT.md`. This change adds
+the same statement to `README.md`, `docs/README.md`, `PROJECT_CONTEXT`, `HANDOFF` and the header of this
+file. Old entries that say "independent reviewer" were left as written; they mean ChatGPT.
+
+**Checked and found correct (no change).** The eight skill files and eight role files
+(`python scripts/dala/validate_skills.py`, `backend/tests/test_dala_agents.py`); `docs/SKILLS.md`;
+`docs/GEO_DATA.md`; `docs/MATHEMATICS.md` constants spot-checked against the code (Security Index
+weights, scenario multipliers, `RANGE_Z` 1.64, flow baseline 1997–2024, quality gates 0.60 / 8 and 4
+pixels / 0.30 / 0.05, dry notice at percentile ≤ 20 with n ≥ 20); the endpoint detail in
+`docs/API_REFERENCE.md` §2 and §6; `docs/DATA_SOURCES.md` Parts A, B and D; `docs/pilot/`,
+`docs/evaluation/METHOD.md`, `docs/i18n/GLOSSARY.md`; `workflows/README.md`; `frontend/AGENTS.md`
+(generated by Next.js).
+
+**Not done, and why.**
+- `docs/MATHEMATICS.md` was spot-checked, not re-derived. A full check of §15 against the code is a
+  `dala-math` task of its own.
+- `docs/TARGET_ENVIRONMENT.md` and the `docs/SKILLS.md` sentence about skills being on `main` "only after
+  the pull request that adds them is merged" belong to pull request #18's own changes and were left alone.
+- `docs/reports/` and the dated entries of the records were not edited.
+- The legacy half of `README.md` was checked for paths and commands only; the Streamlit site is not
+  reachable from the session, so its live state is unverified.
+- `LICENSE`, `docs/MINISTRY_ONE_PAGER.md`: read, no change.
+
+**Tests executed (2026-12-20, on this branch before the documentation edits, `89292ad`).**
+`cd backend && python -m pytest -q` → 409 passed, 1 skipped (`test_land_sync.py`: `psycopg` not installed).
+`python -m pytest -q tests` → 29 passed. `cd frontend && npm test` → 288 passed, 3 skipped (13 files).
+After the edits: `python scripts/dala/validate_skills.py` and
+`cd backend && python -m pytest -q tests/test_dala_tooling.py tests/test_dala_agents.py tests/test_dala_environment.py`
+(results in the pull request description). Type check, lint, build and browser suites were **not rerun**:
+no file they read changed. They run in CI on the pull request.
+
+**Live observations (read-only).** `GET https://kg-energy-dashboard.vercel.app/api/v1/fields/analysis/status`
+→ engine `dala-fa-0.2.0`, schema `dala.waterbalance.v2`, `experimentalOptimizer` false. `/my-land` → 200.
+Vercel production deployment READY on `main` `e49a6f6`. No analysis was run on production; the API's
+deployed commit was not read.
+
+**Known limitations.** The audit is by the thread that wrote the changes, so it is a self-review. Claims
+about what each module does in ARCHITECTURE §15 were taken from module docstrings and a read of the
+entry points, not from tracing every code path.
+
+**Questions for the reviewer.** (1) Does any sentence in the rewritten `README.md`, `PROJECT_CONTEXT` or
+ARCHITECTURE §15 claim more than the cited evidence supports, in particular the words "deployed" and
+"TESTED"? (2) Is the reference/record split in `docs/README.md` applied consistently? (3) Compare
+ARCHITECTURE §11 with a fresh grep of environment variables. (4) The owner added the README's "PAUSED"
+line in June 2026; confirm with the owner that removing it is intended.
+
+**Deployment.** None. `.env.example` gains commented lines only.
+
+**Recommended next steps.** DOC-01 and DOC-02 are one-line code changes for a later pull request; DOC-03
+needs the owner's decision on the public name; DOC-04 needs the owner's agreement to run one analysis on
+production.
 
 ## Entry T1 (PR #17) — 2026-12-19, engineering tooling: eight skills, check scripts, browser test in CI
 

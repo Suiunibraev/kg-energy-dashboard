@@ -1,13 +1,30 @@
 # Deployment
 
-Nothing here touches the current Streamlit deployment. `app.py` keeps working as before.
+*Updated 2026-12-20 against `main` at `e49a6f6`.* Nothing here touches the Streamlit deployment; `app.py`
+keeps working as before. Nothing is deployed without the owner's authorization. Vercel builds production
+from `main` automatically (observed below), so **a merge to `main` is a production release** of the
+frontend. Render is understood to do the same for the API; its deployed commit was not read.
+
+## What is live (observed 2026-12-20, read-only)
+
+| Check | Result |
+| --- | --- |
+| `curl -s https://kg-energy-dashboard.vercel.app/api/v1/fields/analysis/status` | `"engineVersion":"dala-fa-0.2.0"`, `"waterBalanceSchema":"dala.waterbalance.v2"`, `"experimentalOptimizer":false` |
+| `https://kg-energy-dashboard.vercel.app/my-land` | HTTP 200 |
+| Vercel production deployment (read through the Vercel connector) | state READY, branch `main`, commit `e49a6f6` (the merge of PR #17) |
+
+This shows that the v2 field-analysis backend is running and reachable through the Vercel rewrite, and
+that `shapely` and `pyproj` built on Render (the API imports them at start). The frontend runs `main` at
+`e49a6f6`; the API's commit is unknown beyond its version strings. No analysis was run on production: `rasterio` is imported only when a scene
+is read, so the satellite path on Render is still unverified (KNOWN_ISSUES FA-06, ENV-04). The v2 rollout
+described below is therefore complete as far as the version check in step 2; step 3 has not been done.
 
 ## Local
 
 ```bash
-pip install -r backend/requirements-dev.txt
-npm --prefix frontend install
-npm run dev            # or: make dev, or ./scripts/dev.sh
+bash scripts/dala/bootstrap.sh    # or: pip install -r backend/requirements-dev.txt -r requirements-dev.txt
+                                 #     and (cd frontend && npm ci)
+npm run dev                      # or: make dev, or ./scripts/dev.sh
 ```
 
 Web on http://localhost:3000, API docs on http://localhost:8000/docs.
@@ -24,7 +41,10 @@ Any Python host works. The repo includes a Render Blueprint (`render.yaml`, free
 Alternatives: Fly.io, Railway or Google Cloud Run with the same Dockerfile. The API needs
 outbound HTTPS to `raw.githubusercontent.com` (OWID), `api.worldbank.org` and
 `flood-api.open-meteo.com`. If any is unreachable it falls back to packaged data and says so in
-`/api/v1/status`.
+`/api/v1/status`. Field analysis also needs `earth-search.aws.element84.com`,
+`e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com`, `api.open-meteo.com`,
+`archive-api.open-meteo.com` and `rest.isric.org`; when one is unreachable the affected section of the
+analysis reports "unavailable" and the others continue. There is no fallback data for field analysis.
 
 ## Frontend (Vercel)
 
@@ -70,12 +90,22 @@ for both (KNOWN_ISSUES ENV-01).
 
 ## Environment variables
 
-See `.env.example`. No API keys or paid services are required.
+See `.env.example` and `docs/ARCHITECTURE.md` §11. No API keys or paid services are required.
 
-## My Land (`/my-land`, branch `feature/my-land`)
+Production must leave these unset: `DALA_EXPERIMENTAL_OPTIMIZER`, `DALA_LAND_SYNC`,
+`NEXT_PUBLIC_LAND_SYNC`, `DALA_ENV`, `DALA_AUTH_TEST_JWKS`. The first three switch on features that are
+off by default by the project's rules; the last two are for tests only.
 
-My Land needs no new service, secret or variable: it runs entirely in the browser and stores fields in
-IndexedDB. The browser must be able to reach `tiles.maps.eox.at`, `tiles.openfreemap.org` and
+## Accounts and cloud copy (not deployable yet)
+
+The code is on `main` behind a development flag (`docs/ARCHITECTURE.md` §15.2). Deploying it needs
+decisions that have not been made: an identity provider, a managed PostgreSQL with PostGIS, a privacy
+policy and consent text (KNOWN_ISSUES P5-01). Until then every `/api/v1/land/*` route answers 503.
+
+## My Land (`/my-land`)
+
+Field mapping needs no new service, secret or variable: it runs entirely in the browser and stores fields
+in IndexedDB. The browser must be able to reach `tiles.maps.eox.at`, `tiles.openfreemap.org` and
 `nominatim.openstreetmap.org`. To use a keyed high-resolution imagery provider instead of EOX, set
 `NEXT_PUBLIC_LAND_HIRES_TILES` and `NEXT_PUBLIC_LAND_HIRES_ATTRIBUTION` (optionally
 `NEXT_PUBLIC_LAND_HIRES_MAXZOOM`) in Vercel **before** building; these values are visible in the

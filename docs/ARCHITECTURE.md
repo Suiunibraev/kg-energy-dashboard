@@ -1,8 +1,11 @@
 # Architecture
 
 DALA (formerly "Kyrgyzstan Water & Energy Intelligence"; repository `kg-energy-dashboard`).
-State described: branch `feature/my-land`, commit `8f72ee4` plus uncommitted fixes in the working
-tree, 2026-12-18. Facts below come from the code unless marked otherwise.
+*Updated 2026-12-20 against `main` at `e49a6f6`.* Sections 1, 3, 5, 10, 11 and 12 were brought up to date
+and §15 was added for everything built after Phase 1 (field analysis, accounts, languages, pilot,
+evaluation, tooling). Sections 2, 4, 6–9, 13 and 14 were written on 2026-12-18 for branch
+`feature/my-land` at `8f72ee4`; they remain accurate for the parts they cover, except where a note says
+otherwise. Facts come from the code unless marked otherwise.
 
 Contents
 
@@ -20,6 +23,7 @@ Contents
 12. Local development
 13. Diagrams
 14. Version 2 audit and migration notes (preserved from the v2 architecture document)
+15. Field analysis, accounts, languages, pilot, evaluation and tooling (added after Phase 1)
 
 ---
 
@@ -27,18 +31,29 @@ Contents
 
 DALA has three runtime parts:
 
-| Part | Folder | Role | Status |
+| Part | Folder | Role | Status on `main` |
 | --- | --- | --- | --- |
-| Next.js frontend | `frontend/` | All pages, the 3D terrain story, charts, and the My Land field-mapping workspace (`/my-land`) | IMPLEMENTED (main); My Land IMPLEMENTED on `feature/my-land`, not merged |
-| FastAPI backend | `backend/` | Read-only JSON/CSV/PDF API over the shared analytical core `energy_dashboard/` | IMPLEMENTED (main) |
+| Next.js frontend | `frontend/` | All pages, the 3D terrain story, charts, and the My Land field workspace (`/my-land`) with field analysis and three interface languages | IMPLEMENTED, deployed on Vercel |
+| FastAPI backend | `backend/` | JSON/CSV/PDF API over the shared analytical core `energy_dashboard/`; field analysis (`app/fieldanalysis/`); an optional account store (`app/land/`, off by default) | IMPLEMENTED, deployed on Render |
 | Legacy Streamlit app | `app.py` at repo root | The original dashboard; same `energy_dashboard/` core | IMPLEMENTED, kept running on Streamlit Community Cloud |
 
-My Land (Phase 1) is **frontend-only**. It adds no backend endpoint and sends no field data to any
-server. Field boundaries and attributes are stored in the browser's IndexedDB.
+Two further parts never run in a deployment: the pilot capture tools (`backend/app/pilot/`,
+`scripts/pilot/`) and the forecast evaluation pipeline (`backend/app/evaluation/`, `scripts/evaluation/`).
+They are offline command-line tools that read and write local files.
+
+Field mapping itself is **frontend-only**: boundaries and attributes are stored in the browser's
+IndexedDB. A boundary leaves the device in two cases only: when the user agrees to an analysis of that
+field (it is processed in memory for one request and not stored or logged, §15.1), and when the user
+opts in to a cloud copy, which is possible only if the development flag is set (§15.2; unset in
+production).
 
 ## 2. Technology stack (installed versions)
 
-Frontend versions were read from `frontend/node_modules/<pkg>/package.json` on 2026-12-18.
+Frontend versions were read from `frontend/node_modules/<pkg>/package.json` on 2026-12-18. Added since
+then: `playwright` 1.63.0 (pinned dev dependency, browser suites);
+`backend/requirements.txt` gained `rasterio`, `shapely` and `pyproj` for field analysis, and
+`backend/requirements-sync.txt` lists the optional `psycopg` and `PyJWT` for the account store. The
+declared ranges in the tables below are still correct; installed versions in a new checkout can differ.
 Python versions are from `pip show` in the development container (Python 3.13.18); production images can
 resolve different versions because `backend/requirements.txt` uses ranges and `backend/Dockerfile`
 uses `python:3.12-slim`. The Streamlit app pins `runtime.txt` = `python-3.11.9`.
@@ -87,7 +102,8 @@ Node runtime: v22.23.5 in the container; `node:22-alpine` in `frontend/Dockerfil
 
 ## 3. Repository layout
 
-My Land additions are marked `[My Land]`. Generated folders (`node_modules`, `.next`, `exports/`) are omitted.
+My Land additions are marked `[My Land]`; additions after Phase 1 are marked `[+]`. Generated folders
+(`node_modules`, `.next`, `exports/`) are omitted.
 
 ```
 .
@@ -102,30 +118,45 @@ My Land additions are marked `[My Land]`. Generated folders (`node_modules`, `.n
 │   └── story.py, ui.py           legacy Streamlit UI only
 ├── backend/
 │   ├── app/main.py               FastAPI app, middleware, routers, /health
-│   ├── app/api/                  overview.py, water.py, electricity.py, meta.py, common.py
+│   ├── app/api/                  overview.py, water.py, electricity.py, meta.py, common.py,
+│   │                             fields.py [+ field analysis], land.py [+ account store]
+│   ├── app/fieldanalysis/        [+] pure numerical modules, providers/, service.py (§15.1)
+│   ├── app/land/                 [+] auth.py, store.py, migrate.py, migrations/ (§15.2)
+│   ├── app/pilot/                [+] offline pilot records, store, snapshots, units (§15.4)
+│   ├── app/evaluation/           [+] offline forecast evaluation (§15.5)
 │   ├── app/models/schemas.py     Pydantic response models (meta envelope)
 │   ├── app/services/datasets.py  bundles, TTL cache, memoised forecasts
 │   ├── app/calculations/         re-exports energy_dashboard functions
 │   ├── app/core/                 config.py (Settings from env), cache.py (TTLCache)
-│   ├── tests/                    conftest.py (offline fixture), test_api.py
-│   └── Dockerfile, requirements.txt, requirements-dev.txt
+│   ├── tests/                    conftest.py (offline fixture), test_api.py, test_fa_*.py, test_land_sync.py,
+│   │                             test_pilot*.py, test_evaluation*.py, test_schema_contract.py, test_dala_*.py,
+│   │                             fixtures/ (recorded and synthetic inputs)
+│   └── Dockerfile, requirements.txt, requirements-dev.txt, requirements-sync.txt [+]
 ├── frontend/
 │   ├── app/                      routes: /, /dashboard, /water, /electricity, /methodology, /my-land [My Land]
 │   ├── components/               Providers, nav/ (SiteNav [My Land nav item]), stage/ (StageHost…), map/, ui/
 │   ├── features/
-│   │   ├── my-land/              [My Land] MyLandWorkspace.tsx, parts.tsx, useLand.ts, my-land.css
+│   │   ├── my-land/              [My Land] MyLandWorkspace.tsx, parts.tsx, useLand.ts, my-land.css,
+│   │   │   │                     LanguageSwitcher.tsx [+]
+│   │   │   ├── analysis/         [+] AnalysisPanel.tsx, charts.tsx
+│   │   │   ├── sync/             [+] CloudSync.tsx (development flag)
 │   │   │   └── map/              [My Land] LandMap.tsx, basemaps.ts, search.ts, drawStyles.ts, constants.ts, map.css
 │   │   ├── water/WaterPage.tsx   ["Analyze a field" entry point added]
 │   │   └── …                     Experience, explore/, overview/, analytics/, electricity/, methodology/
 │   ├── lib/
 │   │   ├── land/                 [My Land] types.ts, repository.ts, geometry.ts, format.ts, coords.ts, geojson.ts
-│   │   │   ├── storage/          [My Land] index.ts, indexeddb.ts, memory.ts, validate.ts, errors.ts
+│   │   │   ├── storage/          [My Land] index.ts, indexeddb.ts, memory.ts, validate.ts, errors.ts,
+│   │   │   │                     batch.ts, http.ts [+]
+│   │   │   ├── analysis/         [+] types.ts, payload.ts, client.ts, run.ts, store.ts, explain.ts
+│   │   │   ├── sync/             [+] oidc.ts, migration.ts
 │   │   │   └── __tests__/        [My Land] vitest suites + fixtures/geodesic-reference.json
+│   │   ├── i18n/                 [+] core.ts, index.ts, en.ts, ru.ts, ky.ts
 │   │   └── api.ts, store.ts, types.ts, geo.ts, format.ts
 │   ├── scene/                    R3F scene: Terrain, Rivers, Markers, CameraRig, presets
 │   ├── visualizations/           ECharts wrapper and option builders
 │   ├── public/geo/               preprocessed terrain/vector assets (also used by My Land for oblast lines)
-│   ├── e2e/my-land.e2e.mjs       [My Land] Playwright end-to-end script (untracked at time of writing)
+│   ├── e2e/                      Playwright scripts: my-land, field-analysis, i18n, a11y, stress (.e2e.mjs)
+│   │                             and run-smoke.mjs [+], the runner that starts its own fixture backend
 │   ├── vitest.config.mts         [My Land]
 │   └── next.config.ts, package.json, package-lock.json, Dockerfile, eslint.config.mjs
 ├── data/                         packaged CSVs (GloFAS snapshot, GPPD plants, regional supply, Toktogul)
@@ -133,6 +164,13 @@ My Land additions are marked `[My Land]`. Generated folders (`node_modules`, `.n
 ├── tools/geo/build_geo_assets.py one-off geodata preprocessing
 ├── tools/land/make_geodesic_fixtures.py   [My Land] pyproj reference fixtures generator
 ├── scripts/dev.sh, scripts/export_project_context.py
+├── scripts/dala/                 [+] bootstrap.sh, check_environment.py, merge_check.py, irrigation_check.py,
+│                                 validate_skills.py
+├── scripts/fieldanalysis/        [+] fixture_backend.py, audits and offline studies (audit/)
+├── scripts/land/dev_stack.py     [+] disposable PostgreSQL/PostGIS + API for local account tests
+├── scripts/pilot/, scripts/evaluation/   [+] command-line entry points
+├── .claude/                      [+] skills/ (eight), agents/ (eight role files), settings.json
+├── workflows/                    [+] Render Workflows learning example (not part of the product)
 ├── docs/                         this documentation set (+ docs/reports/, docs/screenshots/)
 ├── render.yaml, docker-compose.yml, Makefile, package.json, .env.example
 └── .github/workflows/ci.yml
@@ -158,11 +196,19 @@ My Land does not use `lib/api.ts`, the backend, or the global store, except that
 
 ## 5. Backend architecture
 
-Request → router (`backend/app/api/*.py`) → `services/datasets.py` (`national_bundle()`,
-`water_bundle()`, `forecast()`) → in-process `TTLCache` → loaders in `energy_dashboard/*` → Pydantic
-model with a `meta` envelope (`app/models/schemas.py`). `app/core/config.py` adds the repo root to
-`sys.path` so `energy_dashboard` is importable. All routes are GET; CORS allows GET only. There is
-no authentication. Details: `docs/API_REFERENCE.md`.
+**National analytics.** Request → router (`backend/app/api/{overview,water,electricity,meta}.py`) →
+`services/datasets.py` (`national_bundle()`, `water_bundle()`, `forecast()`) → in-process `TTLCache` →
+loaders in `energy_dashboard/*` → Pydantic model with a `meta` envelope (`app/models/schemas.py`).
+`app/core/config.py` adds the repo root to `sys.path` so `energy_dashboard` is importable. These routes
+are GET and need no authentication.
+
+**Field analysis.** `backend/app/api/fields.py` → `fieldanalysis/service.py` → provider clients and pure
+numerical modules (§15.1). Routes are POST (one GET status route), so coordinates never appear in URLs.
+
+**Account store.** `backend/app/api/land.py` → `land/auth.py` (OIDC token verification) → `land/store.py`
+(PostgreSQL with row-level security). Every route answers 503 unless the server is configured (§15.2).
+
+CORS allows GET and POST (`backend/app/main.py`). Details of every route: `docs/API_REFERENCE.md`.
 
 ## 6. Geo rendering architecture
 
@@ -373,15 +419,17 @@ Filename `dala-fields-YYYY-MM-DD.geojson` (local date), MIME `application/geo+js
 
 ## 10. Deployment
 
-| Component | Target | Configuration | Status for this branch |
+| Component | Target | Configuration | Status |
 | --- | --- | --- | --- |
-| Frontend | Vercel, Root Directory `frontend`, env `BACKEND_URL` | `docs/DEPLOYMENT.md` | Production (`https://kg-energy-dashboard.vercel.app`, per the lead) serves `main`. `feature/my-land` is NOT deployed |
-| API | Render Blueprint `render.yaml`: one free docker `web` service `kg-energy-api`, `backend/Dockerfile`, health check `/health` | `render.yaml` | Unchanged by My Land |
+| Frontend | Vercel, Root Directory `frontend`, env `BACKEND_URL` | `docs/DEPLOYMENT.md` | Production `https://kg-energy-dashboard.vercel.app` deploys from `main` |
+| API | Render Blueprint `render.yaml`: one free docker `web` service `kg-energy-api`, `backend/Dockerfile`, health check `/health` | `render.yaml` | Deploys from `main`. On 2026-12-20 it reported engine `dala-fa-0.2.0` |
 | Legacy app | Streamlit Community Cloud, `app.py` at root | README | Unchanged |
 | Local containers | `docker compose up --build` (`api` :8000, `web` :3000) | `docker-compose.yml` | Unchanged |
-| CI | GitHub Actions: backend tests; frontend `npm ci`, lint, `tsc --noEmit`, build | `.github/workflows/ci.yml` | CI does **not** run `vitest` yet |
+| CI | GitHub Actions, three jobs: `backend` (both pytest suites, Python 3.12); `frontend` (`npm ci`, `npm test`, lint, `tsc --noEmit`, build, Node 22); `browser` (field-analysis suite against the fixture backend, Chromium and Playwright WebKit) | `.github/workflows/ci.yml` | The other browser suites are run by hand (KNOWN_ISSUES T-01) |
+| Staging | None. Behaviour is checked by the CI browser job; a Vercel preview is for appearance only | `docs/TARGET_ENVIRONMENT.md` §4 | Previews still call the production API (KNOWN_ISSUES ENV-01) |
 
-My Land needs no new server, no secret and no environment variable. The optional
+Field mapping needs no new server, no secret and no environment variable. Field analysis needs none
+either: its providers are keyless. The optional
 `NEXT_PUBLIC_LAND_HIRES_*` variables are inlined at build time, so they must be set in Vercel before
 the build if a keyed imagery provider is adopted. Note that `NEXT_PUBLIC_` values (including any key
 inside a tile URL) are visible to every browser.
@@ -405,19 +453,32 @@ dynamic `new URL` references). They increase deploy size only; users do not down
 | `WATER_CACHE_TTL` | Water cache seconds | same | no |
 | `WARM_CACHE_ON_STARTUP` | Background warm-up | same | no |
 | `PORT` | Container port | `backend/Dockerfile`, `frontend/Dockerfile` | set by host |
+| `DALA_EXPERIMENTAL_OPTIMIZER` | `1` enables the experimental constrained irrigation scheduler | `backend/app/api/fields.py` | no (leave unset: off) |
+| `DALA_LAND_SYNC` | `1` enables the account store routes | `backend/app/api/land.py` | no (leave unset: off) |
+| `DALA_LAND_DATABASE_URL` | PostgreSQL URL of the least-privilege application login role | `backend/app/api/land.py` | only with sync |
+| `DALA_LAND_MIGRATION_URL` | PostgreSQL URL of the owner role, used by `python -m app.land.migrate` only | `backend/app/land/migrate.py` | only to migrate |
+| `DALA_AUTH_ISSUER`, `DALA_AUTH_AUDIENCE`, `DALA_AUTH_JWKS_URL` | OpenID Connect issuer, audience and https JWKS URL | `backend/app/land/auth.py` | only with sync |
+| `DALA_ENV`, `DALA_AUTH_TEST_JWKS` | `development`/`test` allow an inline test key set | `backend/app/land/auth.py` | never in production |
+| `NEXT_PUBLIC_LAND_SYNC` | `1` shows the cloud-copy interface (inlined at build time) | `frontend/lib/land/sync/oidc.ts`, `features/my-land/sync/CloudSync.tsx` | no (leave unset: off) |
+| `NEXT_PUBLIC_OIDC_ISSUER`, `NEXT_PUBLIC_OIDC_CLIENT_ID` | Sign-in configuration for the browser | `frontend/lib/land/sync/oidc.ts` | only with sync |
 | `CURL_CA_BUNDLE`, `SSL_CERT_FILE`, `GDAL_*` | Geo build only | `tools/geo/build_geo_assets.py` | no |
 
-Template: `.env.example` (does not yet list the `NEXT_PUBLIC_LAND_HIRES_*` names).
-Test-script variables (not app config): `BASE_URL`, `SHOT_DIR`, `ONLY`, `QA_NO_SHIM`, `HEADFUL` in `frontend/e2e/my-land.e2e.mjs`.
+Template: `.env.example` lists every name above except the geo-build variables.
+Test-script variables (not app config): `BASE_URL`, `SHOT_DIR`, `ONLY`, `QA_NO_SHIM`, `HEADFUL`, `BROWSER`,
+`E2E_LOCAL_ONLY` in the `frontend/e2e/*.e2e.mjs` scripts; `SMOKE_SUITE`, `SMOKE_SUITE_MS`,
+`SMOKE_BACKEND_PORT`, `SMOKE_FRONTEND_PORT` in `frontend/e2e/run-smoke.mjs`; `LAND_IT_TOKENS` in the
+account integration test.
 
 ## 12. Local development
 
 ```bash
-pip install -r backend/requirements-dev.txt     # API + tests
+bash scripts/dala/bootstrap.sh                   # packages, test browsers, readiness report (or the two lines below)
+pip install -r backend/requirements-dev.txt -r requirements-dev.txt     # API, shared analytics, tests
 cd frontend && npm ci && cd ..                  # use npm ci, not npm install (see KNOWN_ISSUES K-12)
 npm run dev                                      # uvicorn :8000 (--reload) + next dev :3000
-# My Land: http://localhost:3000/my-land  (works without the backend; the nav status needs it)
-cd frontend && npm test                          # vitest, 163 tests
+# My Land: http://localhost:3000/my-land  (mapping works without the backend; analysis needs it)
+cd frontend && npm test                          # vitest (288 tests on 2026-12-20)
+cd frontend && npm run build && npm run test:e2e:smoke   # browser suite against the fixture backend
 cd frontend && npm run typecheck && npm run lint
 npm run legacy                                   # streamlit run app.py (:8501)
 docker compose up --build
@@ -620,3 +681,98 @@ animation. Charts and pages work without the 3D map.
   derived, forecast or illustrative (`components/ui` `KindBadge`).
 - New derived views, computed in the browser from API data: the seasonal heatmap, the Sankey of annual
   flows, and "Other generation" = production − hydro − fossil (labelled derived).
+
+## 15. Field analysis, accounts, languages, pilot, evaluation and tooling
+
+Added 2026-12-20 from the code on `main` at `e49a6f6`. Formulas are in `docs/MATHEMATICS.md` §15–§18,
+endpoints in `docs/API_REFERENCE.md` §6, providers and licences in `docs/DATA_SOURCES.md` Part D, and the
+reasons for each choice in `docs/DECISIONS.md`.
+
+### 15.1 Field analysis (Phases 2–4)
+
+```mermaid
+flowchart LR
+  ui["AnalysisPanel.tsx\n(consent, inputs, charts)"] --> run["lib/land/analysis/run.ts\nindependent sections, abortable"]
+  run -->|"POST /api/v1/fields/analysis/*"| api["api/fields.py\nsize cap, strict schemas, no-store"]
+  api --> svc["fieldanalysis/service.py\nbounded work, coarse provider queries"]
+  svc --> prov["providers/\nsentinel.py, raster.py, openmeteo.py, http.py"]
+  svc --> pure["pure modules\nindices, zonal, history, weather, fao56,\ndrought, soil, waterbalance, planner"]
+  prov --> ext[("Earth Search + AWS COGs\nOpen-Meteo, SoilGrids")]
+  run --> store["lib/land/analysis/store.ts\nIndexedDB dala-analysis (local only)"]
+```
+
+| Layer | Files | Rule |
+| --- | --- | --- |
+| Numerical modules | `backend/app/fieldanalysis/{indices,zonal,stats,history,weather,fao56,drought,soil,crops,waterbalance,planner,scheduler,geometry,png}.py` | Pure and deterministic: numbers in, numbers out. No network, no clock, no logging of inputs. Each is tested on its own |
+| Providers | `backend/app/fieldanalysis/providers/` | Bounded (timeouts, item and byte limits), allow-listed hosts, no logging of bodies, geometry or coordinates |
+| Orchestration | `backend/app/fieldanalysis/service.py` | Limits: 8 scenes, 120-day range, 6 history years, 500 ha, 2 concurrent heavy analyses per process. Caches hold only public data keyed by tile, month or a coarse point |
+| API | `backend/app/api/fields.py` | POST bodies ≤ 256 KB, unknown fields rejected, errors never echo input, `Cache-Control: no-store` |
+| Browser | `frontend/lib/land/analysis/`, `frontend/features/my-land/analysis/` | Explicit consent per field before the first request; sections fail independently; results kept only in the browser |
+
+Privacy: the boundary is used in memory for one request. Weather and soil are queried for a point rounded
+to 0.01° (about 1 km); scene discovery uses a coarse bounding box.
+
+Versions: engine `ENGINE_VERSION` (`backend/app/fieldanalysis/__init__.py`, currently `dala-fa-0.2.0`);
+observation schema `dala.observation.v2`; water-balance schema `PLAN_SCHEMA` in `planner.py`, which must
+equal `BALANCE_SCHEMA` in `frontend/lib/land/analysis/payload.ts` (currently `dala.waterbalance.v2`;
+enforced by `backend/tests/test_schema_contract.py`). The page shows a "different version" message for
+any other water-balance version instead of rendering it.
+
+The constrained irrigation scheduler (`scheduler.py`) is experimental and runs only when the server sets
+`DALA_EXPERIMENTAL_OPTIMIZER=1`. The status route reports `experimentalOptimizer`.
+
+Browser tests do not reach providers: `scripts/fieldanalysis/fixture_backend.py` runs the real API with
+synthetic Sentinel-2 scenes and recorded weather and soil for a fictional point.
+
+### 15.2 Accounts and cloud copy (Phase 5, development flag)
+
+Off unless the server sets `DALA_LAND_SYNC=1`, a database URL and an OpenID Connect issuer, and the
+frontend is built with `NEXT_PUBLIC_LAND_SYNC=1`. Otherwise every `/api/v1/land/*` route answers 503
+`sync_unavailable` and the page shows no sign-in. It is not configured in production (KNOWN_ISSUES P5-01).
+
+| Part | Files |
+| --- | --- |
+| Token verification (JWT against the issuer's JWKS; DALA never sees passwords) | `backend/app/land/auth.py` |
+| SQL under row-level security, owner taken from the token, never from the body | `backend/app/land/store.py`, `migrations/0001_land_schema`, `0002_row_level_security` |
+| Migrations (owner role, reversible) | `python -m app.land.migrate up|down|status` |
+| Browser sign-in and the opt-in copy (preview, backup, batches, undo) | `frontend/lib/land/sync/{oidc,migration}.ts`, `frontend/lib/land/storage/http.ts`, `frontend/features/my-land/sync/CloudSync.tsx` |
+| Local disposable stack for tests | `scripts/land/dev_stack.py` |
+
+The schema is described in §8. The copy never modifies local data and never includes analysis inputs,
+consent records or results.
+
+### 15.3 Interface languages (Phase 6)
+
+`frontend/lib/i18n/`: typed message catalogues `en.ts`, `ru.ts`, `ky.ts` (the English catalogue defines
+the type, so a missing key is a compile error); a module-level locale store persisted in `localStorage`
+(`dala.locale`) and mirrored on `<html lang>`; locale-aware number and date formatting and decimal-comma
+input parsing. It covers My Land and field analysis. The other pages are English only. Russian and Kyrgyz
+are unreviewed drafts (`docs/i18n/GLOSSARY.md`, KNOWN_ISSUES §6).
+
+### 15.4 Pilot capture (Phase 8 preparation, offline)
+
+`backend/app/pilot/`: `records.py` (validated record types with pseudonymous ids; a field is stored as a
+centre rounded to 0.01° and an area, never a boundary), `store.py` (append-only local files; contacts in a
+separate file that exports never read; deletion by pseudonym), `snapshot.py` (freezes a prediction before
+its outcome is known), `units.py` (explicit conversions; unknown units raise), `dryrun.py` (synthetic
+rehearsal). Entry points: `scripts/pilot/pilot.py`, `scripts/pilot/dry_run.py`. Documents: `docs/pilot/`.
+Nothing here talks to a network. No real record exists.
+
+### 15.5 Forecast evaluation (Phase 7, offline)
+
+`backend/app/evaluation/`: `dataset.py` (pilot records → prediction/outcome pairs, using only values known
+at issue time), `splits.py` (temporal and grouped splits with purging), `models.py` (baselines and the DALA
+model as functions of a pair), `metrics.py` (bias, MAE, RMSE, interval coverage in mm), `pipeline.py`,
+`synthetic.py` (a pipeline self-test on fictional data, not evidence about DALA). Entry point:
+`scripts/evaluation/evaluate.py audit|run|synthetic`. Method: `docs/evaluation/METHOD.md`.
+
+### 15.6 Engineering tooling
+
+| Tool | Purpose |
+| --- | --- |
+| `scripts/dala/bootstrap.sh`, `check_environment.py` | Prepare a checkout and report what can run in it |
+| `scripts/dala/merge_check.py` | Rehearse a pull-request merge order in a throwaway worktree; never pushes |
+| `scripts/dala/irrigation_check.py` | Irrigation arithmetic that does not import the engine, for independent comparison |
+| `scripts/dala/validate_skills.py` | Static check of `.claude/skills/` |
+| `frontend/e2e/run-smoke.mjs` | Run any browser suite against its own fixture backend on loopback |
+| `.claude/skills/`, `.claude/agents/` | Project skills (`docs/SKILLS.md`) and role files (`docs/TARGET_ENVIRONMENT.md`) |
