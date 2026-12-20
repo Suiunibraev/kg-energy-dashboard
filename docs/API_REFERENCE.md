@@ -271,7 +271,7 @@ Boundary: GeoJSON Polygon (WGS 84, lon/lat), 100 m²–500 ha, ≤ 2000 vertices
 
 | Method and path | Request | Response schema | Notes |
 | --- | --- | --- | --- |
-| `GET /api/v1/fields/analysis/status` | — | engine version, providers, limits | no network calls |
+| `GET /api/v1/fields/analysis/status` | — | engine version, `waterBalanceSchema`, `rasterReady` (bool: the raster library loads in this deployment; since PR #24), providers, limits | no network calls |
 | `POST …/observations` | `{boundary, from, to, maxScenes? (1–8, default 6), layers? (bool)}` | `dala.observations.v2`: `observations[]` (`dala.observation.v2`), `latestUsableSceneId`, `status` ok/no_clear_scene/no_scene, `search` | ≤ 120-day window, from 2017. Per index: `name`, `resolutionM`, `status` ok/unavailable, `reasons[]`, `stats` (mean, std, median, p10, p90, min, max) or null, `support` (pixelCount, validAreaFraction, effectiveCount, interiorAreaFraction, shiftSpread, interiorMinusAll), `layer` (PNG data URL + lon/lat corners + scale) |
 | `POST …/history` | `{boundary, from, to, yearsBack? (1–6, default 3), scenesPerSeason? (1–3)}` | `dala.history.v1`: `seasons[]` with status and summary, `changesVsCurrent[]` (common mask), `trend` | window ≤ 62 days |
 | `POST …/weather` | `{lat, lon, pastDays? (≤ 92), forecastDays? (≤ 16), fieldElevationM?}` | `dala.weather.v1`: days (kind reanalysis/model_past/today_partial/forecast, own and provider ET₀), indicators P7/P30/CWB30, baseline percentiles, notice, flags | point rounded to 0.01° on the server too |

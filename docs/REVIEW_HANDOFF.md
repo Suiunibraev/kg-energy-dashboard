@@ -7,6 +7,82 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry P1 (PR #24) — 2026-12-20, first field analysis on production; satellite reads fixed in the image
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-kmxnt0` (draft PR #24), base `main` `b40ddbb`, no dependency on other open PRs. PR #22 (open) touches only `CLAUDE.md` and docs; both append to `REVIEW_HANDOFF`, so whichever merges second keeps both entries |
+| Commits | `ee89aae` checks only (expected red), `350499c` image fix, `cd58552` retry policy, then documents |
+| Changed | `backend/Dockerfile`, `backend/app/fieldanalysis/selfcheck.py` (new), `backend/app/api/fields.py` (`rasterReady` in status), `backend/app/fieldanalysis/providers/http.py` (429 retry), `.github/workflows/ci.yml` (job `backend-image`), tests `test_fa_selfcheck.py`, `test_fa_http_retry.py`, documents |
+| Maths | none. No formula, unit or threshold changed |
+| Status | IMPLEMENTED and TESTED (CI and local, below). Not deployed. Production is still failing until the owner merges |
+
+### What was run on production (owner approved, KNOWN_ISSUES DOC-04)
+
+Fictional polygon `narrow_irregular_1p1ha` (`scripts/fieldanalysis/audit_polygons.py`, 1.44 ha geodesic,
+Chuy valley, not a farm). Render deploy `dep-dcjo81tbedkc73bdjlhg`, commit `b40ddbb`, live. Requests went
+through `https://kg-energy-dashboard.vercel.app/api/v1/fields/analysis/…` on 2026-12-20, 08:34 to 08:47 UTC.
+
+| Endpoint | Request | Result | Time |
+| --- | --- | --- | --- |
+| `GET /status` | — | 200, `dala-fa-0.2.0`, `dala.waterbalance.v2` | 32.6 s (cold start of the free instance) |
+| `POST /soil` | point 42.80, 74.60 | 200, SoilGrids layers | 6.0 s |
+| `POST /water-balance` | maize, synthetic weather (ET0 5 mm/day, one 12 mm rain day), one soil layer 0.33/0.17 | 200, `status: ok`; byte-identical to a local backend at `b40ddbb` with the same body | 1.25 s |
+| `POST /observations` | 2026-06-01 to 08-31, 4 scenes | **500**: `ImportError: libexpat.so.1` (Render log, `providers/raster.py` line 74) | 0.75 s |
+| `POST /history` | 2026-07-01 to 08-31, 1 year, 1 scene | **500**, same path | 0.54 s |
+| `POST /weather` | point, 45 past days, 7 forecast | **503** `rate_limited` (3 times) and `unreachable` once from the page | 3.5 s |
+
+The page itself, driven by headless Chromium in the development container through the production site
+(import GeoJSON, consent, "Send and analyze"): finished in 8.4 s with no page errors. Satellite and history
+sections read "Unavailable: http 500 (Internal Server Error)", weather "Unavailable: The data service could
+not be reached", soil showed the SoilGrids table, and the water balance was skipped with "Weather is
+unavailable, so water use cannot be modelled." No number was shown that the backend did not compute.
+Screenshots were not committed. This is browser emulation, not a phone.
+
+### Cause and reproduction (PROD-01)
+
+1. `docker run python:3.12-slim` (Debian 13, Python 3.12.16), `pip install -r backend/requirements.txt`
+   gives `rasterio` 1.5.2 (GDAL 3.12.2). `python -c "import rasterio"` fails with the same ImportError.
+   `ldd` over the wheels' shared objects: `libexpat.so.1 => not found` (16 times), nothing else missing.
+2. Copying the host's `libexpat.so.1` into that container makes `python -m app.fieldanalysis.selfcheck`
+   report `ready: true`. Docker Hub and the Debian mirror were rate limited or unreachable from the container,
+   so the full `docker build` with `apt-get install libexpat1` was run only in CI (below).
+3. A local backend at `b40ddbb` (host Python, system libexpat present) answered the same `/observations`
+   request with 200 in 3.0 s (4 Sentinel-2 scenes, NDVI computed) and `/history` with 200 in 3.0 s. So the
+   code path works once the library loads; the defect is in the image only.
+
+### Fix and regression tests
+
+- `backend/Dockerfile` installs `libexpat1` and runs `python -m app.fieldanalysis.selfcheck` after copying the
+  app: a GeoTIFF written and read back through `providers/raster.read_window`, a UTM 43N to WGS 84 transform
+  checked against the zone's central meridian (75° E at easting 500 000 m), and a shapely intersection area.
+  The check uses synthetic 8 × 8 pixels; it proves the libraries load, not that remote scenes are reachable.
+- `/api/v1/fields/analysis/status` adds `rasterReady` (true when `rasterio` loads; cached; no I/O). Additive:
+  the page does not read `/status`, so old page + new backend and new page + old backend are unaffected.
+- CI job `backend-image` builds the image, runs the self-check, starts the container and requires
+  `"rasterReady":true`. It failed on `ee89aae` (build step: `{"ready": false, "error": "ImportError:
+  libexpat.so.1 …"}`) and passed on `350499c` (`libexpat1` 2.9.0-1~deb13u1, `ready: true`).
+- `backend/tests/test_fa_selfcheck.py` (7): self-check passes and fails correctly (rasterio import blocked by a
+  test double), status flag both ways, Dockerfile keeps `libexpat1` and the build-time check, CI keeps the job.
+- PROD-02: `providers/http.py` no longer retries a 429 whose `Retry-After` exceeds 10 s.
+  `backend/tests/test_fa_http_retry.py` (6, hand-written response doubles): the quota case failed on
+  `350499c` (3 calls instead of 1) and passes now; short and missing `Retry-After` keep the old retries.
+
+### Not fixed, needs the owner
+
+- PROD-02: weather is down whenever Open-Meteo's shared free quota is spent. Options are on a decision card in
+  the project thread (paid plan, accept for now, self-host). No code change restores it.
+- PROD-03: the "http 500" wording (Low).
+
+### For the reviewer
+
+Reproduce PROD-01 with step 1 above, or read job `backend-image` on `ee89aae` and `350499c`. Check that the
+self-check would also fail for a missing GEOS or PROJ library (it imports and exercises shapely and pyproj),
+that `rasterReady` cannot be true while `rasterio` fails to import, and that the retry change cannot turn a
+short burst limit into a hard failure. After merge and deploy, someone must run step 3 of
+`docs/DEPLOYMENT.md` on production and record real timings (FA-06); until then the satellite path on
+production is not LIVE VERIFIED.
+
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
 | | |

@@ -65,6 +65,7 @@ In order. Each needs the owner's decision before it starts.
 - **Update 2026-12-20:** merged to `main` as PR #11 (2026-12-18) with the audit fixes of PR #12 (2026-12-19). The production API reports engine `dala-fa-0.2.0`. The field-analysis browser suite runs in CI on Chromium and Playwright WebKit against fixtures.
 - **Remaining work:** deployed timing on Render/Vercel; tile-seam mosaicking; Safari and physical phones; comparison with ground observations (Phase 8).
 - **Recommended next steps:** time `/observations` and `/history` on production with a fictional field.
+- **Update 2026-12-20 (production check):** done once; satellite requests failed on production (KNOWN_ISSUES PROD-01, fix in draft PR #24) and weather was rate limited (PROD-02, owner decision). Timings remain to be taken after the fix is deployed.
 
 ## Phase 3 — Historical environmental intelligence
 

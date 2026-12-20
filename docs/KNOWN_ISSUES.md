@@ -249,7 +249,45 @@ that pull request changed documents and `.env.example` only.
 - **Description:** the browser title is "Kyrgyzstan · Water & Energy Intelligence" (`frontend/app/layout.tsx`), the API title is "Kyrgyzstan Water & Energy Intelligence API" (`backend/app/main.py`) and the home link's label uses the same name (`frontend/components/nav/SiteNav.tsx`). Only the My Land workspace says DALA. **Proposed solution:** the owner decides the public name and where it appears; then one change with its translations. **Status:** Open (owner decision).
 
 ### DOC-04 · Low (process) · The satellite path has not been exercised on production
-- **Description:** on 2026-12-20 production reported engine `dala-fa-0.2.0` and the page loaded, which shows `shapely` and `pyproj` built on Render. `rasterio` is imported only when a scene is read, and no analysis was run on production, so whether satellite reads work and how long they take on the deployed stack is unverified (see also FA-06, ENV-04). **Proposed solution:** with the owner's agreement, run one analysis of a fictional field on production and record the timings. **Status:** Open.
+- **Description:** on 2026-12-20 production reported engine `dala-fa-0.2.0` and the page loaded, which shows `shapely` and `pyproj` built on Render. `rasterio` is imported only when a scene is read, and no analysis was run on production, so whether satellite reads work and how long they take on the deployed stack is unverified (see also FA-06, ENV-04). **Proposed solution:** with the owner's agreement, run one analysis of a fictional field on production and record the timings. **Status:** Done 2026-12-20 (owner approved): the run found PROD-01 and PROD-02 below. Timings of a working satellite read on production are still to be taken after PROD-01's fix is deployed.
+
+## Production check of field analysis (added 2026-12-20)
+
+One analysis of a fictional field (`narrow_irregular_1p1ha` in `scripts/fieldanalysis/audit_polygons.py`)
+was run against production on 2026-12-20, through the API and through the page. Details and timings:
+REVIEW_HANDOFF Entry P1.
+
+### PROD-01 · Critical · Every satellite request fails on production
+- **Description:** `/observations` and `/history` answered HTTP 500 on production (Render deploy of `main`
+  `b40ddbb`). Render's log shows `ImportError: libexpat.so.1: cannot open shared object file` when
+  `rasterio` is imported. The `rasterio` 1.5.2 wheel bundles GDAL 3.12.2 but links the system
+  `libexpat.so.1`, which `python:3.12-slim` (Debian 13) does not ship. The import happens only when a scene
+  is read, so the service started and passed `/health` and `/status`, and no satellite value has ever been
+  served from production. Reproduced in the same base image with the same requirements. The page shows
+  "Unavailable" for both satellite sections; it shows no wrong numbers. **Fix:** PR #24 installs
+  `libexpat1` in `backend/Dockerfile`; the build now runs `python -m app.fieldanalysis.selfcheck` and fails
+  if the libraries cannot load; CI job `backend-image` builds the image and checks `rasterReady` in
+  `/api/v1/fields/analysis/status`. **Status:** IMPLEMENTED and TESTED in CI (image job red without the fix
+  on `ee89aae`, green with it on `350499c`). Not deployed; LIVE VERIFIED only after the owner merges and
+  `rasterReady` is `true` on production.
+
+### PROD-02 · High · Weather is unavailable on production when Open-Meteo's free quota is used up
+- **Description:** `/weather` answered 503 `rate_limited` three times between 08:35 and 08:42 UTC and 503
+  `unreachable` once at 08:47 UTC. Open-Meteo's free tier limits calls per IP address (10,000 a day), and a
+  free Render service shares its outgoing addresses with other customers. A direct request from the
+  development container (a different, also shared address) got 429 "Daily API request limit exceeded",
+  `X-RateLimit-Remaining: 0`, reset at 00:00 UTC. Render's own response headers were not visible, so the
+  cause on Render is inferred from the `rate_limited` code, which the backend emits only for HTTP 429.
+  Without weather the water balance is skipped ("Weather is unavailable…"); nothing wrong is shown. The
+  free tier is also non-commercial only (K-01, FA terms). **Partial fix in PR #24:** a 429 with a
+  Retry-After over 10 s is no longer retried, which saves two calls and the 3 s of back-off per request (unit-tested with doubles); it does not
+  restore weather. **Proposed solution:** owner decision between a paid Open-Meteo plan (needed for
+  commercial use anyway), accepting the outages for now, or self-hosting. **Status:** Open (owner decision).
+
+### PROD-03 · Low (UX) · A server error is shown as "http 500 (Internal Server Error)"
+- **Description:** when the API fails without a coded reason, the section reads "Unavailable: http 500
+  (Internal Server Error)". It is honest but technical for a farmer, and untranslated in Russian and
+  Kyrgyz. **Proposed solution:** map `http_5xx` to a plain sentence in all three languages. **Status:** Open.
 
 ### DOC-05 · Note · Documents written on 2026-12-18 use an older set of status words
 - **Description:** `VERIFIED` in those documents means "an automated test or recorded check is cited", never field validation. The words now in use are in `docs/SKILLS.md`. Old entries are kept as written; `docs/README.md` explains the difference. **Status:** By design.
@@ -328,7 +366,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** `sentinel-2-c1-l2a` has no items for tile 43TDH in 2017 and 2022, few in 2018. History shows `no_scene` for those years. The older `sentinel-2-l2a` collection could fill gaps but has different offsets; not used. **Status:** Open.
 
 ### FA-06 · Medium · Deployed timing untested
-- **Description:** history took about 30 s live in the container. Vercel's proxy to an external backend allows 120 s; a sleeping Render free instance adds a cold start. Not measured on the deployed stack. **Status:** Open.
+- **Description:** history took about 30 s live in the container. Vercel's proxy to an external backend allows 120 s; a sleeping Render free instance adds a cold start. Not measured on the deployed stack. **Status:** Open. *2026-12-20:* still unmeasured: the production run failed before any scene was read (PROD-01). Locally, against live Earth Search, `/observations` (up to 4 scenes) and `/history` (1 year back, 1 scene per season, smaller than the page's request) each took about 3 s for a 1.4 ha fictional field.
 
 ### FA-07 · Medium · SoilGrids basis assumption and coarse resolution
 - **Description:** retention values are assumed to refer to fine earth and are reduced by coarse fragments (unverified); 250 m model values; the REST service is labelled beta by ISRIC and may be unavailable. Manual soil values are offered. **Status:** Open.
