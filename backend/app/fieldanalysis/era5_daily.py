@@ -48,7 +48,7 @@ import datetime as dt
 import io
 import math
 
-from . import weather as wx
+from . import fao56, weather as wx
 
 BASELINE_SCHEMA = "dala.era5-baseline.v1"
 DATASET = "reanalysis-era5-single-levels-timeseries"
@@ -70,12 +70,23 @@ TIME_COLUMNS = ("valid_time", "time", "date")
 # what this module assumes, and the whole series is refused rather than converted wrongly.
 RANGES = {
     "t2m": (170.0, 340.0), "d2m": (150.0, 330.0), "u10": (-80.0, 80.0), "v10": (-80.0, 80.0),
-    "sp": (30_000.0, 110_000.0), "tp": (-1e-6, 0.3), "ssrd": (-1.0, 5.0e6),
+    "sp": (30_000.0, 110_000.0), "tp": (-1e-6, 0.1), "ssrd": (-1.0, 5.0e6),
 }
+# Daily plausibility of the converted series (review of 92523a1, M1). The per-hour ranges above cannot tell
+# J m-2 per hour from a mean flux in W m-2, nor hourly from run-accumulated precipitation, so the daily
+# values are checked against physics and climate as well; a series that fails is refused, never published.
+RS_MAX_FRACTION_OF_RSO = 1.1          # any day: Rs <= 1.1 Rso (FAO-56 eq. 37 at the grid height)
+RS_RA_MEAN_RANGE = (0.3, 0.85)        # mean Rs/Ra over the complete days (FAO-56: Rs/Ra 0.25..0.75 plus slack)
+RS_RA_MIN_DAYS = 30
+ANNUAL_P_RANGE_MM = (30.0, 3000.0)    # Kashgar ~65 mm, wettest Tien Shan slopes < 1500 mm
+ANNUAL_P_MIN_DAYS = 365
 SOURCE = {
     "name": "ERA5 hourly time-series on single levels (Copernicus Climate Data Store), daily values by DALA",
     "url": "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels-timeseries",
     "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Hersbach, H. et al. (2020): The ERA5 global reanalysis. Q. J. R. Meteorol. Soc. 146, 1999-2049, "
+                "https://doi.org/10.1002/qj.3803",
     "attribution": "Generated using Copernicus Climate Change Service information (ERA5); modified by DALA "
                    "(local-day sums and FAO-56 ET0). Neither the European Commission nor ECMWF is responsible "
                    "for any use that may be made of the Copernicus information or data it contains.",
@@ -172,6 +183,33 @@ def elevation_from_pressure(p_kpa: float) -> float:
     return 293.0 / 0.0065 * (1.0 - (p_kpa / 101.3) ** (1.0 / 5.26))
 
 
+def check_plausible(dates: list[dt.date], vals: list[dict], lat: float, elev: float) -> None:
+    """Refuse a converted series whose radiation or precipitation is physically or climatically impossible:
+    the signature of a units or accumulation convention other than the one this module assumes."""
+    ratios = []
+    for d, v in zip(dates, vals):
+        if v["rs_mj"] is None:
+            continue
+        ra = fao56.extraterrestrial_radiation(lat, d.timetuple().tm_yday)
+        rso = fao56.clear_sky_radiation(ra, elev)
+        if v["rs_mj"] > RS_MAX_FRACTION_OF_RSO * rso:
+            raise SeriesError(f"Rs {v['rs_mj']:.1f} MJ m-2 on {d} exceeds {RS_MAX_FRACTION_OF_RSO} x Rso "
+                              f"{rso:.1f} (radiation units or accumulation?)")
+        ratios.append(v["rs_mj"] / ra)
+    if len(ratios) >= RS_RA_MIN_DAYS:
+        m = sum(ratios) / len(ratios)
+        lo, hi = RS_RA_MEAN_RANGE
+        if not lo <= m <= hi:
+            raise SeriesError(f"mean Rs/Ra {m:.3f} outside {lo}..{hi} (radiation units?)")
+    ps = [v["precip_mm"] for v in vals if v["precip_mm"] is not None]
+    if len(ps) >= ANNUAL_P_MIN_DAYS:
+        annual = sum(ps) / len(ps) * 365.25
+        lo, hi = ANNUAL_P_RANGE_MM
+        if not lo <= annual <= hi:
+            raise SeriesError(f"mean annual precipitation {annual:.0f} mm outside {lo:.0f}..{hi:.0f} "
+                              "(precipitation units or accumulation?)")
+
+
 def point_series(rows: dict[dt.datetime, dict[str, float | None]], lat: float, start: dt.date, end: dt.date) -> dict:
     """Daily precipitation and DALA FAO-56 ET0 (mm) for local days start..end, plus the grid height used."""
     dates = [start + dt.timedelta(days=k) for k in range((end - start).days + 1)]
@@ -184,6 +222,7 @@ def point_series(rows: dict[dt.datetime, dict[str, float | None]], lat: float, s
                           rh_min=None, tdew=v["tdew"], pressure_kpa=v["pressure_kpa"], wind10=v["wind10"],
                           rs_mj=v["rs_mj"], rain_liquid_mm=None, snow_we_mm=None, snow_cm=None,
                           precip_mm=v["precip_mm"], et0_provider_mm=None) for d, v in zip(dates, vals)]
+    check_plausible(dates, vals, lat, elev)
     wx.compute_et0(days, lat, elev, ea_preference=("dewpoint",))
     return {"elevationM": elev, "precipMm": [d.precip_mm for d in days], "et0Mm": [d.et0_mm for d in days]}
 

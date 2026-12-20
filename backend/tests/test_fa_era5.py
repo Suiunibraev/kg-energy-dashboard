@@ -515,3 +515,116 @@ def test_a_slow_tile_does_not_hold_up_another_tile():
     assert _t.monotonic() - t0 < 1.0
     release.set()
     t.join()
+
+
+# ---------------------------------------------------------------- plausibility of the converted series
+# Review of 92523a1, M1: a mean flux in W m-2 read as J m-2, or run-accumulated precipitation, passed the
+# per-hour ranges and changed ET0 and P silently. These SYNTHETIC years are shaped like plausible ERA5.
+
+def plausible_year(year=2020, lat=42.75, rs_frac=0.55, p_mm_day=1.0, sp=90_000.0) -> dict:
+    """Hourly SYNTHETIC rows covering the local days of ``year``: daily Rs = rs_frac x Ra, P = p_mm_day."""
+    start = dt.datetime(year - 1, 12, 31, 18)
+    n = (dt.datetime(year + 1, 1, 1) - dt.datetime(year, 1, 1)).days * 24 + 1
+
+    def f(t):
+        local_day = (t + dt.timedelta(hours=5)).date()  # accumulation valid at t covers local hour t+5..t+6
+        ra = fao56.extraterrestrial_radiation(lat, local_day.timetuple().tm_yday)
+        return {"ssrd": rs_frac * ra * 1e6 / 24, "tp": p_mm_day / 1000 / 24, "sp": sp}
+    return hourly_rows(start, n, f)
+
+
+YEAR = (dt.date(2020, 1, 1), dt.date(2020, 12, 31))
+
+
+def test_plausible_synthetic_year_is_accepted():
+    s = e5.point_series(plausible_year(), 42.75, *YEAR)
+    assert len(s["et0Mm"]) == 366 and all(e is not None for e in s["et0Mm"])
+    assert sum(s["precipMm"]) == pytest.approx(366.0)
+
+
+def test_mean_flux_in_w_m2_read_as_j_m2_is_refused():
+    rows = plausible_year()
+    for r in rows.values():
+        r["ssrd"] /= 3600.0  # the reviewer's reproduction: W m-2 mean flux instead of J m-2 per hour
+    with pytest.raises(e5.SeriesError, match="Rs/Ra"):
+        e5.point_series(rows, 42.75, *YEAR)
+
+
+def test_one_day_above_clear_sky_radiation_is_refused():
+    rows = plausible_year()
+    for t, r in rows.items():
+        if (t + dt.timedelta(hours=5)).date() == dt.date(2020, 7, 1):
+            r["ssrd"] *= 0.95 / 0.55  # Rs = 0.95 Ra > 1.1 x (0.75 + 2e-5 z) Ra at z ~ 1000 m
+    with pytest.raises(e5.SeriesError, match="Rso"):
+        e5.point_series(rows, 42.75, *YEAR)
+
+
+def test_rs_at_the_clear_sky_limit_is_accepted():
+    # Every day at Rs = 1.1 x Rso -/+ 0.001 Ra, Rso by FAO-56 eq. 37 at the grid height from eq. 7.
+    z = e5.elevation_from_pressure(90.0)
+    limit = e5.RS_MAX_FRACTION_OF_RSO * (0.75 + 2e-5 * z)
+    e5.point_series(plausible_year(rs_frac=limit - 1e-3), 42.75, *YEAR)
+    with pytest.raises(e5.SeriesError, match="Rso"):
+        e5.point_series(plausible_year(rs_frac=limit + 1e-3), 42.75, *YEAR)
+
+
+@pytest.mark.parametrize("p,ok", [(0.0, False), (0.08, False), (0.09, True), (8.0, True), (8.3, False)])
+def test_annual_precipitation_bounds(p, ok):
+    # 0.08 mm/day = 29 mm/yr, 0.09 = 33; 8.0 mm/day = 2922 mm/yr, 8.3 = 3032 (bounds 30..3000)
+    if ok:
+        e5.point_series(plausible_year(p_mm_day=p), 42.75, *YEAR)
+    else:
+        with pytest.raises(e5.SeriesError, match="annual precipitation"):
+            e5.point_series(plausible_year(p_mm_day=p), 42.75, *YEAR)
+
+
+def test_short_series_skips_the_mean_checks_but_not_the_daily_one():
+    rows = hourly_rows(START - dt.timedelta(days=1), 24 * 3, lambda t: {"ssrd": 1.0})  # dark days, 2 of them
+    e5.point_series(rows, 42.75, dt.date(2020, 6, 1), dt.date(2020, 6, 2))  # too few days to judge a mean
+
+
+def test_hourly_precipitation_above_100_mm_is_refused():
+    rows = hourly_rows(dt.datetime(2020, 6, 1), 2, lambda t: {"tp": 0.11})
+    with pytest.raises(e5.SeriesError, match="tp="):
+        e5.parse_csv(to_csv(rows))
+
+
+# ---------------------------------------------------------------- review of 92523a1, m2: no leakage
+
+@pytest.mark.parametrize("ref", [dt.date(2026, 12, 31), dt.date(2026, 7, 15), dt.date(2026, 1, 30)])
+def test_service_never_ranks_the_reference_year_against_itself(ref):
+    tile = synthetic_tile(end="2026-12-31")
+    for pt in tile["points"]:  # the reference year is marked: 9 mm a day instead of 1
+        off = (dt.date(2026, 1, 1) - dt.date(1991, 1, 1)).days
+        pt["precipMm"][off:] = [9.0] * (len(pt["precipMm"]) - off)
+    service.BASELINE_CACHE.clear(), service.ERA5_POINT_CACHE.clear(), service.ERA5_FAILURES.clear()
+    out = service._baseline_era5(42.75, 74.5, ref, era5_fetch(tile))
+    assert out["years"].endswith("-2025") and 270.0 not in out["p30"] and set(out["p30"]) <= {30.0}
+
+
+# ---------------------------------------------------------------- review of 92523a1, m4: licence notice
+
+def test_baseline_carries_licence_link_and_citation():
+    b = run_ecmwf(make_tile(), fetch_baseline=era5_fetch(ok_base()))["baseline"]
+    assert b["licence"] == "CC BY 4.0" and b["licenceUrl"] == "https://creativecommons.org/licenses/by/4.0/"
+    assert "10.1002/qj.3803" in b["citation"] and "modified by DALA" in b["attribution"]
+
+
+def test_fallback_baseline_carries_open_meteo_licence(monkeypatch):
+    monkeypatch.setattr(service, "_baseline", lambda lat, lon, ref, fetch: {
+        "years": "1991-2025", "n": 35, "p30": [1.0] * 35, "cwb30": [0.0] * 35, "source": "SYNTHETIC archive",
+        "licence": "CC BY 4.0", "licenceUrl": "https://creativecommons.org/licenses/by/4.0/"})
+
+    def broken(lat0, lon0):
+        raise ProviderError("era5-baseline", "unreachable", "x")
+    b = run_ecmwf(make_tile(), fetch_baseline=broken)["baseline"]
+    assert b["status"] == "ok" and b["licence"] == "CC BY 4.0" and b["licenceUrl"].endswith("/by/4.0/")
+    assert "citation" not in b and b["fallbackFrom"]["reason"] == "unreachable"
+
+
+def test_open_meteo_archive_baseline_states_its_licence():
+    service.BASELINE_CACHE.clear()
+    empty = lambda lat, lon, s, e, daily: {"daily": {"time": [], "precipitation_sum": [],  # noqa: E731
+                                                     "et0_fao_evapotranspiration": []}}
+    b = service._baseline(42.75, 74.5, dt.date(2026, 7, 1), empty)
+    assert b["licence"] == "CC BY 4.0" and b["licenceUrl"] == "https://creativecommons.org/licenses/by/4.0/"

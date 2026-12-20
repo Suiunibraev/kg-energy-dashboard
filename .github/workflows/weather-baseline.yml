@@ -66,7 +66,7 @@ jobs:
             echo "::warning::CDS_API_KEY is not set; the ERA5 baseline was not built (see docs/DEPLOYMENT.md)"
             exit 0
           fi
-          python scripts/weather/era5_baseline.py --out out --previous prev --max-minutes 280
+          python scripts/weather/era5_baseline.py --out out --previous prev --max-minutes 280 --crosscheck optional
       # Runs even when the build failed or hit the job's time limit: the manifest is rewritten after every
       # finished tile, so whatever was built is published (pre-check review of 00d24a7, F1).
       - name: Mark what was built

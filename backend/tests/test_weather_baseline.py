@@ -228,3 +228,97 @@ def test_workflow_least_privilege_and_separate_release():
 def test_publish_uploads_only_manifest_named_files():
     wf = (ROOT / ".github/workflows/weather-baseline.yml").read_text()
     assert "out/n*.json" not in wf and '["tiles"].values()' in wf
+
+
+# ---------------------------------------------------------------- cross-check with Open-Meteo's ERA5
+# Review of 92523a1, M1. The reference answers below are SYNTHETIC stand-ins for Open-Meteo's archive.
+
+def _point(p=1.0, e=4.0, years=(2019, 2020)):
+    n = (dt.date(years[1], 12, 31) - dt.date(years[0], 1, 1)).days + 1
+    return {"lat": 42.0, "lon": 74.0, "precipMm": [p] * n, "et0Mm": [e] * n}
+
+
+def _om(p=1.0, e=4.0, n=366, seen=None):
+    def get(params):
+        if seen is not None:
+            seen.append(params)
+        return {"daily": {"precipitation_sum": [p] * n, "et0_fao_evapotranspiration": [e] * n}}
+    return get
+
+
+def test_crosscheck_passes_and_sends_only_coordinates_and_dates():
+    seen = []
+    r = bl.crosscheck(_point(), (2019, 2020), _om(1.02, 3.6, seen=seen))  # ET0 from hourly sums: 10 % lower
+    assert r["status"] == "passed" and r["year"] == 2020 and r["days"] == 366
+    assert r["precipMm"] == 366.0 and r["precipReferenceMm"] == pytest.approx(373.3, abs=0.05)
+    p = seen[0]
+    assert (p["start_date"], p["end_date"], p["models"], p["timezone"]) == ("2020-01-01", "2020-12-31", "era5", "Asia/Bishkek")
+    assert set(p) == {"latitude", "longitude", "start_date", "end_date", "daily", "timezone", "models", "elevation"}
+
+
+@pytest.mark.parametrize("mine,ref,why", [
+    ({"e": 1.75}, {"e": 4.0}, "mean ET0"),            # radiation read as a mean flux: ET0 less than half
+    ({"p": 6.0}, {"p": 1.0}, "annual precipitation"),  # run-accumulated precipitation summed as hourly
+    ({"p": 1.0}, {"p": 1.25}, "annual precipitation"),  # 25 % off, beyond the 10 % rounding allowance
+])
+def test_crosscheck_fails_on_a_convention_error(mine, ref, why):
+    r = bl.crosscheck(_point(**mine), (2019, 2020), _om(**ref))
+    assert r["status"] == "failed" and why in r["reason"]
+
+
+def test_crosscheck_daily_shift_is_caught():
+    pt = _point()
+    om = _om()
+    shifted = [0.0, 0.0, 3.0] * 122  # same annual total on the wrong days: daily MAE 1.33 mm
+    r = bl.crosscheck({**pt, "precipMm": pt["precipMm"][:365] + shifted}, (2019, 2020), om)
+    assert r["status"] == "failed" and r["reason"] == "daily precipitation"
+
+
+@pytest.mark.parametrize("get", [
+    lambda params: (_ for _ in ()).throw(OSError("429 quota")),  # unreachable or quota spent
+    lambda params: {"daily": {"precipitation_sum": [1.0] * 10, "et0_fao_evapotranspiration": [4.0] * 10}},
+    lambda params: {"daily": {"precipitation_sum": [None] * 366, "et0_fao_evapotranspiration": [None] * 366}},
+    lambda params: {"error": True},
+])
+def test_crosscheck_that_cannot_run_never_passes(get):
+    assert bl.crosscheck(_point(), (2019, 2020), get)["status"] == "not_run"
+
+
+def _build(tmp_path, mode, cross_result):
+    write_csvs(tmp_path / "csv")
+    calls = []
+
+    def fake(point, years, get=None):
+        calls.append(point)
+        return {"status": cross_result, "reason": "x"}
+    orig, bl.crosscheck = bl.crosscheck, fake
+    try:
+        rc = bl.main(["--out", str(tmp_path / "out"), "--years", "2020-2020", "--tiles", "n42e074",
+                      "--from-csv", str(tmp_path / "csv"), "--crosscheck", mode])
+    finally:
+        bl.crosscheck = orig
+    return rc, calls
+
+
+def test_crosscheck_failure_publishes_nothing(tmp_path):
+    rc, calls = _build(tmp_path, "optional", "failed")
+    assert rc == 2 and len(calls) == 1 and not (tmp_path / "out/manifest.json").exists()
+    assert not list((tmp_path / "out").glob("n*.json"))
+
+
+@pytest.mark.parametrize("mode,rc", [("optional", 0), ("required", 2)])
+def test_crosscheck_not_run(tmp_path, mode, rc):
+    got, _ = _build(tmp_path, mode, "not_run")
+    assert got == rc
+    man = tmp_path / "out/manifest.json"
+    assert man.exists() == (rc == 0)
+    if rc == 0:
+        assert json.loads(man.read_text())["crossCheck"]["status"] == "not_run"  # recorded, never hidden
+
+
+def test_crosscheck_pass_is_recorded_and_off_by_default(tmp_path):
+    rc, calls = _build(tmp_path, "optional", "passed")
+    assert rc == 0 and calls[0]["lat"] == 42.0 and calls[0]["lon"] == 74.0
+    assert json.loads((tmp_path / "out/manifest.json").read_text())["crossCheck"]["status"] == "passed"
+    wf = (ROOT / ".github/workflows/weather-baseline.yml").read_text()
+    assert "--crosscheck optional" in wf

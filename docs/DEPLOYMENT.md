@@ -145,6 +145,9 @@ merge itself changes nothing visible.
    `weather-baseline` pre-release and pushes nothing to any branch.
 3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's
    `baseline.source` starts with "ERA5 (Copernicus" and has `cwb30Percentile` (no `fallbackFrom`).
+   Also read `crossCheck` in the release's `manifest.json`: `passed` with the numbers compared, or `not_run`
+   when Open-Meteo could not be reached (then follow KNOWN_ISSUES WX-08). A run whose cross-check failed
+   publishes nothing and logs the numbers in the build step; do not publish by hand.
 4. Rollback: delete the `weather-baseline` release (the backend falls back to Open-Meteo's archive) or revert
    the merge.
 
@@ -156,7 +159,8 @@ Weather (2026-12-20): `DALA_WEATHER_SOURCE` = `ecmwf` (default; Open-Meteo fallb
 `DALA_WEATHER_STORE_URL` overrides where the tiles are read (default: the `weather-data` release of this
 repository; https on `github.com` or GitHub's download hosts only). Production can leave both unset.
 `DALA_BASELINE_STORE_URL` does the same for the ERA5 baseline tiles (default: the `weather-baseline`
-release). The CDS key is a GitHub Actions secret (`CDS_API_KEY`) and is never set on Render or Vercel.
+release). The `weather-baseline` workflow also calls `archive-api.open-meteo.com` once per run for its
+cross-check (coordinates of one grid point and dates only). The CDS key is a GitHub Actions secret (`CDS_API_KEY`) and is never set on Render or Vercel.
 
 Production must leave these unset: `DALA_EXPERIMENTAL_OPTIMIZER`, `DALA_LAND_SYNC`,
 `NEXT_PUBLIC_LAND_SYNC`, `DALA_ENV`, `DALA_AUTH_TEST_JWKS`. The first three switch on features that are

@@ -785,7 +785,25 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
   L−1 18:00 … L 18:00 (hourly samples, so slightly narrower than period extremes; KNOWN_ISSUES WX-06); Td, p
   and wind speed √(u² + v²) are trapezoidal means of the same 25 values (end weights ½, divided by 24).
   Any missing hour makes the values that need it missing, never zero. A value outside its physical range
-  (e.g. a temperature in °C or a pressure in hPa) refuses the whole series.
+  (e.g. a temperature in °C or a pressure in hPa, or more than 0.1 m of precipitation in one hour) refuses the
+  whole series.
+- **Plausibility of the converted series** (fresh-thread review of 92523a1, M1; `era5_daily.check_plausible`).
+  A mean flux in W m⁻² read as J m⁻² per hour gives Rs 3600× too small, and precipitation accumulated from the
+  forecast start gives P several times too large; both pass the per-hour ranges. The series is refused when
+  (a) any day's Rs > 1.1 Rso, Rso = (0.75 + 2·10⁻⁵ z) Ra (eqs. 21, 37, z from eq. 7); (b) the mean Rs/Ra over
+  at least 30 complete days lies outside 0.3–0.85 (FAO-56 gives 0.25–0.75 for overcast to clear days; the
+  limits leave room for clear high-altitude days and rule out a 3600× error); (c) the mean annual P over at
+  least 365 complete days, Σ P / n · 365.25, lies outside 30–3000 mm (Kashgar, the driest place in the tile
+  area, ≈ 65 mm; the wettest Tien Shan slopes < 1500 mm). Tests: `test_fa_era5.py` (the reviewer's ÷3600
+  reproduction, the Rso limit at ±0.001 Ra, the P limits on both sides), which fail on 92523a1.
+- **Cross-check with the same reanalysis** (`scripts/weather/era5_baseline.py` `crosscheck`). Each run compares
+  the first built tile's south-west point over the last baseline year with Open-Meteo's ERA5
+  (`models=era5`, `timezone=Asia/Bishkek`, `elevation=nan`, daily `precipitation_sum` and
+  `et0_fao_evapotranspiration`). It fails when annual P differs by more than 10 % and more than 10 mm, when
+  the mean ET₀ ratio is outside 0.8–1.25 (Open-Meteo sums hourly FAO-56, DALA uses daily aggregates, a few
+  tenths of a mm per day apart), or when the mean absolute daily P difference exceeds 1 mm (catches the right
+  total on the wrong days). A failure publishes nothing from the run; the result is stored as `crossCheck` in
+  the release manifest. Not yet run on real data (KNOWN_ISSUES WX-08).
 - **ET₀** is `weather.compute_et0` (FAO-56 eq. 6) with the dew point (eq. 14), the day's mean surface
   pressure for γ, and the grid height for Rso (eq. 37) only. That height is z = (293 / 0.0065)(1 −
   (p̄ / 101.3)^(1/5.26)) m, FAO-56 eq. 7 solved for z, with p̄ the series' mean pressure in kPa. Stored to
@@ -794,7 +812,10 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
 - **Windows.** For reference day R (the last complete local day) and each year y from 1991 to R's year − 1
   that the tile covers: P30_y = Σ P and CWB30_y = Σ(P − ET₀) over the 30 days ending on R's calendar day in y
   (29 February → 28 February). A year with any missing day is left out; n is the number of years used.
-  Only years before R's year are used, so no value from after the reference day enters the baseline.
+  Only years before R's year are used, so no value from after the reference day enters the baseline. This is
+  enforced in the backend (`service._baseline_era5`), not only by the builder's default years:
+  `test_service_never_ranks_the_reference_year_against_itself` uses a tile that covers the reference year and
+  fails if that year is used (review of 92523a1, m2).
 - **Current value compared** (ECMWF weather): P30 as shown, and CWB30* = Σ(P − ET₀,grid) over the same 30
   days, where ET₀,grid is DALA's ET₀ from the ECMWF day at the ECMWF grid point's latitude and height, dew point
   only (as the builder), before the field-height adjustment (§15.11), returned as `baseline.cwb30CompareMm`.

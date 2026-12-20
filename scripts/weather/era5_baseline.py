@@ -47,6 +47,14 @@ LAT_TILES = range(39, 44)  # the daily ECMWF tile area (scripts/weather/ecmwf_in
 LON_TILES = range(69, 81)
 CENTRE = (42.85, 74.6)  # Chuy valley: built first
 CDS_URL = "https://cds.climate.copernicus.eu/api"
+# Cross-check against the same reanalysis as served by Open-Meteo (review of 92523a1, M1): catches a units or
+# accumulation convention that differs from the one assumed here, which the CSV layout alone cannot show.
+CROSSCHECK_URL = "https://archive-api.open-meteo.com/v1/archive"
+CROSSCHECK_P_RATIO = (0.9, 1.1)      # same ERA5 field, same local days: only rounding and grid choice differ
+CROSSCHECK_P_ABS_MM = 10.0           # or within 10 mm a year, for very dry points
+CROSSCHECK_ET0_RATIO = (0.8, 1.25)   # Open-Meteo sums hourly FAO-56, DALA uses daily aggregates (few tenths/day)
+CROSSCHECK_P_DAILY_MAE_MM = 1.0
+CROSSCHECK_MIN_DAYS = 300
 
 
 def default_years(today: dt.date) -> tuple[int, int]:
@@ -133,6 +141,52 @@ def build_point(fetcher: Fetcher, lat: float, lon: float, years: tuple[int, int]
             "precipMm": rnd(s["precipMm"]), "et0Mm": rnd(s["et0Mm"])}
 
 
+def _open_meteo_get(params: dict) -> dict:
+    import requests
+    r = requests.get(CROSSCHECK_URL, params=params, timeout=60)
+    r.raise_for_status()
+    return r.json()
+
+
+def crosscheck(point: dict, years: tuple[int, int], get=None) -> dict:
+    """Compare one built point's last year with Open-Meteo's ERA5 for the same local days.
+
+    Returns ``status`` passed / failed / not_run with the numbers compared. Only coordinates and dates are sent."""
+    y = years[1]
+    off = (dt.date(y, 1, 1) - dt.date(years[0], 1, 1)).days
+    n = (dt.date(y + 1, 1, 1) - dt.date(y, 1, 1)).days
+    out = {"year": y, "lat": point["lat"], "lon": point["lon"], "reference": "Open-Meteo archive, models=era5"}
+    params = {"latitude": point["lat"], "longitude": point["lon"], "start_date": f"{y}-01-01",
+              "end_date": f"{y}-12-31", "daily": "precipitation_sum,et0_fao_evapotranspiration",
+              "timezone": "Asia/Bishkek", "models": "era5", "elevation": "nan"}
+    try:
+        daily = (get or _open_meteo_get)(params)["daily"]
+        om_p, om_e = daily["precipitation_sum"], daily["et0_fao_evapotranspiration"]
+        if len(om_p) != n or len(om_e) != n:
+            raise ValueError(f"{len(om_p)} days returned, {n} expected")
+    except Exception as exc:  # unreachable, quota spent or an unexpected answer: say so, never pass
+        return {**out, "status": "not_run", "reason": f"{type(exc).__name__}: {str(exc)[:120]}"}
+    mine_p, mine_e = point["precipMm"][off:off + n], point["et0Mm"][off:off + n]
+    pp = [(a, b) for a, b in zip(mine_p, om_p) if a is not None and b is not None]
+    ee = [(a, b) for a, b in zip(mine_e, om_e) if a is not None and b is not None]
+    if min(len(pp), len(ee)) < CROSSCHECK_MIN_DAYS:
+        return {**out, "status": "not_run", "reason": f"only {min(len(pp), len(ee))} matched days"}
+    p_mine, p_om = sum(a for a, _ in pp), sum(b for _, b in pp)
+    e_mine, e_om = sum(a for a, _ in ee) / len(ee), sum(b for _, b in ee) / len(ee)
+    mae = sum(abs(a - b) for a, b in pp) / len(pp)
+    out.update({"days": len(pp), "precipMm": round(p_mine, 1), "precipReferenceMm": round(p_om, 1),
+                "et0MeanMm": round(e_mine, 3), "et0MeanReferenceMm": round(e_om, 3), "precipDailyMaeMm": round(mae, 3)})
+    problems = []
+    if abs(p_mine - p_om) > CROSSCHECK_P_ABS_MM and not (
+            p_om > 0 and CROSSCHECK_P_RATIO[0] <= p_mine / p_om <= CROSSCHECK_P_RATIO[1]):
+        problems.append("annual precipitation")
+    if not (e_om > 0 and CROSSCHECK_ET0_RATIO[0] <= e_mine / e_om <= CROSSCHECK_ET0_RATIO[1]):
+        problems.append("mean ET0")
+    if mae > CROSSCHECK_P_DAILY_MAE_MM:
+        problems.append("daily precipitation")
+    return {**out, "status": "failed" if problems else "passed", **({"reason": ", ".join(problems)} if problems else {})}
+
+
 def build_tile(fetcher: Fetcher, lat0: int, lon0: int, years: tuple[int, int], workers: int, generated: str) -> dict:
     pts = tile_points(lat0, lon0)
     ex = ThreadPoolExecutor(max_workers=workers)
@@ -160,10 +214,13 @@ def manifest_from_assets(names: list[str]) -> dict[str, str]:
     return {k: v[1] for k, v in sorted(best.items())}
 
 
-def write_manifest(out: Path, tiles: dict[str, str], generated: str) -> None:
+def write_manifest(out: Path, tiles: dict[str, str], generated: str, cross: dict | None = None) -> None:
     tmp = out / "manifest.json.tmp"
-    tmp.write_text(json.dumps({"schema": e5.BASELINE_SCHEMA, "generatedAt": generated, "source": e5.SOURCE,
-                               "tiles": dict(sorted(tiles.items()))}, indent=1))
+    body = {"schema": e5.BASELINE_SCHEMA, "generatedAt": generated, "source": e5.SOURCE,
+            "tiles": dict(sorted(tiles.items()))}
+    if cross is not None:
+        body["crossCheck"] = cross
+    tmp.write_text(json.dumps(body, indent=1))
     tmp.replace(out / "manifest.json")
 
 
@@ -198,6 +255,9 @@ def main(argv=None) -> int:
     ap.add_argument("--max-minutes", type=float, default=300.0)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--from-csv", type=Path)
+    ap.add_argument("--crosscheck", choices=("off", "optional", "required"), default="off",
+                    help="compare the first built tile with Open-Meteo's ERA5; a mismatch always stops the run, "
+                         "'required' also stops it when the comparison cannot run")
     a = ap.parse_args(argv)
     if a.max_minutes <= 0 or not 1 <= a.workers <= 8:
         ap.error("--max-minutes must be > 0 and --workers 1..8")
@@ -224,6 +284,7 @@ def main(argv=None) -> int:
     t0 = time.monotonic()
     manifest_tiles = dict(published)
     built, failed = 0, []
+    cross = None
     for lat0, lon0 in todo:
         if (time.monotonic() - t0) / 60 > a.max_minutes:
             print(f"time budget reached; {len(todo) - built - len(failed)} tiles left for the next run")
@@ -238,6 +299,15 @@ def main(argv=None) -> int:
             failed.append(name)
             print(f"::warning::{name} not built: {type(exc).__name__}: {str(exc)[:200]}")
             continue
+        if a.crosscheck != "off" and cross is None:
+            cross = crosscheck(tile["points"][0], years)
+            print(f"cross-check with Open-Meteo's ERA5: {json.dumps(cross)}")
+            if cross["status"] == "failed" or (cross["status"] == "not_run" and a.crosscheck == "required"):
+                # A convention error affects every tile: publish nothing from this run.
+                print(f"::error::cross-check {cross['status']}: {cross.get('reason')}; nothing from this run is published")
+                return 2
+            if cross["status"] == "not_run":
+                print(f"::warning::cross-check not run ({cross['reason']}); the daily plausibility checks still applied")
         body = json.dumps(tile, separators=(",", ":"), allow_nan=False)
         if len(body) > MAX_TILE_BYTES:
             failed.append(name)
@@ -253,7 +323,7 @@ def main(argv=None) -> int:
         if built == 1 and published:  # what was published before this run: kept one more run by the prune step
             (a.out / "previous-manifest.json").write_text(json.dumps(
                 {"schema": e5.BASELINE_SCHEMA, "tiles": dict(sorted(published.items()))}, indent=1))
-        write_manifest(a.out, manifest_tiles, generated)
+        write_manifest(a.out, manifest_tiles, generated, cross)
         print(f"{name}: {len(body) / 1e6:.1f} MB in {time.monotonic() - t1:.0f} s")
     if failed:
         print(f"{len(failed)} tile(s) failed: {', '.join(failed)}")

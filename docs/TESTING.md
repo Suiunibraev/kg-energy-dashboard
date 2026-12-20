@@ -12,6 +12,10 @@ record of one piece of work and keeps the branch names and counts of its day.
 - `backend/tests/test_weather_baseline.py`: offline build of one tile from SYNTHETIC hourly CSV files, resume,
   time budget, refusals, workflow permissions. No test downloads from the CDS; a real build needs
   `CDSAPI_KEY` (`python scripts/weather/era5_baseline.py --out /tmp/b --tiles n42e074 --years 2020-2020`).
+- After the fresh-thread review of 92523a1: plausibility refusals and the cross-check (stubbed Open-Meteo
+  answers, SYNTHETIC) in the two files above; `frontend/lib/land/analysis/__tests__/baseline-display.test.ts`
+  (rank, reasons and fallback lines in en/ru/ky, English ordinals); `frontend/e2e/field-analysis.e2e.mjs`
+  check 8 (a SYNTHETIC ERA5 baseline patched into the fixture backend's answer shows the rank and a licence link).
 
 ## ECMWF weather, PR #29 (2026-12-20)
 

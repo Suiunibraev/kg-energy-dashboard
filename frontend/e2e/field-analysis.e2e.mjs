@@ -302,6 +302,42 @@ await check(6, "Phone layout", async (t) => {
   await mctx.close();
 });
 
+/* Review of PR 32 at 92523a1 (m3, m4): an ERA5 past-years baseline shows the water-balance rank and a licence
+   link. The fixture backend's weather answer is patched with a SYNTHETIC baseline (no real ERA5 values). */
+await check(8, "ERA5 baseline: water-balance rank and licence link shown", async (t) => {
+  const ectx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
+  await stub(ectx);
+  await ectx.route("**/api/v1/fields/analysis/weather", async (r) => {
+    const res = await r.fetch();
+    const body = await res.json();
+    body.baseline = { status: "ok", years: "1991-2025", n: 35, p30Percentile: 40, cwb30Percentile: 23, cwb30CompareMm: -95.4,
+      source: "SYNTHETIC ERA5 baseline", attribution: "SYNTHETIC attribution, modified by DALA", licence: "CC BY 4.0",
+      licenceUrl: "https://creativecommons.org/licenses/by/4.0/", citation: "SYNTHETIC citation" };
+    await r.fulfill({ response: res, json: body });
+  });
+  const { page: p, errors: errs } = await newPage(ectx);
+  try {
+    await importFields(p);
+    const det = await openField(p, "Demo maize plot");
+    await det.getByRole("button", { name: "Analyze field" }).click();
+    const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+    await panel.getByRole("button", { name: "Analyze field" }).click();
+    const c = p.getByRole("alertdialog");
+    await c.getByRole("checkbox").check();
+    await c.getByRole("button", { name: "Send and analyze" }).click();
+    await panel.getByText(/^Analysed /).waitFor({ timeout: 60000 });
+    const txt = await panel.evaluate((el) => el.textContent);
+    t.ok(/\(P − ET₀\) over those 30 days was [−-]95 mm, at the 23rd percentile/.test(txt), "water-balance rank shown with the compared value");
+    const link = panel.getByRole("link", { name: "CC BY 4.0" });
+    t.ok(await link.count() >= 1, "licence shown as a link");
+    t.ok((await link.first().getAttribute("href")) === "https://creativecommons.org/licenses/by/4.0/", "link goes to the licence");
+    t.ok(/SYNTHETIC attribution, modified by DALA/.test(txt) && /SYNTHETIC citation/.test(txt), "attribution and citation shown");
+    t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  } finally {
+    await ectx.close();
+  }
+});
+
 if (LOCAL_ONLY) {
   await check(7, "Local only: no request left for a host outside the stubs", async (t) => {
     t.ok(apiLog.length > 0 && apiLog.every((r) => isLoopback(r.url)), `${apiLog.length} analysis requests, all to loopback`);

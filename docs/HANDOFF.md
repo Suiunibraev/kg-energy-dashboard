@@ -32,7 +32,10 @@ past-years baseline source (KNOWN_ISSUES WX-02, owner decision). REVIEW_HANDOFF 
 The owner then chose Copernicus ERA5: a follow-up branch on top of #29 builds ERA5 baseline tiles in a
 `weather-baseline` workflow and ranks both the rainfall and the water balance against them. IMPLEMENTED and
 TESTED with synthetic series; the real build needs the owner's free CDS key as the `CDS_API_KEY` secret
-(`docs/DEPLOYMENT.md`). REVIEW_HANDOFF Entry W2.
+(`docs/DEPLOYMENT.md`). REVIEW_HANDOFF Entry W2. This is draft PR #32, based on #29's branch: merge #29 first,
+then retarget #32 to `main`. Its fresh-thread review (at 92523a1) asked for unit guards, a leakage test, the
+water-balance rank on the page and a licence link; all four are fixed on the same branch, and the owner items
+are KNOWN_ISSUES WX-08 (check the first build's cross-check) and WX-09 (ruleset, SHA pinning).
 
 **Update earlier on 2026-12-20, before #24 merged (kept as written).** The first
 field analysis on production, with a fictional field, found that **every satellite request fails**

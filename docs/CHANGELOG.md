@@ -4,7 +4,19 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
-## 2026-12-20 · Past-years weather comparison from ERA5 (follow-up to PR #29, not yet opened)
+## 2026-12-20 · Fixes from the fresh-thread review of PR #32 (at 92523a1)
+
+- **Fixed (M1):** an ERA5 series with impossible radiation or precipitation (wrong units or accumulation) is
+  refused; each build compares its first tile with Open-Meteo's ERA5 and publishes nothing on a mismatch
+  (`crossCheck` in the release manifest).
+- **Fixed (m3):** the panel shows the water-balance rank with the compared value, why it is withheld, and an
+  ERA5 fallback with its reason, in English, Russian and Kyrgyz (ru/ky drafts). English ordinals ("23rd", not
+  "23th").
+- **Fixed (m4):** the baseline carries `licence`, `licenceUrl` and (ERA5) `citation`; the panel links the licence.
+- **Tests (m2):** the backend refuses to rank the reference year against itself, tested with a tile that covers it.
+- **Open (m5, owner):** ruleset on `main`, actions pinned to SHAs (KNOWN_ISSUES WX-09).
+
+## 2026-12-20 · Past-years weather comparison from ERA5 (PR #32, stacked on #29)
 
 - **Added:** `scripts/weather/era5_baseline.py` and the resumable `weather-baseline` workflow, which turn ERA5
   hourly time series (Copernicus Climate Data Store) into daily precipitation and DALA FAO-56 ET₀ for every

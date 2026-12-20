@@ -279,7 +279,8 @@ def _baseline(lat: float, lon: float, ref_day: dt.date, fetch_archive=openmeteo.
             continue
         p30.append(sum(pv))
         cwb30.append(sum(a - b for a, b in zip(pv, ev)))
-    out = {"years": f"1991-{last_year}", "n": len(p30), "p30": p30, "cwb30": cwb30, "source": "ERA5 via Open-Meteo archive"}
+    out = {"years": f"1991-{last_year}", "n": len(p30), "p30": p30, "cwb30": cwb30, "source": "ERA5 via Open-Meteo archive",
+           "licence": "CC BY 4.0", "licenceUrl": e5.SOURCE["licenceUrl"]}
     BASELINE_CACHE.put(key, out)
     return out
 
@@ -341,7 +342,8 @@ def _baseline_era5(clat: float, clon: float, ref_day: dt.date, fetch_baseline) -
     used = w["yearsUsed"]
     out = {"years": f"{used[0]}-{used[-1]}" if used else None, "n": len(used), "p30": w["p30"], "cwb30": w["cwb30"],
            "source": "ERA5 (Copernicus Climate Data Store), daily values and FAO-56 ET0 by DALA",
-           "attribution": e5.SOURCE["attribution"]}
+           "attribution": e5.SOURCE["attribution"], "licence": e5.SOURCE["licence"],
+           "licenceUrl": e5.SOURCE["licenceUrl"], "citation": e5.SOURCE["citation"]}
     BASELINE_CACHE.put(key, out)
     return out
 
@@ -566,7 +568,7 @@ def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, 
             same_et0 = cwb_et0 == "provider"
             pc = drought.empirical_percentile(cwb30.value, base["cwb30"]) if same_et0 and enough and cwb30.value is not None else None
             baseline = {"status": "ok", "years": base["years"], "n": base["n"], "p30Percentile": pp, "cwb30Percentile": pc,
-                        "source": base["source"],
+                        "source": base["source"], **_licence(base),
                         "note": "Current window uses the forecast API's model past days; the baseline uses ERA5. Both come from models, at different grids."
                         if same_et0 else "Current window uses ECMWF IFS short-range forecasts; the baseline uses ERA5. Both come from "
                         "models, at different grids. The water-balance percentile is withheld because the baseline's ET0 is "
@@ -596,6 +598,11 @@ def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, 
     }
 
 
+def _licence(base: dict) -> dict:
+    """Licence name, link and citation of a baseline, for the page's credit line (review of 92523a1, m4)."""
+    return {k: base[k] for k in ("licence", "licenceUrl", "citation") if base.get(k)}
+
+
 def _era5_comparison(p30, past, window_end: str, clat: float, clon: float, fetch_archive, fetch_baseline,
                      grid_cwb: dict | None) -> tuple[dict, dict | None]:
     """Baseline section for the ECMWF path: ERA5 baseline with both percentiles; if the ERA5 tiles are not
@@ -613,7 +620,7 @@ def _era5_comparison(p30, past, window_end: str, clat: float, clon: float, fetch
         pp = drought.empirical_percentile(p30.value, base["p30"]) if base["n"] >= drought.MIN_BASELINE_YEARS else None
         return {"status": "ok", "years": base["years"], "n": base["n"], "p30Percentile": pp, "cwb30Percentile": None,
                 "cwb30PercentileReason": "baseline_et0_definition_differs", "source": base["source"],
-                "fallbackFrom": fallback,
+                **_licence(base), "fallbackFrom": fallback,
                 **({} if pp is not None else {"percentileReason": "insufficient_baseline_years"}),
                 "note": "Current window uses ECMWF IFS short-range forecasts; the baseline uses ERA5. Both come from "
                         "models, at different grids. The water-balance percentile is withheld because the baseline's "
@@ -625,6 +632,7 @@ def _era5_comparison(p30, past, window_end: str, clat: float, clon: float, fetch
     pc = drought.empirical_percentile(cwb_cmp.value, base["cwb30"]) if enough and cwb_cmp.value is not None else None
     out = {"status": "ok", "years": base["years"], "n": base["n"], "p30Percentile": pp, "cwb30Percentile": pc,
            "cwb30CompareMm": cwb_cmp.value, "source": base["source"], "attribution": base["attribution"],
+           **_licence(base),
            "note": "Current window uses ECMWF IFS short-range forecasts; the baseline uses ERA5 reanalysis. Both are "
                    "model values for a 0.25° grid cell, and the water-balance percentile uses DALA's FAO-56 ET0 at the "
                    "grid cell's height on both sides (cwb30CompareMm), not the field-height value above."}
