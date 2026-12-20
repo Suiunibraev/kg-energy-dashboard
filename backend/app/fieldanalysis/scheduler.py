@@ -53,7 +53,7 @@ class SchedulerConfig:
     flow_l_s: float | None = None
     area_ha: float = 1.0
     max_pump_hours_per_day: float = 24.0
-    terminal_max_mm: float | None = None  # None = min(d0, RAW on the last day)
+    terminal_max_mm: float | None = None  # None = min(max(d0, Kc*ET0 on the last day), RAW on the last day); see default_terminal
     max_states: int = 50_000
     time_limit_s: float = 5.0
     hard_cap_mm: float = 300.0  # upper bound of the action grid when nothing else limits it

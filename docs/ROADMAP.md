@@ -28,6 +28,8 @@ In order. Each needs the owner's decision before it starts.
 3. Native-speaker review of the Russian and Kyrgyz text (P6-01) and of the consent draft.
 4. A check of real providers on a physical phone: imagery, search, one analysis (K-03, T-02).
 5. The field pilot on 3–5 fields (`docs/pilot/PROTOCOL.md`). Nothing can be called accurate before it.
+   The pilot is also what would justify the model upgrades proposed in MATHEMATICS §19.3 (first M1-P1, the
+   initial-stage crop coefficient from the wetting interval, and M1-P2, uncertainty ranges in the response).
 6. After pilot data exists: `scripts/evaluation/evaluate.py audit`, then one sealed final evaluation.
 7. Decide the imagery licence question (K-01) and the Open-Meteo commercial terms before any paid or
    promoted use (`docs/DATA_SOURCES.md` Part D).

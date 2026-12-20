@@ -24,6 +24,13 @@ No pull request is open. The sections below that say "draft" for #18 and #19 wer
 - Next priorities are in `docs/ROADMAP.md` ("Next priorities").
 - Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
 
+## Mathematics verification (2026-12-20, branch `claude/project-thread-d8e9rg`, draft)
+
+Every formula in MATHEMATICS §11 and §15–§18 was checked against FAO-56 and separate reference code
+(`scripts/fieldanalysis/independent/`, 255 checks). One product fix (overcast-day longwave, engine 0.2.1), four
+document corrections, six proposals (MATHEMATICS §19). Run `verify.py` after any change to the scientific code.
+See REVIEW_HANDOFF Entry M1.
+
 ## Browser job in CI (2026-12-20, PR #19, draft)
 
 The intermittent Chromium failure (T-04) was slow software rendering against a 20 s step limit, not a product

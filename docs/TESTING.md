@@ -4,6 +4,13 @@ How to test DALA, what the tests cover, and the results observed. Results are co
 nothing is estimated. §1–§3 are the reference (suites, commands, CI); every other section is a dated
 record of one piece of work and keeps the branch names and counts of its day.
 
+## Independent mathematics verification (2026-12-20)
+
+`python scripts/fieldanalysis/independent/verify.py --out docs/reports/math-verification-2026-12-20` → 255 checks,
+0 failed (3 000 random balance sequences, 86 400-step Ra integration). `cd backend && python -m pytest -q
+tests/test_fa_math_verification.py` → 7 passed (5 failed before the M1-03 fix, on `b40ddbb`). Full results of the
+suites on the PR head are in REVIEW_HANDOFF Entry M1.
+
 ## PR #16 review round 2 (2026-12-19)
 
 `cd backend && python -m pytest -q tests/test_evaluation_review4.py` → 20 passed (16 failed on `5377419`). Evaluation

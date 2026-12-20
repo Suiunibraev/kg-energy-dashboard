@@ -7,6 +7,62 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry M1 — 2026-12-20, independent verification of the mathematics
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-d8e9rg`, base `main` `b40ddbb`. No dependency on other open work (PR #22 touches `CLAUDE.md` and docs tooling only) |
+| Owner's request | Full independent check of `docs/MATHEMATICS.md` and the scientific code: FAO-56 water balance, ET₀ and Kc, TAW/RAW, irrigation volume and efficiency, pump capacity, optimizer constraints, vegetation indices, evaluation metrics, the 240-hour baseline. Re-derive from sources, check units, compute reference values independently, never with the production helpers. Fix the doc where wrong; failing test then fix where the code is wrong. Later: "make sure the math is complex, correct, and scientifically correct", read with the rule that complexity needs a measurable benefit |
+| Changed | `backend/app/fieldanalysis/fao56.py` (Rs/Rso lower limit, flag), `__init__.py` (engine `dala-fa-0.2.1`), `scheduler.py` (comment only); tests `test_fa_math_verification.py` (new), `test_pilot.py` and `test_schema_contract.py` (version string); `scripts/fieldanalysis/independent/` (new); `docs/MATHEMATICS.md` (§11, §15.1, §15.5, §15.8, new §19); records |
+| Status | IMPLEMENTED, TESTED. Not field-validated; not deployed |
+
+### Reproduce
+
+```bash
+python scripts/fieldanalysis/independent/verify.py --out /tmp/mv     # 255 checks, 0 failed; table in /tmp/mv/results.md
+cd backend && python -m pytest -q tests/test_fa_math_verification.py  # 7 passed
+git stash && python -m pytest -q tests/test_fa_math_verification.py   # on b40ddbb code: 5 failed (M1-03)
+```
+
+`reference.py` imports only the standard library. A reviewer should confirm that by reading its imports, and
+check each published value in `verify.py` against https://www.fao.org/4/x0490e/ (chapter and example are named
+on every row).
+
+### Findings
+
+M1-01 to M1-05 and the rounded constants are in MATHEMATICS §19.2. Only M1-03 changes numbers: net longwave
+on days with Rs/Rso < 0.3 (heavy overcast). Source for the limit: ASCE-EWRI (2005), *The ASCE Standardized
+Reference Evapotranspiration Equation*, eq. 18 ("limited to 0.3 < Rs/Rso ≤ 1.0", fcd 0.05–1.0). Effect on
+synthetic overcast days 0.15–0.30 mm/d of ET₀; no recorded fixture day reaches the limit, so every recorded
+result and every earlier audit output is unchanged. Proposals M1-P1 to M1-P6 (MATHEMATICS §19.3) are not
+implemented (DECISIONS D-MATH-02).
+
+### Tests run (working tree on `b40ddbb` plus this change)
+
+| Suite | Result |
+| --- | --- |
+| `verify.py` full | 255 checks, 0 failed |
+| backend `pytest` | 416 passed, 1 skipped (account store needs PostgreSQL) |
+| root `pytest tests` | 29 passed |
+| `run_audit.py`, `boundary_matrix.py`, `reviewer_cases.py`, `irrigation_check.py` | no failures; 343 boundary cases, 0 invariant failures; irrigation 100/125 m³, 12.5 h; 1 L/s infeasible (34.72 h) |
+| frontend vitest | 288 passed, 3 skipped |
+| `tsc --noEmit`, `eslint .`, `next build` | clean |
+| `npm run test:e2e:smoke` (field-analysis, fixtures) | 7/7 Chromium, 7/7 Playwright WebKit (Linux; not Safari) |
+
+Not run: `my-land`, `i18n`, `a11y`, `stress` browser suites (no frontend file changed).
+
+### Questions for the reviewer
+
+1. Is the ASCE-EWRI lower limit the right reading, or should DALA keep FAO-56's text exactly and only flag?
+2. Do the tolerances in `verify.py` each have a sufficient reason (column "Tolerance")?
+3. Is any formula in §15–§18 still without an independent reference? (Known: the history change detection and
+   the sensitivity ranking are checked only through existing tests, not re-derived.)
+
+### Deployment
+
+Backend only, no schema change, either order (DEPLOYMENT "Engine 0.2.1"). Follow-up KNOWN_ISSUES FA-22 (page
+cache key).
+
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
 | | |

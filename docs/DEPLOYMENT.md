@@ -81,6 +81,15 @@ The Render build of the new backend dependencies (rasterio, shapely, pyproj) has
 (KNOWN_ISSUES FA-06). Vercel PR previews call the production backend, so until it is v2 they show the
 version message in the water-balance section; that is expected.
 
+## Engine 0.2.1, longwave limit (2026-12-20, draft PR)
+
+Backend only. The response shape and `dala.waterbalance.v2` are unchanged, so either deployment order works:
+the old page reads the new backend and the new backend serves the old page. After Render deploys, `/status`
+reports `engineVersion` `dala-fa-0.2.1`; a different value means the backend has not been updated. Values
+change only on days with Rs/Rso < 0.3 (flag `rs_rso_below_0.3_limited`). Rollback: revert the merge; nothing
+is stored server-side. Pilot snapshots record the engine version, so results from both versions stay
+distinguishable. Follow-up: the page's cache key (KNOWN_ISSUES FA-22).
+
 ## Previews and staging (2026-12-20)
 
 There is no deployed staging backend (`docs/TARGET_ENVIRONMENT.md` §4). Behaviour is checked by the CI
