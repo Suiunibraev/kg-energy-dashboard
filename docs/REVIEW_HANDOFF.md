@@ -491,7 +491,7 @@ once more when #29 and #31 arrived.
 | #31 | `7a8413a` | #26's branch (retarget to `main` after #26 merges) | P7-13 follow-up; contains #26 |
 | #27 | `c68a70e` | `main` | mathematics verification, engine 0.2.1 |
 | #25 | `f474c89` | `main` | "by DALA" name |
-| #28 | `b89dee2` | `main` | 3D stage only with a slot (T-05), story scroll loop (T-07) |
+| #28 | `257f6df` (earlier passes at `b89dee2`) | `main` | 3D stage only with a slot (T-05), story scroll loop (T-07) |
 | #30 | `4acee7b` | `main` | this entry's fix (T-08) |
 
 - **Simulated:** `merge_check.py --order 29,26,31,27,25,28,30` on those heads: clean, result tree `21ccd09`; with
@@ -513,6 +513,13 @@ once more when #29 and #31 arrived.
   tree. On it: backend 655 passed, 5 skipped; shared analytics 29; `verify.py --quick` 278 checks, 0 failed;
   frontend unit 316 passed, 3 skipped; lint, type check, build clean; field-analysis 8/8, stage 8/8, i18n 12/12,
   a11y pass (Chromium). Not rerun on this last result: stress, my-land, WebKit.
+- **Final pass, #28 at `257f6df` (its review fixes), #32 at `f8cbb97`, #30 at `8bab119`** (other heads as in the
+  table): `merge_check.py` order clean, result tree `885de04`; 56 ordered pairs and 62 full orders without
+  conflict, one tree. On it: backend 655 passed, 5 skipped; shared analytics 29; `verify.py --quick` 278 checks,
+  0 failed; frontend unit 320 passed, 3 skipped; lint, type check, build clean; `check_docs.py` 0 broken links.
+  Browser, fixture backend: field-analysis 8/8 on Chromium and on Playwright WebKit, stage 8/8 on both, i18n 12/12,
+  a11y pass, stress pass, my-land 22/22 (`QA_NO_SHIM=1`). CI green on all eight heads (read 19:05 UTC). This
+  entry's own commit follows `8bab119` and changes this file only.
 - **CI:** all five jobs green on each of the eight heads above, `f8cbb97` included (read 2026-12-20, 17:58 UTC). On #27's
   earlier head `b517ade` the Chromium job failed once and passed on one re-run (T-08, this entry).
 - **Not checked:** any deployed environment; a real phone; the ECMWF ingest job itself (needs `eccodes`); the
