@@ -408,6 +408,20 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** #64748b on the dark surfaces is 3.38–3.98 : 1. The analysis panel no longer uses it for text (axe clean), but other pages (Explore, Water, Electricity) still do. **Proposed solution:** lighten the token to ≥ #7c8aa0 or reserve it for borders. **Status:** Open (not changed globally to avoid restyling pages outside this phase).
 
 
+## Environment and process (added 2026-12-20)
+
+### ENV-01 · Medium (process, privacy) · Vercel previews call the production backend
+- **Description:** `BACKEND_URL` is one value for Production and Preview (read from the Vercel project settings on 2026-12-20; the value itself was not read). A preview of unreviewed code therefore sends requests to production. **Proposed solution:** the owner restricts the variable to Production; previews then show the "unavailable" state for API sections. **Status:** Open, needs the owner.
+
+### ENV-02 · Low (process) · The independent reviewer is the same model family as the implementer
+- **Description:** a fresh thread is independent of the implementation's context, not of the model. **Mitigation:** reference values from a method that does not call the code under review; people for translations, field accuracy and release. **Status:** By design.
+
+### ENV-03 · Low (process) · A fresh cloud thread starts without project packages
+- **Description:** observed 2026-12-20: no backend packages, no `frontend/node_modules`, WebKit could not launch (system libraries). `bash scripts/dala/bootstrap.sh` fixes all three in about a minute. Whether the environment's setup script can run it at start (it must run inside the checkout) is **unverified**. **Status:** Open.
+
+### ENV-04 · Low (process) · No deployed staging backend
+- **Description:** see D-ENV-02. The Render build of native dependencies (FA-06) is first exercised in production. **Status:** Deferred.
+
 ## Tooling and accessibility observations (added 2026-12-19, PR #17)
 
 ### A11Y-T1 · Medium (accessibility) · Consent dialog does not take or keep keyboard focus

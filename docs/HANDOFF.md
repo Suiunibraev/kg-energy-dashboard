@@ -5,6 +5,14 @@
 Read the comparison verdict from `report["comparison"]["status"]`, not from `audit["evidence_ready"]` (input
 audit only). See `docs/evaluation/METHOD.md` §4.1 and REVIEW_HANDOFF Entry 16.
 
+## Setup and reviewer change (2026-12-20, branch `claude/project-thread-dtvg9k`, draft, not merged)
+
+ChatGPT no longer reviews. Independent review is a separate fresh thread per pull request
+(`docs/TARGET_ENVIRONMENT.md` §1.1). Start a session with `bash scripts/dala/bootstrap.sh`. A fresh cloud
+thread has no project packages and WebKit cannot launch until that runs. Vercel previews still call the
+production backend until the owner restricts `BACKEND_URL` to Production (KNOWN_ISSUES ENV-01). See
+REVIEW_HANDOFF Entry E1.
+
 ## Branch conventions and remaining merges (2026-12-19)
 
 Read `CLAUDE.md` before opening more than one PR. Remaining order: #15, then #16 (merge commits). See

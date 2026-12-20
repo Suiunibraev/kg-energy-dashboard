@@ -20,6 +20,18 @@ and labelled as such.
 
 ---
 
+## 2026-12-20 · Target environment revision 2 and session setup (draft, branch `claude/project-thread-dtvg9k`)
+
+- `docs/TARGET_ENVIRONMENT.md`: the owner's intended setup, revised. ChatGPT is no longer the reviewer; a
+  fresh review thread replaces it. Staging is the CI browser job plus a Vercel preview. Monitoring and
+  PostGIS are deferred with triggers. No automatic model routing. Branch protection is a recommendation
+  with conditions. Manual steps for the owner are listed.
+- `scripts/dala/bootstrap.sh` prepares a checkout; `scripts/dala/check_environment.py` reports what is
+  ready (READY, MISSING, WARNING, SKIPPED). `backend/tests/test_dala_environment.py`, 13 tests.
+- `CLAUDE.md`, `docs/SKILLS.md` and the `dala-review` skill say who the independent reviewer is now.
+- No product code, CI job or browser suite changed. Placed below the PR #17 entry on purpose, to keep
+  clear of another open change to this file.
+
 ## 2026-12-19 · Evaluation: verdict from compared rows, exact 240-hour baseline limit (draft, branch `claude/phase7-evaluation-1797630000`)
 
 - **Status:** IMPLEMENTED and TESTED on generated data; not merged; no ground truth.

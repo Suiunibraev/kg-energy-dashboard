@@ -9,6 +9,15 @@ How to test DALA, what the tests cover, and the results observed on 2026-12-18 f
 and pilot suites together 96 passed; full backend 359. Synthetic benchmark regenerated: values unchanged, keys
 added. Frontend suites not rerun (no frontend change). Report: `docs/reports/pr16-review-2026-12-19/REPORT.md`.
 
+## Session setup and readiness report (2026-12-20)
+
+`bash scripts/dala/bootstrap.sh` then `python scripts/dala/check_environment.py [--quick] [--network]`.
+`cd backend && python -m pytest -q tests/test_dala_environment.py` → 13 passed. On `a989436` (PR #17 head
+`1f22482` merged with main `d0f6c82`, plus this change): backend 397 passed, 1 skipped; root 29 passed;
+vitest 288 passed, 3 skipped; eslint, `tsc --noEmit` and build clean; `field-analysis` through the runner 7/7
+in Chromium and 7/7 in Playwright WebKit on Linux (fixtures; not Safari). `a11y`, `i18n`, `stress` and
+`my-land` were not rerun: no frontend or backend product file changed.
+
 ## Sequential-merge simulation, #15 then #16 (2026-12-19)
 
 `git checkout -B sim origin/main && git merge --no-ff <#15 head> && git merge --no-ff <#16 head>` (local only):

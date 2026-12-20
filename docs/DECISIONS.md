@@ -361,6 +361,21 @@ record; deleting data is a separate, explicit step.
 - A value is accepted only when it has one reading. In Russian and Kyrgyz a comma is always the decimal sign; in English "1,234" could be either, so it is refused rather than guessed. Groups must be exactly three digits. Stored values are shown without grouping so that the shown text always parses back to the same number.
 
 
+### D-ENV-01. Independent review is a fresh Claude thread — Accepted (2026-12-20)
+- **Problem:** the owner stopped using ChatGPT, which was the independent reviewer. **Alternatives:** no independent review (self-review only); a subagent of the implementing thread (inherits or is briefed by the implementer's view); another vendor's model (needs a paid plan). **Choice:** a separate thread per pull request, given the commit, the request and the acceptance checks, not the implementer's conclusions. **Limit:** same model family, so shared blind spots are possible; it is reported as a fresh-thread review, not external validation. **Revisit** if an outside reviewer (a person or another model) becomes available.
+
+### D-ENV-02. Staging is the CI browser job plus an isolated Vercel preview — Accepted, revisit (2026-12-20)
+- **Why:** a deployed staging backend and database cost money and the owner has declined a card. **Limit:** the Render build, cold starts, live providers from the server and a real rollback are not exercised before production. **Revisit** before the first real farmer's data is stored on a server or the first database migration.
+
+### D-ENV-03. Monitoring, PostGIS and automatic model routing are deferred — Accepted, revisit (2026-12-20)
+- **Why:** no users yet, no measured problem they solve. **Triggers:** monitoring when the first pilot grower is invited; PostGIS when the pilot and its spending are approved; routing only after a measured comparison.
+
+### D-ENV-04. No required checks on `main` until the browser job is reliable — Recommended to the owner (2026-12-20)
+- **Why:** a required check that fails at random (T-04) blocks merges. **Condition:** the fix, then 20 consecutive green runs of both browser jobs (0.8^20 ≈ 0.012 if the failure rate were still one in five). Settings are in `docs/TARGET_ENVIRONMENT.md` §3.2. Not applied: branch protection is the owner's to change.
+
+### D-ENV-05. The readiness report never installs, and "skipped" is never "ready" — Accepted (2026-12-20)
+- **Why:** a report that repairs what it finds hides the state a new session really starts in. `bootstrap.sh` installs; `check_environment.py` only observes. Chromium is required and WebKit is a warning locally, because CI runs WebKit on every pull request.
+
 ### D-TOOL-01. Browser test in CI reuses the field-analysis suite against fixtures — Accepted (2026-12-19)
 - **Why:** it already covers one full journey, the privacy case and the outage case in about 3 minutes; a second framework would duplicate it. The longer suites stay manual until a nightly job is decided. Playwright is pinned exactly (1.63.0) so the browser builds are reproducible.
 
