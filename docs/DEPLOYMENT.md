@@ -54,8 +54,9 @@ deploy. The new page reads `source.attribution` and falls back to the old wordin
 2. `curl -s https://kg-energy-dashboard.vercel.app/api/v1/fields/analysis/status` must show
    `"weatherSource":"ecmwf"` (the setting) and, after one weather request, `"weatherLast"` with
    `"source":"ecmwf"` and the model run (what that process actually used; a `fallbackReason` says why not).
-3. Run one analysis of a fictional field on `/my-land`. The weather section's source line must name ECMWF
-   and a model run; a response with `fallbackFrom` means the tiles were not read (its `reason` says why).
+3. Run one analysis of a fictional field on `/my-land`. The weather section's source line must name ECMWF,
+   a model run and the field height it was adjusted to (Copernicus DEM read from Render: new outbound host
+   `copernicus-dem-90m.s3.amazonaws.com`); a response with `fallbackFrom` means the tiles were not read (its `reason` says why).
 4. Rollback: set `DALA_WEATHER_SOURCE=openmeteo` on the Render service (an owner action), or revert the
    merge. Stale tiles need no action: after 2 days the backend falls back on its own.
 

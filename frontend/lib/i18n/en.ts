@@ -260,7 +260,7 @@ const en = {
     item1: "This field's boundary and the date range, to read Sentinel-2 satellite pixels over it.",
     item2: "A point rounded to about 1 km, for weather and soil estimates.",
     item3: "The crop, planting date and the soil and irrigation numbers you entered, for the water model.",
-    outro: "The DALA server passes only a rounded box (about 1 km) to Element 84 Earth Search, and only the rounded point to ISRIC SoilGrids and, when it is needed, Open-Meteo. Weather normally comes from daily ECMWF files that DALA publishes on GitHub, and only the name of a 1-degree square is requested. Field names, notes, farm names, other fields and device ids are never sent. The server does not store or log boundaries. Results are kept only in this browser, and you can clear them.",
+    outro: "The DALA server passes only a rounded box (about 1 km) to Element 84 Earth Search, and only the rounded point to ISRIC SoilGrids, to the Copernicus terrain map on AWS (for the field's height) and, when it is needed, Open-Meteo. Weather normally comes from daily ECMWF files that DALA publishes on GitHub, and only the name of a 1-degree square is requested. Field names, notes, farm names, other fields and device ids are never sent. The server does not store or log boundaries. Results are kept only in this browser, and you can clear them.",
     agree: "I understand and want to analyze this field.",
     decline: "Don't send",
     accept: "Send and analyze",

@@ -431,8 +431,13 @@ Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REV
   12 UTC run, crops to Kyrgyzstan, computes local daily values and uploads sixty 1°×1° JSON tiles and a
   manifest to the `weather-data` pre-release. The backend downloads one tile (~80 KB) per point, cached for
   the day, and falls back to Open-Meteo, saying so, when the tiles are unavailable or more than 2 days old.
+- **Elevation (added after the fresh-thread review):** daily values are brought to the field's height with a
+  6.5 K/km lapse rate, hypsometric pressure and constant relative humidity, using the request's height or the
+  Copernicus DEM GLO-90 (D-WX-01 limits: inversions, WX-05). Alternatives were a per-day lapse rate from the
+  model's levels (not in the open-data surface set we read) or no correction (valleys 1-3 K too cold).
 - **Security:** the build job has a read-only token and no stored git credentials; only the publish job can
-  write, and it checks out no code and installs nothing; ingest dependencies are pinned by hash; every
+  write, and it checks out no code, installs nothing and runs no action, only `gh run download` and
+  `gh release` (a ruleset on `main` would be the only hard guarantee: owner decision); ingest dependencies are pinned by hash; every
   redirect target of a store download is checked against the allow-list; tile names are checked against
   their scheme (pre-check review of PR #29).
 - **Limits:** depends on GitHub Actions schedules (WX-03) and release downloads (no SLA); forecasts are one

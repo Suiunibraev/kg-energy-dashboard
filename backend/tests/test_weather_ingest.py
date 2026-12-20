@@ -179,7 +179,11 @@ def test_workflow_publishes_only_weather_assets():
     doc = yaml.safe_load(wf)
     jobs = doc["jobs"]
     assert doc["permissions"] == {} and jobs["build"]["permissions"] == {"contents": "read"}
-    assert jobs["publish"]["permissions"] == {"contents": "write"}
+    assert jobs["publish"]["permissions"] == {"contents": "write", "actions": "read"}
+    # fresh-thread review F2: the write job runs no action at all, only gh run download / gh release
+    assert all("uses" not in st for st in jobs["publish"]["steps"])
+    cmds = " ".join(st["run"] for st in jobs["publish"]["steps"])
+    assert "git " not in cmds and "curl" not in cmds and "gh api" not in cmds
     build_steps = jobs["build"]["steps"]
     assert build_steps[0]["with"]["persist-credentials"] is False
     assert "GH_TOKEN" not in str(jobs["build"]) and "env" not in jobs["publish"]

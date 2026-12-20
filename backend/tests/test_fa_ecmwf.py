@@ -173,6 +173,8 @@ def down(*a, **k):
 
 def run_ecmwf(tile, today="2026-12-20", past=60, fc=8, **kw):
     service.WEATHER_CACHE.clear()
+    service.SOIL_CACHE.clear()
+    kw.setdefault("fetch_elevation", lambda lat, lon: tile["elevationM"][0])  # field at grid height: no correction
     manifest = {"schema": ed.STORE_SCHEMA, "run": tile["run"], "tiles": {}}
     return service.weather_summary(42.8701, 74.5902, past, fc, fetch_store=lambda lat0, lon0: (manifest, tile),
                                    fetch_forecast=down, fetch_archive=down, today=today, source="ecmwf", **kw)
@@ -358,3 +360,93 @@ def test_fallback_is_logged_and_shown_in_status(client, caplog):
                                 fetch_forecast=down, fetch_archive=down)
     last = client.get("/api/v1/fields/analysis/status").json()["weatherLast"]
     assert last == {**last, "source": "none", "fallbackReason": "unreachable", "openMeteoReason": "unreachable"}
+
+
+# ------------------------------------------------------------------ elevation correction (fresh-thread review F1)
+
+from app.fieldanalysis import downscale, weather as wx  # noqa: E402
+from app.fieldanalysis.providers import dem  # noqa: E402
+
+
+def wday(**k):
+    base = dict(date="2026-12-19", kind="model_past", tmax=2.0, tmin=-6.0, rh_max=90.0, rh_min=45.0, tdew=-7.0,
+                pressure_kpa=88.5, wind10=1.5, rs_mj=7.5, rain_liquid_mm=0.5, snow_we_mm=0.3, snow_cm=None,
+                precip_mm=0.8, et0_provider_mm=None)
+    base.update(k)
+    return wx.WeatherDay(**base)
+
+
+def test_downscale_hand_values_for_a_valley_403_m_below_its_cell():
+    """Bishkek's cell (model orography 1203 m) for a field at 800 m: dz = -403 m. Numbers written out by hand."""
+    d = wday()
+    downscale.adjust_day(d, -403.0)
+    assert d.tmax == pytest.approx(2.0 + 2.6195) and d.tmin == pytest.approx(-6.0 + 2.6195)
+    tv = (2.0 + -6.0) / 2 + 2.6195 / 2 + 273.15  # 272.45975 K
+    assert d.pressure_kpa == pytest.approx(88.5 * math.exp(9.80665 * 403.0 / (287.05 * tv)))
+    # FAO-56 eq. 7 gives nearly the same ratio between the two heights (independent formula)
+    eq7 = lambda z: 101.3 * ((293 - 0.0065 * z) / 293) ** 5.26  # noqa: E731
+    assert d.pressure_kpa / 88.5 == pytest.approx(eq7(800) / eq7(1203), rel=0.003)
+    es_g = (es_hand(2.0) + es_hand(-6.0)) / 2
+    es_f = (es_hand(4.6195) + es_hand(-3.3805)) / 2
+    assert es_hand(d.tdew) == pytest.approx(es_hand(-7.0) * es_f / es_g)  # relative humidity unchanged
+    assert d.rh_max == 90.0 and d.rh_min == 45.0 and d.wind10 == 1.5 and d.rs_mj == 7.5 and d.precip_mm == 0.8
+
+
+def test_downscale_keeps_missing_values_missing():
+    d = wday(tmax=None, tdew=None)
+    downscale.adjust_day(d, -400.0)
+    assert d.tmax is None and d.tdew is None and d.tmin == pytest.approx(-6.0 + 2.6)
+    assert d.pressure_kpa == 88.5  # no mean temperature: pressure not adjusted rather than guessed
+
+
+def test_service_corrects_valley_temperatures_and_et0():
+    """Regression for review F1: at 6554b0e a field 403 m below its cell got the cell's (colder) values."""
+    t = make_tile(elev=1203.0)
+    flat = run_ecmwf(t)  # field at grid height
+    out = run_ecmwf(t, fetch_elevation=lambda lat, lon: 800.0)
+    d0, d1 = flat["days"][-1], out["days"][-1]
+    assert d1["tmax"] == pytest.approx(2.0 + 0.0065 * 403) and d1["tmin"] == pytest.approx(-6.0 + 0.0065 * 403)
+    assert d1["et0_mm"] > d0["et0_mm"]
+    c = out["grid"]["elevationCorrection"]
+    assert c["applied"] and c["dzM"] == pytest.approx(-403.0) and c["fieldElevationSource"] == "Copernicus DEM GLO-90"
+    assert out["grid"]["fieldElevationM"] == 800.0 and out["grid"]["gridElevationM"] == 1203.0
+    assert "large_elevation_correction" in out["flags"] and "elevationAttribution" in out["source"]
+    assert "modified ECMWF" in out["source"]["attribution"]
+
+
+def test_service_prefers_the_request_elevation_and_survives_a_dem_failure():
+    called = []
+    out = run_ecmwf(make_tile(elev=1203.0), field_elevation_m=1100.0, fetch_elevation=lambda *a: called.append(a) or 0.0)
+    assert not called and out["grid"]["elevationCorrection"]["fieldElevationSource"] == "request"
+    assert "large_elevation_correction" not in out["flags"]
+
+    def broken(lat, lon):
+        raise service.ReadError("dem_unavailable", "offline")
+    out = run_ecmwf(make_tile(elev=1203.0), fetch_elevation=broken)
+    assert out["grid"]["elevationCorrection"] == {"applied": False}
+    assert "elevation_correction_unavailable" in out["flags"] and out["days"][-1]["tmax"] == 2.0
+
+
+def test_dem_tile_urls():
+    assert dem.tile_url(42.87, 74.59).endswith(
+        "/Copernicus_DSM_COG_30_N42_00_E074_00_DEM/Copernicus_DSM_COG_30_N42_00_E074_00_DEM.tif")
+    assert "S05_00_W071_00" in dem.tile_url(-4.5, -70.2)
+
+
+# ------------------------------------------------------------------ staleness boundary (fresh-thread review F3)
+
+@pytest.mark.parametrize("today,stale", [("2026-12-19", False), ("2026-12-20", True)])
+def test_staleness_limit_is_two_days(today, stale):
+    """Run 2026-12-17 12 UTC: 2 days old on 12-19 (used), 3 days old on 12-20 (refused)."""
+    dates = [(dt.date(2026, 12, 17) + dt.timedelta(days=k)).isoformat() for k in range(-62, 8)]
+    tile = make_tile(run="2026121712", dates=dates)
+    if stale:
+        from tests.test_fa_service import fixture
+        service.WEATHER_CACHE.clear()
+        out = service.weather_summary(42.8012, 74.6049, 7, 7, fetch_store=lambda a, b: ({}, tile), source="ecmwf",
+                                      today=today, fetch_forecast=lambda *a, **k: fixture("openmeteo_forecast_20261218.json"),
+                                      fetch_archive=down)
+        assert out["fallbackFrom"] == {"source": "ecmwf", "reason": "stale"}
+    else:
+        out = run_ecmwf(tile, today=today, past=7, fc=3)
+        assert "fallbackFrom" not in out and out["issueTime"] == "2026-12-17T12:00:00Z"

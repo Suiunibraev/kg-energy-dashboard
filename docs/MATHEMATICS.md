@@ -741,7 +741,17 @@ before each step to 144 h), `mx2t6`/`mn2t6` (over the 6 h before each later step
 - **Humidity.** RH = 100 e°(Td)/e°(T) (FAO-56 eq. 11) at each instant; RHmax/RHmin are the extremes of the
   3-hourly (6-hourly after 144 h) samples, which understate the true range, so ET₀ for this source uses the
   mean dew point first (eq. 14), then RH extremes (eq. 17), then RHmax (eq. 18).
-- **Elevation.** z / 9.80665 m (model orography), used for Rso (eq. 37); pressure comes from `sp`.
+- **Elevation.** Grid height = z / 9.80665 m (model orography). The backend then adjusts each day to the
+  field's height (`downscale.py`; fresh-thread review F1): field height from the request or the Copernicus
+  DEM GLO-90 mean over a 0.01° box; Δz = field − grid; Tmax, Tmin −= 0.0065 Δz (standard-atmosphere lapse
+  rate 6.5 K/km, as in the NLDAS terrain adjustment, Cosgrove et al. 2003); p = p_grid exp(−g Δz /(R_d T̄))
+  with T̄ the mean of the two daily mean temperatures; relative humidity held constant (ea scaled by es_f/es_g,
+  eq. 12, then Td by inverting eq. 11; DALA's choice); wind, Rs and precipitation unchanged. Rso uses the field
+  height. Example (hand-checked in `test_downscale_hand_values_for_a_valley_403_m_below_its_cell`): Δz = −403 m
+  warms Tmax and Tmin by 2.62 K and raises p by about 4.6 %; FAO-56 eq. 7 gives the same pressure ratio within
+  0.3 %. A fixed lapse rate is wrong under valley inversions (KNOWN_ISSUES WX-05); |Δz| > 300 m is flagged
+  `large_elevation_correction`; without a field height the values stay at grid height, flagged
+  `elevation_correction_unavailable`.
 - **Packing.** Accumulated fields are packed with as few as 12 bits; the packing step is q = 2^E · 10^−D
   (binary and decimal scale factors). A day's amount is uncertain by up to q(a) + q(a+24), stored per day as
   `resolution` and returned as `precip_resolution_mm` (median 0.18 mm, maximum 0.98 mm on the 2026-12-20 run).

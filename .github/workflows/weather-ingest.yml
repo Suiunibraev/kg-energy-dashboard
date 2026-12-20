@@ -4,7 +4,8 @@
 # The backend reads manifest.json and one tile per request (backend/app/fieldanalysis/providers/ecmwf_store.py).
 #
 # Two jobs: "build" downloads and computes with a read-only token and no stored git credentials; "publish"
-# has write access but checks out no code, installs nothing and runs only the GitHub CLI.
+# has write access but checks out no code, installs nothing, uses no third-party action and runs only the
+# preinstalled GitHub CLI, and only `gh run download` and `gh release` commands.
 # A published run is never rebuilt, so a tile never changes after upload.
 name: weather-ingest
 
@@ -73,13 +74,18 @@ jobs:
     if: needs.build.outputs.built == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The only steps here are the preinstalled GitHub CLI: no checkout, no third-party action and no
+    # package runs with this token. GitHub cannot limit `contents: write` to releases, so a ruleset on
+    # `main` blocking the Actions bot would be the only hard guarantee (an owner decision).
     permissions:
       contents: write
+      actions: read  # to download this run's artifact with `gh run download`
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: tiles
-          path: out
+      - name: Download the tiles built by this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run download "${{ github.run_id }}" --name tiles --dir out
       - name: Make sure the release exists
         env:
           GH_TOKEN: ${{ github.token }}

@@ -56,6 +56,21 @@ clamp and the §15.11 point-day. It found nine defects; each now has a test that
 After the fixes: backend 489 passed, 1 skipped; frontend unit 288 passed, 3 skipped; type check, lint, build
 clean; field-analysis browser suite 7/7; a new real ingest (same run) wrote 61 files with the new names.
 
+### Fresh-thread review of `6554b0e` (2026-12-20, posted on the PR) and outcome
+Independent real-data reference matched exactly (tp, ssrd, Tmax, Tmin, Td, sp, wind, u2, ET₀); 14 of 16
+mutations caught. Findings and outcome:
+
+| # | Finding | Outcome | Test |
+| --- | --- | --- | --- |
+| F1 | grid-cell temperatures not corrected for height (valleys 1-3 K too cold; Open-Meteo corrects) | `downscale.py`: 6.5 K/km, hypsometric pressure, constant RH, to the request height or Copernicus DEM GLO-90; Rso at field height | `test_service_corrects_valley_temperatures_and_et0` (fails on `6554b0e`), `test_downscale_hand_values_…` (eq. 7 cross-check) |
+| F2 | publish job ran `download-artifact` with a write token | publish job runs only `gh run download` and `gh release`; ruleset on `main` left to the owner | workflow test |
+| F3 | staleness boundary untested | tests at 2 days (used) and 3 days (refused) | `test_staleness_limit_is_two_days` |
+| F4 | credit did not say the data were modified | "Based on modified ECMWF IFS open data © ECMWF, CC BY 4.0 …" | `test_service_corrects_valley_temperatures_and_et0` |
+| F5 | fallback sentence English only | not changed: the whole source line is English-only since before this PR | — |
+
+Not done: action SHA pinning (reading other repositories is outside this session's access); validation of the
+lapse-rate correction against stations (WX-05).
+
 ### For the reviewer
 1. Check the window arithmetic and the 3 h/6 h step change at 144 h (`required_fields`, `aggregate_window`).
 2. Check that a missing field or date can never become zero rain or shift a 7/30-day window.

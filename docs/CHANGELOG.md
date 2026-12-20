@@ -13,6 +13,9 @@ and labelled as such.
   as a reported fallback; DALA's own FAO-56 ET₀ (dew point first) feeds CWB30; `/status` reports
   `weatherSource`; the panel's source line shows the response's attribution and model run; privacy text
   names the tile request (en, ru and ky drafts).
+- **After the fresh-thread review:** values are adjusted to the field's height (6.5 K/km; Copernicus DEM
+  GLO-90 for the height), the publish job runs only the GitHub CLI, the 2-day staleness limit is tested at its
+  boundary, and the credit says the ECMWF data were modified.
 - **Fixed before release:** a negative difference within GRIB packing resolution made a dry day missing
   (WX-01).
 - **Status:** IMPLEMENTED and TESTED (unit tests, a real ingest in the container); not deployed; the

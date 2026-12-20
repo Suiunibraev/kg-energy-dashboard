@@ -326,6 +326,14 @@ REVIEW_HANDOFF Entry F1.
   solution:** re-enable the workflow in the Actions tab if it happens; the weekly review of `main` can read
   `weatherLast` on production. **Status:** Open (watch).
 
+### WX-05 · Medium · The elevation correction uses a fixed lapse rate, which is wrong under valley inversions
+- **Description:** ECMWF grid cells sit up to ~440 m above Kyrgyz valley towns (Bishkek's cell 1203 m, the
+  town ~770 m), so their raw temperatures read 1-3 K too cold (fresh-thread review of PR #29, F1). DALA now
+  adjusts Tmax/Tmin by 6.5 K/km, pressure hypsometrically and dew point at constant RH to the field's height
+  (MATHEMATICS §15.11). On clear, calm winter nights cold air pools in basins (inversions), and the real valley
+  is colder than the cell, so the correction then makes Tmin too warm. The method is not checked against
+  station observations. **Status:** Open (needs station data; FA-01).
+
 ### WX-04 · Low (testing) · Browser suites still exercise the Open-Meteo path
 - **Description:** the fixture backend serves recorded Open-Meteo responses, so the browser suites test
   the page with Open-Meteo-shaped weather. The ECMWF response has the same fields (plus optional ones), and

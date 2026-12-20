@@ -19,11 +19,11 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from zoneinfo import ZoneInfo
 
-from . import ENGINE_VERSION, drought, ecmwf_daily as ed, history, soil as soilmod, weather as wx
+from . import ENGINE_VERSION, downscale, drought, ecmwf_daily as ed, history, soil as soilmod, weather as wx
 from .fao56 import InputError
 from .geometry import Boundary, coarse_bbox, coarse_point, mgrs_tiles_for_bbox, parse_boundary
 from .indices import MetadataError
-from .providers import ecmwf_store, openmeteo
+from .providers import dem, ecmwf_store, openmeteo
 from .providers.http import ProviderError
 from .providers.raster import ReadError
 from .providers.sentinel import EarthSearchStac, S3Inventory, deduplicate, parse_item, same_pass_groups
@@ -280,7 +280,9 @@ ECMWF_MAX_RUN_AGE_DAYS = 2  # a store older than this is stale: fall back rather
 ECMWF_SOURCE = {
     "name": "ECMWF IFS HRES open data (0.25 deg), daily tiles built by DALA",
     "url": "https://www.ecmwf.int/en/forecasts/datasets/open-data", "licence": "CC BY 4.0",
-    "attribution": "Contains ECMWF open data, licensed under CC BY 4.0",
+    "attribution": "Based on modified ECMWF IFS open data © European Centre for Medium-Range Weather Forecasts (ECMWF), "
+                   "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); aggregated to local days and adjusted "
+                   "to the field's height by DALA",
 }
 
 
@@ -347,8 +349,25 @@ def _ecmwf_days(clat: float, clon: float, past_days: int, forecast_days: int, to
     return days, meta, info
 
 
+def _field_elevation(clat: float, clon: float, given: float | None, fetch_elevation) -> tuple[float | None, str | None]:
+    """Field height: the request's value, else the DEM mean around the coarse point (cached); None if unavailable."""
+    if given is not None:
+        return given, "request"
+    key = ("dem", clat, clon)
+    hit = SOIL_CACHE.get(key)
+    if hit is None:
+        try:
+            hit = fetch_elevation(clat, clon)
+        except ReadError as e:
+            log.warning("weather: terrain height unavailable (%s); no elevation correction", e.code)
+            return None, None
+        SOIL_CACHE.put(key, hit)
+    return hit, "Copernicus DEM GLO-90"
+
+
 def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: int = 7, *,
                     fetch_forecast=openmeteo.fetch_forecast, fetch_archive=openmeteo.fetch_archive, fetch_store=None,
+                    fetch_elevation=None,
                     source: str | None = None, today: str | None = None, field_elevation_m: float | None = None) -> dict:
     """Daily weather around a coarse point. ECMWF tiles first (``DALA_WEATHER_SOURCE``, default ecmwf);
     if they are unavailable or stale, Open-Meteo, with the reason in ``fallbackFrom``."""
@@ -363,21 +382,39 @@ def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: 
             fallback = {"source": "ecmwf", "reason": e.code}
             log.warning("weather: ECMWF tiles not used (%s); falling back to Open-Meteo", e.code)
         else:
+            fe, fe_src = _field_elevation(clat, clon, field_elevation_m, fetch_elevation or dem.elevation_m)
+            grid_elev = meta["gridElevationM"]
+            if fe is not None and grid_elev is not None:
+                dz = fe - grid_elev
+                for d in days:
+                    downscale.adjust_day(d, dz)
+                meta["fieldElevationM"] = fe
+                meta["elevationCorrection"] = {
+                    "applied": True, "fieldElevationSource": fe_src, "dzM": dz,
+                    "lapseRateKPerKm": downscale.GAMMA_K_PER_M * 1000, "humidity": "relative humidity held constant",
+                    "pressure": "hypsometric"}
+                if abs(dz) > downscale.LARGE_DZ_M:
+                    info["flags"].append("large_elevation_correction")
+            else:
+                meta["elevationCorrection"] = {"applied": False}
+                info["flags"].append("elevation_correction_unavailable")
             LAST_WEATHER.clear()
             LAST_WEATHER.update({"source": "ecmwf", "run": info["issueTime"], "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
             # The daily dew point is a time mean of the model's 3-hourly values; the RH extremes from those
             # samples understate the daily range, so dew point comes first (FAO-56 eq. 14; ecmwf_daily docstring).
-            wx.compute_et0(days, clat, meta["gridElevationM"] if meta["gridElevationM"] is not None else 0.0,
+            et0_elev = meta.get("fieldElevationM", meta["gridElevationM"])
+            wx.compute_et0(days, clat, et0_elev if et0_elev is not None else 0.0,
                            ea_preference=("dewpoint", "rh_extremes", "rh_max"))
-            return _summarize(
-                days, meta, clat, clon, today, field_elevation_m, fetch_archive, cwb_et0="dala",
+            return _summarize(  # grid-to-field difference is corrected above, so no elevation flag from _summarize
+                days, meta, clat, clon, today, None, fetch_archive, cwb_et0="dala",
                 head={"retrievedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                       "issueTime": info["issueTime"],
                       "issueTimeNote": "Run of the ECMWF IFS model. Past days are 6-30 h forecasts from the run issued the "
                                        "day before (12 UTC), or longer leads when a run was missed (flag "
                                        "past_days_from_longer_leads); model values, not station observations.",
                       "storeGeneratedAt": info["storeGeneratedAt"]},
-                extra_flags=info["flags"], src=ECMWF_SOURCE,
+                extra_flags=info["flags"],
+                src={**ECMWF_SOURCE, **({"elevationAttribution": dem.ATTRIBUTION} if fe_src == "Copernicus DEM GLO-90" else {})},
                 comparison_note="ECMWF open data has no ET0 field, so there is no provider ET0 to compare with.")
     key = ("fc", clat, clon, past_days, forecast_days, today)
     resp = WEATHER_CACHE.get(key)

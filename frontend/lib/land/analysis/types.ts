@@ -127,7 +127,12 @@ export interface WeatherDay {
 export interface WeatherResponse {
   schema: "dala.weather.v1";
   point: { lat: number; lon: number; precision: string };
-  grid: { gridLatitude: number; gridLongitude: number; gridElevationM: number | null };
+  grid: {
+    gridLatitude: number; gridLongitude: number; gridElevationM: number | null;
+    /** ECMWF only: height the values were adjusted to, and how (lapse rate 6.5 K/km). */
+    fieldElevationM?: number;
+    elevationCorrection?: { applied: boolean; fieldElevationSource?: string; dzM?: number; lapseRateKPerKm?: number };
+  };
   today: string;
   retrievedAt: string | null;
   /** Model run time (ISO, UTC) for ECMWF tiles; null for Open-Meteo, which does not report it. */
@@ -139,7 +144,7 @@ export interface WeatherResponse {
   baseline: { status: "ok" | "unavailable"; reason?: string; years?: string; n?: number; p30Percentile?: number | null; cwb30Percentile?: number | null; cwb30PercentileReason?: string; note?: string };
   notice: { level: "dry_period"; text: string; percentile: number; n: number } | null;
   flags: string[];
-  source: { name: string; url: string; licence: string; attribution?: string };
+  source: { name: string; url: string; licence: string; attribution?: string; elevationAttribution?: string };
   /** Present when the preferred source (ECMWF tiles) was unavailable and Open-Meteo answered instead. */
   fallbackFrom?: { source: "ecmwf"; reason: string };
 }
