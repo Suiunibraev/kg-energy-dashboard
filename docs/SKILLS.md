@@ -4,8 +4,9 @@ Eight Claude Code skills live in `.claude/skills/<name>/SKILL.md`. Each guides o
 work on this repository. This page is the single source for the rules they share, so the skill files
 stay short. Calculations and assertions belong in tests and scripts, not in skill prose.
 
-Skills are loaded by Claude Code from the checked-out revision. They are available only on branches
-that contain `.claude/skills/` (on `main` only after the pull request that adds them is merged).
+Skills are loaded by Claude Code from the checked-out revision. They are on `main` (merged 2026-12-20), so
+any thread started from a current checkout has them. `CLAUDE.md` ("Self-review loop before every report")
+says when `dala-test`, `dala-review` and the `dala-reviewer` role must be run.
 
 ## Starting a session
 
@@ -88,6 +89,8 @@ validation.
 
 `python scripts/dala/validate_skills.py` checks the eight files (names, descriptions, required
 sections, links and referenced paths). It runs in CI through `backend/tests/test_dala_tooling.py`.
+`python scripts/dala/check_docs.py` checks that every relative link in the repository's Markdown files
+points at a file that exists; it runs in CI through `backend/tests/test_dala_docs.py`.
 
 ## Representative tasks
 
