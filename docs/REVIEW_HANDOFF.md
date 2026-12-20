@@ -258,6 +258,10 @@ change in the refresh. On the merge result: backend 450 passed, 1 skipped (psyco
 `verify.py --quick` 278 checks, 0 failed; `check_docs.py` 0 broken links; `validate_skills.py` 0 problems.
 Frontend suites not rerun locally for this branch alone (no frontend file differs from `main`); CI runs them.
 #24's tests do not assert the engine version, so 0.2.1 here and `rasterReady` there do not interact.
+Later the same day PR #29 grew a decision section at the end of DECISIONS, so this branch's "Mathematics decisions"
+section was moved up, before "Phases 2–4 decisions", to keep the two from colliding (documents only, `b517ade` + 1).
+CI on `b517ade`: the Chromium browser job failed once (checks 1 to 4) and passed when re-run once; the cause is a
+test race on `main`, not this branch (KNOWN_ISSUES T-08 in the pull request from `claude/project-thread-93x9ja`).
 
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
