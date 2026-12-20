@@ -29,6 +29,9 @@ and labelled as such.
 - `scripts/dala/bootstrap.sh` prepares a checkout; `scripts/dala/check_environment.py` reports what is
   ready (READY, MISSING, WARNING, SKIPPED). `backend/tests/test_dala_environment.py`, 13 tests.
 - `CLAUDE.md`, `docs/SKILLS.md` and the `dala-review` skill say who the independent reviewer is now.
+- `.claude/settings.json` turns off the commit trailer, pull request line and session link that Claude Code
+  adds (the owner's standing rule). Its effect in a new thread is unverified; it does not remove the footer
+  the GitHub connection appends to pull request text.
 - No product code, CI job or browser suite changed. Placed below the PR #17 entry on purpose, to keep
   clear of another open change to this file.
 

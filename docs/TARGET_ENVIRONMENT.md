@@ -23,6 +23,7 @@ reopens it.
 | 5 | **No required checks on `main` until the browser check is reliable** (§3.2). | The Chromium browser job failed once in five runs (`docs/KNOWN_ISSUES.md` T-04). A required check that fails at random blocks every merge and teaches people to ignore red. |
 | 6 | **The model table is guidance only. No automatic routing.** | There is no measurement yet that routing saves time or usage, and it adds a moving part. |
 | 7 | **One-command setup and a readiness report** (`scripts/dala/bootstrap.sh`, `scripts/dala/check_environment.py`, §3.1). | A fresh cloud thread starts with no project packages installed and WebKit unable to launch. That was found by running it, not assumed. |
+| 8 | **Claude attribution is switched off in `.claude/settings.json`.** | The owner removes those lines by hand today. Unverified until a new thread commits with the file on `main`. |
 
 ## Operating model
 

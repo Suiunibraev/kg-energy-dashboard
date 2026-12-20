@@ -107,7 +107,7 @@ Placed below Entry T2 on purpose, to keep clear of another open change at the to
 | --- | --- |
 | Branch | `claude/project-thread-dtvg9k` (draft), base `main` |
 | Contains | PR #17 head `1f22482` merged with `main` `d0f6c82` (merge `795b59d`), then this change |
-| **Tested revision** | `a989436`; later commits are documents only |
+| **Tested revision** | `a989436`; later commits are documents, a merge of `main` after #17 merged (`e49a6f6`, no file changed by it) and `.claude/settings.json` (attribution off; effect unverified) |
 | Merge order | #17 first, then this. Merging this alone would also bring in #17, because it contains it |
 | Merged / deployed | **No** |
 | Product code, CI jobs, browser suites | **unchanged** |
