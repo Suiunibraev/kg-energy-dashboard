@@ -7,71 +7,6 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
-## Entry P3 — 2026-12-20, what a frozen forecast knew about irrigation comes from its request (P7-13)
-
-| | |
-| --- | --- |
-| Branch | `claude/irrigation-known-from-inputs-1797787000` (draft PR #31, base `claude/p7-11-irrigation-windows-1797756000`, i.e. #26's branch). Cut from #26's `d0a0484`; #26's head `6b6d30f` merged in on 2026-12-20 so the PR shows only this change. After #26 merges, retarget this PR to `main` by hand |
-| Merge order | #26 first, then this, with merge commits. Linear chain: this branch contains #26 |
-| Changed | `backend/app/evaluation/dataset.py`, `backend/tests/test_evaluation.py`, synthetic benchmark JSON (one key), METHOD, MATHEMATICS, DECISIONS (D-P7-08, proposed), KNOWN_ISSUES, CHANGELOG, TESTING, HANDOFF, `CLAUDE.md` (known mistake 14) |
-| Merged / deployed | **No**. Offline evaluation code only |
-
-**Request.** The second fresh-thread review of #26 (`a973889`) passed all six acceptance checks and found one
-Medium gap, to fix before the first real forecast is frozen; the coordinator asked for it as a follow-up.
-
-**Findings and outcome.**
-
-| Finding | Reproduced by | Fix |
-| --- | --- | --- |
-| M1 Repro A: water in the store but not in the request's `irrigationLog` was scored | `test_review2_m1a_…` | skipped as `irrigation_not_in_forecast_inputs` (by local date, inside the simulated period) |
-| M1 Repro B: water in the request but entered late lost its pair | `test_review2_m1b_…` | the request decides when it has a log; store availability only as fallback |
-| Simulated period (from the reviewer's suggestion) | `test_review2_events_before_…` | events before the start of a recorded `initialDate` are ignored |
-| Logged water with no store record | `test_review2_audit_…` | counted in the audit, not skipped |
-| Low 1: depth corrected after issue was scored | `test_review2_low1_…` | skipped beyond max(5 mm, 20 %) (D-P7-08); the earlier M1 test now expects this reason for 40 → 30 mm |
-| Low 2: `lead_0_same_day` also labels lead −1 | — | recorded in KNOWN_ISSUES P7-13, not changed |
-| Low 3: #26 description out of date | — | description corrected |
-| Note: per-lead lost-pair count | — | still open as P7-12 |
-
-**Reproduce.** `cd backend && python -m pytest -q tests/test_evaluation.py -k review`. With `dataset.py`
-from `d0a0484`, 6 fail. Full results: TESTING, same date.
-
-**Pre-check review of `e6339dc` (self-review loop step 4, a `dala-reviewer` run started by this thread, not
-an independent review).** Its probe agreed on the main rule, local dates, the `initialDate` boundary and the
-tolerance boundaries (inclusive). Found and fixed, each with a test that fails on `e6339dc`:
-
-| Finding | Test | Fix |
-| --- | --- | --- |
-| M-1: depth corrected to 0, or a retraction, after issue was never flagged | `test_precheck_m1_…` | the correction check runs over every irrigation row, not only effective events; a retraction counts as 0 mm |
-| M-2: recorded state without `initialDate` used the first weather day | `test_precheck_m2_…` | starts at `today`, as the planner does |
-| L-1: unknown state ignored `today` and planting | `test_precheck_l1_…` | earlier of first weather day and `today`, not before `plantingDate` without a stage override |
-| L-2: log key `"20260602"` was not matched | `test_precheck_l2_…` | log keys parsed with `date.fromisoformat` |
-| L-3: record written after issue, then corrected | `test_precheck_l3_…` | with a log, compared with its first version |
-| TESTING said 9 passed for `-k review` | — | corrected to 8 |
-
-Not changed: `irrigation_log_dates_without_record` also counts log dates before the replay start (informational).
-
-**Fresh-thread review of `4211255` (posted on PR #31; separate context, not external validation).** All six
-acceptance checks passed; an independent oracle agreed with `build_pairs` on 4,000 random single-version cases.
-Findings and outcome:
-
-| Finding | Test (fails on `4211255`) | Fix |
-| --- | --- | --- |
-| M1: the log's depth was never compared with the store's (log 5 mm, record 50 mm net was scored) | `test_review31_m1_…` (3) | per logged date, store net depth (current versions, summed; gross × request `efficiency`) within max(5 mm, 20 % of the log) or skipped as `irrigation_depth_differs_from_forecast_inputs`; gross without efficiency → `irrigation_depth_unverifiable` |
-| L1: a request without `irrigationLog` fell back to store entry times | `test_review31_l1_…` | treated as unknown: readings after recorded water skipped as `irrigation_log_missing_from_inputs`. The store-time reason `irrigation_unknown_at_issue` is no longer produced. Choice (coordinator's request): unknown rather than the API's empty-log default, because a hand-built request may have left it out (D-P7-08) |
-| L2: logged water with no store record is scored (audit only) | — | not changed; recorded in KNOWN_ISSUES P7-13 |
-| I1: with `stageOverride`, no lower bound on the replay start | — | not changed (can only skip extra pairs) |
-
-Six earlier tests were changed because the rule they encoded changed, each with a comment: window boundaries,
-the store end-to-end test (later forecasts now skip readings after the water as `irrigation_log_missing_from_inputs`;
-synthetic requests carry no log), #26's M1 and M2 tests, review-2 Low 1 and pre-check L3 (now reported as
-`irrigation_depth_differs_from_forecast_inputs`), and two log depths in review-2 M1a and pre-check L2 set to the
-record's depth. Known conservative case: with a log, a record corrected after issue to the depth the log already
-had is still skipped as corrected.
-
-**Questions for a reviewer.** Is max(5 mm, 20 %) a sensible tolerance for log-vs-store depth? Should an event
-spanning midnight be matched on its start date only? Is "unknown" (not the API's empty log) right for a request
-without `irrigationLog`?
-
 ## Entry F1 (PR #24) — 2026-12-20, first field analysis on production; satellite reads fixed in the image
 
 | | |
@@ -172,6 +107,75 @@ that `rasterReady` cannot be true while `rasterio` fails to import, and that the
 short burst limit into a hard failure. After merge and deploy, someone must run step 3 of
 `docs/DEPLOYMENT.md` on production and record real timings (FA-06); until then the satellite path on
 production is not LIVE VERIFIED.
+
+## Entry P3 — 2026-12-20, what a frozen forecast knew about irrigation comes from its request (P7-13)
+
+| | |
+| --- | --- |
+| Branch | `claude/irrigation-known-from-inputs-1797787000` (draft PR #31, base `claude/p7-11-irrigation-windows-1797756000`, i.e. #26's branch). Cut from #26's `d0a0484`; #26's head `6b6d30f` merged in on 2026-12-20 so the PR shows only this change. After #26 merges, retarget this PR to `main` by hand |
+| Merge order | #26 first, then this, with merge commits. Linear chain: this branch contains #26 |
+| Changed | `backend/app/evaluation/dataset.py`, `backend/tests/test_evaluation.py`, synthetic benchmark JSON (one key), METHOD, MATHEMATICS, DECISIONS (D-P7-08, proposed), KNOWN_ISSUES, CHANGELOG, TESTING, HANDOFF, `CLAUDE.md` (known mistake 14) |
+| Merged / deployed | **No**. Offline evaluation code only |
+
+**Request.** The second fresh-thread review of #26 (`a973889`) passed all six acceptance checks and found one
+Medium gap, to fix before the first real forecast is frozen; the coordinator asked for it as a follow-up.
+
+**Findings and outcome.**
+
+| Finding | Reproduced by | Fix |
+| --- | --- | --- |
+| M1 Repro A: water in the store but not in the request's `irrigationLog` was scored | `test_review2_m1a_…` | skipped as `irrigation_not_in_forecast_inputs` (by local date, inside the simulated period) |
+| M1 Repro B: water in the request but entered late lost its pair | `test_review2_m1b_…` | the request decides when it has a log; store availability only as fallback |
+| Simulated period (from the reviewer's suggestion) | `test_review2_events_before_…` | events before the start of a recorded `initialDate` are ignored |
+| Logged water with no store record | `test_review2_audit_…` | counted in the audit, not skipped |
+| Low 1: depth corrected after issue was scored | `test_review2_low1_…` | skipped beyond max(5 mm, 20 %) (D-P7-08); the earlier M1 test now expects this reason for 40 → 30 mm |
+| Low 2: `lead_0_same_day` also labels lead −1 | — | recorded in KNOWN_ISSUES P7-13, not changed |
+| Low 3: #26 description out of date | — | description corrected |
+| Note: per-lead lost-pair count | — | still open as P7-12 |
+
+**Reproduce.** `cd backend && python -m pytest -q tests/test_evaluation.py -k review`. With `dataset.py`
+from `d0a0484`, 6 fail. Full results: TESTING, same date.
+
+**Pre-check review of `e6339dc` (self-review loop step 4, a `dala-reviewer` run started by this thread, not
+an independent review).** Its probe agreed on the main rule, local dates, the `initialDate` boundary and the
+tolerance boundaries (inclusive). Found and fixed, each with a test that fails on `e6339dc`:
+
+| Finding | Test | Fix |
+| --- | --- | --- |
+| M-1: depth corrected to 0, or a retraction, after issue was never flagged | `test_precheck_m1_…` | the correction check runs over every irrigation row, not only effective events; a retraction counts as 0 mm |
+| M-2: recorded state without `initialDate` used the first weather day | `test_precheck_m2_…` | starts at `today`, as the planner does |
+| L-1: unknown state ignored `today` and planting | `test_precheck_l1_…` | earlier of first weather day and `today`, not before `plantingDate` without a stage override |
+| L-2: log key `"20260602"` was not matched | `test_precheck_l2_…` | log keys parsed with `date.fromisoformat` |
+| L-3: record written after issue, then corrected | `test_precheck_l3_…` | with a log, compared with its first version |
+| TESTING said 9 passed for `-k review` | — | corrected to 8 |
+
+Not changed: `irrigation_log_dates_without_record` also counts log dates before the replay start (informational).
+
+**Fresh-thread review of `4211255` (posted on PR #31; separate context, not external validation).** All six
+acceptance checks passed; an independent oracle agreed with `build_pairs` on 4,000 random single-version cases.
+Findings and outcome:
+
+| Finding | Test (fails on `4211255`) | Fix |
+| --- | --- | --- |
+| M1: the log's depth was never compared with the store's (log 5 mm, record 50 mm net was scored) | `test_review31_m1_…` (3) | per logged date, store net depth (current versions, summed; gross × request `efficiency`) within max(5 mm, 20 % of the log) or skipped as `irrigation_depth_differs_from_forecast_inputs`; gross without efficiency → `irrigation_depth_unverifiable` |
+| L1: a request without `irrigationLog` fell back to store entry times | `test_review31_l1_…` | treated as unknown: readings after recorded water skipped as `irrigation_log_missing_from_inputs`. The store-time reason `irrigation_unknown_at_issue` is no longer produced. Choice (coordinator's request): unknown rather than the API's empty-log default, because a hand-built request may have left it out (D-P7-08) |
+| L2: logged water with no store record is scored (audit only) | — | not changed; recorded in KNOWN_ISSUES P7-13 |
+| I1: with `stageOverride`, no lower bound on the replay start | — | not changed (can only skip extra pairs) |
+
+Six earlier tests were changed because the rule they encoded changed, each with a comment: window boundaries,
+the store end-to-end test (later forecasts now skip readings after the water as `irrigation_log_missing_from_inputs`;
+synthetic requests carry no log), #26's M1 and M2 tests, review-2 Low 1 and pre-check L3 (now reported as
+`irrigation_depth_differs_from_forecast_inputs`), and two log depths in review-2 M1a and pre-check L2 set to the
+record's depth. Known conservative case: with a log, a record corrected after issue to the depth the log already
+had is still skipped as corrected.
+
+**Questions for a reviewer.** Is max(5 mm, 20 %) a sensible tolerance for log-vs-store depth? Should an event
+spanning midnight be matched on its start date only? Is "unknown" (not the API's empty log) right for a request
+without `irrigationLog`?
+
+**Placement (integration thread, 2026-12-20).** This entry and the CHANGELOG entry were moved from the top of
+their files to just above #26's entries (documents only, on `da27635`), because PR #29 also inserts at the top
+and the two collided in every merge order. No code or test changed.
 
 ## Entry P2 — 2026-12-20, irrigation after a forecast is not scored as forecast error (P7-11)
 

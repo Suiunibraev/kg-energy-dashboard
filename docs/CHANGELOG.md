@@ -4,6 +4,20 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · Production check of field analysis; satellite reads fixed in the image (draft, PR #24)
+
+- **Found on production:** every satellite request answered HTTP 500 because `rasterio` could not load
+  (`libexpat.so.1` missing from `python:3.12-slim`); weather answered 503 while Open-Meteo's shared free
+  quota was spent. Soil and the water balance worked (KNOWN_ISSUES PROD-01 to PROD-03).
+- **Fixed:** `backend/Dockerfile` installs `libexpat1` and fails the build if the satellite libraries cannot
+  load (`python -m app.fieldanalysis.selfcheck`).
+- **Added:** `rasterReady` in `/api/v1/fields/analysis/status`; CI job `backend-image` builds and checks the
+  image Render builds.
+- **Changed:** a provider 429 with a `Retry-After` over 10 s is not retried.
+- **Status:** IMPLEMENTED and TESTED in CI; not deployed. Details: REVIEW_HANDOFF Entry F1.
+
+---
+
 ## 2026-12-20 · Evaluation: what a forecast knew about irrigation comes from its own request (draft PR #31, P7-13)
 
 - **Status:** IMPLEMENTED and TESTED (fictional data). No real data exists.
@@ -16,18 +30,6 @@ and labelled as such.
   (`irrigation_log_missing_from_inputs`) instead of falling back to store entry times.
 - **Tests:** 5 new and 1 changed in `backend/tests/test_evaluation.py`; 6 fail on `d0a0484`. Details:
   REVIEW_HANDOFF Entry P3.
-
-## 2026-12-20 · Production check of field analysis; satellite reads fixed in the image (draft, PR #24)
-
-- **Found on production:** every satellite request answered HTTP 500 because `rasterio` could not load
-  (`libexpat.so.1` missing from `python:3.12-slim`); weather answered 503 while Open-Meteo's shared free
-  quota was spent. Soil and the water balance worked (KNOWN_ISSUES PROD-01 to PROD-03).
-- **Fixed:** `backend/Dockerfile` installs `libexpat1` and fails the build if the satellite libraries cannot
-  load (`python -m app.fieldanalysis.selfcheck`).
-- **Added:** `rasterReady` in `/api/v1/fields/analysis/status`; CI job `backend-image` builds and checks the
-  image Render builds.
-- **Changed:** a provider 429 with a `Retry-After` over 10 s is not retried.
-- **Status:** IMPLEMENTED and TESTED in CI; not deployed. Details: REVIEW_HANDOFF Entry F1.
 
 ---
 
