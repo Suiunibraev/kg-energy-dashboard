@@ -107,3 +107,11 @@ Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where th
 - **Current status:** PREPARATION IMPLEMENTED (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR): protocol, English consent draft, data dictionary, area comparison sheet, feedback questions, capture/store/export/delete tools, prediction snapshots, synthetic dry run. **No field session has been held; no validation exists.** (Earlier note kept: the owner plans interviews with 2–3 Kyrgyz farmers, December 2026 plan.)
 - **Remaining work:** owner review of the protocol and consent; native-speaker Kyrgyz/Russian consent; choose and calibrate a moisture sensor (optional); run the sessions; record area comparisons and season observations; Phase 7 scoring.
 - **Recommended next steps:** after deployment, ask 2–3 farmers to map one field each and compare the area with what they know.
+
+## Engineering follow-ups (added 2026-12-20)
+
+- **PLANNED, needs the owner's go-ahead (product code):** stop mounting the 3D terrain scene and its animation
+  loop on pages that have no stage slot, such as My Land (KNOWN_ISSUES T-05). Measure on a real phone before and
+  after.
+- **PLANNED:** apply the same step limit and page hygiene to the browser suites that are not in CI (`my-land`,
+  `i18n`, `a11y`, `stress`) if they are ever added to CI.

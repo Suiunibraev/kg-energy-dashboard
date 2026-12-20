@@ -387,3 +387,9 @@ record; deleting data is a separate, explicit step.
 
 ### D-TOOL-03. Skills hold guidance; scripts and tests hold calculations — Accepted (2026-12-19)
 - **Why:** prose cannot be executed or regress-tested. Shared rules live once in `docs/SKILLS.md`; skills grant no tools and need no plugin.
+
+### D-TOOL-04. Browser checks render phones at pixel ratio 1 and allow 60 s per step — Accepted (2026-12-20)
+The CI browser draws WebGL in software, where cost grows with pixel count. The phone check asserts layout in CSS
+pixels, so it keeps the phone viewport, user agent and touch but not the 2.6 to 3 pixel ratio. The step limit is
+a failure bound, not an assertion; 60 s leaves about five times the slowest step measured on the hosted runner.
+Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REVIEW_HANDOFF Entry T3.

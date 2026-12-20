@@ -1,5 +1,11 @@
 # DALA — Phase 1 "My Land" handoff
 
+## Browser job in CI (2026-12-20, PR #19, draft)
+
+The intermittent Chromium failure (T-04) was slow software rendering against a 20 s step limit, not a product
+defect. Fixed in the suite only; see REVIEW_HANDOFF Entry T3. Open product follow-up: T-05 (hidden 3D scene on
+My Land).
+
 ## Evaluation verdicts (2026-12-19, PR #16, draft)
 
 Read the comparison verdict from `report["comparison"]["status"]`, not from `audit["evidence_ready"]` (input

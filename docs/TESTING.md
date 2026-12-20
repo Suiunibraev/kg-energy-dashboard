@@ -310,6 +310,12 @@ the same commit locally (Chromium): `a11y` 27 states with 0 serious or critical,
 Tooling tests: `cd backend && python -m pytest -q tests/test_dala_tooling.py` → 18 passed.
 Full results and negative cases: `docs/reports/tooling-2026-12-19/REPORT.md`.
 
+**Timing on the hosted runner (2026-12-20, PR #19).** The suite draws the map with software WebGL, so steps that
+need fresh frames are many times slower on GitHub's runners than locally. After the T-04 fix the slowest step in
+12 runs was 11.0 s; the step limit is 60 s (`STEP_MS` in `field-analysis.e2e.mjs`). To see step timings, run
+`DEBUG=pw:api npm run test:e2e:smoke`; to approximate the runner locally, prefix with `taskset -c 0`. The phone
+check uses the phone's viewport, user agent and touch at pixel ratio 1, so its screenshots are 412 px wide.
+
 ## 4. Results observed on 2026-12-18
 
 | Check | Commit / tree | Result | Who ran it |
