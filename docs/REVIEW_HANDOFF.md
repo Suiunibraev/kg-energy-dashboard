@@ -130,7 +130,7 @@ if one run in five still failed (independent runs assumed).
 | Vercel `BACKEND_URL` has targets `production` and `preview` | Vercel project settings, read only; value not decrypted |
 | `main` has no branch protection and no rulesets; repository is public; squash, rebase and merge commits all allowed | GitHub API |
 | Render connector: no workspace selected | connector answer |
-| The `dala-` skills are not in this thread's skill list | the thread started on `main` before #17; says nothing about discovery (T-03 stays open) |
+| The `dala-` skills were not in this thread's skill list at first; after the session restarted on this branch all eight were listed and `dala-math` was invoked natively (12.5 h; 34.72 h not feasible) | KNOWN_ISSUES ENV-05. A brand-new thread from `main` is still unverified |
 
 **Reproduce.**
 ```bash

@@ -422,6 +422,9 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### ENV-04 · Low (process) · No deployed staging backend
 - **Description:** see D-ENV-02. The Render build of native dependencies (FA-06) is first exercised in production. **Status:** Deferred.
 
+### ENV-05 · Note · Skill discovery observed once (updates T-03)
+- **Description:** on 2026-12-20 a session that restarted on a checkout containing `.claude/skills/` (branch `claude/project-thread-dtvg9k` at `2698d73`) listed all eight `dala-` skills, and invoking `dala-math` loaded the skill file; following it, `scripts/dala/irrigation_check.py` gave 100 m³, 125 m³, 12.5 h feasible, and 34.72 h not feasible (exit 1), matching the hand calculation. The same session did not list them before the restart. **Not shown:** a brand-new thread started from `main`; the other seven skills were listed but not invoked. **Status:** T-03 partly resolved.
+
 ## Tooling and accessibility observations (added 2026-12-19, PR #17)
 
 ### A11Y-T1 · Medium (accessibility) · Consent dialog does not take or keep keyboard focus

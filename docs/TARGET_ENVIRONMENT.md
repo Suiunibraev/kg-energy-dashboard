@@ -146,9 +146,10 @@ The eight DALA skills live in `.claude/skills/<name>/SKILL.md`; shared rules are
 | `/dala-release` | Is there enough evidence to recommend a release for owner approval? |
 | `/dala-review` | What is still unproven, and can another reviewer reproduce the claims? |
 
-Whether a new thread discovers these skills by itself is **unverified** (`docs/KNOWN_ISSUES.md` T-03). It
-can only be observed in a thread started after the skills are on `main`. Until then a thread follows the
-skill file by reading it.
+Discovery and invocation were observed once on 20 December 2026 (`docs/KNOWN_ISSUES.md` ENV-05): after
+a session restarted on a checkout that contained the skills, all eight were listed and `dala-math` ran
+when invoked, giving 12.5 h and 34.72 h, not feasible. A session that starts before the files exist does
+not see them. Still unverified: a brand-new thread started from `main`.
 
 On each pull request CI runs the backend and root tests, the frontend unit tests, lint, type check and
 build, and the browser job (Chromium and Playwright WebKit against fixtures). Record skipped cases
