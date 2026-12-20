@@ -27,6 +27,11 @@ Run on the branch head, bootstrap report 8 ready, 0 missing.
   the sidebar byline was removed. Re-run: `npm test` 293 passed, 3 skipped (14 files); type check and lint clean;
   backend 411 passed, 1 skipped; Streamlit tests 29 passed; `validate_skills.py` 0 problems. Build and browser
   checks not re-run (only tests and documents changed).
+- After merging `main` `135eebf` (#22, #23) into the branch and adding the logo-label comma: `npm test` 293 passed,
+  3 skipped; type check, lint and build clean; backend 420 passed, 1 skipped; Streamlit tests 29 passed;
+  `check_docs.py` 64 files, 0 broken links; `validate_skills.py` 0 problems. Browser, Chromium, fixtures:
+  field-analysis smoke 7/7; `SMOKE_SUITE=i18n.e2e.mjs` 12/12 in one run (check 6b passed; it is intermittent,
+  KNOWN_ISSUES T-06). Not run: my-land suite, WebKit locally, any deployed environment.
 
 ## PR #16 review round 2 (2026-12-19)
 

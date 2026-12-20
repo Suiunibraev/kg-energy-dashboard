@@ -54,6 +54,16 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
      only.
   5. Note: the legacy PDF report (`energy_dashboard/reporting.py`) still says "Kyrgyzstan Energy Intelligence
      Dashboard", an older name outside DOC-03; not changed.
+- **Fresh-thread review of `e17d755`** (GitHub review, 2026-12-20): verdict ready. Points and outcomes:
+  1. Cosmetic, fixed in `57fbe7a`: the logo label read "…Intelligence by DALA, home"; it now reads
+     "…Intelligence, by DALA, home", matching the titles. The unit test asserts the new wording.
+  2. Already declared out of scope: the legacy PDF name.
+  3. Recorded: i18n check 6b fails intermittently, also on `main` (KNOWN_ISSUES T-06). Not caused by this branch.
+- **Refresh after #22 and #23 merged:** `main` `135eebf` merged into this branch in `5c4cfc1` (merge commit, no
+  rebase). Conflicts only in `CHANGELOG`, `HANDOFF` and `REVIEW_HANDOFF`, each two new entries at the top; both
+  kept. The `HANDOFF` "Current state" section still describes the state before #22 and #23 merged; it is left
+  for the post-merge update so that it does not conflict with the other open branches. Checks on the merged tree
+  are in `docs/TESTING.md`.
 
 ## Entry P1 — 2026-12-20, plan for the first pilot season (documents only)
 
