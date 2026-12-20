@@ -35,6 +35,21 @@ Medium gap, to fix before the first real forecast is frozen; the coordinator ask
 **Reproduce.** `cd backend && python -m pytest -q tests/test_evaluation.py -k review`. With `dataset.py`
 from `d0a0484`, 6 fail. Full results: TESTING, same date.
 
+**Pre-check review of `e6339dc` (self-review loop step 4, a `dala-reviewer` run started by this thread, not
+an independent review).** Its probe agreed on the main rule, local dates, the `initialDate` boundary and the
+tolerance boundaries (inclusive). Found and fixed, each with a test that fails on `e6339dc`:
+
+| Finding | Test | Fix |
+| --- | --- | --- |
+| M-1: depth corrected to 0, or a retraction, after issue was never flagged | `test_precheck_m1_…` | the correction check runs over every irrigation row, not only effective events; a retraction counts as 0 mm |
+| M-2: recorded state without `initialDate` used the first weather day | `test_precheck_m2_…` | starts at `today`, as the planner does |
+| L-1: unknown state ignored `today` and planting | `test_precheck_l1_…` | earlier of first weather day and `today`, not before `plantingDate` without a stage override |
+| L-2: log key `"20260602"` was not matched | `test_precheck_l2_…` | log keys parsed with `date.fromisoformat` |
+| L-3: record written after issue, then corrected | `test_precheck_l3_…` | with a log, compared with its first version |
+| TESTING said 9 passed for `-k review` | — | corrected to 8 |
+
+Not changed: `irrigation_log_dates_without_record` also counts log dates before the replay start (informational).
+
 **Questions for a reviewer.** Is comparing dates (not depths) between the log and the store right? Is
 max(5 mm, 20 %) a sensible tolerance? Should an event spanning midnight be matched on its start date only?
 

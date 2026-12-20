@@ -21,8 +21,9 @@ frontend change).
 
 ## Second fresh-thread review, of `a973889` (P7-13, 2026-12-20)
 
-`cd backend && python -m pytest -q tests/test_evaluation.py -k review` → 9 passed; with `dataset.py` from
-`d0a0484`, 6 fail (5 new tests and the changed M1 test). Full backend 431 passed, 1 skipped (psycopg not
+`cd backend && python -m pytest -q tests/test_evaluation.py -k review` → 8 passed; with `dataset.py` from
+`d0a0484`, 6 fail (5 new tests and the changed M1 test). After the pre-check review of `e6339dc`:
+`-k precheck` → 5 passed; all 5 fail with `dataset.py` from `e6339dc`. Full backend 431 passed, 1 skipped (psycopg not
 installed); root 29 passed; `check_docs.py` 0 broken links in 64 files; ruff findings unchanged at 14.
 Synthetic benchmark values unchanged (one audit key added). Frontend not run (no frontend change).
 

@@ -417,3 +417,43 @@ def test_review2_audit_counts_logged_water_without_a_record():
     o = [obs("O-D3", t(3, 15), 0.27), irr("O-I", t(1, 18), end=t(1, 20), entered=t(1, 21))]
     pairs, skipped = build_pairs([s], o)
     assert audit_dataset([s], o, pairs, skipped)["irrigation_log_dates_without_record"] == 1
+
+
+# --- Pre-check review of e6339dc (self-review loop step 4, 2026-12-20) --------------------------------
+
+def test_precheck_m1_depth_corrected_to_zero_or_retracted_after_issue_is_flagged():
+    s = _snap_with_log({t(1).date().isoformat(): 25.0})
+    reading = obs("O-D3", t(3, 15), 0.27)
+    base = irr("O-I", t(1, 18), mm=30.0, end=t(1, 19), entered=t(1, 19))
+    for change in ({"value": 0.0}, {"retracted": True}):
+        pairs, skipped = build_pairs([s], [reading, _versioned(base, (t(2, 12), change))])
+        assert pairs == [] and skipped == {"irrigation_corrected_after_issue": 1}, change
+
+
+def test_precheck_m2_recorded_state_without_date_starts_today():
+    s = snap(issued=t(2))
+    s["inputs"] = {"layers": LAYERS, "irrigationLog": {}, "initialKind": "theta", "today": t(2).date().isoformat(),
+                   "weather": [{"date": (t(0).date() - timedelta(days=5)).isoformat()}]}
+    reading = obs("O-D3", t(3, 15), 0.27)
+    assert len(build_pairs([s], [reading, irr("O-I", t(1, 18), entered=t(1, 19))])[0]) == 1
+
+
+def test_precheck_l1_unknown_state_starts_at_planting_and_not_after_today():
+    s = snap(issued=t(2))
+    s["inputs"] = {"layers": LAYERS, "irrigationLog": {}, "initialKind": "unknown", "today": t(2).date().isoformat(),
+                   "plantingDate": t(1).date().isoformat(), "weather": [{"date": (t(0).date() - timedelta(days=20)).isoformat()}]}
+    reading = obs("O-D3", t(3, 15), 0.27)
+    assert len(build_pairs([s], [reading, irr("O-I", t(0, 8), entered=t(0, 9))])[0]) == 1          # before planting
+    assert build_pairs([s], [reading, irr("O-I", t(1, 8), entered=t(1, 9))])[1] == {"irrigation_not_in_forecast_inputs": 1}
+
+
+def test_precheck_l2_log_dates_in_basic_iso_form_are_matched():
+    s = _snap_with_log({t(1).date().strftime("%Y%m%d"): 25.0})
+    assert len(build_pairs([s], [obs("O-D3", t(3, 15), 0.27), irr("O-I", t(1, 18), entered=t(1, 19))])[0]) == 1
+
+
+def test_precheck_l3_record_first_written_after_issue_then_corrected_is_flagged():
+    s = _snap_with_log({t(1).date().isoformat(): 25.0})
+    late = _versioned(irr("O-I", t(1, 18), mm=30.0, entered=t(2, 10)), (t(2, 12), {"value": 60.0}))
+    pairs, skipped = build_pairs([s], [obs("O-D3", t(3, 15), 0.27), late])
+    assert pairs == [] and skipped == {"irrigation_corrected_after_issue": 1}
