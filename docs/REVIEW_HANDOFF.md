@@ -412,6 +412,17 @@ Also after `3d22aa1`:
   between them (the old per-frame loop never saw such a gap). This came from reasoning plus the reviewer's 6 vs 7
   distinct positions; a failing case was not isolated, so there is no test that fails without it.
 
+### Fresh-thread review of `9929b9c` (2026-12-20)
+
+A separate fresh Claude thread reviewed `9929b9c` (posted on PR #28 as review 6430867609; separate-context
+review, not external validation). Verdict: no defect in the diff. It reproduced checks 1–4 failing on `b40ddbb` and
+8/8 passing on the branch, the frozen map on `main` (0 redraws), label removal without errors across rapid toggles
+and Back/Forward, my-land 22/22, and the unit, type and lint results. Its one finding is outside the diff: opening
+the home page and then My Land still runs about 128 frame requests per 2 s (120 from the GSAP chunk), which is
+KNOWN_ISSUES T-07 (T-06 when the review was written); it recommends not calling the battery problem solved until T-07 is fixed. Residual risks it
+named: `labelLayer` assumes one scene at a time; no real-phone measurement; merge order against #22–#27 not
+rehearsed (append-only documents only).
+
 ### Not done, and limits
 
 - No battery, CPU or GPU measurement on a real phone; the numbers are frame requests in a desktop engine.
