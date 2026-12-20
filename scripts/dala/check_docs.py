@@ -2,12 +2,23 @@
 
 Static and read-only. It catches one kind of stale documentation: a link to a file that was moved,
 renamed or never committed. It does not check that prose is true; that needs a reader
-(see CLAUDE.md, "Known recurring mistakes", item 7).
+(see CLAUDE.md, "Known recurring mistakes").
 
   python scripts/dala/check_docs.py            # exit 0 when every link resolves, 1 otherwise
 
-Checked: inline links and images `[text](target)` in every tracked `.md` file. Ignored: absolute URLs,
-`mailto:`, pure `#anchor` links, and anything inside a fenced code block. Anchors are not verified.
+Files: every `.md` file that git tracks, plus new ones that are not ignored (so a document is checked
+before its first commit).
+
+Checked in each file, outside fenced code blocks and inline code spans:
+  * inline links and images, `[text](target)`, `![alt](target "title")`, `[text](<target with spaces>)`,
+    including a link wrapped around an image and targets that contain balanced parentheses;
+  * reference definitions, `[label]: target`;
+  * HTML `href="…"` and `src="…"` attributes.
+Percent-encoding in a target is decoded. A target must resolve to an existing path inside the repository.
+
+Not checked: absolute URLs, `mailto:` and other schemes, pure `#anchor` links, whether an anchor exists,
+indented (four-space) code blocks, which are scanned like prose, and anything after a code fence that is
+never closed (Markdown treats the rest of the file as code).
 Runs in CI through backend/tests/test_dala_docs.py.
 """
 from __future__ import annotations
@@ -16,10 +27,14 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
-LINK = re.compile(r"!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 EXTERNAL = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//|#)")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+REFERENCE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(?:<([^>]*)>|(\S+))")
+HTML_ATTR = re.compile(r"""\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1")
 
 
 def markdown_files(root: Path) -> list[Path]:
@@ -28,27 +43,73 @@ def markdown_files(root: Path) -> list[Path]:
     return sorted(root / p for p in out.split("\0") if p and (root / p).is_file())
 
 
+def _inline_targets(line: str) -> list[str]:
+    """Destinations of every `](…)` in the line: `<…>` form, or bare with balanced parentheses."""
+    targets: list[str] = []
+    start = 0
+    while (at := line.find("](", start)) != -1:
+        i = at + 2
+        while i < len(line) and line[i] in " \t":
+            i += 1
+        if i < len(line) and line[i] == "<":
+            end = line.find(">", i)
+            if end != -1:
+                targets.append(line[i + 1:end])
+        else:
+            depth, j = 0, i
+            while j < len(line):
+                c = line[j]
+                if c == "\\" and j + 1 < len(line):
+                    j += 2
+                    continue
+                if c in " \t" or (c == ")" and depth == 0):
+                    break
+                depth += (c == "(") - (c == ")")
+                j += 1
+            if j > i:
+                targets.append(line[i:j])
+        start = at + 2
+    return targets
+
+
+def link_targets(text: str) -> list[tuple[int, str]]:
+    """(line number, raw target) for every link found outside code."""
+    found: list[tuple[int, str]] = []
+    fence: tuple[str, int] | None = None
+    for number, line in enumerate(text.splitlines(), 1):
+        m = FENCE.match(line)
+        if fence is None and m:
+            fence = (m.group(1)[0], len(m.group(1)))
+            continue
+        if fence is not None:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
+                fence = None
+            continue
+        line = CODE_SPAN.sub("", line)
+        ref = REFERENCE.match(line)
+        if ref:
+            found.append((number, ref.group(1) if ref.group(1) is not None else ref.group(2)))
+            continue
+        found += [(number, t) for t in _inline_targets(line)]
+        found += [(number, a or b) for a, b in HTML_ATTR.findall(line)]
+    return found
+
+
 def broken_links(path: Path, root: Path) -> list[tuple[int, str]]:
     """(line number, target) for every relative link in `path` that does not resolve inside `root`."""
-    found: list[tuple[int, str]] = []
-    fenced = False
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
+    root = root.resolve()
+    broken: list[tuple[int, str]] = []
+    for number, target in link_targets(path.read_text(encoding="utf-8")):
+        if not target or EXTERNAL.match(target):
             continue
-        if fenced:
+        target_path = unquote(target.split("#", 1)[0].split("?", 1)[0])
+        if not target_path:
             continue
-        for target in LINK.findall(re.sub(r"`[^`]*`", "", line)):
-            if EXTERNAL.match(target):
-                continue
-            target_path = target.split("#", 1)[0].split("?", 1)[0]
-            if not target_path:
-                continue
-            base = root if target_path.startswith("/") else path.parent
-            resolved = (base / target_path.lstrip("/")).resolve()
-            if root.resolve() not in (resolved, *resolved.parents) or not resolved.exists():
-                found.append((number, target))
-    return found
+        base = root if target_path.startswith("/") else path.parent
+        resolved = (base / target_path.lstrip("/")).resolve()
+        if root not in (resolved, *resolved.parents) or not resolved.exists():
+            broken.append((number, target))
+    return broken
 
 
 def main() -> int:

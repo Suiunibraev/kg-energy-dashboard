@@ -49,24 +49,30 @@ outcome in `docs/REVIEW_HANDOFF.md`. Call it a fresh-thread review, never extern
 
 ## Known recurring mistakes
 
-Each of these happened in this project, some more than once. Read the list before starting and check your
-work against it before reporting. When a new kind of mistake is found, add it here in the same pull request
-as its fix, with a link to the detail.
+Items 1–8 and 10–13 are taken from the review entries cited in the last column; item 9 is from the owner's
+report on 2026-12-20. Read the list before starting and check your work against it before reporting. When a
+new kind of mistake is found, add it here in the same pull request as its fix, with a link to the detail.
+"Entry N" means that entry of `docs/REVIEW_HANDOFF.md`.
 
 | # | What went wrong | Do this instead | Detail |
 | --- | --- | --- | --- |
-| 1 | **Sibling pull requests conflicted after every merge** (#12–#16), and a stack was called ready from individual green checks | One consolidated PR, or a linear chain. Rehearse the exact merge order with `python scripts/dala/merge_check.py --order …` and test the combined result (rules 1–5 above) | `docs/REVIEW_HANDOFF.md` Entries 14 and 15; skill `dala-merge-check` |
+| 1 | **Sibling pull requests conflicted after every merge** (#12–#16). A stack was called ready from individual green checks, and an automatic "keep both" duplicated a table in a code file | One consolidated PR, or a linear chain. Rehearse the exact merge order with `python scripts/dala/merge_check.py --order …` and test the combined result. Check any "keep both" on a code file by hand (rules 1–6 above) | Entries 14 and 15; skill `dala-merge-check` |
 | 2 | **A new page refused the old backend's response** (`dala.waterbalance.v1`), found only at integration | Version every response; test old page + new backend and new page + old backend; write the rollout order | "Frontend and backend versions" below; `docs/DEPLOYMENT.md`; Entry 13 |
-| 3 | **Irrigation plans that a pump could not deliver**: the daily limit was checked per event, not per calendar day across recorded and additional water | Check capacity per date over all events and every scenario, against a calculation that does not import the engine (`scripts/dala/irrigation_check.py`) | Entry 8; `docs/MATHEMATICS.md` §15; skill `dala-math` |
-| 4 | **Events outside the crop season were dropped silently**, and a simulation ran past the season | List every excluded event with its reason and mark the comparison incomplete. Never discard a user's record | Entry 8 |
-| 5 | **Synthetic and real records were mixed**: one unmatched "real" snapshot marked a synthetic run "evidence ready"; a later correction changed a past baseline | Count only matched, qualified real pairs. Label synthetic output. Use only values known at issue time, and version corrections | Entries 11, 12 and 16; `docs/evaluation/METHOD.md` |
-| 6 | **A browser check failed intermittently** and was first described as a flake | "Flake" is not a cause. Print the failing step, measure, find the cause, then fix. Do not raise a timeout or re-run until green | Entry T3; `docs/KNOWN_ISSUES.md` T-04 |
-| 7 | **Documents went on describing a branch after it merged** ("draft, not merged", "not started", an API reference without the endpoints) | Edit reference documents in place in the same PR as the code. After a merge, update the `docs/HANDOFF.md` "Current state" section and the status tables. Run `python scripts/dala/check_docs.py` | `docs/README.md`; Entry D1; `docs/DECISIONS.md` D-DOC-01 |
-| 8 | **A fresh thread had no packages**, so tests were skipped or reported from memory | `bash scripts/dala/bootstrap.sh` first. A check that did not run is reported as not run, never as passed | `docs/KNOWN_ISSUES.md` ENV-03; `docs/TESTING.md` |
-| 9 | **The owner could not merge a pull request** because it was still a draft, or its branch was behind `main` | Pull requests are opened as drafts. In the report, say that it is a draft and that "Ready for review" comes before "Create a merge commit". Before reporting, confirm on GitHub that it has no conflict with today's `main` | rules 3 and 4 above |
-| 10 | **A check accepted input it could not verify** and exited 0 (a stale commit id) | A check refuses what it cannot verify. Test the refusal as well as the pass | Entry T2 |
-| 11 | **A claim went beyond its evidence**: "verified" for a mocked run, emulation described as a phone, agreement on reviewer cases described as accuracy | Use the status words in `docs/SKILLS.md`, name the commit, command and input kind, and say what was not checked | `docs/SKILLS.md`; "Data and claims" below |
-| 12 | **Unsafe cleanup in instructions**: `git checkout`, `git clean`, or stopping processes by name | Write test output to a temporary directory and stop only the processes the run started | Entry T2 |
+| 3 | **Irrigation plans that a pump could not deliver**: the daily limit was not applied per calendar day across recorded and additional water, and a capacity was shown rounded up | Check capacity per date over all events and every scenario, against a calculation that does not import the engine (`scripts/dala/irrigation_check.py`). Round for display only, and never in the direction that makes a plan look feasible | Entry 8; `docs/MATHEMATICS.md` §15; skill `dala-math` |
+| 4 | **Irrigation events outside the modelled crop season were dropped silently** | List every excluded event with its reason and mark the comparison incomplete. Never discard a user's record | Entry 8 |
+| 5 | **Synthetic and real records were mixed**: one unmatched "real" snapshot marked a synthetic run "evidence ready"; a later correction changed a past baseline | Count only matched, qualified real pairs. Label synthetic output. Use only values known at issue time, and version corrections | Entries 11 and 12; `docs/evaluation/METHOD.md` |
+| 6 | **A verdict was reported from nothing**: "scored" with zero compared rows, and a 240-hour limit that accepted 241 hours | Compute a verdict from the rows actually compared and say "insufficient data" below the threshold. Test each limit at, just below and just above its boundary | Entry 16 |
+| 7 | **A browser check failed intermittently and its cause was not known** | "Flake" is not a cause. Print the failing step, measure, find the cause, then fix. Change a time limit only after the measurements show what the step needs, and never re-run until green | Entry T3; `docs/KNOWN_ISSUES.md` T-04 |
+| 8 | **Documents went on describing a branch after it merged** ("draft, not merged", "not started", an API reference without the endpoints) | Edit reference documents in place in the same PR as the code. After a merge, update the `docs/HANDOFF.md` "Current state" section and the status tables. Run `python scripts/dala/check_docs.py` | `docs/README.md`; Entry D1; `docs/DECISIONS.md` D-DOC-01 |
+| 9 | **The owner could not merge a pull request** because it was still a draft (owner's report; not recorded in a review entry) | Pull requests are opened as drafts. In the report, say that it is a draft and that "Ready for review" comes before "Create a merge commit". Before reporting, confirm on GitHub that it has no conflict with today's `main` | rules 3–5 above |
+| 10 | **A fresh thread had no project packages**, so no suite could run until they were installed | `bash scripts/dala/bootstrap.sh` first. A check that did not run is reported as not run, never as passed | `docs/KNOWN_ISSUES.md` ENV-03; `docs/TESTING.md` |
+| 11 | **A check accepted input it could not verify** and exited 0 (an expected commit for a pull request that was not being checked) | A check refuses what it cannot verify. Test the refusal as well as the pass | Entry T2 |
+| 12 | **Instructions cleaned up unsafely**: `git checkout`, `git clean`, or stopping processes by name | Write test output to a temporary directory and stop only the processes the run started | Entry T2 |
+| 13 | **Work was pushed to a branch whose pull request had just merged**, so the new commit was in no pull request and its documents named the wrong state | Before every push, read the pull request's state from GitHub. If it merged, restart the branch from `main` and open a new pull request | Entry D2 |
+
+A standing rule that is not tied to one incident: never state more than the evidence shows. Use the status
+words in `docs/SKILLS.md`, name the commit, the command and the kind of input, and say what was not checked
+("Data and claims" below).
 
 ## Self-review loop before every report
 
@@ -79,7 +85,7 @@ draft. Run the loop, fix what it finds, and run the affected steps again, before
    `python scripts/dala/check_docs.py`, `python scripts/dala/validate_skills.py` and
    `cd backend && python -m pytest -q tests/test_dala_*.py`; say in the report that the other suites were
    not rerun and why.
-2. **Check the change against "Known recurring mistakes"**, line by line.
+2. **Check the change against "Known recurring mistakes"**, item by item.
 3. **Run the `dala-review` skill** on the final diff: re-run the highest-risk claim, list omissions, and flag
    every statement that goes beyond its evidence.
 4. **Start the `dala-reviewer` role as a pre-check** (`.claude/agents/dala-reviewer.md`) with the pull
@@ -90,7 +96,8 @@ draft. Run the loop, fix what it finds, and run the affected steps again, before
 5. **Fix every finding** that is a defect: reproduce it, add a test that fails, fix, re-run. Then repeat
    steps 1–4 for what changed. Stop after three rounds; if findings remain, report them as open with their
    reproduction instead of continuing.
-6. **Confirm the pull request on GitHub**: head commit, CI result on that commit, no conflict with `main`.
+6. **Confirm the pull request on GitHub**: it is open, its head is the commit you tested, CI passed on that
+   commit, and it has no conflict with `main`.
 7. **Report** what ran and on which commit, what was fixed in the loop, what is still open, and what was not
    checked. Never report a finding as fixed without the test that shows it.
 
