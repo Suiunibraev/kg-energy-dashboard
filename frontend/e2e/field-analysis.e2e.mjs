@@ -263,7 +263,7 @@ await check(5, "Provider outage: every section explains, field stays usable", as
 });
 
 await check(6, "Phone layout", async (t) => {
-  const mctx = await browser.newContext({ ...devices[useWebKit ? "iPhone 13" : "Pixel 7"], timezoneId: "Asia/Bishkek" });
+  const mctx = await browser.newContext({ ...devices[useWebKit ? "iPhone 13" : "Pixel 7"], deviceScaleFactor: 1, timezoneId: "Asia/Bishkek" });
   await stub(mctx);
   const { page: p, errors: errs } = await newPage(mctx);
   await importFields(p);
