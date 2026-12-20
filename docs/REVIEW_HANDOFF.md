@@ -15,7 +15,9 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
   `TESTING` and `PROJECT_CONTEXT`. Rehearsed locally on a throwaway branch, never pushed: `main` `b40ddbb`, then
   #22 at `71ec9f5`, then this branch at `1350a92` merged with no conflict; on the result the backend suite gave
   418 passed, 1 skipped, the frontend unit tests 290 passed, 3 skipped, and `check_docs.py` 0 broken links.
-  The reverse order was not rehearsed. Re-run the rehearsal if either head changes.
+  Repeated after the pre-check fixes (this branch at its following commit): no conflict, backend 419 passed,
+  1 skipped, frontend unit tests 293 passed, 3 skipped, 0 broken links. The reverse order was not rehearsed.
+  Re-run the rehearsal if either head changes.
 - **Owner's request:** choose the public name; apply it everywhere in one change. The owner chose "keep the old
   name, add 'by DALA'" (DECISIONS D-BRAND-01).
 - **Changed:** new `frontend/lib/brand.ts` and its test; `frontend/app/layout.tsx` (title, template,
