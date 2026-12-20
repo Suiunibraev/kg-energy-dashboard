@@ -4,6 +4,18 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · Public name: "by DALA" added to the site, API and legacy titles (draft, branch `claude/project-thread-io66sq`)
+
+- Owner decision (DECISIONS D-BRAND-01): keep "Kyrgyzstan Water & Energy Intelligence" and add "by DALA". Closes
+  KNOWN_ISSUES DOC-03 once merged.
+- New `frontend/lib/brand.ts` holds the wording. Browser title: "Kyrgyzstan · Water & Energy Intelligence, by DALA";
+  other pages: "<page> · Kyrgyzstan Water & Energy, by DALA"; `application-name` is "DALA"; the header logo and the
+  home page headline show "by DALA"; the logo link's accessible name includes it.
+- API title: "Kyrgyzstan Water & Energy Intelligence API, by DALA" (OpenAPI `info.title` only; no route, schema
+  or version changed). Legacy Streamlit page title and sidebar line carry the same byline.
+- No translations added or changed. Status: TESTED (unit, type check, lint, build, browser checks in Chromium and
+  Playwright WebKit on a local build). Not merged, not deployed.
+
 ## 2026-12-20 · Browser test in CI: cause of the intermittent Chromium failure fixed (draft, PR #19)
 
 - **Status:** IMPLEMENTED and TESTED on GitHub's hosted runner (12 of 12 runs passed after the fix; 4 of 6 before).

@@ -60,7 +60,7 @@ from energy_dashboard.ui import (
 
 
 st.set_page_config(
-    page_title="Kyrgyzstan Water & Energy Dashboard",
+    page_title="Kyrgyzstan Water & Energy Dashboard, by DALA",
     page_icon="💧",
     layout="wide",
     initial_sidebar_state="auto",
@@ -138,7 +138,7 @@ def go_to(target: str) -> None:
     st.session_state["page"] = target
 
 
-st.sidebar.markdown(sidebar_brand("Kyrgyzstan Water & Energy", "Rivers, farms and the power grid"), unsafe_allow_html=True)
+st.sidebar.markdown(sidebar_brand("Kyrgyzstan Water & Energy", "Rivers, farms and the power grid · by DALA"), unsafe_allow_html=True)
 st.sidebar.markdown('<div class="kg-side-label">Pages</div>', unsafe_allow_html=True)
 page = st.sidebar.radio("Choose a page", PAGES, key="page", label_visibility="collapsed")
 st.sidebar.divider()

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApi } from "@/lib/api";
+import { BRAND } from "@/lib/brand";
 import { store, useApp, type Mode } from "@/lib/store";
 import type { Status } from "@/lib/types";
 import { Logo } from "./Logo";
@@ -58,11 +59,11 @@ export function SiteNav() {
       }`}
     >
       <div className="mx-auto flex h-full max-w-[1680px] items-center gap-6 px-4 md:px-6">
-        <Link href="/" onClick={go(ITEMS[0])} className="group flex items-center gap-2.5" aria-label="Kyrgyzstan Water & Energy Intelligence, home">
+        <Link href="/" onClick={go(ITEMS[0])} className="group flex items-center gap-2.5" aria-label={BRAND.homeLabel}>
           <Logo className="h-6 w-6 text-fg" />
           <span className="hidden leading-none sm:block">
-            <span className="block text-[12.5px] font-medium tracking-[0.18em]">KYRGYZSTAN</span>{" "}
-            <span className="block text-[10.5px] tracking-[0.02em] text-muted">Water &amp; Energy Intelligence</span>
+            <span className="block text-[12.5px] font-medium tracking-[0.18em]">{BRAND.country}</span>{" "}
+            <span className="block text-[10.5px] tracking-[0.02em] text-muted">{BRAND.descriptor} · {BRAND.byline}</span>
           </span>
         </Link>
 

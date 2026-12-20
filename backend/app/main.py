@@ -1,4 +1,4 @@
-"""FastAPI backend for Kyrgyzstan Water & Energy Intelligence."""
+"""FastAPI backend for Kyrgyzstan Water & Energy Intelligence, by DALA."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Kyrgyzstan Water & Energy Intelligence API",
+    title="Kyrgyzstan Water & Energy Intelligence API, by DALA",
     version=meta.API_VERSION,
     description="Every response carries metadata on source, period, units, method and whether a value is measured, "
     "modelled, derived, reported or forecast.",

@@ -404,3 +404,11 @@ The CI browser draws WebGL in software, where cost grows with pixel count. The p
 pixels, so it keeps the phone viewport, user agent and touch but not the 2.6 to 3 pixel ratio. The step limit is
 a failure bound, not an assertion; 60 s leaves about five times the slowest step measured on the hosted runner.
 Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REVIEW_HANDOFF Entry T3.
+
+### D-BRAND-01. The public name stays "Kyrgyzstan Water & Energy Intelligence", with "by DALA" added — Accepted (owner, 2026-12-20)
+Asked to choose between "DALA" with a water, farming and energy tagline, "DALA" with an agricultural tagline, and
+the existing name with "by DALA", the owner chose the third. The wording lives in `frontend/lib/brand.ts` (browser
+titles, header logo, home page headline); the API title (`backend/app/main.py`) and the legacy Streamlit titles
+(`app.py`) repeat it. The name is not translated: those surfaces are English only and DALA is a proper noun, so no
+new Russian or Kyrgyz text was written. Tradeoff accepted: DALA remains a secondary label on the public site while
+the repository, schemas and My Land use it as the product name. Evidence: REVIEW_HANDOFF Entry B1.

@@ -1,4 +1,4 @@
-# Frontend: DALA (site title "Kyrgyzstan · Water & Energy Intelligence")
+# Frontend: DALA (site title "Kyrgyzstan · Water & Energy Intelligence, by DALA")
 
 Next.js (App Router) + React + TypeScript + Tailwind CSS, with React Three Fiber for the 3D terrain,
 GSAP (ScrollTrigger, Flip) and Motion for transitions, Apache ECharts for charts, and MapLibre GL with

@@ -9,6 +9,7 @@ import { StageSlot } from "@/components/stage/StageSlot";
 import { KindBadge, Label, Num } from "@/components/ui";
 import { useBalance, useFlow, useGeography, useOverview, useReservoirs, useRisk, useSeasons } from "@/features/data";
 import { MetricItem } from "@/features/MetricItem";
+import { BRAND } from "@/lib/brand";
 import { fmt, MONTH_NAMES, monthLabel, scoreTone, signed } from "@/lib/format";
 import { loadGeo, type GeoMeta } from "@/lib/geo";
 import { stage, useApp } from "@/lib/store";
@@ -163,8 +164,10 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
           <Label className="flex items-center gap-3">
             <span className="h-px w-6 bg-water" /> Central Asia / Kyrgyz Republic
           </Label>
-          <h1 className="t-display mt-6 text-[clamp(64px,13vw,184px)]">KYRGYZSTAN</h1>
-          <p className="t-title mt-4 text-[clamp(22px,3vw,34px)] text-fg/90">Water &amp; Energy Intelligence</p>
+          <h1 className="t-display mt-6 text-[clamp(64px,13vw,184px)]">{BRAND.country}</h1>
+          <p className="t-title mt-4 text-[clamp(22px,3vw,34px)] text-fg/90">
+            {BRAND.descriptor} <span className="whitespace-nowrap text-[0.6em] tracking-[0.04em] text-muted">{BRAND.byline}</span>
+          </p>
           <p className="t-body mt-5 max-w-[420px] text-[15.5px]">Explore the relationship between rivers, agriculture and electricity across Kyrgyzstan.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <button type="button" className="btn btn-primary" onClick={() => document.querySelector('[data-chapter="1"]')?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" })}>

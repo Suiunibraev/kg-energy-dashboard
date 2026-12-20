@@ -4,6 +4,24 @@ How to test DALA, what the tests cover, and the results observed. Results are co
 nothing is estimated. §1–§3 are the reference (suites, commands, CI); every other section is a dated
 record of one piece of work and keeps the branch names and counts of its day.
 
+## Public name "by DALA" (branch `claude/project-thread-io66sq`, 2026-12-20)
+
+Run on the branch head, bootstrap report 8 ready, 0 missing.
+
+- Regression tests written first and seen failing: `frontend/lib/brand.test.ts` (wording, and that the layout,
+  header and home page read it from `lib/brand` instead of repeating it) and `backend/tests/test_brand.py`
+  (API and OpenAPI title).
+- Frontend: `npm test` 290 passed, 3 skipped (14 files); `npm run typecheck`, `npm run lint`, `npm run build` clean.
+- Backend: `python -m pytest -q` in `backend/` 410 passed, 1 skipped. Streamlit tests: `python -m pytest tests -q`
+  29 passed.
+- Browser, local production build, no backend: Chromium and Playwright WebKit (not Safari) at 1440×900 and
+  390×844 read the titles of `/`, `/water` and `/my-land`, the `application-name` tag, the logo link's
+  accessible name and visible text, and checked for horizontal overflow (none). On the phone width the logo text
+  is hidden as before, so "by DALA" shows there in the headline and browser title only.
+- `npm run test:e2e:smoke` (field-analysis suite, Chromium, fixtures): 7/7 passed.
+- Not run: the full my-land and i18n browser suites (no code they cover changed), the Streamlit app in a browser,
+  any deployed environment.
+
 ## PR #16 review round 2 (2026-12-19)
 
 `cd backend && python -m pytest -q tests/test_evaluation_review4.py` → 20 passed (16 failed on `5377419`). Evaluation

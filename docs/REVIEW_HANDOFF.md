@@ -7,6 +7,36 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry B1 — 2026-12-20, public name: "by DALA" added (KNOWN_ISSUES DOC-03)
+
+- **Branch:** `claude/project-thread-io66sq`, cut from `main` at `b40ddbb`. Draft, not merged, not deployed.
+- **Dependencies:** none in code. Pull request #22 (documents and `scripts/dala/check_docs.py`) was open at the
+  same time and is a sibling off the same base: both add entries to this file, `HANDOFF`, `KNOWN_ISSUES`,
+  `TESTING` and `PROJECT_CONTEXT`. Whichever merges second needs `main` merged into it, keeping both sides.
+- **Owner's request:** choose the public name; apply it everywhere in one change. The owner chose "keep the old
+  name, add 'by DALA'" (DECISIONS D-BRAND-01).
+- **Changed:** new `frontend/lib/brand.ts` and its test; `frontend/app/layout.tsx` (title, template,
+  `applicationName`); `frontend/components/nav/SiteNav.tsx` (logo text and accessible name);
+  `frontend/features/explore/Story.tsx` (headline lines only, three lines; no scene code);
+  `backend/app/main.py` (FastAPI title); `backend/tests/test_brand.py`; `app.py` (Streamlit page title and
+  sidebar line); `frontend/README.md`; documents.
+- **Mathematics, data, API contract:** none changed. `BALANCE_SCHEMA`, `PLAN_SCHEMA`, routes and response bodies
+  are untouched; only OpenAPI `info.title` differs, and the page does not read it. Frontend and backend can
+  deploy in either order.
+- **Acceptance checks:** (1) every page's browser title ends "by DALA"; (2) the header logo and home headline
+  show it and the logo link's accessible name says it; (3) `GET /openapi.json` reports the new title; (4) the
+  old wording without the byline no longer appears in product code; (5) no layout overflow at 390 px.
+- **Reproduce:** `cd frontend && npm test && npm run typecheck && npm run lint && npm run build`;
+  `cd backend && python -m pytest -q tests/test_brand.py`; then `npx next start` and open `/`, `/water`,
+  `/my-land`. Results and what was not run: `docs/TESTING.md`, section of the same date.
+- **Limits:** the header, home page and browser titles are English only, so nothing was translated and there is
+  no Russian or Kyrgyz text to review in this change. On phone widths the logo text is hidden (unchanged), so
+  the byline appears in the headline and browser title only. No Open Graph or manifest metadata exists.
+- **Reviewer questions:** is "· by DALA" legible enough in the header at 10.5 px; should the Streamlit app
+  keep being updated at all.
+- **Self-review:** three passes by the implementing thread (correctness, failure modes, user journey). Not a
+  fresh-thread review; none has been run on this branch yet.
+
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
 | | |

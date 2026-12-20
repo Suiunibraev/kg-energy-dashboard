@@ -24,6 +24,12 @@ No pull request is open. The sections below that say "draft" for #18 and #19 wer
 - Next priorities are in `docs/ROADMAP.md` ("Next priorities").
 - Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
 
+## Public name (2026-12-20, branch `claude/project-thread-io66sq`, draft, not merged)
+
+The owner chose to keep "Kyrgyzstan Water & Energy Intelligence" and add "by DALA" (DECISIONS D-BRAND-01,
+KNOWN_ISSUES DOC-03). The wording is in `frontend/lib/brand.ts`; the API title and the Streamlit titles repeat it.
+See REVIEW_HANDOFF Entry B1. Open: the header, home page and browser titles are still English only.
+
 ## Browser job in CI (2026-12-20, PR #19, draft)
 
 The intermittent Chromium failure (T-04) was slow software rendering against a 20 s step limit, not a product
