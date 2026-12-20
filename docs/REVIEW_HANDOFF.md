@@ -7,106 +7,155 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
-## Entry S1 — 2026-12-20, the 3D stage only exists while a page has a slot (KNOWN_ISSUES T-05)
+## Entry F1 (PR #24) — 2026-12-20, first field analysis on production; satellite reads fixed in the image
 
 | | |
 | --- | --- |
-| Branch | `claude/project-thread-983zhv` (draft PR), cut from `main` `b40ddbb`. No dependency on another open PR |
-| Request | Owner (2026-12-20): fix T-05 so the hidden scene on My Land does not mount or animate. Do not merge or deploy; do not touch site-title or metadata files |
-| Changed | `frontend/components/stage/StageHost.tsx`, `frontend/scene/{Scene.tsx,Markers.tsx,runtime.ts}`, new `frontend/e2e/stage.e2e.mjs`, `.github/workflows/ci.yml` (one extra step), documents. Draft PR #28; first head `3d22aa1`, then the commit after the pre-check (see the PR) |
-| Status | IMPLEMENTED and TESTED (Chromium and Playwright WebKit, software WebGL, emulated screens). Not measured on a real phone; not deployed; no mathematics changed |
+| Branch | `claude/project-thread-kmxnt0` (draft PR #24), base `main` `b40ddbb`, no dependency on other open PRs. Open siblings on the same base (2026-12-20): #22, #23, #25, #26, #27. None changes a file this PR changes except the append-only documents; resolve those by keeping both sides. #27 changes `backend/app/fieldanalysis/__init__.py`; the tests here do not assert the engine version. PR #22's `check_docs.py`, run on this branch: 0 broken links |
+| Commits | `ee89aae` checks only (expected red), `350499c` image fix, `cd58552` retry policy, then documents |
+| Changed | `backend/Dockerfile`, `backend/app/fieldanalysis/selfcheck.py` (new), `backend/app/api/fields.py` (`rasterReady` in status), `backend/app/fieldanalysis/providers/http.py` (429 retry), `.github/workflows/ci.yml` (job `backend-image`), tests `test_fa_selfcheck.py`, `test_fa_http_retry.py`, documents |
+| Maths | none. No formula, unit or threshold changed |
+| Status | IMPLEMENTED and TESTED (CI and local, below). Not deployed. Production is still failing until the owner merges |
 
-### What was wrong, and the fix
+### What was run on production (owner approved, KNOWN_ISSUES DOC-04)
 
-1. **T-05.** `StageHost` (mounted on every route by `components/Providers.tsx`) always rendered `<Scene>` and ran
-   its own `requestAnimationFrame` loop, also with no slot. Now it renders nothing in its layer until a
-   `<StageSlot>` exists, its loop runs only while a slot exists, and the scene is removed 600 ms after the last
-   slot goes (D-STAGE-01). The 2D fallback fetches `/geography` itself; the 3D scene already did.
-2. **Frozen map after returning (found while testing, present on `main`).** The loop's `lastVisible` started at
-   `true` in every new loop while `visible` state had been set to `false` by the no-slot branch, so `setVisible(true)`
-   was never called and the scene's `frameloop` stayed `"never"`. It now starts at `null`.
-3. **Label removal error (appeared once the scene could unmount).** drei `<Html>` chooses its parent from
-   `events.connected || gl.domElement.parentNode`; a label mounted before the canvas connected was attached to one
-   parent and removed from another, and React threw `removeChild … not a child of this node`. Labels now get
-   `portal={labelLayer}`, an element `Scene.tsx` renders before the canvas (`absolute inset-0 z-10`).
+Fictional polygon `narrow_irregular_1p1ha` (`scripts/fieldanalysis/audit_polygons.py`, 1.44 ha geodesic,
+Chuy valley, not a farm). Render deploy `dep-dcjo81tbedkc73bdjlhg`, commit `b40ddbb`, live. Requests went
+through `https://kg-energy-dashboard.vercel.app/api/v1/fields/analysis/…` on 2026-12-20, 08:34 to 08:47 UTC.
 
-### Evidence (each a test that failed before the fix)
-
-`frontend/e2e/stage.e2e.mjs`, run through `npm run test:e2e:smoke` (fixture backend, stubbed tiles):
-
-| Check | `main` `b40ddbb` | without fix 3 (labels) | with all fixes |
+| Endpoint | Request | Result | Time |
 | --- | --- | --- | --- |
-| 1 `/my-land` direct (emulated Pixel 7): no terrain canvas, no three.js, no `/geography`, no textures, ≤ 12 frame requests in 2 s | FAIL (120 frames, three.js loaded, 1 + 5 requests) | PASS | PASS (0 frames; WebKit 1) |
-| 2 `/methodology` direct, same (its own height-data figures allowed) | FAIL | PASS | PASS |
-| 3 `/electricity` → My Land → `/electricity` → Methodology | FAIL, but by a 60 s timeout: the first suite looked for `data-stage-host`, which `main` lacks (corrected below) | FAIL (page error on the second removal) | PASS |
-| 4 Overview → My Land → story → My Land | not run on `main` | FAIL (page error) | PASS |
-| 5 no request leaves the machine | PASS | PASS | PASS |
+| `GET /status` | — | 200, `dala-fa-0.2.0`, `dala.waterbalance.v2` | 32.6 s (cold start of the free instance) |
+| `POST /soil` | point 42.80, 74.60 | 200, SoilGrids layers | 6.0 s |
+| `POST /water-balance` | maize, synthetic weather (ET0 5 mm/day, one 12 mm rain day), one soil layer 0.33/0.17 | 200, `status: ok`; byte-identical to a local backend at `b40ddbb` with the same body | 1.25 s |
+| `POST /observations` | 2026-06-01 to 08-31, 4 scenes | **500**: `ImportError: libexpat.so.1` (Render log, `providers/raster.py` line 74) | 0.75 s |
+| `POST /history` | 2026-07-01 to 08-31, 1 year, 1 scene | **500**, same path | 0.54 s |
+| `POST /weather` | point, 45 past days, 7 forecast | **503** `rate_limited` (3 times) and `unreachable` once from the page | 3.5 s |
 
-Overview's labels were checked by eye on a screenshot after a trip to My Land and back (placed on the terrain as
-before).
+The page itself, driven by headless Chromium in the development container through the production site
+(import GeoJSON, consent, "Send and analyze"): finished in 8.4 s with no page errors. Satellite and history
+sections read "Unavailable: http 500 (Internal Server Error)", weather "Unavailable: The data service could
+not be reached", soil showed the SoilGrids table, and the water balance was skipped with "Weather is
+unavailable, so water use cannot be modelled." No number was shown that the backend did not compute.
+Screenshots were not committed. This is browser emulation, not a phone.
 
-### Suites run on the working tree that became this branch's head (base `b40ddbb`)
+### Cause and reproduction (PROD-01)
 
-On `3d22aa1`: backend 409 passed, 1 skipped; shared analytics 29 passed; frontend unit 288 passed, 3 skipped;
-lint, type check and production build clean; browser (Chromium): field-analysis 7/7, i18n 12/12, a11y 27 states
-with 0 serious or critical, stress PASS, my-land 22/22, stage 5/5; browser (Playwright WebKit): field-analysis 7/7,
-stage 5/5. Results on the commit after the pre-check are in the pull request.
+1. `docker run python:3.12-slim` (Debian 13, Python 3.12.16), `pip install -r backend/requirements.txt`
+   gives `rasterio` 1.5.2 (GDAL 3.12.2). `python -c "import rasterio"` fails with the same ImportError.
+   `ldd` over the wheels' shared objects: `libexpat.so.1 => not found` (16 times), nothing else missing.
+2. Copying the host's `libexpat.so.1` into that container makes `python -m app.fieldanalysis.selfcheck`
+   report `ready: true`. Docker Hub and the Debian mirror were rate limited or unreachable from the container,
+   so the full `docker build` with `apt-get install libexpat1` was run only in CI (below).
+3. A local backend at `b40ddbb` (host Python, system libexpat present) answered the same `/observations`
+   request with 200 in 3.0 s (4 Sentinel-2 scenes, NDVI computed) and `/history` with 200 in 3.0 s. So the
+   code path works once the library loads; the defect is in the image only.
 
-### Reproduce
+### Fix and regression tests
 
-```
-bash scripts/dala/bootstrap.sh
-cd frontend && BACKEND_URL=http://127.0.0.1:8000 npm run build
-SMOKE_SUITE=stage.e2e.mjs npm run test:e2e:smoke            # BROWSER=webkit for WebKit
-```
-To see the failures, build `main` (`git stash` the product files, or check out `b40ddbb` in a worktree) and run the
-same command; keep `stage.e2e.mjs`.
+- `backend/Dockerfile` installs `libexpat1` and runs `python -m app.fieldanalysis.selfcheck` after copying the
+  app: a GeoTIFF written and read back through `providers/raster.read_window`, a UTM 43N to WGS 84 transform
+  checked against the zone's central meridian (75° E at easting 500 000 m), and a shapely intersection area.
+  The check uses synthetic 8 × 8 pixels; it proves the libraries load, not that remote scenes are reachable.
+- `/api/v1/fields/analysis/status` adds `rasterReady` (true when `rasterio` loads; cached; no I/O). Additive:
+  the page does not read `/status`, so old page + new backend and new page + old backend are unaffected.
+- CI job `backend-image` builds the image, runs the self-check, starts the container and requires
+  `"rasterReady":true`. It failed on `ee89aae` (build step: `{"ready": false, "error": "ImportError:
+  libexpat.so.1 …"}`) and passed on `350499c` (`libexpat1` 2.9.0-1~deb13u1, `ready: true`).
+- `backend/tests/test_fa_selfcheck.py` (7): self-check passes and fails correctly (rasterio import blocked by a
+  test double), status flag both ways, Dockerfile keeps `libexpat1` and the build-time check, CI keeps the job.
+- Local suites on `cd58552`: backend 422 passed / 1 skipped, analytics 29, frontend unit 288 / 3 skipped, lint, types, build; browser field-analysis 7/7 (Chromium) and 7/7 (Playwright WebKit), a11y, stress, my-land 22/22; i18n 11/12 then 12/12 on rerun (T-06). Details: `docs/TESTING.md`.
+- PROD-02: `providers/http.py` no longer retries a 429 whose `Retry-After` exceeds 10 s.
+  `backend/tests/test_fa_http_retry.py` (6, hand-written response doubles): the quota case failed on
+  `350499c` (3 calls instead of 1) and passes now; short and missing `Retry-After` keep the old retries.
 
-### Pre-check review (same day) and what changed after it
+### Not fixed, needs the owner
 
-A `dala-reviewer` role started by this thread reviewed `3d22aa1` (a pre-check, not the fresh-thread review). It
-found no product defect and reproduced: stage suite 5/5 at head in both engines and 1/5 on `b40ddbb`; the frozen map
-on `main` (17 redraws in 3 s, then 0 after My Land and back; head 20 then 22); the 982 KB three.js chunk no longer
-downloaded on `/my-land`; the label portal is required (without it checks 3 and 4 hit the `removeChild` error);
-labels in the same places; fly transition, reduced motion, 2D quality and no-WebGL correct by hand. Findings and
-outcomes:
+- PROD-02: weather is down whenever Open-Meteo's shared free quota is spent. Options are on a decision card in
+  the project thread (paid plan, accept for now, self-host). No code change restores it.
+- PROD-03: the "http 500" wording (Low).
 
-| # | Finding | Outcome |
-| --- | --- | --- |
-| F1 | The evidence row for check 3 on `main` stated a reason the suite could not reproduce | Corrected above; the suite now finds the host by `.fixed` when `data-stage-host` is absent |
-| F2 | Fly transition, quick return, reduced motion, 2D setting and no-WebGL only checked by hand | Checks 3 (200 ms return), 5, 6 and 7 added |
-| F3 | three.js caught only when run, not when downloaded | Checks 1–2 fail if any downloaded script contains `WebGLRenderer` |
-| F4 | Console errors and warnings not collected | Collected; known noise filtered by pattern (listed in the suite) |
-| F5 | The CI stage step was skipped when the step before failed | `if: ${{ !cancelled() }}` |
-| F6 | "Fixed" is not a status word | KNOWN_ISSUES K-04 and T-05 reworded |
+### Fresh-thread review of `4adfe44` (2026-12-20) and outcome
 
-Also after `3d22aa1`:
-- **CI result on `3d22aa1`:** WebKit passed; Chromium failed check 3 with 15 frame requests in the 2 s after
-  arriving on My Land from Electricity (0 locally; 120 when the stage loop runs). A burst, not a loop: the idle check
-  now passes when one of five consecutive 2 s windows stays at or under 12, and a failure prints the busiest callers
-  of `requestAnimationFrame` so the next one names its source. The cause of the burst on the runner was not
-  established.
-- **Product change:** with no slot, `StageHost` now waits one frame before fading out and forgetting the active slot.
-  A route change can commit the old page's removal before the new page's slot; acting at once could cut the flight
-  between them (the old per-frame loop never saw such a gap). This came from reasoning plus the reviewer's 6 vs 7
-  distinct positions; a failing case was not isolated, so there is no test that fails without it.
+A separate Claude thread reviewed `4adfe44` (review posted on PR #24): all six acceptance checks pass, no
+blocking findings. It reproduced check 2 by hiding `libexpat.so.1` in a mount namespace (`rasterReady:
+false`, self-check exit 1).
 
-### Not done, and limits
+| Finding | Outcome |
+| --- | --- |
+| R1 · Low · the merge is also the deploy (Render deploys every commit to `main`); a failed self-check leaves the previous, broken deploy live | Fixed: said in `docs/DEPLOYMENT.md` |
+| R2 · Low · a short 429 was retried after the fixed 1 s / 2 s back-off, ignoring `Retry-After` (pre-existing) | Fixed: sleep `max(back-off, Retry-After)` when it is 10 s or less. `test_short_retry_after_is_honoured_before_retrying` failed before (slept 1 s, not 8 s) and passes; two more tests cover the back-off and `nan` |
+| Note · `rasterReady` checks only the import, cached | Documented in `selfcheck.raster_ready` and `docs/API_REFERENCE.md` |
 
-- No battery, CPU or GPU measurement on a real phone; the numbers are frame requests in a desktop engine.
-- The story page's GSAP ScrollTrigger keeps its own frame loop after the visitor leaves (new T-06); check 4 does not
-  count frames for that reason. Needs the owner's go-ahead.
-- Returning to a slot page after more than 600 ms rebuilds the scene; the camera restart was not tested.
-- Questions for the reviewer: is 600 ms the right linger; is the label portal correct for every label size and
-  page; does anything else read `stage` state while no scene exists?
+Merge rehearsal (`scripts/dala/merge_check.py`, 2026-12-20, base `main` `b40ddbb`, #24 at `2c15f37`): #24
+merges clean on its own and is followed cleanly by #22. Merged after #24, each of #23, #25, #26, #27 and #28
+conflicts **only in append-only documents** (`CHANGELOG`, `REVIEW_HANDOFF`, and for #25 and #27 also
+`DECISIONS`, `TESTING`); no code file conflicts. Resolve by keeping both sides. Whichever of these merges
+first, the others (and #24, if it is still open) need a refresh by merging `main` in before they are reported
+ready. The combined result of #24 with the siblings was not tested.
 
-### Merge order
+Refresh, 2026-12-20: #22 and #23 merged (`main` `135eebf`); `main` was merged into this branch (merge commit,
+no rebase). Conflicts were only in `CHANGELOG` and `REVIEW_HANDOFF`, resolved by keeping both sides. #23 had
+also used the name "Entry P1", so this entry was renamed F1 and its references updated. After the refresh:
+backend 434 passed, 1 skipped; `check_docs.py` 0 broken links in 68 files.
 
-Six other pull requests (#22 to #27) are open, all cut from `main` and all editing the same append-only documents;
-only #24 also edits `.github/workflows/ci.yml` (a different step). None touches the 3D stage. Whichever merges
-first, the others need `main` merged in, keeping both sides in the documents. Merge method: "Create a merge commit".
+### For the reviewer
 
----
+Reproduce PROD-01 with step 1 above, or read job `backend-image` on `ee89aae` and `350499c`. Check that the
+self-check would also fail for a missing GEOS or PROJ library (it imports and exercises shapely and pyproj),
+that `rasterReady` cannot be true while `rasterio` fails to import, and that the retry change cannot turn a
+short burst limit into a hard failure. After merge and deploy, someone must run step 3 of
+`docs/DEPLOYMENT.md` on production and record real timings (FA-06); until then the satellite path on
+production is not LIVE VERIFIED.
+
+## Entry P1 — 2026-12-20, plan for the first pilot season (documents only)
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-vg2k9k` (draft), base `main` `b40ddbb` |
+| Dependencies | none. Pull request #22 (`71ec9f5`) is open from a sibling branch and edits some of the same records. Rehearsed locally on 2026-12-20 in a throwaway worktree from `main` `b40ddbb`: #22 then this (`c10851d`), and the reverse, both merge with no conflict; on the #22-then-this result `scripts/dala/check_docs.py` reports 0 broken links in 64 files and the three document test files pass (38). Recheck after either merges |
+| Changed | `docs/pilot/PILOT_PLAN.md` (new); pointers and entries in `PROTOCOL`, `README` (docs index), `ROADMAP`, `KNOWN_ISSUES`, `CHANGELOG`, `HANDOFF`. **No product code, test, CI job or deployment** |
+| Merged / deployed | **No** |
+
+**Request.** The owner approved planning the first field pilot: what to measure, equipment with an
+estimated cost (estimates only), frequency, consent and privacy, how data enters the evaluation pipeline,
+success criteria and the owner's own steps. Nobody contacted, nothing bought, every number sourced.
+
+**Mathematical content.** No formula changed. Three pieces of arithmetic in the plan: sensor error over a
+root zone (0.03 × 0.5 × 1000 = 15 mm; MATHEMATICS §17 form), core volume (π × 2.54² × 10.16 ≈ 206 cm³), and
+the expected pair count (18 × 2 × 2 × 3 = 216 readings), which is a schedule estimate and not data.
+
+**How to check.** Compare each threshold in §6 with `backend/app/evaluation/dataset.py`
+(`MIN_FIELDS`, `MIN_TEST_PAIRS`, `MIN_TEST_DATES`) and METHOD §4.1; the potato season with `crops.py`
+(`l_ini`…`l_late`, `zr_max_range_m`); P7-11 with `grep -n irrigat backend/app/evaluation/*.py` (only the
+synthetic generator matches) and `backend/app/pilot/snapshot.py` lines 51–54; each price with its source
+page.
+
+**Tests.** `pytest tests/test_dala_tooling.py tests/test_dala_agents.py` (the tests that read documents and
+role files): 30 passed on the working tree of this change. No other suite was run, because no code, test or
+fixture changed; not run is not the same as passed.
+
+**Data sources.** External pages listed in the plan, read on 2026-12-20 through a summarising fetch tool.
+No field data, no fixture.
+
+**Known limitations.** Prices are foreign list prices without shipping or customs; local items are unpriced.
+The Digital Code's consent articles were not read. Thresholds marked proposed are not decisions.
+
+**Questions for a reviewer.**
+1. Is P7-11 real as described, and which treatment is right: separate scoring of windows with irrigation, or
+   a hindcast replay with the recorded irrigation?
+2. Should the frozen forecast be the no-sensor one (plan §7 item 5)?
+3. Are 20 and 40 cm acceptable for potato given P7-02?
+
+**Next steps.** Owner decisions in plan §8; then a separate code pull request for P7-11, P8-11 and P8-12 with
+a fresh-thread review.
+
+**Fresh-thread review of `420394e` (2026-12-20): ready, four notes.** Arithmetic re-checked independently.
+(1) Forecasts frozen only at visits give pairs at few leads (lead 0 is skipped), so per-lead results would
+have n < 10: §2, §4 and §5 now freeze one forecast per field daily, and §4 states that pairs from one
+reading are not independent. (2) Irrigation depth carries the area's uncertainty: added to §2. (3) Prices and
+the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
+them. (4) P7-11 is handled in #26. No test applies (documents only).
 
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
@@ -279,6 +328,120 @@ hand through the runner. WebKit on Linux is not Safari; phones are emulation. Th
 doubles for git and GitHub, so they prove the argument handling and exit codes, not git itself; the live runs
 above cover the real path once. Accessibility observations A11Y-T1 to T3 are open product items.
 
+## Entry S1 — 2026-12-20, the 3D stage only exists while a page has a slot (KNOWN_ISSUES T-05)
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-983zhv` (draft PR), cut from `main` `b40ddbb`. No dependency on another open PR |
+| Request | Owner (2026-12-20): fix T-05 so the hidden scene on My Land does not mount or animate. Do not merge or deploy; do not touch site-title or metadata files |
+| Changed | `frontend/components/stage/StageHost.tsx`, `frontend/scene/{Scene.tsx,Markers.tsx,runtime.ts}`, new `frontend/e2e/stage.e2e.mjs`, `.github/workflows/ci.yml` (one extra step), documents. Draft PR #28; first head `3d22aa1`, then the commit after the pre-check (see the PR) |
+| Status | IMPLEMENTED and TESTED (Chromium and Playwright WebKit, software WebGL, emulated screens). Not measured on a real phone; not deployed; no mathematics changed |
+
+### What was wrong, and the fix
+
+1. **T-05.** `StageHost` (mounted on every route by `components/Providers.tsx`) always rendered `<Scene>` and ran
+   its own `requestAnimationFrame` loop, also with no slot. Now it renders nothing in its layer until a
+   `<StageSlot>` exists, its loop runs only while a slot exists, and the scene is removed 600 ms after the last
+   slot goes (D-STAGE-01). The 2D fallback fetches `/geography` itself; the 3D scene already did.
+2. **Frozen map after returning (found while testing, present on `main`).** The loop's `lastVisible` started at
+   `true` in every new loop while `visible` state had been set to `false` by the no-slot branch, so `setVisible(true)`
+   was never called and the scene's `frameloop` stayed `"never"`. It now starts at `null`.
+3. **Label removal error (appeared once the scene could unmount).** drei `<Html>` chooses its parent from
+   `events.connected || gl.domElement.parentNode`; a label mounted before the canvas connected was attached to one
+   parent and removed from another, and React threw `removeChild … not a child of this node`. Labels now get
+   `portal={labelLayer}`, an element `Scene.tsx` renders before the canvas (`absolute inset-0 z-10`).
+
+### Evidence (each a test that failed before the fix)
+
+`frontend/e2e/stage.e2e.mjs`, run through `npm run test:e2e:smoke` (fixture backend, stubbed tiles):
+
+| Check | `main` `b40ddbb` | without fix 3 (labels) | with all fixes |
+| --- | --- | --- | --- |
+| 1 `/my-land` direct (emulated Pixel 7): no terrain canvas, no three.js, no `/geography`, no textures, ≤ 12 frame requests in 2 s | FAIL (120 frames, three.js loaded, 1 + 5 requests) | PASS | PASS (0 frames; WebKit 1) |
+| 2 `/methodology` direct, same (its own height-data figures allowed) | FAIL | PASS | PASS |
+| 3 `/electricity` → My Land → `/electricity` → Methodology | FAIL, but by a 60 s timeout: the first suite looked for `data-stage-host`, which `main` lacks (corrected below) | FAIL (page error on the second removal) | PASS |
+| 4 Overview → My Land → story → My Land | not run on `main` | FAIL (page error) | PASS |
+| 5 no request leaves the machine | PASS | PASS | PASS |
+
+Overview's labels were checked by eye on a screenshot after a trip to My Land and back (placed on the terrain as
+before).
+
+### Suites run on the working tree that became this branch's head (base `b40ddbb`)
+
+On `3d22aa1`: backend 409 passed, 1 skipped; shared analytics 29 passed; frontend unit 288 passed, 3 skipped;
+lint, type check and production build clean; browser (Chromium): field-analysis 7/7, i18n 12/12, a11y 27 states
+with 0 serious or critical, stress PASS, my-land 22/22, stage 5/5; browser (Playwright WebKit): field-analysis 7/7,
+stage 5/5. Results on the commit after the pre-check are in the pull request.
+
+### Reproduce
+
+```
+bash scripts/dala/bootstrap.sh
+cd frontend && BACKEND_URL=http://127.0.0.1:8000 npm run build
+SMOKE_SUITE=stage.e2e.mjs npm run test:e2e:smoke            # BROWSER=webkit for WebKit
+```
+To see the failures, build `main` (`git stash` the product files, or check out `b40ddbb` in a worktree) and run the
+same command; keep `stage.e2e.mjs`.
+
+### Pre-check review (same day) and what changed after it
+
+A `dala-reviewer` role started by this thread reviewed `3d22aa1` (a pre-check, not the fresh-thread review). It
+found no product defect and reproduced: stage suite 5/5 at head in both engines and 1/5 on `b40ddbb`; the frozen map
+on `main` (17 redraws in 3 s, then 0 after My Land and back; head 20 then 22); the 982 KB three.js chunk no longer
+downloaded on `/my-land`; the label portal is required (without it checks 3 and 4 hit the `removeChild` error);
+labels in the same places; fly transition, reduced motion, 2D quality and no-WebGL correct by hand. Findings and
+outcomes:
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| F1 | The evidence row for check 3 on `main` stated a reason the suite could not reproduce | Corrected above; the suite now finds the host by `.fixed` when `data-stage-host` is absent |
+| F2 | Fly transition, quick return, reduced motion, 2D setting and no-WebGL only checked by hand | Checks 3 (200 ms return), 5, 6 and 7 added |
+| F3 | three.js caught only when run, not when downloaded | Checks 1–2 fail if any downloaded script contains `WebGLRenderer` |
+| F4 | Console errors and warnings not collected | Collected; known noise filtered by pattern (listed in the suite) |
+| F5 | The CI stage step was skipped when the step before failed | `if: ${{ !cancelled() }}` |
+| F6 | "Fixed" is not a status word | KNOWN_ISSUES K-04 and T-05 reworded |
+
+Also after `3d22aa1`:
+- **CI result on `3d22aa1`:** WebKit passed; Chromium failed check 3 with 15 frame requests in the 2 s after
+  arriving on My Land from Electricity (0 locally; 120 when the stage loop runs). A burst, not a loop: the idle check
+  now passes when one of five consecutive 2 s windows stays at or under 12, and a failure prints the busiest callers
+  of `requestAnimationFrame` so the next one names its source. The cause of the burst on the runner was not
+  established.
+- **Product change:** with no slot, `StageHost` now waits one frame before fading out and forgetting the active slot.
+  A route change can commit the old page's removal before the new page's slot; acting at once could cut the flight
+  between them (the old per-frame loop never saw such a gap). This came from reasoning plus the reviewer's 6 vs 7
+  distinct positions; a failing case was not isolated, so there is no test that fails without it.
+
+### Not done, and limits
+
+- No battery, CPU or GPU measurement on a real phone; the numbers are frame requests in a desktop engine.
+- The story page's GSAP ScrollTrigger keeps its own frame loop after the visitor leaves (new T-07); check 4 does not
+  count frames for that reason. Needs the owner's go-ahead.
+- Returning to a slot page after more than 600 ms rebuilds the scene; the camera restart was not tested.
+- Questions for the reviewer: is 600 ms the right linger; is the label portal correct for every label size and
+  page; does anything else read `stage` state while no scene exists?
+
+### Merge order
+
+Six other pull requests (#22 to #27) are open, all cut from `main` and all editing the same append-only documents;
+only #24 also edits `.github/workflows/ci.yml` (a different step). None touches the 3D stage. Whichever merges
+first, the others need `main` merged in, keeping both sides in the documents. Merge method: "Create a merge commit".
+
+### Refresh on `main` `26ec3a9` (after #24 merged), 2026-12-20
+
+`main` merged in, no rebase, by the integration thread (not this pull request's author thread). Conflicts only in
+CHANGELOG, HANDOFF and this file; both sides kept, each entry once. The log entries sit below those of #24, the
+pilot plan, #19 and #17, so that the open sibling pull requests (#25 to #29) insert at different places and none
+conflicts after another merges. The follow-up issue was renumbered T-06 → T-07 in the documents (KNOWN_ISSUES T-07
+says why); one code comment still says T-06. `.github/workflows/ci.yml` merged without conflict (this branch's
+stage suite step and #24's `backend-image` job; the file parses and lists `backend`, `backend-image`, `frontend`,
+`browser`). No code file was edited in the refresh. On the merge result: backend 434 passed, 1 skipped (psycopg
+absent); root 29 passed; frontend unit 288 passed, 3 skipped; lint, type check and production build clean;
+`SMOKE_SUITE=stage.e2e.mjs` 8/8 (Chromium, software WebGL, emulated screens, fixture backend). The other browser
+suites were run on the combined rehearsal of all open pull requests, not on this branch alone.
+
+---
+
 ## Entry E1 — 2026-12-20, target environment revision 2, session bootstrap and readiness report
 
 Placed below Entry T2 on purpose, to keep clear of another open change at the top of this file.
@@ -444,6 +607,68 @@ line in June 2026; confirm with the owner that removing it is intended.
 **Recommended next steps.** DOC-01 and DOC-02 are one-line code changes for a later pull request; DOC-03
 needs the owner's decision on the public name; DOC-04 needs the owner's agreement to run one analysis on
 production.
+
+## Entry D2 — 2026-12-20, known recurring mistakes, self-review loop, Markdown link check
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-65pexx`, restarted from `main` `b40ddbb` (after #18–#21 merged). Draft |
+| Changed | `CLAUDE.md`; `scripts/dala/check_docs.py` (new); `backend/tests/test_dala_docs.py` (new, 9 tests after the fresh-thread review); documents. **No product code** |
+| Merged / deployed | **No** |
+
+**Request.** The owner asked whether role sub-agents and a recurring review exist, and asked for the
+project's errors to be written down where every session reads them so they stop recurring, with all files
+brought up to date.
+
+**What exists (checked on `b40ddbb`).** Eight role files in `.claude/agents/` and eight skills in
+`.claude/skills/`, all on `main`; a session started after the merge lists the eight roles as agent types.
+There was no recurring or automatic review. CI runs the suites on every pull request.
+
+**What was added.** `CLAUDE.md` "Known recurring mistakes": thirteen items, each with the rule that
+prevents it and a link. `CLAUDE.md` "Self-review loop before every report". `scripts/dala/check_docs.py`
+and its tests, so one kind of stale document (a link to a file that does not exist) fails CI.
+
+**What went wrong during this work (now item 13).** The first version was pushed as a second commit
+(`bac277c`) to the branch of PR #21 about a minute after the owner had merged that pull request at its
+first commit. The commit was therefore in no pull request, no test CI ran on it, and its documents said
+"draft PR #21". The reviewer-role pre-check found this. The branch was restarted from `main` and the
+commit carried over.
+
+**Pre-check by the `dala-reviewer` role** (started by the implementing thread on `bac277c`, so not the
+independent review). Findings and outcome:
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| 1 | The commit was in no pull request; four documents named a stale state | New pull request from `main`; documents corrected |
+| 2 | `check_docs.py` missed `<…>` targets, single-quoted titles, nested brackets, a link around an image, reference definitions and HTML attributes; reported existing files with parentheses or `%20` as broken; a longer or different fence inside a fence flipped its state | Parser rewritten. Each case is now a test; 3 of the 8 tests fail on the first version |
+| 3 | The escape test passed without the escape rule, because its target did not exist; `"dala-review"` matched `dala-reviewer` | Target now exists outside the fictional repository; needles are exact phrases |
+| 4 | Five statements in the mistakes list were not supported by the cited entry (a "flake" label, "simulated past the season", "reported from memory", Entry 16 cited for the wrong mistake, the draft item cited to rules that do not mention it) | Reworded to what the entries say; the draft item is marked as the owner's report; the evidence rule moved out of the incident list |
+| 5 | Three recorded mistakes were missing (duplicated table from "keep both", capacity rounded up, verdict from zero rows and the 240-hour boundary); T-04 still said "pending merge" | Added to items 1, 3 and 6; T-04 updated |
+
+Not addressed: indented code blocks are still scanned as prose, and links after an unclosed fence are not
+checked. Both are stated in the script's docstring.
+
+**Reproduction.** `python scripts/dala/check_docs.py` → 63 files, 0 broken links.
+`cd backend && python -m pytest -q tests/test_dala_docs.py` → 8 passed. On the README as it was at
+`e49a6f6`, `broken_links` reports the four `docs/screenshots/*-placeholder.png` links that Entry D1 removed
+by hand.
+
+**Limits.** The link check does not read prose: it cannot tell that a document describes an old state. The
+self-review loop is a rule, not a mechanism (KNOWN_ISSUES DOC-06). The pre-check is the same model as the
+implementer.
+
+**Questions for the reviewer.** (1) Is any recurring mistake recorded in this file still missing from the
+list? (2) Is the reduced loop for documents-only changes too weak? (3) Should the three-round limit be lower?
+
+**Tests executed:** in the pull request description, with the commit they ran on.
+
+**Fresh-thread review of `71ec9f5` (2026-12-20, posted on PR #22).** Verdict: ready. Two items:
+(1) Low: `[^1]: Source text` footnote definitions were reported as broken links, and so were links inside
+HTML comments. Reproduced on `71ec9f5` (`(3, 'Source')`, `(4, 'GONE.md')`). Test
+`test_footnotes_and_html_comments_are_not_links` failed on `71ec9f5`; the checker now skips footnote
+definitions and HTML comments, including comments over several lines; 9 passed. (2) For the owner: the
+loop read literally required a sub-agent pre-check from read-only threads. Scoped: steps 3–5 apply to
+threads that change the repository or call a pull request ready. The owner can reverse this.
 
 ## Entry T1 (PR #17) — 2026-12-19, engineering tooling: eight skills, check scripts, browser test in CI
 

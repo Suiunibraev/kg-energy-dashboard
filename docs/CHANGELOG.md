@@ -4,22 +4,28 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
-## 2026-12-20 · My Land no longer runs the hidden 3D scene (draft, branch `claude/project-thread-983zhv`)
+## 2026-12-20 · Production check of field analysis; satellite reads fixed in the image (draft, PR #24)
 
-- **Status:** IMPLEMENTED and TESTED (Chromium and Playwright WebKit, software WebGL, emulated screens). Not
-  measured on a real phone; not deployed.
-- **Fixed (product):** `components/stage/StageHost.tsx` creates the 3D scene only while a page has a stage slot.
-  On `/my-land` and `/methodology` there is no scene, no three.js download, no `/geography` request and no
-  animation loop (120 frame requests per 2 s on `main`, 0 now). KNOWN_ISSUES T-05 and K-04.
-- **Fixed (product):** after visiting a page without a slot, the 3D map on the next page stayed frozen; it now
-  redraws again.
-- **Fixed (product):** removing the scene could throw a DOM error from the map labels; labels now sit in an
-  element the scene owns (`scene/runtime.ts` `labelLayer`).
-- **Added:** `frontend/e2e/stage.e2e.mjs` (8 checks: no stage without a slot, scene back after returning, no
-  page or console errors, the fly-between-pages animation and its reduced-motion jump, the 2D setting, the no-WebGL
-  fallback, no outside requests), run in CI after the field-analysis suite, also when that one fails.
-- **Found, not changed:** the story page's scroll animations keep a frame loop after the visitor leaves
-  (KNOWN_ISSUES T-06). Decision D-STAGE-01 supersedes D-P1-13. Details: REVIEW_HANDOFF Entry S1.
+- **Found on production:** every satellite request answered HTTP 500 because `rasterio` could not load
+  (`libexpat.so.1` missing from `python:3.12-slim`); weather answered 503 while Open-Meteo's shared free
+  quota was spent. Soil and the water balance worked (KNOWN_ISSUES PROD-01 to PROD-03).
+- **Fixed:** `backend/Dockerfile` installs `libexpat1` and fails the build if the satellite libraries cannot
+  load (`python -m app.fieldanalysis.selfcheck`).
+- **Added:** `rasterReady` in `/api/v1/fields/analysis/status`; CI job `backend-image` builds and checks the
+  image Render builds.
+- **Changed:** a provider 429 with a `Retry-After` over 10 s is not retried.
+- **Status:** IMPLEMENTED and TESTED in CI; not deployed. Details: REVIEW_HANDOFF Entry F1.
+
+---
+
+## 2026-12-20 · First pilot plan (documents only, draft)
+
+- **Status:** PLANNED. No grower contacted, nothing bought, no data.
+- **Added:** `docs/pilot/PILOT_PLAN.md`: one season on 3 fields, what to measure, list prices with sources,
+  sampling frequency, proposed success criteria, owner's steps.
+- **Found, not changed:** KNOWN_ISSUES P7-11 (irrigation inside a forecast window is scored as error), P8-11,
+  P8-12, P8-13.
+- No product code, test or deployment changed. Details: REVIEW_HANDOFF Entry P1.
 
 ---
 
@@ -51,6 +57,25 @@ and labelled as such.
 
 ---
 
+## 2026-12-20 · My Land no longer runs the hidden 3D scene (draft, branch `claude/project-thread-983zhv`)
+
+- **Status:** IMPLEMENTED and TESTED (Chromium and Playwright WebKit, software WebGL, emulated screens). Not
+  measured on a real phone; not deployed.
+- **Fixed (product):** `components/stage/StageHost.tsx` creates the 3D scene only while a page has a stage slot.
+  On `/my-land` and `/methodology` there is no scene, no three.js download, no `/geography` request and no
+  animation loop (120 frame requests per 2 s on `main`, 0 now). KNOWN_ISSUES T-05 and K-04.
+- **Fixed (product):** after visiting a page without a slot, the 3D map on the next page stayed frozen; it now
+  redraws again.
+- **Fixed (product):** removing the scene could throw a DOM error from the map labels; labels now sit in an
+  element the scene owns (`scene/runtime.ts` `labelLayer`).
+- **Added:** `frontend/e2e/stage.e2e.mjs` (8 checks: no stage without a slot, scene back after returning, no
+  page or console errors, the fly-between-pages animation and its reduced-motion jump, the 2D setting, the no-WebGL
+  fallback, no outside requests), run in CI after the field-analysis suite, also when that one fails.
+- **Found, not changed:** the story page's scroll animations keep a frame loop after the visitor leaves
+  (KNOWN_ISSUES T-07). Decision D-STAGE-01 supersedes D-P1-13. Details: REVIEW_HANDOFF Entry S1.
+
+---
+
 ## 2026-12-20 · Target environment revision 2 and session setup (draft, branch `claude/project-thread-dtvg9k`)
 
 - `docs/TARGET_ENVIRONMENT.md`: the owner's intended setup, revised. ChatGPT is no longer the reviewer; a
@@ -69,10 +94,20 @@ and labelled as such.
 - No product code, CI job or browser suite changed. Placed below the PR #17 entry on purpose, to keep
   clear of another open change to this file.
 
+## 2026-12-20 · Known recurring mistakes and a mandatory self-review loop (draft, branch `claude/project-thread-65pexx`, cut from `main` `b40ddbb`)
+
+- `CLAUDE.md`: "Known recurring mistakes" (thirteen, each with what to do instead and a link to the detail) and
+  "Self-review loop before every report" (suites, the mistakes list, `dala-review`, the `dala-reviewer`
+  pre-check, fix and repeat up to three rounds, confirm on GitHub, report).
+- `scripts/dala/check_docs.py`: checks that relative links in Markdown files resolve.
+  `backend/tests/test_dala_docs.py` (9 tests) runs it in CI and keeps the two `CLAUDE.md` sections in place.
+- `docs/SKILLS.md`, `ARCHITECTURE` §15.6, `TESTING` §1, `HANDOFF`, `KNOWN_ISSUES` DOC-06.
+- No product code changed.
+
 ## 2026-12-20 · Merge states refreshed after #18, #19 and #20 merged (documents only)
 
 - `HANDOFF` "Current state", `PROJECT_CONTEXT`, `ROADMAP` priorities, `DEVELOPMENT_STATUS` and `docs/README.md`
-  no longer call #18 and #19 open. `main` is at `c719524`; no pull request is open.
+  no longer call #18 and #19 open (merged as PR #21).
 - The entry below was written while #20 was a draft; it merged on 2026-12-20.
 
 ## 2026-12-20 · Documentation audit: every document checked against `main` (draft, branch `claude/project-thread-65pexx`)
