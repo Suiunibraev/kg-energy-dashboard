@@ -431,3 +431,4 @@ Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REV
 - **Limits:** offline; proves the libraries load and read a local GeoTIFF, not that Earth Search or S3 are
   reachable from Render. Adds about 20 s to CI and one second to the image build.
 - **Migration:** if the image moves to a GDAL base image or another host, keep the build-time check.
+
