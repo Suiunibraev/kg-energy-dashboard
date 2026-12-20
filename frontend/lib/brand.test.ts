@@ -14,11 +14,20 @@ describe("public site name (owner decision 2026-12-20, KNOWN_ISSUES DOC-03)", ()
     expect(BRAND.homeLabel).toBe("Kyrgyzstan Water & Energy Intelligence by DALA, home");
   });
 
-  it("is written in one place: the title, header and home page read it from lib/brand", () => {
-    for (const file of ["app/layout.tsx", "components/nav/SiteNav.tsx", "features/explore/Story.tsx"]) {
-      const source = read(file);
-      expect(source, file).toContain("BRAND.");
-      expect(source, file).not.toMatch(/Energy Intelligence/);
-    }
+  // Each surface must use the wording that carries the byline, so dropping "by DALA" from any of them fails here.
+  const uses: Record<string, string[]> = {
+    "app/layout.tsx": ["title: { default: BRAND.titleDefault, template: BRAND.titleTemplate }"],
+    "components/nav/SiteNav.tsx": ["aria-label={BRAND.homeLabel}", "{BRAND.descriptor} · {BRAND.byline}"],
+    "features/explore/Story.tsx": ["{BRAND.descriptor} <span", "{BRAND.byline}</span>"],
+  };
+
+  it.each(Object.entries(uses))("%s shows the byline from lib/brand and repeats no name", (file, snippets) => {
+    const source = read(file);
+    for (const snippet of snippets) expect(source).toContain(snippet);
+    expect(source).not.toMatch(/Energy Intelligence/);
+  });
+
+  it("every full-name string in lib/brand that a reader sees ends with the byline", () => {
+    for (const value of [BRAND.titleDefault, BRAND.titleTemplate, BRAND.homeLabel]) expect(value).toMatch(/by DALA/);
   });
 });

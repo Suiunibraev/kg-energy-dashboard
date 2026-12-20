@@ -39,6 +39,19 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
   keep being updated at all.
 - **Self-review:** three passes by the implementing thread (correctness, failure modes, user journey). Not a
   fresh-thread review; none has been run on this branch yet.
+- **Pre-check findings** (`dala-reviewer` role started by the implementing thread on `c862d8f`; same model, not
+  independent):
+  1. Major, fixed: `frontend/lib/brand.test.ts` passed with the byline removed from the header, logo label and
+     title. It now asserts each surface uses the bylined wording; seen failing on that mutation. A test for the
+     Streamlit titles was added to `backend/tests/test_brand.py`.
+  2. Minor, left to #22: `docs/HANDOFF.md` "Current state" says no pull request is open. #22 rewrites that line;
+     editing it here too would conflict. Update it after the merges.
+  3. Minor, fixed: `ARCHITECTURE.md`, `PROJECT_CONTEXT.md` and the DOC-03 entry described the name as former
+     or still current.
+  4. Low, open (owner's call): on phones the logo text is hidden, so the byline shows in the headline and title
+     only.
+  5. Note: the legacy PDF report (`energy_dashboard/reporting.py`) still says "Kyrgyzstan Energy Intelligence
+     Dashboard", an older name outside DOC-03; not changed.
 
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 

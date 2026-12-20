@@ -21,6 +21,12 @@ Run on the branch head, bootstrap report 8 ready, 0 missing.
 - `npm run test:e2e:smoke` (field-analysis suite, Chromium, fixtures): 7/7 passed.
 - Not run: the full my-land and i18n browser suites (no code they cover changed), the Streamlit app in a browser,
   any deployed environment.
+- After the pre-check review (REVIEW_HANDOFF Entry B1, "Pre-check findings"): the frontend name test now
+  requires each surface to use the bylined wording and was seen failing (2 of 5) on a copy with the byline removed
+  from the header, logo label and browser title; a backend test now covers the Streamlit titles and failed when
+  the sidebar byline was removed. Re-run: `npm test` 293 passed, 3 skipped (14 files); type check and lint clean;
+  backend 411 passed, 1 skipped; Streamlit tests 29 passed; `validate_skills.py` 0 problems. Build and browser
+  checks not re-run (only tests and documents changed).
 
 ## PR #16 review round 2 (2026-12-19)
 
