@@ -24,6 +24,13 @@ No pull request is open. The sections below that say "draft" for #18 and #19 wer
 - Next priorities are in `docs/ROADMAP.md` ("Next priorities").
 - Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
 
+## First pilot plan (2026-12-20, branch `claude/project-thread-vg2k9k`, draft, not merged)
+
+`docs/pilot/PILOT_PLAN.md` plans one season on 3 fields. Documents only. Before any real scoring, close
+KNOWN_ISSUES P7-11 (irrigation after the issue time is scored as forecast error). The success thresholds in
+the plan are proposals; record the owner's accepted values in `DECISIONS.md` before the first reading. See
+REVIEW_HANDOFF Entry P1.
+
 ## Browser job in CI (2026-12-20, PR #19, draft)
 
 The intermittent Chromium failure (T-04) was slow software rendering against a 20 s step limit, not a product

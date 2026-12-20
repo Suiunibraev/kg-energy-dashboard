@@ -401,6 +401,10 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 | P8-08 | High | Resolved (pending review) | Later corrections changed what the store reported as known in the past (found 2026-12-19). Observations now keep versions; `effective_observations(as_of=…)`. |
 | P8-09 | Medium | Resolved (pending review) | There was no way to record a consent withdrawal (only a field on the participant that could not be changed). New `Withdrawal` record. |
+| P7-11 | High | Open | The frozen forecast is the no-additional-irrigation branch and `build_pairs` does not read irrigation observations, so irrigation applied after the issue time would be scored as forecast error. Score such pairs separately or replay them as a labelled hindcast before any real run (found while planning, 2026-12-20; `docs/pilot/PILOT_PLAN.md` §7). |
+| P8-11 | Medium | Open | The web page cannot save a forecast's request and response, which `pilot.py snapshot` needs (2026-12-20). |
+| P8-12 | Low | Open | No record shape for soil moisture measured directly from a core: `Calibration.method` is factory, gravimetric_site or none (2026-12-20). |
+| P8-13 | High | Open | The consent draft allows "agreed verbally". The 2008 personal data law required written or e-signed consent; the Digital Code replaced it in February 2026 and its consent rules have not been read. Owner to confirm with a lawyer or the agency before use (2026-12-20; sources in `docs/pilot/PILOT_PLAN.md`). |
 | P8-10 | Low | Open | A correction's time is when it is recorded (1 h tolerance). A correction typed late on paper and entered days later counts from the entry, which is the safe direction for evaluation. |
 
 ## 6. Interface languages (Phase 6, branch `claude/phase6-i18n-1797612127`, added 2026-12-18)

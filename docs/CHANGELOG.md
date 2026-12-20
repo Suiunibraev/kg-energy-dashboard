@@ -4,6 +4,17 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · First pilot plan (documents only, draft)
+
+- **Status:** PLANNED. No grower contacted, nothing bought, no data.
+- **Added:** `docs/pilot/PILOT_PLAN.md`: one season on 3 fields, what to measure, list prices with sources,
+  sampling frequency, proposed success criteria, owner's steps.
+- **Found, not changed:** KNOWN_ISSUES P7-11 (irrigation inside a forecast window is scored as error), P8-11,
+  P8-12, P8-13.
+- No product code, test or deployment changed. Details: REVIEW_HANDOFF Entry P1.
+
+---
+
 ## 2026-12-20 · Browser test in CI: cause of the intermittent Chromium failure fixed (draft, PR #19)
 
 - **Status:** IMPLEMENTED and TESTED on GitHub's hosted runner (12 of 12 runs passed after the fix; 4 of 6 before).

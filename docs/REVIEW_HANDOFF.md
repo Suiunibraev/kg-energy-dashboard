@@ -7,6 +7,48 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry P1 — 2026-12-20, plan for the first pilot season (documents only)
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-vg2k9k` (draft), base `main` `b40ddbb` |
+| Dependencies | none; no other pull request is open |
+| Changed | `docs/pilot/PILOT_PLAN.md` (new); pointers and entries in `PROTOCOL`, `README` (docs index), `ROADMAP`, `KNOWN_ISSUES`, `CHANGELOG`, `HANDOFF`. **No product code, test, CI job or deployment** |
+| Merged / deployed | **No** |
+
+**Request.** The owner approved planning the first field pilot: what to measure, equipment with an
+estimated cost (estimates only), frequency, consent and privacy, how data enters the evaluation pipeline,
+success criteria and the owner's own steps. Nobody contacted, nothing bought, every number sourced.
+
+**Mathematical content.** No formula changed. Three pieces of arithmetic in the plan: sensor error over a
+root zone (0.03 × 0.5 × 1000 = 15 mm; MATHEMATICS §17 form), core volume (π × 2.54² × 10.16 ≈ 206 cm³), and
+the expected pair count (18 × 2 × 2 × 3 = 216 readings), which is a schedule estimate and not data.
+
+**How to check.** Compare each threshold in §6 with `backend/app/evaluation/dataset.py`
+(`MIN_FIELDS`, `MIN_TEST_PAIRS`, `MIN_TEST_DATES`) and METHOD §4.1; the potato season with `crops.py`
+(`l_ini`…`l_late`, `zr_max_range_m`); P7-11 with `grep -n irrigat backend/app/evaluation/*.py` (only the
+synthetic generator matches) and `backend/app/pilot/snapshot.py` lines 51–54; each price with its source
+page.
+
+**Tests.** `pytest tests/test_dala_tooling.py tests/test_dala_agents.py` (the tests that read documents and
+role files): 30 passed on the working tree of this change. No other suite was run, because no code, test or
+fixture changed; not run is not the same as passed.
+
+**Data sources.** External pages listed in the plan, read on 2026-12-20 through a summarising fetch tool.
+No field data, no fixture.
+
+**Known limitations.** Prices are foreign list prices without shipping or customs; local items are unpriced.
+The Digital Code's consent articles were not read. Thresholds marked proposed are not decisions.
+
+**Questions for a reviewer.**
+1. Is P7-11 real as described, and which treatment is right: separate scoring of windows with irrigation, or
+   a hindcast replay with the recorded irrigation?
+2. Should the frozen forecast be the no-sensor one (plan §7 item 5)?
+3. Are 20 and 40 cm acceptable for potato given P7-02?
+
+**Next steps.** Owner decisions in plan §8; then a separate code pull request for P7-11, P8-11 and P8-12 with
+a fresh-thread review.
+
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
 | | |
