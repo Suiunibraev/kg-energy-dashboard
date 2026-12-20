@@ -444,11 +444,74 @@ def test_dropped_download_falls_back_instead_of_a_500():
     assert e.value.code == "unreachable"
 
 
-def test_json_infinity_is_not_accepted_from_any_provider():
+@pytest.mark.parametrize("body", [b'{"x": Infinity}', b'{"x": NaN}', b'{"x": 1e400}', b"[" * 100_000])
+def test_non_finite_or_absurd_json_is_a_provider_error(body):
     class Sess:
         def request(self, *a, **k):
-            return FakeResp(b'{"x": Infinity}')
+            return FakeResp(body)
     from app.fieldanalysis.providers.http import get_json
     with pytest.raises(ProviderError) as e:
         get_json("https://github.com/x", provider="t", allowed=frozenset({"github.com"}), session=Sess())
     assert e.value.code == "bad_response"
+
+
+@pytest.mark.parametrize("field,value", [("lat", "NaN"), ("lat", float("nan")), ("lon", True),
+                                         ("precipMm", "2.5"), ("et0Mm", True)])
+def test_non_numbers_in_a_tile_are_refused(field, value):
+    bad = ok_base()
+    k = ed.tile_index(42, 74, 42.75, 74.5)
+    if field in ("lat", "lon"):
+        bad["points"][k][field] = value
+    else:
+        bad["points"][k][field][5] = value
+    with pytest.raises(ValueError):
+        e5.extract_point(bad, k, 42.75, 74.5)
+
+
+def few_years(*a):
+    return {"years": "2020-2025", "n": 6, "p30": [1.0] * 6, "cwb30": [0.0] * 6, "source": "SYNTHETIC archive"}
+
+
+def test_fallback_archive_with_few_years_gives_no_percentile(monkeypatch):
+    monkeypatch.setattr(service, "_baseline", few_years)
+
+    def broken(lat0, lon0):
+        raise ProviderError("era5-baseline-store", "http_error", "HTTP 500")
+    b = run_ecmwf(make_tile(), fetch_baseline=broken)["baseline"]
+    assert b["p30Percentile"] is None and b["percentileReason"] == "insufficient_baseline_years"
+
+
+def test_open_meteo_weather_with_few_years_gives_no_percentile(monkeypatch):
+    from app.fieldanalysis import weather as wx
+    monkeypatch.setattr(service, "_baseline", few_years)
+    days = [wx.WeatherDay(date=(dt.date(2026, 11, 1) + dt.timedelta(days=k)).isoformat(), kind="model_past",
+                          tmax=5.0, tmin=-2.0, rh_max=90.0, rh_min=50.0, tdew=-4.0, pressure_kpa=90.0, wind10=2.0,
+                          rs_mj=6.0, rain_liquid_mm=0.0, snow_we_mm=0.0, snow_cm=0.0, precip_mm=0.0,
+                          et0_provider_mm=0.5, et0_mm=0.5) for k in range(40)]  # SYNTHETIC, Open-Meteo-shaped
+    meta = {"gridElevationM": 800.0}
+    out = service._summarize(days, meta, 42.8, 74.6, "2026-12-11", None, None, cwb_et0="provider", head={},
+                             extra_flags=[], src={})
+    b = out["baseline"]
+    assert b["status"] == "ok" and b["p30Percentile"] is None and b["cwb30Percentile"] is None
+    assert b["percentileReason"] == "insufficient_baseline_years" and out["notice"] is None
+
+
+def test_a_slow_tile_does_not_hold_up_another_tile():
+    import threading
+    import time as _t
+    for c in (service.ERA5_POINT_CACHE, service.ERA5_FAILURES, service.BASELINE_CACHE):
+        c.clear()
+    release = threading.Event()
+
+    def fetch(lat0, lon0):
+        if (lat0, lon0) == (41, 74):
+            release.wait(5)  # a stalled download of tile n41e074
+        return synthetic_tile(lat0=lat0, lon0=lon0)
+    t = threading.Thread(target=lambda: service._load_era5_points(41, 74, fetch))
+    t.start()
+    _t.sleep(0.1)
+    t0 = _t.monotonic()
+    service._load_era5_points(42, 74, fetch)  # another tile: must not wait for n41e074
+    assert _t.monotonic() - t0 < 1.0
+    release.set()
+    t.join()

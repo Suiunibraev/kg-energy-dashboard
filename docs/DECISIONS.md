@@ -431,7 +431,7 @@ Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REV
   CDS dataset `reanalysis-era5-single-levels-timeseries` for one point at a time (hourly 2 m temperature and dew
   point, 10 m wind, surface pressure, precipitation, solar radiation), forms Asia/Bishkek local days and ET0 with
   the backend's own functions (`era5_daily.py` imports `weather.compute_et0`) and writes one tile per 1°×1° tile
-  to the `weather-baseline` pre-release. The backend downloads a tile once (one download at a time),
+  to the `weather-baseline` pre-release. The backend downloads a tile once (requests for one tile share a download; at most two downloads run at once),
   checks every point (count, coordinates, finite and plausible values) and keeps all 16 points packed (about
   0.2 MB each, up to 64 points); a failure is remembered for 10 minutes; it falls back to Open-Meteo's archive,
   saying so. The download runs in Actions, so no host is added to any
@@ -440,9 +440,11 @@ Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REV
   the field-height adjustment) with P − ET0 at the ERA5 grid cell's height; the field-height value stays the one
   shown. ERA5's grid height (used only for clear-sky radiation) is inverted from its mean surface pressure (FAO-56
   eq. 7).
-- **Robustness (pre-check of 00d24a7):** a failing tile is skipped and retried next run; the manifest is rewritten
-  after every tile and published even when the job fails or times out; a lost manifest is rebuilt from the
-  release's asset names; the prune keeps the previous manifest's files for one more run and removes nothing
+- **Robustness (pre-checks of 00d24a7 and b78c144):** a failing tile is skipped, the run turns red and the tile is
+  retried next run; tiles are written under a temporary name and renamed when complete; the manifest is rewritten
+  after every tile and the publish job runs after a failed build step too (behaviour after a job timeout is not
+  verified); only tiles the manifest names are uploaded; a lost manifest is rebuilt from the release's asset
+  names and republished even when nothing needs building; the prune keeps the previous manifest's files for one more run and removes nothing
   without one; only well-named files are uploaded; the key is sent only to the CDS host.
 - **Limits:** the first build takes several runs (960 points); the CDS time-series service is labelled
   experimental; hourly temperature samples (WX-06); a separate release because the daily publish step prunes

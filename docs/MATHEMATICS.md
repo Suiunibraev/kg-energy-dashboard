@@ -800,8 +800,8 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
   only (as the builder), before the field-height adjustment (§15.11), returned as `baseline.cwb30CompareMm`.
   The field-height CWB30 stays the value shown. Without an ECMWF grid height the CWB30 percentile is withheld
   (`grid_elevation_missing`); a day without dew point makes CWB30* missing (`current_window_incomplete`).
-  Percentile = 100 · #{y : X_y ≤ X} / n (§15.6); with the ERA5 tiles both percentiles are given only for
-  n ≥ 20 (`insufficient_baseline_years` below). The two sides' grid heights come from different model terrains
+  Percentile = 100 · #{y : X_y ≤ X} / n (§15.6); on every path (ERA5 tiles, archive fallback, Open-Meteo
+  weather) percentiles are given only for n ≥ 20 (`insufficient_baseline_years` below). The two sides' grid heights come from different model terrains
   (ECMWF orography vs. ERA5 mean pressure); they enter only Rso, about 0.006 mm/day per 100 m in July and
   0.002 in December (pre-check estimate, not measured on real cells).
 - **Checks.** `backend/tests/test_fa_era5.py`: window boundaries, trapezoid mean and missing hours by hand;

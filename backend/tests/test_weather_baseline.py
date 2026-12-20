@@ -111,10 +111,10 @@ def test_a_failing_tile_does_not_discard_or_block_the_others(tmp_path):
     (tmp_path / "csv/42.00_74.00.csv").unlink()  # n42e074 is built first and now fails
     out = tmp_path / "out"
     assert bl.main(["--out", str(out), "--years", "2020-2020", "--tiles", "n42e074,n42e075",
-                    "--from-csv", str(tmp_path / "csv")]) == 0
+                    "--from-csv", str(tmp_path / "csv")]) == 1  # red run, but the good tile is kept for publishing
     man = json.loads((out / "manifest.json").read_text())
     assert man["tiles"] == {"n42e075": "n42e075-2020-2020.json"}
-    assert not (out / "manifest.json.tmp").exists()
+    assert sorted(p.name for p in out.iterdir()) == ["manifest.json", "n42e075-2020-2020.json"]  # no .tmp/.part
 
 
 def test_manifest_rebuilt_from_release_assets_when_missing(tmp_path):
@@ -124,12 +124,14 @@ def test_manifest_rebuilt_from_release_assets_when_missing(tmp_path):
     (prev / "release.json").write_text(json.dumps({"assets": [
         {"name": "n42e074-1991-2024.json"}, {"name": "n42e074-1991-2025.json"}, {"name": "n41e074-1991-2024.json"},
         {"name": "notes.txt"}, {"name": "n42e074-1991-2025.json.bak"}]}))
-    assert bl.load_previous(prev) == {"n41e074": "n41e074-1991-2024.json", "n42e074": "n42e074-1991-2025.json"}
-    write_csvs(tmp_path / "csv", 42, 75)
+    assert bl.load_previous(prev) == ({"n41e074": "n41e074-1991-2024.json", "n42e074": "n42e074-1991-2025.json"}, True)
     out = tmp_path / "out"
     assert bl.main(["--out", str(out), "--previous", str(prev), "--years", "1991-2025", "--tiles", "n42e074",
                     "--from-csv", str(tmp_path / "none")]) == 0
-    assert not out.exists()  # n42e074 is already published for these years
+    # nothing to build, but the lost manifest is republished (round-2 review, M1); only the manifest is written
+    assert sorted(p.name for p in out.iterdir()) == ["manifest.json"]
+    assert json.loads((out / "manifest.json").read_text())["tiles"] == {
+        "n41e074": "n41e074-1991-2024.json", "n42e074": "n42e074-1991-2025.json"}
 
 
 def test_previous_manifest_is_written_for_the_prune_step(tmp_path):
@@ -221,3 +223,8 @@ def test_workflow_least_privilege_and_separate_release():
     assert jobs["publish"]["if"].startswith("always()")
     # S1/S4: names are checked before upload; prune keeps the previous manifest and skips without one
     assert "unexpected file" in cmds and "previous-manifest.json" in cmds and "nothing removed" in cmds
+
+
+def test_publish_uploads_only_manifest_named_files():
+    wf = (ROOT / ".github/workflows/weather-baseline.yml").read_text()
+    assert "out/n*.json" not in wf and '["tiles"].values()' in wf

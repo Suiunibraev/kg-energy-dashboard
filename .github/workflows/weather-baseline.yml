@@ -44,6 +44,7 @@ jobs:
         env:
           BASE: https://github.com/${{ github.repository }}/releases/download/weather-baseline
           API: https://api.github.com/repos/${{ github.repository }}/releases/tags/weather-baseline
+          GH_TOKEN: ${{ github.token }}  # read-only here; avoids the 60-an-hour anonymous API limit
         run: |
           mkdir -p prev
           code=$(curl -sSL -o prev/manifest.json -w '%{http_code}' "$BASE/manifest.json")
@@ -52,7 +53,8 @@ jobs:
           [ "$code" = "404" ] || { echo "manifest download failed: HTTP $code"; exit 1; }
           # No manifest. The builder then rebuilds one from the release's asset names (a manifest upload can fail
           # after --clobber removed the old one), so no published tile is forgotten or pruned.
-          code=$(curl -sSL -o prev/release.json -w '%{http_code}' -H "Accept: application/vnd.github+json" "$API")
+          code=$(curl -sSL -o prev/release.json -w '%{http_code}' -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" "$API")
           if [ "$code" = "404" ]; then rm -f prev/release.json; echo "no published baseline yet"; exit 0; fi
           [ "$code" = "200" ] || { echo "release lookup failed: HTTP $code"; exit 1; }
       - name: Build tiles
@@ -108,13 +110,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          shopt -s nullglob
-          tiles=(out/n*.json out/s*.json)
-          [ ${#tiles[@]} -gt 0 ] || { echo "no tiles built"; exit 1; }
-          for f in "${tiles[@]}"; do  # only well-named tile files reach the release
-            [[ "$(basename "$f")" =~ ^[ns][0-9]{2}[ew][0-9]{3}-[0-9]{4}-[0-9]{4}\.json$ ]] || { echo "unexpected file $f"; exit 1; }
+          # Upload only the tiles this run built that the manifest names (a stray or partial file never goes up).
+          mapfile -t names < <(python3 -I -c 'import json; print("\n".join(json.load(open("out/manifest.json"))["tiles"].values()))')
+          tiles=()
+          for n in "${names[@]}"; do
+            [[ "$n" =~ ^[ns][0-9]{2}[ew][0-9]{3}-[0-9]{4}-[0-9]{4}\.json$ ]] || { echo "unexpected file $n"; exit 1; }
+            [ -f "out/$n" ] && tiles+=("out/$n")
           done
-          gh release upload weather-baseline "${tiles[@]}" --clobber
+          if [ ${#tiles[@]} -gt 0 ]; then gh release upload weather-baseline "${tiles[@]}" --clobber; fi
           gh release upload weather-baseline out/manifest.json --clobber
       - name: Remove tiles that neither the new nor the previous manifest names (superseded years)
         env:

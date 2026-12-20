@@ -21,6 +21,16 @@ def _reject_constant(name: str):
     raise ValueError(f"non-standard JSON constant {name}")
 
 
+def _finite_float(text: str) -> float:
+    """A number too large for a double (e.g. 1e400) would otherwise become infinity."""
+    import math
+
+    v = float(text)
+    if not math.isfinite(v):
+        raise ValueError("non-finite number")
+    return v
+
+
 def _retry_after_s(r) -> float | None:
     """Seconds from a numeric Retry-After header; None when absent or not a number."""
     try:
@@ -98,7 +108,7 @@ def get_json(
                 raise ProviderError(provider, "too_large", "response exceeds size limit")
             import json
 
-            return json.loads(body, parse_constant=_reject_constant)
+            return json.loads(body, parse_constant=_reject_constant, parse_float=_finite_float)
         except ProviderError:
             raise
         # network; urllib3 errors arise while the streamed body is read (a dropped or stalled download)
@@ -109,6 +119,6 @@ def get_json(
                 delay *= 2
                 continue
             raise ProviderError(provider, "unreachable", type(e).__name__) from None
-        except ValueError:
+        except (ValueError, RecursionError):  # RecursionError: absurdly nested JSON
             raise ProviderError(provider, "bad_response", "response is not JSON") from None
     raise ProviderError(provider, "unreachable", type(last).__name__ if last else "unknown")

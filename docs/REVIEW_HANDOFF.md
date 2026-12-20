@@ -32,6 +32,11 @@ see "Evidence" (the commit tested is named in the pull request).
   one day's ET₀ against a direct `fao56` call, windows, store reader, service paths, status) and
   `test_weather_baseline.py` (offline build of one tile from SYNTHETIC hourly files, resume, budget, refusals,
   workflow permissions).
+- Final run on the commit after the second pre-check's fixes: backend 578 passed, 1 skipped; analytics 29; frontend
+  unit 288 passed, 3 skipped; type check, lint and build clean; field-analysis browser suite 7/7; i18n 11/12 — check
+  6b ("Russian shows 12,5") failed, the known intermittent T-06, which earlier runs on this branch passed (12/12);
+  not re-run to green. Rehearsal: `origin/main` (`26ec3a9`) is already contained in the branch, and #29's head
+  (`05964f8`) is its base, so merging #29 then this branch gives exactly the tested tree.
 - Not done: no real ERA5 download (the CDS host is not reachable from this container and no key exists yet). The
   CSV layout (zip archive, `valid_time`, `latitude`/`longitude`, short names `t2m` … `ssrd`, SI units) was taken
   from published client code (SUEWS `supy.util._era5`), and the parser refuses any other layout. The hourly
@@ -59,6 +64,24 @@ and `dala-security` (no critical or high finding). Every fix below has a test th
 | S7 | `CDSAPI_URL` could send the key elsewhere | refused unless on `https://cds.climate.copernicus.eu/` | `test_key_is_sent_only_to_the_cds` |
 | R-F7 | "Asia/Bishkek local days" is wrong for 1991–2005 winters (UTC+5) | wording: fixed UTC+6 | docs only |
 | R-F8–F10 | API reasons, 0.30 mm CWB rounding bound, "cannot touch" overstated | docs corrected | — |
+
+Second pre-check (`dala-reviewer`, on `b78c144`): items 2, 3, 5, 6, 8 confirmed fixed with its own reproductions
+(independent recomputation of `cwb30CompareMm`: 9.615889 vs 9.615888607; loopback sockets for dropped and
+stalled bodies; 32 threads on one uncached tile → one download). New or remaining, all fixed in the next commit,
+each with a test that fails on `b78c144`:
+
+| # | Finding | Fix | Test |
+| --- | --- | --- | --- |
+| M1 | a lost manifest was not republished when no tile needed building | rebuilt manifest written and published | `test_manifest_rebuilt_from_release_assets_when_missing` |
+| M2 | archive paths still ranked against < 20 years | 20-year rule on every path (WX-07) | `test_fallback_archive_with_few_years_…`, `test_open_meteo_weather_with_few_years_…` |
+| L1 | one lock for all tiles: a stalled download blocked every tile | a lock per tile, at most two downloads at once | `test_a_slow_tile_does_not_hold_up_another_tile` |
+| L2 | `1e400` parsed as infinity; deeply nested JSON escaped as a 500 | `parse_float` refuses non-finite numbers; RecursionError → `bad_response` | `test_non_finite_or_absurd_json_…` |
+| L3 | strings, booleans and NaN coordinates accepted in a tile | numeric types and finite coordinates required | `test_non_numbers_in_a_tile_are_refused` |
+| L4 | a partly written tile could be uploaded | `.part` then rename; upload only manifest-named tiles | `test_a_failing_tile_…` (no stray files), `test_publish_uploads_only_manifest_named_files` |
+| L5 | anonymous API call (60 an hour on shared runner IPs) | the job's read-only token | workflow (not run) |
+| L6 | a persistently failing tile stayed green; a failed tile waited for all 16 downloads | exit 1 when any tile fails (publishing still runs); remaining downloads cancelled | `test_a_failing_tile_…` |
+| L7 | 0.4 vs 0.2 MB per point | 0.2 MB | docs |
+| L8 | the page does not say why no percentile | not changed: "No long-term comparison is available right now" is shown; reasons are in the API | — |
 
 Not changed: action SHA pinning (S4; other repositories are outside this session's access); the two grid heights
 come from different terrains (R-F6, M; documented in WX-06); the CWB percentile is not shown on the page (API only).

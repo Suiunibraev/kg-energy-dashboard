@@ -362,6 +362,10 @@ REVIEW_HANDOFF Entry F1.
   tiles are missing) still ranks against any n > 0; only the dry-period notice requires 20 years. The archive
   normally returns 35 years, so this has not been seen. Found by the pre-check of 00d24a7 (F4).
   **Proposed solution:** apply the same 20-year rule in `_summarize`. **Status:** Open.
+  *Update 2026-12-20 (same branch, after the second pre-check):* the rule now applies on every path; below 20
+  years both percentiles are null with `percentileReason` `insufficient_baseline_years`
+  (`test_open_meteo_weather_with_few_years_gives_no_percentile`, `test_fallback_archive_with_few_years_…`).
+  **Status:** Fix implemented, not deployed.
 
 ### WX-04 · Low (testing) · Browser suites still exercise the Open-Meteo path
 - **Description:** the fixture backend serves recorded Open-Meteo responses, so the browser suites test

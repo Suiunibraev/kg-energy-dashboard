@@ -70,10 +70,17 @@ BASELINE_CACHE = TTLCache(7 * 24 * 3600, 64)
 SOIL_CACHE = TTLCache(30 * 24 * 3600, 256)
 # One grid point's ERA5 daily series, packed (2 x ~12.8k doubles, about 0.2 MB): all 16 points of a tile
 # are stored after one download, so up to 4 tiles' points. Downloads are serialised (one tile parse, ~11 MB
-# peak, at a time) and a failure is remembered for 10 minutes so requests do not each wait for retries.
+# peak) are bounded and a failure is remembered for 10 minutes so requests do not each wait for retries.
 ERA5_POINT_CACHE = TTLCache(24 * 3600, 64)
 ERA5_FAILURES = TTLCache(600, 64)
-_ERA5_FETCH = threading.Lock()
+_ERA5_DOWNLOADS = threading.BoundedSemaphore(2)  # at most two tile parses (~11 MB peak each) at once
+_ERA5_TILE_LOCKS: dict = {}
+_ERA5_LOCKS_GUARD = threading.Lock()
+
+
+def _era5_tile_lock(lat0: int, lon0: int) -> threading.Lock:
+    with _ERA5_LOCKS_GUARD:  # one lock per tile (60 at most): requests for one tile wait for one download
+        return _ERA5_TILE_LOCKS.setdefault((lat0, lon0), threading.Lock())
 
 
 def today_bishkek() -> str:
@@ -287,8 +294,9 @@ def _baseline_tile(lat0: int, lon0: int) -> dict:
 
 
 def _load_era5_points(lat0: int, lon0: int, fetch_baseline) -> list[dict]:
-    """Download one baseline tile, check every point and cache them all; one download at a time."""
-    with _ERA5_FETCH:
+    """Download one baseline tile, check every point and cache them all. Requests for the same tile share one
+    download; downloads of different tiles run side by side, two at most."""
+    with _era5_tile_lock(lat0, lon0):
         failed = ERA5_FAILURES.get((lat0, lon0))
         if failed is not None:
             raise ProviderError(era5_store.PROVIDER, failed, "baseline tile recently unavailable")
@@ -296,7 +304,8 @@ def _load_era5_points(lat0: int, lon0: int, fetch_baseline) -> list[dict]:
         if all(c is not None for c in cached):  # another request loaded it while this one waited
             return cached
         try:
-            tile = fetch_baseline(lat0, lon0)
+            with _ERA5_DOWNLOADS:
+                tile = fetch_baseline(lat0, lon0)
             n = int(round(1 / ed.GRID_STEP))
             points = [e5.extract_point(tile, j * n + i, round(lat0 + j * ed.GRID_STEP, 2), round(lon0 + i * ed.GRID_STEP, 2))
                       for j in range(n) for i in range(n)]
@@ -550,11 +559,12 @@ def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, 
     elif p30.value is not None:
         try:
             base = _baseline(clat, clon, dt.date.fromisoformat(indicators["windowEnd"]), fetch_archive)
-            pp = drought.empirical_percentile(p30.value, base["p30"]) if base["n"] else None
+            enough = base["n"] >= drought.MIN_BASELINE_YEARS  # never rank against a handful of years (WX-07)
+            pp = drought.empirical_percentile(p30.value, base["p30"]) if enough else None
             # The baseline's water balance uses Open-Meteo's ET0; a current value built on DALA's own ET0 is not
             # comparable with it (drought.py: one ET0 definition for both), so that percentile is withheld.
             same_et0 = cwb_et0 == "provider"
-            pc = drought.empirical_percentile(cwb30.value, base["cwb30"]) if same_et0 and base["n"] and cwb30.value is not None else None
+            pc = drought.empirical_percentile(cwb30.value, base["cwb30"]) if same_et0 and enough and cwb30.value is not None else None
             baseline = {"status": "ok", "years": base["years"], "n": base["n"], "p30Percentile": pp, "cwb30Percentile": pc,
                         "source": base["source"],
                         "note": "Current window uses the forecast API's model past days; the baseline uses ERA5. Both come from models, at different grids."
@@ -563,6 +573,8 @@ def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, 
                         "computed differently."}
             if not same_et0:
                 baseline["cwb30PercentileReason"] = "baseline_et0_definition_differs"
+            if not enough:
+                baseline["percentileReason"] = "insufficient_baseline_years"
             notice = drought.dry_notice(pp, base["n"], "30-day precipitation")
         except ProviderError as e:
             baseline = {"status": "unavailable", "reason": e.code}
@@ -598,10 +610,11 @@ def _era5_comparison(p30, past, window_end: str, clat: float, clon: float, fetch
             base = _baseline(clat, clon, ref, fetch_archive)
         except ProviderError as e2:
             return {"status": "unavailable", "reason": e2.code, "fallbackFrom": fallback}, None
-        pp = drought.empirical_percentile(p30.value, base["p30"]) if base["n"] else None
+        pp = drought.empirical_percentile(p30.value, base["p30"]) if base["n"] >= drought.MIN_BASELINE_YEARS else None
         return {"status": "ok", "years": base["years"], "n": base["n"], "p30Percentile": pp, "cwb30Percentile": None,
                 "cwb30PercentileReason": "baseline_et0_definition_differs", "source": base["source"],
                 "fallbackFrom": fallback,
+                **({} if pp is not None else {"percentileReason": "insufficient_baseline_years"}),
                 "note": "Current window uses ECMWF IFS short-range forecasts; the baseline uses ERA5. Both come from "
                         "models, at different grids. The water-balance percentile is withheld because the baseline's "
                         "ET0 is computed differently."}, drought.dry_notice(pp, base["n"], "30-day precipitation")

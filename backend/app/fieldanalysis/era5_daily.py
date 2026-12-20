@@ -205,7 +205,7 @@ def _num(x) -> float | None:
 
 def extract_point(tile: dict, k: int, glat: float, glon: float) -> dict:
     """One grid point of a stored tile, checked (schema, point count, coordinates, lengths, value ranges) and
-    packed as ``array('d')`` with NaN for missing (about 0.4 MB per point instead of ~1.6 MB of lists).
+    packed as ``array('d')`` with NaN for missing (about 0.2 MB per point instead of ~1.6 MB of lists).
     Returns a one-point tile that ``windows(..., 0, ...)`` reads. Raises ValueError on anything unexpected."""
     from array import array
 
@@ -215,14 +215,19 @@ def extract_point(tile: dict, k: int, glat: float, glon: float) -> dict:
     if not isinstance(pts, list) or len(pts) != POINTS_PER_TILE:
         raise ValueError("unexpected number of points")
     pt = pts[k]
-    if abs(float(pt["lat"]) - glat) > 1e-6 or abs(float(pt["lon"]) - glon) > 1e-6:
-        raise ValueError("tile point does not match the requested grid point")
+
+    def num(x) -> bool:
+        return isinstance(x, (int, float)) and not isinstance(x, bool)
+    if not (num(pt["lat"]) and num(pt["lon"])) or not (abs(pt["lat"] - glat) <= 1e-6 and abs(pt["lon"] - glon) <= 1e-6):
+        raise ValueError("tile point does not match the requested grid point")  # also refuses NaN coordinates
     n = (dt.date.fromisoformat(tile["end"]) - dt.date.fromisoformat(tile["start"])).days + 1
     out = {}
     for key, hi in (("precipMm", P_MAX_MM), ("et0Mm", ET0_MAX_MM)):
         vals = pt[key]
         if not isinstance(vals, list) or len(vals) != n:
             raise ValueError("baseline arrays do not match the date range")
+        if any(v is not None and not num(v) for v in vals):
+            raise ValueError(f"{key} holds a non-number")
         arr = array("d", (math.nan if v is None else float(v) for v in vals))
         if any(not (0.0 <= v <= hi) for v in arr if not math.isnan(v)):  # also refuses +-inf
             raise ValueError(f"{key} value outside 0..{hi}")

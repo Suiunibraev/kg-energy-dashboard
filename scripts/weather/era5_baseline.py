@@ -14,8 +14,8 @@ The work is resumable: tiles that ``--previous`` already holds for the same year
 built nearest to the Chuy valley first, and no new tile is started after ``--max-minutes``. ``OUT`` gets
 the new tiles and a manifest naming every finished tile (earlier ones included), or nothing when there
 was nothing to do. A point whose series cannot be read stops its tile (a tile is complete or not written); the
-run goes on with the next tile and exits 1 only when it built nothing and something failed. The manifest is
-rewritten after every finished tile.
+run goes on with the next tile, publishes what it built and exits 1 if any tile failed. The manifest is
+rewritten after every finished tile, and a manifest lost from the release is rebuilt from its asset names.
 
 Needs ``CDSAPI_KEY`` (a free Climate Data Store account's API key, with the ERA5 licence accepted) unless
 ``--from-csv`` gives local files named ``<lat>_<lon>.csv`` (tests). Licence CC BY 4.0 (Copernicus).
@@ -135,8 +135,12 @@ def build_point(fetcher: Fetcher, lat: float, lon: float, years: tuple[int, int]
 
 def build_tile(fetcher: Fetcher, lat0: int, lon0: int, years: tuple[int, int], workers: int, generated: str) -> dict:
     pts = tile_points(lat0, lon0)
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        points = list(ex.map(lambda p: build_point(fetcher, p[0], p[1], years), pts))
+    ex = ThreadPoolExecutor(max_workers=workers)
+    try:
+        futures = [ex.submit(build_point, fetcher, la, lo, years) for la, lo in pts]
+        points = [f.result() for f in futures]  # the first failure is raised here
+    finally:
+        ex.shutdown(wait=True, cancel_futures=True)  # a failed tile does not wait for its remaining downloads
     return {"schema": e5.BASELINE_SCHEMA, "lat0": lat0, "lon0": lon0, "start": f"{years[0]}-01-01",
             "end": f"{years[1]}-12-31", "generatedAt": generated, "dataset": e5.DATASET, "source": e5.SOURCE,
             "units": {"precipMm": "mm per local day", "et0Mm": "mm per local day (FAO-56, DALA)"},
@@ -156,17 +160,24 @@ def manifest_from_assets(names: list[str]) -> dict[str, str]:
     return {k: v[1] for k, v in sorted(best.items())}
 
 
-def load_previous(prev: Path | None) -> dict[str, str]:
-    """Tile name -> published file name, from ``manifest.json``, or else rebuilt from ``release.json`` (the
-    GitHub API's release object) when the release has tiles but lost its manifest."""
+def write_manifest(out: Path, tiles: dict[str, str], generated: str) -> None:
+    tmp = out / "manifest.json.tmp"
+    tmp.write_text(json.dumps({"schema": e5.BASELINE_SCHEMA, "generatedAt": generated, "source": e5.SOURCE,
+                               "tiles": dict(sorted(tiles.items()))}, indent=1))
+    tmp.replace(out / "manifest.json")
+
+
+def load_previous(prev: Path | None) -> tuple[dict[str, str], bool]:
+    """(tile name -> published file name, rebuilt?) from ``manifest.json``, or else rebuilt from ``release.json``
+    (the GitHub API's release object) when the release has tiles but lost its manifest."""
     if prev is None:
-        return {}
+        return {}, False
     if not (prev / "manifest.json").exists():
         if (prev / "release.json").exists():
             tiles = manifest_from_assets([a.get("name") for a in json.loads((prev / "release.json").read_text())["assets"]])
             print(f"manifest missing; rebuilt from {len(tiles)} published tile(s)")
-            return tiles
-        return {}
+            return tiles, True
+        return {}, False
     m = json.loads((prev / "manifest.json").read_text())
     if m.get("schema") != e5.BASELINE_SCHEMA or not isinstance(m.get("tiles"), dict):
         raise SystemExit("previous manifest is not a baseline manifest")
@@ -175,7 +186,7 @@ def load_previous(prev: Path | None) -> dict[str, str]:
         if not isinstance(f, str) or not TILE_ASSET_RE.fullmatch(f) or TILE_ASSET_RE.fullmatch(f).group(1) != name:
             raise SystemExit(f"unexpected entry in previous manifest: {name!r}: {f!r}")
         out[name] = f
-    return out
+    return out, False
 
 
 def main(argv=None) -> int:
@@ -198,10 +209,14 @@ def main(argv=None) -> int:
         if unknown:
             ap.error(f"unknown tiles: {sorted(unknown)}")
         tiles = [t for t in tiles if ed.tile_name(*t) in wanted]
-    published = load_previous(a.previous)
+    published, rebuilt = load_previous(a.previous)
     todo = [t for t in tiles if published.get(ed.tile_name(*t)) != tile_file(ed.tile_name(*t), years)]
     print(f"years {years[0]}-{years[1]}: {len(tiles) - len(todo)} tiles already published, {len(todo)} to build")
     if not todo:
+        if rebuilt and published:  # the release lost its manifest: publish the rebuilt one (round-2 review, M1)
+            a.out.mkdir(parents=True, exist_ok=True)
+            write_manifest(a.out, published, dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
+            print("republishing the manifest rebuilt from the release's assets")
         return 0
     fetcher = Fetcher(a.from_csv, os.environ.get("CDSAPI_KEY"), os.environ.get("CDSAPI_URL", CDS_URL))
     a.out.mkdir(parents=True, exist_ok=True)
@@ -229,21 +244,20 @@ def main(argv=None) -> int:
             print(f"::warning::{name}: {len(body)} bytes is over the backend's limit; not written")
             continue
         fname = tile_file(name, years)
-        (a.out / fname).write_text(body)
+        part = a.out / (fname + ".part")  # renamed only when complete: an interrupted write is never a tile
+        part.write_text(body)
+        part.replace(a.out / fname)
         manifest_tiles[name] = fname
         built += 1
         # Written after every tile, so a run stopped by the job's time limit still publishes what it built.
         if built == 1 and published:  # what was published before this run: kept one more run by the prune step
             (a.out / "previous-manifest.json").write_text(json.dumps(
                 {"schema": e5.BASELINE_SCHEMA, "tiles": dict(sorted(published.items()))}, indent=1))
-        tmp = a.out / "manifest.json.tmp"
-        tmp.write_text(json.dumps({"schema": e5.BASELINE_SCHEMA, "generatedAt": generated, "source": e5.SOURCE,
-                                   "tiles": dict(sorted(manifest_tiles.items()))}, indent=1))
-        tmp.replace(a.out / "manifest.json")
+        write_manifest(a.out, manifest_tiles, generated)
         print(f"{name}: {len(body) / 1e6:.1f} MB in {time.monotonic() - t1:.0f} s")
     if failed:
         print(f"{len(failed)} tile(s) failed: {', '.join(failed)}")
-    return 1 if failed and not built else 0
+    return 1 if failed else 0  # a red run shows a tile that keeps failing; what was built is still published
 
 
 if __name__ == "__main__":
