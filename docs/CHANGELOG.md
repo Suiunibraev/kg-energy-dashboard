@@ -4,6 +4,20 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-19 · Engineering tooling: project skills, check scripts, browser test in CI (draft, PR #17)
+
+- Eight Claude Code skills in `.claude/skills/` (`dala-audit`, `dala-math`, `dala-test`, `dala-merge-check`,
+  `dala-release`, `dala-debug`, `dala-data`, `dala-review`); shared rules in `docs/SKILLS.md`.
+- `scripts/dala/`: `irrigation_check.py` (independent irrigation arithmetic), `merge_check.py` (rehearses a
+  pull-request merge order in a throwaway worktree; never pushes), `validate_skills.py`.
+- `backend/tests/test_dala_tooling.py` (18 tests). `playwright` 1.63.0 pinned as a frontend dev dependency.
+- `frontend/e2e/run-smoke.mjs` (`npm run test:e2e:smoke`) and a `browser` CI job (Chromium and WebKit) running
+  the field-analysis suite against fixtures. The suite gains a local-only guard (check 7).
+- After independent review of `1ce757f`: `merge_check.py` refuses unverifiable `--expect` values (22 regression
+  tests); the `dala-test` skill no longer suggests `git checkout` or kill-by-name cleanup; the runner serves
+  every browser suite in isolation.
+- No product code changed. Report: `docs/reports/tooling-2026-12-19/REPORT.md`.
+
 ---
 
 ## 2026-12-19 · Evaluation: verdict from compared rows, exact 240-hour baseline limit (draft, branch `claude/phase7-evaluation-1797630000`)

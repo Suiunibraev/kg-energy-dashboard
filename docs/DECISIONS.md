@@ -360,3 +360,12 @@ record; deleting data is a separate, explicit step.
 ### D-P6-05. Number entry is strict and locale-aware — Accepted (2026-12-19)
 - A value is accepted only when it has one reading. In Russian and Kyrgyz a comma is always the decimal sign; in English "1,234" could be either, so it is refused rather than guessed. Groups must be exactly three digits. Stored values are shown without grouping so that the shown text always parses back to the same number.
 
+
+### D-TOOL-01. Browser test in CI reuses the field-analysis suite against fixtures — Accepted (2026-12-19)
+- **Why:** it already covers one full journey, the privacy case and the outage case in about 3 minutes; a second framework would duplicate it. The longer suites stay manual until a nightly job is decided. Playwright is pinned exactly (1.63.0) so the browser builds are reproducible.
+
+### D-TOOL-02. The smoke runner refuses anything that is not loopback — Accepted (2026-12-19)
+- **Why:** Vercel previews call the production backend, so a test pointed at a deployed site could send test geometry to production. The runner checks the built rewrite, binds to 127.0.0.1, passes no credentials and blocks unstubbed hosts.
+
+### D-TOOL-03. Skills hold guidance; scripts and tests hold calculations — Accepted (2026-12-19)
+- **Why:** prose cannot be executed or regress-tested. Shared rules live once in `docs/SKILLS.md`; skills grant no tools and need no plugin.

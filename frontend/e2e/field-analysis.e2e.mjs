@@ -48,7 +48,8 @@ async function check(id, name, fn) {
   try {
     await fn(t);
   } catch (e) {
-    fails.push(`threw: ${String(e?.message ?? e).split("\n")[0]}`);
+    // Keep Playwright's call log (which locator, what it was waiting for): a bare "Timeout exceeded" cannot be diagnosed from CI output.
+    fails.push(`threw: ${String(e?.message ?? e).split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 8).join(" | ")}`);
   }
   results.push({ id, name, ok: !fails.length, detail: fails.length ? fails.join("; ") : ev.join("; ") });
   console.log(`${fails.length ? "FAIL" : "PASS"} [${id}] ${name} — ${fails.length ? fails.join("; ") : ev.join("; ")}`);
@@ -69,7 +70,23 @@ fs.writeFileSync(IMPORT, JSON.stringify({
 
 const STYLE = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#6b7a5a" } }] };
 const apiLog = [];
+/* E2E_LOCAL_ONLY=1 (set by run-smoke.mjs): the page must be served from loopback, and any request to another
+   host that the stubs below do not answer is blocked and recorded; check 7 fails if there was one. */
+const LOCAL_ONLY = process.env.E2E_LOCAL_ONLY === "1";
+const isLoopback = (u) => ["127.0.0.1", "localhost", "[::1]"].includes(new URL(u).hostname);
+if (LOCAL_ONLY && !isLoopback(BASE)) {
+  console.error(`E2E_LOCAL_ONLY=1 but BASE_URL is ${BASE}; refusing to run against a non-local site`);
+  process.exit(2);
+}
+const blocked = [];
 async function stub(ctx) {
+  if (LOCAL_ONLY) {
+    // Registered first, so the specific stubs below take priority over it.
+    await ctx.route((u) => /^https?:$/.test(u.protocol) && !isLoopback(u.href), (r) => {
+      blocked.push(new URL(r.request().url()).origin);
+      return r.abort("blockedbyclient");
+    });
+  }
   await ctx.route("https://tiles.maps.eox.at/**", (r) => r.fulfill({ status: 404, body: "" }));
   await ctx.route("https://tiles.openfreemap.org/**", (r) =>
     r.request().url().includes("/styles/") ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(STYLE), headers: { "access-control-allow-origin": "*" } }) : r.fulfill({ status: 404, body: "" }));
@@ -221,6 +238,7 @@ await check(5, "Provider outage: every section explains, field stays usable", as
   await stub(octx);
   await octx.route("**/api/v1/fields/analysis/**", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: { code: "unreachable", message: "provider unreachable" } }) }));
   const { page: p, errors: errs } = await newPage(octx);
+  try {
   await importFields(p);
   const det = await openField(p, "Demo maize plot");
   await det.getByRole("button", { name: "Analyze field" }).click();
@@ -238,7 +256,10 @@ await check(5, "Provider outage: every section explains, field stays usable", as
   await det.getByRole("button", { name: "Edit details" }).click();
   t.ok(true, "field still editable after outage");
   t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
-  await octx.close();
+  } finally {
+    await p.screenshot({ path: path.join(SHOTS, "check5-final-state.png"), timeout: 5000 }).catch(() => {});
+    await octx.close();
+  }
 });
 
 await check(6, "Phone layout", async (t) => {
@@ -267,6 +288,13 @@ await check(6, "Phone layout", async (t) => {
   t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
   await mctx.close();
 });
+
+if (LOCAL_ONLY) {
+  await check(7, "Local only: no request left for a host outside the stubs", async (t) => {
+    t.ok(apiLog.length > 0 && apiLog.every((r) => isLoopback(r.url)), `${apiLog.length} analysis requests, all to loopback`);
+    t.ok(blocked.length === 0, `unstubbed external requests blocked: ${[...new Set(blocked)].join(", ") || "none"}`);
+  });
+}
 
 await browser.close();
 const failed = results.filter((r) => !r.ok);
