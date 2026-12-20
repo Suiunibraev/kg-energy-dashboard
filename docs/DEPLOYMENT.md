@@ -88,7 +88,9 @@ the old page reads the new backend and the new backend serves the old page. Afte
 reports `engineVersion` `dala-fa-0.2.1`; a different value means the backend has not been updated. Values
 change only on days with Rs/Rso < 0.3 (flag `rs_rso_below_0.3_limited`). Rollback: revert the merge; nothing
 is stored server-side. Pilot snapshots record the engine version, so results from both versions stay
-distinguishable. Follow-up: the page's cache key (KNOWN_ISSUES FA-22).
+distinguishable. Stale cache: the page's local cache key still names `dala-fa-0.2.0`, so a result a device
+cached before the backend update is shown again until that field's inputs change (KNOWN_ISSUES FA-22). Only
+overcast days differ, so the effect is small, but it is real until the frontend constant is updated.
 
 ## Previews and staging (2026-12-20)
 

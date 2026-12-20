@@ -111,7 +111,10 @@ def et0_reference(*, tmax, tmin, ea, u2, rs, lat_deg, doy, z, g=0.0, steps=86400
     ra = ra_numeric(lat_deg, doy, steps)
     rso = (0.75 + 2e-5 * z) * ra
     rns = 0.77 * rs
-    rnl = SIGMA_DAY * ((tmax + 273.16) ** 4 + (tmin + 273.16) ** 4) / 2 * (0.34 - 0.14 * math.sqrt(ea)) * (1.35 * min(rs / rso, 1.0) - 0.35)
+    # Cloudiness ratio limited to 0.3..1.0: upper limit FAO-56 eq. 39 text, lower limit ASCE-EWRI (2005)
+    # "The ASCE Standardized Reference Evapotranspiration Equation", eq. 18 ("limited to 0.3 < Rs/Rso <= 1.0").
+    ratio = min(max(rs / rso, 0.3), 1.0)
+    rnl = SIGMA_DAY * ((tmax + 273.16) ** 4 + (tmin + 273.16) ** 4) / 2 * (0.34 - 0.14 * math.sqrt(ea)) * (1.35 * ratio - 0.35)
     rn = rns - rnl
     den = delta + gam * (1 + 0.34 * u2)
     et0 = (0.408 * delta * (rn - g) + gam * 900 / (tmean + 273) * u2 * (es - ea)) / den

@@ -8,7 +8,7 @@ and labelled as such.
 
 - **Status:** TESTED (numerical correctness). Not field-validated.
 - **Added:** `scripts/fieldanalysis/independent/` (`reference.py`, standard library only, no production
-  import; `verify.py`, 255 checks against FAO-56 printed examples and independent methods) and
+  import; `verify.py`, 278 checks against FAO-56 printed examples and independent methods) and
   `backend/tests/test_fa_math_verification.py` (runs it, plus the M1-03 regression). Full table:
   `docs/reports/math-verification-2026-12-20/results.md`.
 - **Fixed (product):** net longwave radiation on heavily overcast days (Rs/Rso < 0.3) no longer turns

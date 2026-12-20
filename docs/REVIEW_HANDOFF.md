@@ -19,9 +19,9 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 ### Reproduce
 
 ```bash
-python scripts/fieldanalysis/independent/verify.py --out /tmp/mv     # 255 checks, 0 failed; table in /tmp/mv/results.md
-cd backend && python -m pytest -q tests/test_fa_math_verification.py  # 7 passed
-git stash && python -m pytest -q tests/test_fa_math_verification.py   # on b40ddbb code: 5 failed (M1-03)
+python scripts/fieldanalysis/independent/verify.py --out /tmp/mv     # 278 checks, 0 failed; table in /tmp/mv/results.md
+cd backend && python -m pytest -q tests/test_fa_math_verification.py  # 14 passed
+# with b40ddbb's fao56.py and waterbalance.py: 12 failed (M1-03, M1-06, and the reference agreement test); verify.py --quick: 12 of 278 fail
 ```
 
 `reference.py` imports only the standard library. A reviewer should confirm that by reading its imports, and
@@ -32,7 +32,7 @@ on every row).
 
 M1-01 to M1-05 and the rounded constants are in MATHEMATICS §19.2. Only M1-03 changes numbers: net longwave
 on days with Rs/Rso < 0.3 (heavy overcast). Source for the limit: ASCE-EWRI (2005), *The ASCE Standardized
-Reference Evapotranspiration Equation*, eq. 18 ("limited to 0.3 < Rs/Rso ≤ 1.0", fcd 0.05–1.0). Effect on
+Reference Evapotranspiration Equation*, eq. 18 ("limited to 0.3 < Rs/Rso ≤ 1.0"; the cloud factor is then at least 0.055). Effect on
 synthetic overcast days 0.15–0.30 mm/d of ET₀; no recorded fixture day reaches the limit, so every recorded
 result and every earlier audit output is unchanged. Proposals M1-P1 to M1-P6 (MATHEMATICS §19.3) are not
 implemented (DECISIONS D-MATH-02).
@@ -41,8 +41,8 @@ implemented (DECISIONS D-MATH-02).
 
 | Suite | Result |
 | --- | --- |
-| `verify.py` full | 255 checks, 0 failed |
-| backend `pytest` | 416 passed, 1 skipped (account store needs PostgreSQL) |
+| `verify.py` full | 278 checks, 0 failed (after the review fixes; 255 on `5522628`) |
+| backend `pytest` | 423 passed, 1 skipped (account store needs PostgreSQL); 416 on `5522628` |
 | root `pytest tests` | 29 passed |
 | `run_audit.py`, `boundary_matrix.py`, `reviewer_cases.py`, `irrigation_check.py` | no failures; 343 boundary cases, 0 invariant failures; irrigation 100/125 m³, 12.5 h; 1 L/s infeasible (34.72 h) |
 | frontend vitest | 288 passed, 3 skipped |
@@ -57,6 +57,29 @@ Not run: `my-land`, `i18n`, `a11y`, `stress` browser suites (no frontend file ch
 2. Do the tolerances in `verify.py` each have a sufficient reason (column "Tolerance")?
 3. Is any formula in §15–§18 still without an independent reference? (Known: the history change detection and
    the sensitivity ranking are checked only through existing tests, not re-derived.)
+
+### Separate-context review of `5522628` (2026-12-20)
+
+A Claude reviewer role run in a separate context (a pre-check, not the fresh-thread review of
+`docs/TARGET_ENVIRONMENT.md` §1.1 and not external validation) was given the PR, the request and the acceptance
+checks. It reproduced the regression (5 failed on the old `fao56.py`), 81.805 km, Annex 7 0.533 and 21.8 mm, and
+found no High defect. Outcome of each finding:
+
+| Id | Finding | Outcome |
+| --- | --- | --- |
+| M-1 (Medium) | The reference still used the old eq. 39 and `verify.py` had no overcast case, so the "independent agreement" test passed on the unfixed code | Fixed: the reference applies the ASCE-EWRI limit from the standard; 24 overcast checks and a fixture-day count added; 12 checks fail on the old `fao56.py` |
+| M-2 (Medium) | ET₀, Rs, Rnl and Rn tolerances 10–100 times the observed differences, with reasons contradicted by FAO's text | Fixed: tolerances 0.01; reasons and MATHEMATICS §19.2 "slips" corrected (Example 18's 16.3 and Example 17's 0.10 do not reach the printed results) |
+| L-1 | §19.1 understated differences against published values | Fixed: table now gives both columns (worst 0.749 mm, Example 38 day 10) |
+| L-2 | ARCHITECTURE still said `dala-fa-0.2.0` | Fixed |
+| L-3 | DEPLOYMENT did not state the stale-cache effect | Fixed |
+| L-4 | "held at 0.05": the held value is 0.055 | Fixed in code comment and docs |
+| L-5 | "physically impossible" overstated | Reworded: empirical equation outside its fitted range. "PROPOSED" kept: it is the word the repository already uses for unbuilt items (ROADMAP) |
+| L-6 | Overcast example lacked its inputs | Fixed (RH 95/70 %, u₂ 2 m/s, 800 m) |
+| L-7 | Some "independent references" are re-typed equations | Fixed: §19.1 separates independent methods from re-typed equations |
+| L-8 (pre-existing) | `daily_net_capacity_mm` returned None (no limit) for flow or efficiency 0 | Fixed as M1-06 with failing tests first |
+
+Not checked by the reviewer: the ASCE-EWRI text itself (its hosts were blocked for it; this thread read eq. 18 from
+the 2005 report PDF), the browser suites, full-mode `verify.py`. All were run by this thread (tables above).
 
 ### Deployment
 

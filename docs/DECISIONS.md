@@ -408,7 +408,7 @@ Alternative rejected: retrying failed jobs, which hides the cause. Evidence: REV
 ### D-MATH-01. Follow FAO-56 as printed, with the ASCE-EWRI lower limit on Rs/Rso — Accepted (2026-12-20)
 - **Problem:** FAO-56 prints rounded constants (4098, 5.26, 0.665e-3, 900, 0.34) and limits Rs/Rso only above; below 0.26 eq. 39 gives a negative net longwave loss.
 - **Alternatives:** unrounded physical constants; FAO-56 exactly as printed including the missing lower limit; ASCE-EWRI (2005) standardized form.
-- **Choice:** FAO-56 as printed (so DALA's ET₀ is the standard's ET₀ and comparable with Open-Meteo's and others'), plus the ASCE-EWRI limit 0.3 ≤ Rs/Rso, which only removes a physically impossible state.
+- **Choice:** FAO-56 as printed (so DALA's ET₀ is the standard's ET₀ and comparable with Open-Meteo's and others'), plus the ASCE-EWRI limit 0.3 ≤ Rs/Rso, which keeps the empirical cloud factor inside the range it was fitted for.
 - **Limits:** results on heavily overcast days differ from a strict FAO-56 implementation by up to a few tenths of a mm/day; flagged per day.
 - **Migration:** a change of constants needs a new engine version and a note in MATHEMATICS §19.
 

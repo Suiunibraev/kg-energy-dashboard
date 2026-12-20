@@ -1,5 +1,5 @@
 {
- "checks": 255,
+ "checks": 278,
  "failed": 0,
  "quick": false,
  "rows": [
@@ -570,9 +570,9 @@
    "reference": 3.88,
    "computed": 3.880259447114007,
    "difference": 0.00025944711400693876,
-   "tolerance": 0.05,
+   "tolerance": 0.01,
    "relative": false,
-   "tolerance_reason": "example carries rounded intermediates (N 16.1 printed, 16.3 used)",
+   "tolerance_reason": "printed to 2 decimals; intermediates rounded in print",
    "ok": true
   },
   {
@@ -598,7 +598,7 @@
    "difference": -0.0015415762162049873,
    "tolerance": 0.02,
    "relative": false,
-   "tolerance_reason": "printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed",
+   "tolerance_reason": "printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)",
    "ok": true
   },
   {
@@ -609,9 +609,9 @@
    "reference": 22.07,
    "computed": 22.07205161436855,
    "difference": 0.002051614368550503,
-   "tolerance": 0.35,
+   "tolerance": 0.01,
    "relative": false,
-   "tolerance_reason": "printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed",
+   "tolerance_reason": "printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)",
    "ok": true
   },
   {
@@ -624,7 +624,7 @@
    "difference": 0.0004855625338355818,
    "tolerance": 0.001,
    "relative": false,
-   "tolerance_reason": "printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed",
+   "tolerance_reason": "printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)",
    "ok": true
   },
   {
@@ -637,7 +637,7 @@
    "difference": -0.00037619814040179556,
    "tolerance": 0.001,
    "relative": false,
-   "tolerance_reason": "printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed",
+   "tolerance_reason": "printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)",
    "ok": true
   },
   {
@@ -650,7 +650,7 @@
    "difference": -0.00035812453348871287,
    "tolerance": 0.002,
    "relative": false,
-   "tolerance_reason": "printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed",
+   "tolerance_reason": "printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)",
    "ok": true
   },
   {
@@ -661,9 +661,9 @@
    "reference": 5.72,
    "computed": 5.716131108184755,
    "difference": -0.003868891815244524,
-   "tolerance": 0.05,
+   "tolerance": 0.01,
    "relative": false,
-   "tolerance_reason": "example carries rounded intermediates",
+   "tolerance_reason": "printed to 2 decimals; intermediates rounded in print",
    "ok": true
   },
   {
@@ -674,9 +674,9 @@
    "reference": 22.65,
    "computed": 22.6510571291979,
    "difference": 0.0010571291978997976,
-   "tolerance": 0.06,
+   "tolerance": 0.01,
    "relative": false,
-   "tolerance_reason": "the example rounds (0.34 - 0.14 sqrt(ea)) to 0.10 (unrounded 0.1037), a 3.7 % effect on Rnl",
+   "tolerance_reason": "printed to 2 decimals; the example prints the factor (0.34 - 0.14 sqrt(ea)) as 0.10 but computes with 0.1037",
    "ok": true
   },
   {
@@ -687,9 +687,9 @@
    "reference": 28.54,
    "computed": 28.544746707160005,
    "difference": 0.004746707160006025,
-   "tolerance": 0.02,
+   "tolerance": 0.01,
    "relative": false,
-   "tolerance_reason": "the example rounds (0.34 - 0.14 sqrt(ea)) to 0.10 (unrounded 0.1037), a 3.7 % effect on Rnl",
+   "tolerance_reason": "printed to 2 decimals; the example prints the factor (0.34 - 0.14 sqrt(ea)) as 0.10 but computes with 0.1037",
    "ok": true
   },
   {
@@ -700,9 +700,9 @@
    "reference": 3.11,
    "computed": 3.108626292289671,
    "difference": -0.0013737077103290751,
-   "tolerance": 0.25,
+   "tolerance": 0.01,
    "relative": false,
-   "tolerance_reason": "the example rounds (0.34 - 0.14 sqrt(ea)) to 0.10 (unrounded 0.1037), a 3.7 % effect on Rnl",
+   "tolerance_reason": "printed to 2 decimals; the example prints the factor (0.34 - 0.14 sqrt(ea)) as 0.10 but computes with 0.1037",
    "ok": true
   },
   {
@@ -713,9 +713,9 @@
    "reference": 14.33,
    "computed": 14.33268769719271,
    "difference": 0.0026876971927105586,
-   "tolerance": 0.25,
+   "tolerance": 0.01,
    "relative": false,
-   "tolerance_reason": "the example rounds (0.34 - 0.14 sqrt(ea)) to 0.10 (unrounded 0.1037), a 3.7 % effect on Rnl",
+   "tolerance_reason": "printed to 2 decimals; the example prints the factor (0.34 - 0.14 sqrt(ea)) as 0.10 but computes with 0.1037",
    "ok": true
   },
   {
@@ -729,6 +729,305 @@
    "tolerance": 0.005,
    "relative": false,
    "tolerance_reason": "Ra integration and finite difference",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl at Rs/Rso 0.05",
+   "source": "reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18)",
+   "inputs": "42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m",
+   "reference": 0.35129629316617683,
+   "computed": 0.35129629316617683,
+   "difference": 0.0,
+   "tolerance": 1e-06,
+   "relative": false,
+   "tolerance_reason": "Rso from numerical Ra (2e-8 relative)",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "ET0 at Rs/Rso 0.05",
+   "source": "reference.et0_reference",
+   "inputs": "same inputs",
+   "reference": 0.6162199487238624,
+   "computed": 0.6162263982171582,
+   "difference": 6.449493295757058e-06,
+   "tolerance": 0.0001,
+   "relative": false,
+   "tolerance_reason": "numerical Ra and finite-difference Delta",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.05)",
+   "source": "cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055",
+   "inputs": "",
+   "reference": 1.0,
+   "computed": 1.0,
+   "difference": 0.0,
+   "tolerance": 0.0,
+   "relative": false,
+   "tolerance_reason": "exact",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl at Rs/Rso 0.1",
+   "source": "reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18)",
+   "inputs": "42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m",
+   "reference": 0.35129629316617683,
+   "computed": 0.35129629316617683,
+   "difference": 0.0,
+   "tolerance": 1e-06,
+   "relative": false,
+   "tolerance_reason": "Rso from numerical Ra (2e-8 relative)",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "ET0 at Rs/Rso 0.1",
+   "source": "reference.et0_reference",
+   "inputs": "same inputs",
+   "reference": 0.7823860949746805,
+   "computed": 0.7823885387107541,
+   "difference": 2.4437360736095926e-06,
+   "tolerance": 0.0001,
+   "relative": false,
+   "tolerance_reason": "numerical Ra and finite-difference Delta",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.1)",
+   "source": "cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055",
+   "inputs": "",
+   "reference": 1.0,
+   "computed": 1.0,
+   "difference": 0.0,
+   "tolerance": 0.0,
+   "relative": false,
+   "tolerance_reason": "exact",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl at Rs/Rso 0.25",
+   "source": "reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18)",
+   "inputs": "42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m",
+   "reference": 0.35129629316617683,
+   "computed": 0.35129629316617683,
+   "difference": 0.0,
+   "tolerance": 1e-06,
+   "relative": false,
+   "tolerance_reason": "Rso from numerical Ra (2e-8 relative)",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "ET0 at Rs/Rso 0.25",
+   "source": "reference.et0_reference",
+   "inputs": "same inputs",
+   "reference": 1.280884533727135,
+   "computed": 1.280874960191542,
+   "difference": -9.573535593165872e-06,
+   "tolerance": 0.0001,
+   "relative": false,
+   "tolerance_reason": "numerical Ra and finite-difference Delta",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.25)",
+   "source": "cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055",
+   "inputs": "",
+   "reference": 1.0,
+   "computed": 1.0,
+   "difference": 0.0,
+   "tolerance": 0.0,
+   "relative": false,
+   "tolerance_reason": "exact",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl at Rs/Rso 0.29",
+   "source": "reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18)",
+   "inputs": "42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m",
+   "reference": 0.35129629316617683,
+   "computed": 0.35129629316617683,
+   "difference": 0.0,
+   "tolerance": 1e-06,
+   "relative": false,
+   "tolerance_reason": "Rso from numerical Ra (2e-8 relative)",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "ET0 at Rs/Rso 0.29",
+   "source": "reference.et0_reference",
+   "inputs": "same inputs",
+   "reference": 1.4138174507277894,
+   "computed": 1.4138046725864184,
+   "difference": -1.2778141371017071e-05,
+   "tolerance": 0.0001,
+   "relative": false,
+   "tolerance_reason": "numerical Ra and finite-difference Delta",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.29)",
+   "source": "cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055",
+   "inputs": "",
+   "reference": 1.0,
+   "computed": 1.0,
+   "difference": 0.0,
+   "tolerance": 0.0,
+   "relative": false,
+   "tolerance_reason": "exact",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl at Rs/Rso 0.3",
+   "source": "reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18)",
+   "inputs": "42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m",
+   "reference": 0.35129629316617683,
+   "computed": 0.35129629316617683,
+   "difference": 0.0,
+   "tolerance": 1e-06,
+   "relative": false,
+   "tolerance_reason": "Rso from numerical Ra (2e-8 relative)",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "ET0 at Rs/Rso 0.3",
+   "source": "reference.et0_reference",
+   "inputs": "same inputs",
+   "reference": 1.4470506799779532,
+   "computed": 1.4470371006851377,
+   "difference": -1.3579292815535382e-05,
+   "tolerance": 0.0001,
+   "relative": false,
+   "tolerance_reason": "numerical Ra and finite-difference Delta",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.3)",
+   "source": "cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055",
+   "inputs": "",
+   "reference": 1.0,
+   "computed": 1.0,
+   "difference": 0.0,
+   "tolerance": 0.0,
+   "relative": false,
+   "tolerance_reason": "exact",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl at Rs/Rso 0.5",
+   "source": "reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18)",
+   "inputs": "42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m",
+   "reference": 2.0758417316451094,
+   "computed": 2.075841732345589,
+   "difference": 7.004796742648978e-10,
+   "tolerance": 1e-06,
+   "relative": false,
+   "tolerance_reason": "Rso from numerical Ra (2e-8 relative)",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "ET0 at Rs/Rso 0.5",
+   "source": "reference.et0_reference",
+   "inputs": "same inputs",
+   "reference": 1.8146030423422868,
+   "computed": 1.8145806023662576,
+   "difference": -2.2439976029131614e-05,
+   "tolerance": 0.0001,
+   "relative": false,
+   "tolerance_reason": "numerical Ra and finite-difference Delta",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.5)",
+   "source": "cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055",
+   "inputs": "",
+   "reference": 1.0,
+   "computed": 1.0,
+   "difference": 0.0,
+   "tolerance": 0.0,
+   "relative": false,
+   "tolerance_reason": "exact",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl at Rs/Rso 0.9",
+   "source": "reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18)",
+   "inputs": "42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m",
+   "reference": 5.524932609443551,
+   "computed": 5.524932610704414,
+   "difference": 1.2608625254983963e-09,
+   "tolerance": 1e-06,
+   "relative": false,
+   "tolerance_reason": "Rso from numerical Ra (2e-8 relative)",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "ET0 at Rs/Rso 0.9",
+   "source": "reference.et0_reference",
+   "inputs": "same inputs",
+   "reference": 2.5497077669261365,
+   "computed": 2.549667605728497,
+   "difference": -4.016119763949888e-05,
+   "tolerance": 0.0001,
+   "relative": false,
+   "tolerance_reason": "numerical Ra and finite-difference Delta",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.9)",
+   "source": "cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055",
+   "inputs": "",
+   "reference": 1.0,
+   "computed": 1.0,
+   "difference": 0.0,
+   "tolerance": 0.0,
+   "relative": false,
+   "tolerance_reason": "exact",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "recorded days at the Rs/Rso limit, openmeteo_archive_era5_2025jja.json",
+   "source": "count of flagged days",
+   "inputs": "92 days",
+   "reference": 0.0,
+   "computed": 0.0,
+   "difference": 0.0,
+   "tolerance": 0,
+   "relative": false,
+   "tolerance_reason": "count",
+   "ok": true
+  },
+  {
+   "section": "15.5 ET0",
+   "quantity": "recorded days at the Rs/Rso limit, openmeteo_forecast_20261218.json",
+   "source": "count of flagged days",
+   "inputs": "14 days",
+   "reference": 0.0,
+   "computed": 0.0,
+   "difference": 0.0,
+   "tolerance": 0,
+   "relative": false,
+   "tolerance_reason": "count",
    "ok": true
   },
   {
@@ -3185,7 +3484,7 @@
    "difference": -0.004937567707159474,
    "tolerance": 0.05,
    "relative": false,
-   "tolerance_reason": "document prints 1 decimal (it said 81.7, the spherical value, before this verification)",
+   "tolerance_reason": "document prints 1 decimal (it said 81.7, the equatorial length times cos(phi), before this verification)",
    "ok": true
   },
   {

@@ -55,3 +55,22 @@ def test_overcast_day_is_flagged_and_et0_does_not_count_cloud_longwave_gain():
     floor = f.et0_penman_monteith(rs_mj=0.3 * rso, **kw)
     assert "rs_rso_below_0.3_limited" not in floor.flags
     assert tr.rnl == pytest.approx(floor.rnl, rel=1e-12)  # same cloud factor; Rns differs, Rnl does not
+
+
+@pytest.mark.parametrize("area,eff,flow", [(1.0, 0.8, 0.0), (1.0, 0.0, 10.0), (1.0, 0.8, -1.0), (1.0, 1.2, 10.0), (0.0, 0.8, 10.0),
+                                           (1.0, 0.8, float("nan"))])
+def test_zero_or_invalid_supply_is_an_error_not_an_unknown_limit(area, eff, flow):
+    """Review finding L-8 (PR #27): a zero flow or efficiency returned None, which callers read as "no limit
+    known", so a supply that can deliver nothing was treated like an unchecked one. Unknown (None) is allowed;
+    a stated impossible supply is rejected."""
+    from app.fieldanalysis.waterbalance import daily_net_capacity_mm
+
+    with pytest.raises(f.InputError):
+        daily_net_capacity_mm(area, eff, flow)
+
+
+def test_unknown_supply_still_means_no_check():
+    from app.fieldanalysis.waterbalance import daily_net_capacity_mm
+
+    assert daily_net_capacity_mm(1.0, None, 10.0) is None and daily_net_capacity_mm(1.0, 0.8, None) is None
+    assert daily_net_capacity_mm(2.0, 0.8, 10.0) == pytest.approx(34.56, rel=1e-12)

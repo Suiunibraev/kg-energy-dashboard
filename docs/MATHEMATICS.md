@@ -790,20 +790,27 @@ fractions in SI base units; pixel overlaps are clipped with Sutherland–Hodgman
 Theil–Sen and the weighted statistics are written from their definitions. Published values were read from
 FAO-56 on fao.org on 2026-12-20 (chapters 3, 4, 6, 8, Annexes 7 and 8).
 `scripts/fieldanalysis/independent/verify.py` compares the two and writes the full table
-(`docs/reports/math-verification-2026-12-20/results.md`, 255 rows: quantity, source, inputs, reference,
+(`docs/reports/math-verification-2026-12-20/results.md`, 278 rows: quantity, source, inputs, reference,
 computed, difference, tolerance with its reason). `backend/tests/test_fa_math_verification.py` runs it on
 every test run (quick mode: 300 random sequences and 8 640 integration steps).
 
-| Area | Independent references | Worst difference | Tolerance and reason |
-| --- | --- | --- | --- |
-| ET₀ chain (eq. 6–47) | FAO-56 Examples 2, 8, 9, 11, 14, 17, 18; numerical Ra; finite-difference Δ; IAPWS-95 saturation pressure; hydrostatic pressure; physical γ; log wind profile | Example 18 ET₀ 3.8803 vs 3.88; Example 17 5.716 vs 5.72; Ra vs integral 1.5e-8 MJ m⁻² | printed precision; 2e-4 relative for the integral |
-| Crop coefficient (eq. 62, 65, 66, Tables 11, 12, 22) | Example 27 (Taipei 1.07, Mocha 1.30), Example 28 (0.15, 0.77, 1.19, 0.56), every season day of the three crops, table constants re-read | 0 to 1e-12 | floating point |
-| Root-zone balance (eq. 82–85) | Example 36 (9 TAW/RAW pairs), Example 37 (10 days of D and Ks, plus closed-form decay), Example 38; 3 000 seeded random sequences in storage form with layered soil, root growth, runoff, capillary rise and a dry subsoil | 8.9e-14 mm (random); season water budget 4.7e-13 mm | floating point |
-| Irrigation and pump capacity | exact SI fractions, 5 cases; 34.56 mm reviewer case; 9.56 mm fits and 9.57 mm needs 24.007 h | 2.3e-16 relative | floating point |
-| Scheduler | exhaustive search over every grid schedule with the storage-form balance and SI pump seconds, 60 seeded problems (43 feasible) | 0 mm; infeasible sets identical | same grid |
-| Satellite | hand NDVI; DN scaling; cloud buffer; overlap areas of two polygons on 100 pixels; weighted mean, variance, n_eff, P10/P50/P90 | 8.8e-9 m² per pixel overlap; statistics ≤ 4e-15 | floating point (UTM-sized coordinates) |
-| Statistics and evaluation | Theil–Sen, MAD, empirical percentile, bias/MAE/RMSE, RMSE² = bias² + variance, type-7 quantile from plotting positions, 240 h inclusive limit, noon rule | ≤ 9e-16 | floating point |
-| Constants printed in this document | authalic radius, degree lengths, acre, slope factor, demand weights, security break-points | see 19.2 | printed precision |
+Two kinds of reference are used and kept apart. **Independent methods** compute the same quantity another
+way (numerical Ra, finite-difference Δ, steam-table saturation pressure, the hydrostatic formula, the storage-form
+balance, exhaustive schedule search, Sutherland–Hodgman overlaps, statistics from their definitions).
+**Re-typed equations** (eq. 39, 62, 66 and the irrigation arithmetic) only show that the code implements the
+equation as written here; their independent support is the published FAO-56 examples.
+
+| Area | References | Worst difference against published values | Worst difference against reference code | Tolerance and reason |
+| --- | --- | --- | --- | --- |
+| ET₀ chain (eq. 6–47) | FAO-56 Examples 2, 8, 9, 11, 14, 17, 18; numerical Ra; finite-difference Δ; IAPWS-95; hydrostatic pressure; physical γ; log wind profile | 0.044 kPa (Example 2 P, printed 81.8); ET₀ 3.8803 vs 3.88 and 5.716 vs 5.72 | Ra 1.5e-8 MJ m⁻²; ET₀ 4.6e-5 mm/d | printed precision; ET₀, Rs, Rnl, Rn 0.01 |
+| Overcast days (M1-03) | eq. 39 with the ASCE-EWRI limit at Rs/Rso 0.05–0.9; recorded fixtures | — | Rnl ≤ 1e-6 MJ m⁻²; ET₀ 4.0e-5 mm/d | 1e-6 / 1e-4 (numerical Ra) |
+| Crop coefficient (eq. 62, 65, 66, Tables 11, 12, 22) | Example 27 (1.07, 1.30), Example 28 (0.15, 0.77, 1.19, 0.56), every season day of the three crops, table constants re-read | 0.0044 (Example 27 Mocha, printed 1.30) | 0 | 0.005 (printed 2 decimals) |
+| Root-zone balance (eq. 82–85) | Examples 36, 37 (with closed-form decay), 38; 3 000 seeded random sequences in storage form with layered soil, root growth, runoff, capillary rise and a dry subsoil | 0.749 mm (Example 38 day 10; the table prints whole mm and applies 27 mm where the exact refill is 27.46) | 8.9e-14 mm; season water budget 4.7e-13 mm | 0.8 mm for Example 38, otherwise printed precision; floating point |
+| Irrigation and pump capacity | 5 cases in exact SI fractions; 34.56 mm reviewer case; 9.56 mm fits and 9.57 mm needs 24.007 h | 0 | 2.3e-16 relative | floating point |
+| Scheduler | exhaustive search over every grid schedule, 60 seeded problems (43 feasible) | — | 0 mm; infeasible sets identical | same grid |
+| Satellite | hand NDVI; DN scaling; cloud buffer; overlaps of two polygons on 100 pixels; weighted mean, variance, n_eff, P10/P50/P90 | 0 | 8.8e-9 m² per pixel; statistics ≤ 4e-15 | floating point (UTM-sized coordinates) |
+| Statistics and evaluation | Theil–Sen, MAD, empirical percentile, bias/MAE/RMSE, RMSE² = bias² + variance, type-7 quantile from plotting positions, 240 h inclusive limit, noon rule | 0 | ≤ 3.6e-15 | floating point |
+| Constants printed in this document | authalic radius, degree lengths, acre, slope factor, demand weights, security break-points | see 19.2 | — | printed precision |
 
 The existing audits still pass on the changed code: `run_audit.py` (no failures), `boundary_matrix.py`
 (343 cases, 0 invariant failures), `reviewer_cases.py`, `irrigation_check.py` (100/125 m³, 12.5 h; 1 L/s
@@ -815,9 +822,10 @@ infeasible at 34.72 h).
 | --- | --- | --- | --- |
 | M1-01 | §11 | One degree of longitude at 42.8° N was given as 81.7 km; on the WGS 84 ellipsoid it is 81.80 km (81.7 is the equatorial length times cos φ). | Doc corrected. |
 | M1-02 | §15.1 | The doc said `|denominator| < 0.02`; the code drops any sum below 0.02, negative sums included. | Doc corrected to the code (the code's rule is the safer one). |
-| M1-03 | §15.5, `fao56.net_longwave` | FAO-56 eq. 39 limits Rs/Rso ≤ 1 only. Below Rs/Rso = 0.26 the cloud factor 1.35 Rs/Rso − 0.35 is negative, so Rnl < 0: a heavily overcast day would gain net longwave energy, which raised ET₀. Example, 42.8° N, day 100, 12/5 °C, Rs/Rso 0.1: Rnl −1.37 → +0.35 MJ m⁻² d⁻¹, ET₀ 1.08 → 0.78 mm/d (0.15–0.30 mm/d on the synthetic overcast days tried). | Code fixed: ratio limited to 0.3–1.0 as in ASCE-EWRI (2005) eq. 18 (fcd 0.05–1.0), flag `rs_rso_below_0.3_limited`. Failing test first. No day in the recorded fixtures (92 ERA5 summer days, 14 forecast days) reaches the limit, so their results are unchanged. Engine `dala-fa-0.2.1`. |
+| M1-03 | §15.5, `fao56.net_longwave` | FAO-56 eq. 39 limits Rs/Rso ≤ 1 only. Below Rs/Rso = 0.26 its empirical cloud factor 1.35 Rs/Rso − 0.35 is negative, so Rnl < 0 and ET₀ rises: the equation was being used outside the range it was fitted for. Example, 42.8° N, day 100, 12/5 °C, RH 95/70 %, u₂ 2 m/s, 800 m, Rs/Rso 0.1: Rnl −1.37 → +0.35 MJ m⁻² d⁻¹, ET₀ 1.08 → 0.78 mm/d (0.15–0.30 mm/d on the synthetic overcast days tried). | Code fixed: ratio limited to 0.3–1.0 as in ASCE-EWRI (2005) eq. 18 (so fcd ≥ 1.35 × 0.3 − 0.35 = 0.055), flag `rs_rso_below_0.3_limited`. Failing test first; the reference code applies the same limit from the standard and `verify.py` has 24 overcast checks, 12 of which fail on the old code. No day in the recorded fixtures (92 ERA5 summer days, 14 forecast days) reaches the limit (counted by `verify.py`), so their results are unchanged. Engine `dala-fa-0.2.1`. |
 | M1-04 | §15.8 step 6 | The identity omitted the root-growth term G. | Doc corrected. |
 | M1-05 | `scheduler.SchedulerConfig` comment | Said the default terminal limit is min(d0, RAW); the code (and §15.8a) use min(max(d0, Kc·ET₀ last day), RAW). | Comment corrected; behaviour unchanged. |
+| M1-06 | `waterbalance.daily_net_capacity_mm` | A stated flow or efficiency of 0 returned None, the value that means "unknown, no limit", so a supply that can deliver nothing was treated as unchecked. Not reachable through the API (it rejects 0) but reachable for direct callers such as the scheduler. Found by the separate-context review. | Code fixed: non-positive or non-finite inputs raise `InputError`; None still means unknown. Failing tests first. |
 
 Rounded constants used on purpose. FAO-56 prints rounded coefficients and the code follows the printed
 equation, not the unrounded physics: 4098 for 17.27 × 237.3 = 4098.17 (Δ 4.2e-5 relative), exponent 5.26
@@ -825,16 +833,17 @@ for g/(L R) = 5.257 (P −0.02 % at 3 000 m), 0.665e-3 for c_p/(ελ) = 0.6647e-
 = 891, 0.34 for 70/208 = 0.337, and 4.87/ln(67.8 z − 5.42) for the log profile (+0.03 %). These are the
 standard's definition of ET₀; changing them would make DALA's ET₀ differ from every other FAO-56 ET₀.
 
-Slips in the source, recorded so nobody "fixes" the code to match them: Example 18 prints N = 16.1 h but
-uses 16.3 in n/N; Example 17 rounds (0.34 − 0.14√ea) to 0.10 (unrounded 0.1037); Annex 7 Example 7-1 prints
-K_c,ini = 0.57 for Figure 29, while its own printed expression evaluates to 0.533 (its Figure 30a value 0.75
-is reproduced exactly).
+Slips in the source, recorded so nobody "fixes" the code to match them: Example 18 prints N = 16.1 h and then
+"n/N = 9.25/16.3"; its printed Rs 22.07 follows from 16.1, so the 16.3 is a typo that does not reach the
+result. Example 17 prints the factor (0.34 − 0.14√ea) as 0.10 but its printed Rnl 3.11 is computed with the
+unrounded 0.1037. Annex 7 Example 7-1 prints K_c,ini = 0.57 for Figure 29, while its own printed expression
+evaluates to 0.533 (its Figure 30a value 0.75 is reproduced exactly), so its interpolated 0.63 should be 0.61.
 
 ### 19.3 Where the models are simpler than the science allows
 
 Each item says what the simplification is, how large it can be (model-to-model numbers, not field
-evidence) and what would justify changing it. Only M1-03 was changed now: it removes a physically
-impossible state at no cost in complexity. The rest are PROPOSED; none can be shown to improve accuracy
+evidence) and what would justify changing it. Only M1-03 was changed now: it keeps an empirical equation inside its fitted
+range at no cost in complexity. The rest are PROPOSED; none can be shown to improve accuracy
 without field observations, and the project rule is to add complexity only for a measurable benefit.
 
 | Id | Simplification | Size of the effect (computed) | Proposal and the evidence needed |

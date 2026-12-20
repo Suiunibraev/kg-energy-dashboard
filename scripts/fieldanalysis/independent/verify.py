@@ -90,20 +90,39 @@ def et0_checks(quick: bool) -> None:
     # Example 18, daily
     rs18 = f.rs_from_sunshine(9.25, 50.80, 187)
     tr = f.et0_penman_monteith(tmax_c=21.5, tmin_c=12.3, u_z_ms=10 / 3.6, z_wind_m=10.0, rs_mj=rs18, lat_deg=50.80, doy=187, elevation_m=100.0, rh_max_pct=84, rh_min_pct=63)
-    check(S, "ET0 Uccle 6 July", "FAO-56 Example 18", "published inputs", 3.88, tr.et0_mm, 0.05, "example carries rounded intermediates (N 16.1 printed, 16.3 used)")
+    check(S, "ET0 Uccle 6 July", "FAO-56 Example 18", "published inputs", 3.88, tr.et0_mm, 0.01, "printed to 2 decimals; intermediates rounded in print")
     ea18 = (ref.e0(12.3) * 0.84 + ref.e0(21.5) * 0.63) / 2
     r18 = ref.et0_reference(tmax=21.5, tmin=12.3, ea=ea18, u2=(10 / 3.6) * ref.wind_factor_log_profile(10.0), rs=rs18, lat_deg=50.80, doy=187, z=100.0, steps=steps)
     check(S, "ET0 Uccle vs independent script", "reference.et0_reference (numerical Ra, finite-difference Delta, log-profile wind)", "", r18["et0"], tr.et0_mm, 0.01, "wind factor rounding 0.7480 vs 0.7486 and Ra integration")
-    for k_pub, k_tr, pub, tol in (("Rso", "rso", 30.90, 0.02), ("Rs", "rs", 22.07, 0.35), ("es", "es_kpa", 1.997, 0.001), ("ea", "ea_kpa", 1.409, 0.001), ("u2", "u2_ms", 2.078, 0.002)):
-        check(S, f"Example 18 {k_pub}", "FAO-56 Example 18", "", pub, getattr(tr, k_tr), tol, "printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed")
+    for k_pub, k_tr, pub, tol in (("Rso", "rso", 30.90, 0.02), ("Rs", "rs", 22.07, 0.01), ("es", "es_kpa", 1.997, 0.001), ("ea", "ea_kpa", 1.409, 0.001), ("u2", "u2_ms", 2.078, 0.002)):
+        check(S, f"Example 18 {k_pub}", "FAO-56 Example 18", "", pub, getattr(tr, k_tr), tol, "printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)")
     # Example 17, monthly with G
     rs17 = f.rs_from_sunshine(8.5, 13.73, 105)
     tr17 = f.et0_penman_monteith(tmax_c=34.8, tmin_c=25.6, u_z_ms=2.0, z_wind_m=2.0, rs_mj=rs17, lat_deg=13.73, doy=105, elevation_m=2.0, tdew_c=ref.tdew_from_ea(2.85), g_mj=0.14)
-    check(S, "ET0 Bangkok April", "FAO-56 Example 17", "published inputs, G = 0.14", 5.72, tr17.et0_mm, 0.05, "example carries rounded intermediates")
-    for k_pub, k_tr, pub, tol in (("Rs", "rs", 22.65, 0.06), ("Rso", "rso", 28.54, 0.02), ("Rnl", "rnl", 3.11, 0.25), ("Rn", "rn", 14.33, 0.25)):
-        check(S, f"Example 17 {k_pub}", "FAO-56 Example 17", "", pub, getattr(tr17, k_tr), tol, "the example rounds (0.34 - 0.14 sqrt(ea)) to 0.10 (unrounded 0.1037), a 3.7 % effect on Rnl")
+    check(S, "ET0 Bangkok April", "FAO-56 Example 17", "published inputs, G = 0.14", 5.72, tr17.et0_mm, 0.01, "printed to 2 decimals; intermediates rounded in print")
+    for k_pub, k_tr, pub, tol in (("Rs", "rs", 22.65, 0.01), ("Rso", "rso", 28.54, 0.01), ("Rnl", "rnl", 3.11, 0.01), ("Rn", "rn", 14.33, 0.01)):
+        check(S, f"Example 17 {k_pub}", "FAO-56 Example 17", "", pub, getattr(tr17, k_tr), tol, "printed to 2 decimals; the example prints the factor (0.34 - 0.14 sqrt(ea)) as 0.10 but computes with 0.1037")
     r17 = ref.et0_reference(tmax=34.8, tmin=25.6, ea=2.85, u2=2.0, rs=rs17, lat_deg=13.73, doy=105, z=2.0, g=0.14, steps=steps)
     check(S, "ET0 Bangkok vs independent script", "reference.et0_reference", "", r17["et0"], tr17.et0_mm, 0.005, "Ra integration and finite difference")
+    # Overcast days (finding M1-03): production against the reference with the ASCE-EWRI limit, and the
+    # cloud factor by hand. Inputs: 42.8 N, day 100, 12/5 degC, RH 95/70 %, u2 2 m/s, 800 m.
+    ra100 = f.extraterrestrial_radiation(42.8, 100)
+    rso100 = f.clear_sky_radiation(ra100, 800.0)
+    for frac in (0.05, 0.1, 0.25, 0.29, 0.3, 0.5, 0.9):
+        tro = f.et0_penman_monteith(tmax_c=12.0, tmin_c=5.0, u_z_ms=2.0, z_wind_m=2.0, rs_mj=frac * rso100, lat_deg=42.8, doy=100, elevation_m=800.0, rh_max_pct=95, rh_min_pct=70)
+        ro = ref.et0_reference(tmax=12.0, tmin=5.0, ea=(ref.e0(5.0) * 0.95 + ref.e0(12.0) * 0.70) / 2, u2=2.0, rs=frac * rso100, lat_deg=42.8, doy=100, z=800.0, steps=steps)
+        check(S, f"Rnl at Rs/Rso {frac}", "reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18)", "42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m", ro["rnl"], tro.rnl, 1e-6, "Rso from numerical Ra (2e-8 relative)")
+        check(S, f"ET0 at Rs/Rso {frac}", "reference.et0_reference", "same inputs", ro["et0"], tro.et0_mm, 1e-4, "numerical Ra and finite-difference Delta")
+        truth(S, f"Rnl > 0 and flag set only below 0.3 (Rs/Rso {frac})", "cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055", "", tro.rnl > 0 and (("rs_rso_below_0.3_limited" in tro.flags) == (frac < 0.3)), "exact")
+    # Recorded weather: how many days reach the limit (the claim that recorded results are unchanged).
+    from app.fieldanalysis import weather as wxm
+    fx = ROOT / "backend/tests/fixtures/fieldanalysis"
+    for name, src in (("openmeteo_archive_era5_2025jja.json", "archive"), ("openmeteo_forecast_20261218.json", "forecast")):
+        resp = json.loads((fx / name).read_text())
+        wdays, _ = wxm.parse_daily(resp, source=src, today="2026-12-18")
+        wxm.compute_et0(wdays, resp["latitude"], resp["elevation"])
+        n_lim = sum(1 for d in wdays if "rs_rso_below_0.3_limited" in d.et0_flags)
+        check(S, f"recorded days at the Rs/Rso limit, {name}", "count of flagged days", f"{len(wdays)} days", 0, n_lim, 0, "count")
     # boundaries
     lo = f.et0_penman_monteith(tmax_c=20, tmin_c=10, u_z_ms=0.1, z_wind_m=2.0, rs_mj=15, lat_deg=42.8, doy=180, elevation_m=800, rh_max_pct=80, rh_min_pct=40)
     truth(S, "u2 below 0.5 m/s is raised to 0.5 and flagged", "FAO-56 chapter 3, 'Missing wind speed data'", "u2=0.1", lo.u2_ms == 0.5 and "u2_below_0.5_clamped" in lo.flags, "exact")
@@ -431,7 +450,7 @@ def document_checks() -> None:
     ew0, _ = ref.metres_per_degree(0.0)
     ew428, ns428 = ref.metres_per_degree(42.8)
     check(S, "one degree of longitude at the equator (km)", "a pi/180", "", ew0 / 1000, 111.3, 0.05, "document prints 1 decimal")
-    check(S, "one degree of longitude at 42.8 N (km), as now printed", "N(phi) cos(phi) pi/180 on the ellipsoid", "", ew428 / 1000, 81.8, 0.05, "document prints 1 decimal (it said 81.7, the spherical value, before this verification)")
+    check(S, "one degree of longitude at 42.8 N (km), as now printed", "N(phi) cos(phi) pi/180 on the ellipsoid", "", ew428 / 1000, 81.8, 0.05, "document prints 1 decimal (it said 81.7, the equatorial length times cos(phi), before this verification)")
     check(S, "0.01 degree of latitude near 42 N (km)", "M(phi) pi/180 on the ellipsoid", "", ref.metres_per_degree(42.0)[1] / 100000, 1.11, 0.005, "document prints 2 decimals")
     check(S, "0.01 degree of longitude at 42 N (km), as now printed", "N(phi) cos(phi) pi/180", "", ref.metres_per_degree(42.0)[0] / 100000, 0.83, 0.005, "document prints 2 decimals")
     check(S, "1 ha in acres", "1e4 / 4046.8564224", "", 1e4 / (66 * 660 * 0.3048 ** 2), 2.4710538146716535, 1e-12, "floating point")

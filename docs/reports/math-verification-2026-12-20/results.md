@@ -43,19 +43,42 @@
 | 15.5 ET0 | N lat 41.0 J 80 vs sun-up count | fraction of the day with cos(zenith) > 0 |  | 11.965 | 11.9651 | 6.18236e-05 | 0.000555556 (two time steps) | agrees |
 | 15.5 ET0 | N lat -20 J 246 | FAO-56 Example 9 (eq. 34) |  | 11.7 | 11.6656 | -0.0344081 | 0.05 (printed to 1 decimal) | agrees |
 | 15.5 ET0 | Rnl Rio de Janeiro, May | FAO-56 Example 11 (eq. 39) | Tmax 25.1, Tmin 19.1, ea 2.1, Rs 14.5, Rso 18.8 | 3.5 | 3.53403 | 0.0340348 | 0.1 (example rounds each factor to 2 digits) | agrees |
-| 15.5 ET0 | ET0 Uccle 6 July | FAO-56 Example 18 | published inputs | 3.88 | 3.88026 | 0.000259447 | 0.05 (example carries rounded intermediates (N 16.1 printed, 16.3 used)) | agrees |
+| 15.5 ET0 | ET0 Uccle 6 July | FAO-56 Example 18 | published inputs | 3.88 | 3.88026 | 0.000259447 | 0.01 (printed to 2 decimals; intermediates rounded in print) | agrees |
 | 15.5 ET0 | ET0 Uccle vs independent script | reference.et0_reference (numerical Ra, finite-difference Delta, log-profile wind) |  | 3.88021 | 3.88026 | 4.59327e-05 | 0.01 (wind factor rounding 0.7480 vs 0.7486 and Ra integration) | agrees |
-| 15.5 ET0 | Example 18 Rso | FAO-56 Example 18 |  | 30.9 | 30.8985 | -0.00154158 | 0.02 (printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed) | agrees |
-| 15.5 ET0 | Example 18 Rs | FAO-56 Example 18 |  | 22.07 | 22.0721 | 0.00205161 | 0.35 (printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed) | agrees |
-| 15.5 ET0 | Example 18 es | FAO-56 Example 18 |  | 1.997 | 1.99749 | 0.000485563 | 0.001 (printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed) | agrees |
-| 15.5 ET0 | Example 18 ea | FAO-56 Example 18 |  | 1.409 | 1.40862 | -0.000376198 | 0.001 (printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed) | agrees |
-| 15.5 ET0 | Example 18 u2 | FAO-56 Example 18 |  | 2.078 | 2.07764 | -0.000358125 | 0.002 (printed precision; Rs in the example uses n/N = 0.57 from N = 16.3 although N = 16.1 is printed) | agrees |
-| 15.5 ET0 | ET0 Bangkok April | FAO-56 Example 17 | published inputs, G = 0.14 | 5.72 | 5.71613 | -0.00386889 | 0.05 (example carries rounded intermediates) | agrees |
-| 15.5 ET0 | Example 17 Rs | FAO-56 Example 17 |  | 22.65 | 22.6511 | 0.00105713 | 0.06 (the example rounds (0.34 - 0.14 sqrt(ea)) to 0.10 (unrounded 0.1037), a 3.7 % effect on Rnl) | agrees |
-| 15.5 ET0 | Example 17 Rso | FAO-56 Example 17 |  | 28.54 | 28.5447 | 0.00474671 | 0.02 (the example rounds (0.34 - 0.14 sqrt(ea)) to 0.10 (unrounded 0.1037), a 3.7 % effect on Rnl) | agrees |
-| 15.5 ET0 | Example 17 Rnl | FAO-56 Example 17 |  | 3.11 | 3.10863 | -0.00137371 | 0.25 (the example rounds (0.34 - 0.14 sqrt(ea)) to 0.10 (unrounded 0.1037), a 3.7 % effect on Rnl) | agrees |
-| 15.5 ET0 | Example 17 Rn | FAO-56 Example 17 |  | 14.33 | 14.3327 | 0.0026877 | 0.25 (the example rounds (0.34 - 0.14 sqrt(ea)) to 0.10 (unrounded 0.1037), a 3.7 % effect on Rnl) | agrees |
+| 15.5 ET0 | Example 18 Rso | FAO-56 Example 18 |  | 30.9 | 30.8985 | -0.00154158 | 0.02 (printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)) | agrees |
+| 15.5 ET0 | Example 18 Rs | FAO-56 Example 18 |  | 22.07 | 22.0721 | 0.00205161 | 0.01 (printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)) | agrees |
+| 15.5 ET0 | Example 18 es | FAO-56 Example 18 |  | 1.997 | 1.99749 | 0.000485563 | 0.001 (printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)) | agrees |
+| 15.5 ET0 | Example 18 ea | FAO-56 Example 18 |  | 1.409 | 1.40862 | -0.000376198 | 0.001 (printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)) | agrees |
+| 15.5 ET0 | Example 18 u2 | FAO-56 Example 18 |  | 2.078 | 2.07764 | -0.000358125 | 0.002 (printed precision; the printed Rs 22.07 follows from N = 16.1 (the n/N line prints 16.3, a typo that does not reach the result)) | agrees |
+| 15.5 ET0 | ET0 Bangkok April | FAO-56 Example 17 | published inputs, G = 0.14 | 5.72 | 5.71613 | -0.00386889 | 0.01 (printed to 2 decimals; intermediates rounded in print) | agrees |
+| 15.5 ET0 | Example 17 Rs | FAO-56 Example 17 |  | 22.65 | 22.6511 | 0.00105713 | 0.01 (printed to 2 decimals; the example prints the factor (0.34 - 0.14 sqrt(ea)) as 0.10 but computes with 0.1037) | agrees |
+| 15.5 ET0 | Example 17 Rso | FAO-56 Example 17 |  | 28.54 | 28.5447 | 0.00474671 | 0.01 (printed to 2 decimals; the example prints the factor (0.34 - 0.14 sqrt(ea)) as 0.10 but computes with 0.1037) | agrees |
+| 15.5 ET0 | Example 17 Rnl | FAO-56 Example 17 |  | 3.11 | 3.10863 | -0.00137371 | 0.01 (printed to 2 decimals; the example prints the factor (0.34 - 0.14 sqrt(ea)) as 0.10 but computes with 0.1037) | agrees |
+| 15.5 ET0 | Example 17 Rn | FAO-56 Example 17 |  | 14.33 | 14.3327 | 0.0026877 | 0.01 (printed to 2 decimals; the example prints the factor (0.34 - 0.14 sqrt(ea)) as 0.10 but computes with 0.1037) | agrees |
 | 15.5 ET0 | ET0 Bangkok vs independent script | reference.et0_reference |  | 5.71613 | 5.71613 | -2.12781e-06 | 0.005 (Ra integration and finite difference) | agrees |
+| 15.5 ET0 | Rnl at Rs/Rso 0.05 | reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18) | 42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m | 0.351296 | 0.351296 | 0 | 1e-06 (Rso from numerical Ra (2e-8 relative)) | agrees |
+| 15.5 ET0 | ET0 at Rs/Rso 0.05 | reference.et0_reference | same inputs | 0.61622 | 0.616226 | 6.44949e-06 | 0.0001 (numerical Ra and finite-difference Delta) | agrees |
+| 15.5 ET0 | Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.05) | cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055 |  | 1 | 1 | 0 | 0 (exact) | agrees |
+| 15.5 ET0 | Rnl at Rs/Rso 0.1 | reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18) | 42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m | 0.351296 | 0.351296 | 0 | 1e-06 (Rso from numerical Ra (2e-8 relative)) | agrees |
+| 15.5 ET0 | ET0 at Rs/Rso 0.1 | reference.et0_reference | same inputs | 0.782386 | 0.782389 | 2.44374e-06 | 0.0001 (numerical Ra and finite-difference Delta) | agrees |
+| 15.5 ET0 | Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.1) | cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055 |  | 1 | 1 | 0 | 0 (exact) | agrees |
+| 15.5 ET0 | Rnl at Rs/Rso 0.25 | reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18) | 42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m | 0.351296 | 0.351296 | 0 | 1e-06 (Rso from numerical Ra (2e-8 relative)) | agrees |
+| 15.5 ET0 | ET0 at Rs/Rso 0.25 | reference.et0_reference | same inputs | 1.28088 | 1.28087 | -9.57354e-06 | 0.0001 (numerical Ra and finite-difference Delta) | agrees |
+| 15.5 ET0 | Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.25) | cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055 |  | 1 | 1 | 0 | 0 (exact) | agrees |
+| 15.5 ET0 | Rnl at Rs/Rso 0.29 | reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18) | 42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m | 0.351296 | 0.351296 | 0 | 1e-06 (Rso from numerical Ra (2e-8 relative)) | agrees |
+| 15.5 ET0 | ET0 at Rs/Rso 0.29 | reference.et0_reference | same inputs | 1.41382 | 1.4138 | -1.27781e-05 | 0.0001 (numerical Ra and finite-difference Delta) | agrees |
+| 15.5 ET0 | Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.29) | cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055 |  | 1 | 1 | 0 | 0 (exact) | agrees |
+| 15.5 ET0 | Rnl at Rs/Rso 0.3 | reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18) | 42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m | 0.351296 | 0.351296 | 0 | 1e-06 (Rso from numerical Ra (2e-8 relative)) | agrees |
+| 15.5 ET0 | ET0 at Rs/Rso 0.3 | reference.et0_reference | same inputs | 1.44705 | 1.44704 | -1.35793e-05 | 0.0001 (numerical Ra and finite-difference Delta) | agrees |
+| 15.5 ET0 | Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.3) | cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055 |  | 1 | 1 | 0 | 0 (exact) | agrees |
+| 15.5 ET0 | Rnl at Rs/Rso 0.5 | reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18) | 42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m | 2.07584 | 2.07584 | 7.0048e-10 | 1e-06 (Rso from numerical Ra (2e-8 relative)) | agrees |
+| 15.5 ET0 | ET0 at Rs/Rso 0.5 | reference.et0_reference | same inputs | 1.8146 | 1.81458 | -2.244e-05 | 0.0001 (numerical Ra and finite-difference Delta) | agrees |
+| 15.5 ET0 | Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.5) | cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055 |  | 1 | 1 | 0 | 0 (exact) | agrees |
+| 15.5 ET0 | Rnl at Rs/Rso 0.9 | reference eq. 39 with 0.3 <= Rs/Rso <= 1 (ASCE-EWRI 2005 eq. 18) | 42.8 N, day 100, 12/5 degC, RH 95/70, u2 2, 800 m | 5.52493 | 5.52493 | 1.26086e-09 | 1e-06 (Rso from numerical Ra (2e-8 relative)) | agrees |
+| 15.5 ET0 | ET0 at Rs/Rso 0.9 | reference.et0_reference | same inputs | 2.54971 | 2.54967 | -4.01612e-05 | 0.0001 (numerical Ra and finite-difference Delta) | agrees |
+| 15.5 ET0 | Rnl > 0 and flag set only below 0.3 (Rs/Rso 0.9) | cloud factor 1.35 x max(ratio, 0.3) - 0.35 >= 0.055 |  | 1 | 1 | 0 | 0 (exact) | agrees |
+| 15.5 ET0 | recorded days at the Rs/Rso limit, openmeteo_archive_era5_2025jja.json | count of flagged days | 92 days | 0 | 0 | 0 | 0 (count) | agrees |
+| 15.5 ET0 | recorded days at the Rs/Rso limit, openmeteo_forecast_20261218.json | count of flagged days | 14 days | 0 | 0 | 0 | 0 (count) | agrees |
 | 15.5 ET0 | u2 below 0.5 m/s is raised to 0.5 and flagged | FAO-56 chapter 3, 'Missing wind speed data' | u2=0.1 | 1 | 1 | 0 | 0 (exact) | agrees |
 | 15.5 ET0 | Rs/Rso limited to 1 | FAO-56 eq. 39 text | Rs=40 > Rso=30 | 5.92143 | 5.92143 | 0 | 1e-12 (exact) | agrees |
 | 15.5 ET0 | wrong-unit input rejected (radiation_units) | unit guard | {'rs_mj': 250.0} | 1 | 1 | 0 | 0 (exact) | agrees |
@@ -244,7 +267,7 @@
 | 17 Units | 135 m3 on 1.512 ha | volume / area |  | 8.92857 | 8.92857 | 0 | 1e-12 (floating point) | agrees |
 | Doc constants | authalic radius of WGS 84 (m) | a sqrt(qp/2), Snyder (1987) eq. 3-12 | a, f of WGS 84 | 6.37101e+06 | 6.37101e+06 | -1.84737e-05 | 0.001 (document prints 4 decimals) | agrees |
 | Doc constants | one degree of longitude at the equator (km) | a pi/180 |  | 111.319 | 111.3 | -0.0194908 | 0.05 (document prints 1 decimal) | agrees |
-| Doc constants | one degree of longitude at 42.8 N (km), as now printed | N(phi) cos(phi) pi/180 on the ellipsoid |  | 81.8049 | 81.8 | -0.00493757 | 0.05 (document prints 1 decimal (it said 81.7, the spherical value, before this verification)) | agrees |
+| Doc constants | one degree of longitude at 42.8 N (km), as now printed | N(phi) cos(phi) pi/180 on the ellipsoid |  | 81.8049 | 81.8 | -0.00493757 | 0.05 (document prints 1 decimal (it said 81.7, the equatorial length times cos(phi), before this verification)) | agrees |
 | Doc constants | 0.01 degree of latitude near 42 N (km) | M(phi) pi/180 on the ellipsoid |  | 1.11073 | 1.11 | -0.000732836 | 0.005 (document prints 2 decimals) | agrees |
 | Doc constants | 0.01 degree of longitude at 42 N (km), as now printed | N(phi) cos(phi) pi/180 |  | 0.828508 | 0.83 | 0.00149238 | 0.005 (document prints 2 decimals) | agrees |
 | Doc constants | 1 ha in acres | 1e4 / 4046.8564224 |  | 2.47105 | 2.47105 | 4.44089e-16 | 1e-12 (floating point) | agrees |

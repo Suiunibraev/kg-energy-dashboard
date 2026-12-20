@@ -336,8 +336,16 @@ def daily_net_capacity_mm(area_ha: float, efficiency: float | None, flow_l_s: fl
     """Largest net depth (mm) one supply at ``flow_l_s`` can put on ``area_ha`` in ``hours`` on one calendar day.
 
     net = hours x 3.6 m3/h per L/s x flow x efficiency / (area ha x 10 m3 per mm-ha). None when flow or
-    efficiency is unknown. Example: 10 L/s, efficiency 0.8, 2 ha, 24 h -> 24 x 36 x 0.8 / 20 = 34.56 mm."""
-    if not flow_l_s or not efficiency or area_ha <= 0:
+    efficiency is unknown. Example: 10 L/s, efficiency 0.8, 2 ha, 24 h -> 24 x 36 x 0.8 / 20 = 34.56 mm.
+
+    A stated supply that can deliver nothing (flow <= 0, efficiency outside (0, 1], area <= 0, non-finite) is an
+    error, not "unknown": returning None for it would let callers skip the pump check (review L-8, PR #27)."""
+    if flow_l_s is None or efficiency is None:
         return None
+    for v, name in ((area_ha, "area"), (flow_l_s, "flow"), (efficiency, "efficiency"), (hours, "hours")):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
+            raise InputError(name, f"{name} must be a positive finite number, got {v!r}")
+    if efficiency > 1:
+        raise InputError("efficiency", "efficiency must be in (0, 1]")
     return hours * 3.6 * flow_l_s * efficiency / (area_ha * 10.0)
 

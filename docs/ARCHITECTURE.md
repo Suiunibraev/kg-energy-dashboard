@@ -712,7 +712,7 @@ flowchart LR
 Privacy: the boundary is used in memory for one request. Weather and soil are queried for a point rounded
 to 0.01° (about 1 km); scene discovery uses a coarse bounding box.
 
-Versions: engine `ENGINE_VERSION` (`backend/app/fieldanalysis/__init__.py`, currently `dala-fa-0.2.0`);
+Versions: engine `ENGINE_VERSION` (`backend/app/fieldanalysis/__init__.py`, currently `dala-fa-0.2.1` after PR #27; `dala-fa-0.2.0` before);
 observation schema `dala.observation.v2`; water-balance schema `PLAN_SCHEMA` in `planner.py`, which must
 equal `BALANCE_SCHEMA` in `frontend/lib/land/analysis/payload.ts` (currently `dala.waterbalance.v2`;
 enforced by `backend/tests/test_schema_contract.py`). The page shows a "different version" message for
