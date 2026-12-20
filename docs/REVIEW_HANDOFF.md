@@ -344,6 +344,41 @@ line in June 2026; confirm with the owner that removing it is intended.
 needs the owner's decision on the public name; DOC-04 needs the owner's agreement to run one analysis on
 production.
 
+## Entry D2 (PR #21) — 2026-12-20, known recurring mistakes, self-review loop, Markdown link check
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-65pexx` (draft PR #21), base `main` `c719524` (after #18, #19, #20 merged) |
+| Changed | `CLAUDE.md`; `scripts/dala/check_docs.py` (new); `backend/tests/test_dala_docs.py` (new, 5 tests); documents. **No product code** |
+| Merged / deployed | **No** |
+
+**Request.** The owner asked whether role sub-agents and a recurring review exist, and asked for the
+project's errors to be written down where every session reads them so they stop recurring, with all files
+brought up to date.
+
+**What exists (checked on `c719524`).** Eight role files in `.claude/agents/` and eight skills in
+`.claude/skills/`, all on `main`; a session started after the merge lists the eight roles as agent types.
+There was no recurring or automatic review. CI runs the suites on every pull request.
+
+**What was added.** `CLAUDE.md` "Known recurring mistakes": twelve items taken from the review entries of
+this file, each with the rule that prevents it and a link. `CLAUDE.md` "Self-review loop before every
+report". `scripts/dala/check_docs.py` and its tests, so one kind of stale document (a link to a file that
+does not exist) fails CI. Follow-up to Entry D1: merge states refreshed in five documents.
+
+**Reproduction.** `python scripts/dala/check_docs.py` → 63 files, 0 broken links. Run on the README as it
+was at `e49a6f6`, the same function reports the four `docs/screenshots/*-placeholder.png` links that Entry
+D1 removed by hand. `cd backend && python -m pytest -q tests/test_dala_docs.py` → 5 passed.
+
+**Limits.** The link check does not read prose: it cannot tell that a document describes an old state. The
+self-review loop is a rule, not a mechanism (KNOWN_ISSUES DOC-06). The list of mistakes was compiled by the
+implementing thread from this file's entries; an item may be missing.
+
+**Questions for the reviewer.** (1) Is any recurring mistake recorded in Entries 1–16, T1–T3 or E1 missing
+from the list? (2) Is the reduced loop for documents-only changes too weak? (3) Should the three-round
+limit be lower?
+
+**Tests executed and self-review result:** in the pull request description.
+
 ## Entry T1 (PR #17) — 2026-12-19, engineering tooling: eight skills, check scripts, browser test in CI
 
 | | |

@@ -50,6 +50,16 @@ and labelled as such.
 - No product code, CI job or browser suite changed. Placed below the PR #17 entry on purpose, to keep
   clear of another open change to this file.
 
+## 2026-12-20 · Known recurring mistakes and a mandatory self-review loop (draft, PR #21)
+
+- `CLAUDE.md`: "Known recurring mistakes" (twelve, each with what to do instead and a link to the detail) and
+  "Self-review loop before every report" (suites, the mistakes list, `dala-review`, the `dala-reviewer`
+  pre-check, fix and repeat up to three rounds, confirm on GitHub, report).
+- `scripts/dala/check_docs.py`: checks that relative links in Markdown files resolve.
+  `backend/tests/test_dala_docs.py` (5 tests) runs it in CI and keeps the two `CLAUDE.md` sections in place.
+- `docs/SKILLS.md`, `ARCHITECTURE` §15.6, `TESTING` §1, `HANDOFF`, `KNOWN_ISSUES` DOC-06.
+- No product code changed.
+
 ## 2026-12-20 · Merge states refreshed after #18, #19 and #20 merged (documents only)
 
 - `HANDOFF` "Current state", `PROJECT_CONTEXT`, `ROADMAP` priorities, `DEVELOPMENT_STATUS` and `docs/README.md`

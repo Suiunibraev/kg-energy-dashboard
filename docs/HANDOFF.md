@@ -21,6 +21,9 @@ No pull request is open. The sections below that say "draft" for #18 and #19 wer
   `docs/README.md`, which says which are current reference and which are dated records.
 - Review is by a separate fresh Claude thread per pull request. ChatGPT reviewed until 2026-12-20; older
   entries that say "independent reviewer" mean ChatGPT.
+- `CLAUDE.md` lists the project's known recurring mistakes and a self-review loop that is mandatory before
+  every report. There is no scheduled or automatic recurring review; the loop is a rule each thread follows,
+  and CI is the only part that runs by itself (KNOWN_ISSUES DOC-06).
 - Next priorities are in `docs/ROADMAP.md` ("Next priorities").
 - Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
 

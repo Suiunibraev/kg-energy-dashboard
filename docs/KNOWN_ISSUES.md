@@ -251,6 +251,9 @@ that pull request changed documents and `.env.example` only.
 ### DOC-04 · Low (process) · The satellite path has not been exercised on production
 - **Description:** on 2026-12-20 production reported engine `dala-fa-0.2.0` and the page loaded, which shows `shapely` and `pyproj` built on Render. `rasterio` is imported only when a scene is read, and no analysis was run on production, so whether satellite reads work and how long they take on the deployed stack is unverified (see also FA-06, ENV-04). **Proposed solution:** with the owner's agreement, run one analysis of a fictional field on production and record the timings. **Status:** Open.
 
+### DOC-06 · Low (process) · The self-review loop is a written rule, not an enforced one
+- **Description:** `CLAUDE.md` requires every thread to run the suites, the `dala-review` skill and the `dala-reviewer` pre-check before reporting. Nothing checks that a thread did. CI enforces only what it runs: the test suites, the skill validator and the Markdown link check. A reviewer started by the implementing thread shares its model, and can share its blind spots (ENV-02). No scheduled review of `main` exists. **Proposed solution:** the fresh-thread review per pull request (`docs/TARGET_ENVIRONMENT.md` §1.1) stays the independent step; a scheduled weekly review of `main` can be added if the owner wants one. **Status:** Open.
+
 ### DOC-05 · Note · Documents written on 2026-12-18 use an older set of status words
 - **Description:** `VERIFIED` in those documents means "an automated test or recorded check is cited", never field validation. The words now in use are in `docs/SKILLS.md`. Old entries are kept as written; `docs/README.md` explains the difference. **Status:** By design.
 
