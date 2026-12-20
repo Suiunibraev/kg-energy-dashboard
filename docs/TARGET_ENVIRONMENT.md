@@ -104,8 +104,10 @@ added at the owner's request on 20 December 2026.
 - **`dala-reviewer` started by the thread that wrote the change is a pre-check.** That thread writes its
   brief, so it is less independent than the fresh thread in §1.1, which remains the independent review.
 
-`backend/tests/test_dala_agents.py` holds these limits in CI. Whether Claude Code in a project thread
-lists and runs these roles is **unverified**.
+`backend/tests/test_dala_agents.py` holds these limits in CI. Observed on 20 December 2026 at
+`834d780`: after a session restart on this branch, Claude Code listed all eight roles with the intended
+tool limits (six with everything except starting agents; the two review roles with Read, Grep, Glob, Bash
+and Skill only). **Unverified:** an actual run of any role, and whether skill preloading works.
 
 ## 2. Model and tool selection (guidance, not automation)
 

@@ -159,7 +159,7 @@ new head into this branch and rerun.
 **Added after the tested revision, at the owner's request:** eight role files in `.claude/agents/` and
 `backend/tests/test_dala_agents.py` (12 tests: exactly eight roles, no `model` or `effort` key, `Agent`
 disallowed everywhere, no editing tools on the two review roles, every preloaded skill exists). Backend
-suite with them: 409 passed, 1 skipped. Whether Claude Code lists and runs the roles is unverified.
+suite with them: 409 passed, 1 skipped. After a session restart at `834d780` Claude Code listed all eight roles with the intended tool limits; no role has been run, so behaviour and skill preloading are unverified.
 
 **Self-review only.** No fresh-thread review of this change has been done.
 
