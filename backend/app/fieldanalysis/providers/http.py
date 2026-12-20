@@ -6,6 +6,7 @@ import time
 from urllib.parse import urljoin, urlparse
 
 import requests
+import urllib3
 
 USER_AGENT = "DALA-field-analysis/0.1 (+https://github.com/Suiunibraev/kg-energy-dashboard)"
 # A 429 whose Retry-After is longer than this is a quota (Open-Meteo's daily limit answers with hours),
@@ -13,6 +14,11 @@ USER_AGENT = "DALA-field-analysis/0.1 (+https://github.com/Suiunibraev/kg-energy
 MAX_RETRY_AFTER_S = 10.0
 MAX_REDIRECTS = 3
 REDIRECT_CODES = (301, 302, 303, 307, 308)
+
+
+def _reject_constant(name: str):
+    """JSON has no NaN or Infinity; Python's parser accepts them unless told otherwise."""
+    raise ValueError(f"non-standard JSON constant {name}")
 
 
 def _retry_after_s(r) -> float | None:
@@ -92,10 +98,11 @@ def get_json(
                 raise ProviderError(provider, "too_large", "response exceeds size limit")
             import json
 
-            return json.loads(body)
+            return json.loads(body, parse_constant=_reject_constant)
         except ProviderError:
             raise
-        except (requests.Timeout, requests.ConnectionError) as e:  # network
+        # network; urllib3 errors arise while the streamed body is read (a dropped or stalled download)
+        except (requests.Timeout, requests.ConnectionError, urllib3.exceptions.HTTPError) as e:
             last = e
             if attempt < retries:
                 time.sleep(delay)

@@ -86,7 +86,7 @@ def test_resume_skips_published_tiles_and_keeps_them_in_the_manifest(tmp_path):
     man = json.loads((out / "manifest.json").read_text())
     # the older-years tile is replaced; the published one stays named
     assert man["tiles"] == {"n42e073": "n42e073-2020-2020.json", "n42e074": "n42e074-2020-2020.json"}
-    assert sorted(p.name for p in out.iterdir()) == ["manifest.json", "n42e073-2020-2020.json"]
+    assert sorted(p.name for p in out.iterdir()) == ["manifest.json", "n42e073-2020-2020.json", "previous-manifest.json"]
 
 
 def test_time_budget_stops_before_starting_a_tile(tmp_path):
@@ -95,23 +95,68 @@ def test_time_budget_stops_before_starting_a_tile(tmp_path):
     assert not (tmp_path / "out/manifest.json").exists()
 
 
-def test_a_bad_point_stops_the_tile(tmp_path):
+def test_a_bad_point_stops_its_tile_only(tmp_path):
     write_csvs(tmp_path / "csv")
     p = tmp_path / "csv/42.75_74.50.csv"
     p.write_text(p.read_text().replace(",85000,", ",850,", 1))  # hPa: refused
-    with pytest.raises(e5.SeriesError):
-        bl.main(["--out", str(tmp_path / "out"), "--years", "2020-2020", "--tiles", "n42e074",
-                 "--from-csv", str(tmp_path / "csv")])
+    assert bl.main(["--out", str(tmp_path / "out"), "--years", "2020-2020", "--tiles", "n42e074",
+                    "--from-csv", str(tmp_path / "csv")]) == 1  # nothing built, something failed
     assert not (tmp_path / "out/manifest.json").exists()
 
 
-def test_series_for_another_location_is_refused(tmp_path):
+def test_a_failing_tile_does_not_discard_or_block_the_others(tmp_path):
+    # pre-check review of 00d24a7, F1: one missing series used to end the run and lose every finished tile
+    write_csvs(tmp_path / "csv", 42, 74)
+    write_csvs(tmp_path / "csv", 42, 75)
+    (tmp_path / "csv/42.00_74.00.csv").unlink()  # n42e074 is built first and now fails
+    out = tmp_path / "out"
+    assert bl.main(["--out", str(out), "--years", "2020-2020", "--tiles", "n42e074,n42e075",
+                    "--from-csv", str(tmp_path / "csv")]) == 0
+    man = json.loads((out / "manifest.json").read_text())
+    assert man["tiles"] == {"n42e075": "n42e075-2020-2020.json"}
+    assert not (out / "manifest.json.tmp").exists()
+
+
+def test_manifest_rebuilt_from_release_assets_when_missing(tmp_path):
+    # security pre-check S1: a lost manifest must not make published tiles look absent (and then pruned)
+    prev = tmp_path / "prev"
+    prev.mkdir()
+    (prev / "release.json").write_text(json.dumps({"assets": [
+        {"name": "n42e074-1991-2024.json"}, {"name": "n42e074-1991-2025.json"}, {"name": "n41e074-1991-2024.json"},
+        {"name": "notes.txt"}, {"name": "n42e074-1991-2025.json.bak"}]}))
+    assert bl.load_previous(prev) == {"n41e074": "n41e074-1991-2024.json", "n42e074": "n42e074-1991-2025.json"}
+    write_csvs(tmp_path / "csv", 42, 75)
+    out = tmp_path / "out"
+    assert bl.main(["--out", str(out), "--previous", str(prev), "--years", "1991-2025", "--tiles", "n42e074",
+                    "--from-csv", str(tmp_path / "none")]) == 0
+    assert not out.exists()  # n42e074 is already published for these years
+
+
+def test_previous_manifest_is_written_for_the_prune_step(tmp_path):
+    prev = tmp_path / "prev"
+    prev.mkdir()
+    (prev / "manifest.json").write_text(json.dumps(
+        {"schema": e5.BASELINE_SCHEMA, "tiles": {"n42e073": "n42e073-1991-2019.json"}}))
+    write_csvs(tmp_path / "csv", 42, 73)
+    out = tmp_path / "out"
+    assert bl.main(["--out", str(out), "--previous", str(prev), "--years", "2020-2020", "--tiles", "n42e073",
+                    "--from-csv", str(tmp_path / "csv")]) == 0
+    assert json.loads((out / "previous-manifest.json").read_text())["tiles"] == {"n42e073": "n42e073-1991-2019.json"}
+
+
+def test_key_is_sent_only_to_the_cds(tmp_path):
+    with pytest.raises(SystemExit, match="CDSAPI_URL"):
+        bl.Fetcher(None, "k", "https://example.org/api")
+
+
+def test_series_for_another_location_is_refused(tmp_path, capsys):
     write_csvs(tmp_path / "csv")
     p = tmp_path / "csv/42.75_74.50.csv"
     p.write_text(p.read_text().replace(",42.75,74.5,", ",42.5,74.5,"))
-    with pytest.raises(e5.SeriesError, match="series is for"):
-        bl.main(["--out", str(tmp_path / "out"), "--years", "2020-2020", "--tiles", "n42e074",
-                 "--from-csv", str(tmp_path / "csv")])
+    assert bl.main(["--out", str(tmp_path / "out"), "--years", "2020-2020", "--tiles", "n42e074",
+                    "--from-csv", str(tmp_path / "csv")]) == 1
+    assert "series is for" in capsys.readouterr().out
+    assert not (tmp_path / "out/manifest.json").exists()
 
 
 @pytest.mark.parametrize("args", [
@@ -131,7 +176,7 @@ def test_missing_key_is_refused(tmp_path, monkeypatch):
 def test_bad_previous_manifest_is_refused(tmp_path):
     prev = tmp_path / "prev"
     prev.mkdir()
-    (prev / "manifest.json").write_text(json.dumps({"schema": e5.BASELINE_SCHEMA, "tiles": {"n42e074": "../x.json"}}))
+    (prev / "manifest.json").write_text(json.dumps({"schema": e5.BASELINE_SCHEMA, "tiles": {"n42e074": "n42e075-1991-2025.json"}}))
     with pytest.raises(SystemExit, match="unexpected entry"):
         bl.main(["--out", str(tmp_path / "out"), "--previous", str(prev), "--years", "2020-2020"])
 
@@ -156,6 +201,7 @@ def test_workflow_least_privilege_and_separate_release():
     wf = (ROOT / ".github/workflows/weather-baseline.yml").read_text()
     doc = yaml.safe_load(wf)
     jobs = doc["jobs"]
+    assert set(doc[True]) == {"schedule", "workflow_dispatch"}  # no pull_request trigger can reach the secret
     assert doc["permissions"] == {} and jobs["build"]["permissions"] == {"contents": "read"}
     assert jobs["publish"]["permissions"] == {"contents": "write", "actions": "read"}
     assert all("uses" not in st for st in jobs["publish"]["steps"])
@@ -169,3 +215,9 @@ def test_workflow_least_privilege_and_separate_release():
     assert "secrets." not in json.dumps(jobs["publish"]) and "env" not in jobs["build"]
     assert "--require-hashes" in wf and "requirements-era5.txt" in wf
     assert 'exit 1' in jobs["build"]["steps"][3]["run"]  # a failed manifest download stops the run
+    # pre-check F1: whatever was built is uploaded and published even if the build step failed or timed out
+    mark = next(st for st in jobs["build"]["steps"] if st.get("id") == "mark")
+    assert mark["if"] == "always()" and jobs["build"]["outputs"]["built"] == "${{ steps.mark.outputs.built }}"
+    assert jobs["publish"]["if"].startswith("always()")
+    # S1/S4: names are checked before upload; prune keeps the previous manifest and skips without one
+    assert "unexpected file" in cmds and "previous-manifest.json" in cmds and "nothing removed" in cmds

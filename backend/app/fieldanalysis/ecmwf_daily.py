@@ -207,7 +207,7 @@ def tile_name(lat0: int, lon0: int) -> str:
     return f"{'n' if lat0 >= 0 else 's'}{abs(lat0):02d}{'e' if lon0 >= 0 else 'w'}{abs(lon0):03d}"
 
 
-TILE_FILE_RE = r"[ns]\d{2}[ew]\d{3}-\d{10}\.json"  # <tile>-<run YYYYMMDDHH>.json
+TILE_FILE_RE = r"[ns][0-9]{2}[ew][0-9]{3}-[0-9]{10}\.json"  # <tile>-<run YYYYMMDDHH>.json
 
 
 def tile_file_ok(fname: str, lat0: int, lon0: int) -> bool:

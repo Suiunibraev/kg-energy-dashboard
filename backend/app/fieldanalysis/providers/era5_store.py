@@ -22,8 +22,8 @@ from .http import ProviderError, get_json
 PROVIDER = "era5-baseline-store"
 DEFAULT_URL = "https://github.com/Suiunibraev/kg-energy-dashboard/releases/download/weather-baseline"
 ALLOWED_HOSTS = frozenset({"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"})
-MAX_TILE_BYTES = 8_000_000
-TILE_FILE_RE = r"[ns]\d{2}[ew]\d{3}-\d{4}-\d{4}\.json"
+MAX_TILE_BYTES = 4_000_000  # a full 35-year tile is about 1.6-2.5 MB; also bounds parse memory
+TILE_FILE_RE = r"[ns][0-9]{2}[ew][0-9]{3}-[0-9]{4}-[0-9]{4}\.json"  # ASCII digits only
 
 
 def tile_file_ok(fname: str, lat0: int, lon0: int) -> bool:

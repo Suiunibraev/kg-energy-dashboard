@@ -779,7 +779,8 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
 `t2m`, `d2m` (K), `u10`, `v10` (m s⁻¹), `sp` (Pa), instantaneous at the valid time; `tp` (m) and `ssrd`
 (J m⁻²), accumulated over the hour ending at the valid time.
 
-- **Local day L** = [L−1 18:00, L 18:00) UTC as in §15.11. P = 1000 Σ tp and Rs = Σ ssrd / 10⁶ over the 24
+- **Local day L** = [L−1 18:00, L 18:00) UTC as in §15.11: a fixed UTC+6 for every year (Asia/Bishkek's offset
+  since 2005; the zone itself was UTC+5 in some winters before), so each year's day is the same 24 UTC hours. P = 1000 Σ tp and Rs = Σ ssrd / 10⁶ over the 24
   values valid at L−1 19:00 … L 18:00. Tmax and Tmin are the extremes of the 25 instantaneous values valid at
   L−1 18:00 … L 18:00 (hourly samples, so slightly narrower than period extremes; KNOWN_ISSUES WX-06); Td, p
   and wind speed √(u² + v²) are trapezoidal means of the same 25 values (end weights ½, divided by 24).
@@ -788,19 +789,28 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
 - **ET₀** is `weather.compute_et0` (FAO-56 eq. 6) with the dew point (eq. 14), the day's mean surface
   pressure for γ, and the grid height for Rso (eq. 37) only. That height is z = (293 / 0.0065)(1 −
   (p̄ / 101.3)^(1/5.26)) m, FAO-56 eq. 7 solved for z, with p̄ the series' mean pressure in kPa. Stored to
-  0.01 mm per day; a 30-day sum is then within 0.15 mm of the unrounded value.
+  0.01 mm per day, so a 30-day P sum is within 0.15 mm of the unrounded value and a 30-day P − ET₀ sum within
+  0.30 mm (two rounded values a day).
 - **Windows.** For reference day R (the last complete local day) and each year y from 1991 to R's year − 1
   that the tile covers: P30_y = Σ P and CWB30_y = Σ(P − ET₀) over the 30 days ending on R's calendar day in y
   (29 February → 28 February). A year with any missing day is left out; n is the number of years used.
   Only years before R's year are used, so no value from after the reference day enters the baseline.
 - **Current value compared** (ECMWF weather): P30 as shown, and CWB30* = Σ(P − ET₀,grid) over the same 30
-  days, where ET₀,grid is DALA's ET₀ from the ECMWF day at the ECMWF grid height, before the field-height
-  adjustment (§15.11), returned as `baseline.cwb30CompareMm`. The field-height CWB30 stays the value shown.
-  Percentile = 100 · #{y : X_y ≤ X} / n (§15.6), shown only for n ≥ 20.
+  days, where ET₀,grid is DALA's ET₀ from the ECMWF day at the ECMWF grid point's latitude and height, dew point
+  only (as the builder), before the field-height adjustment (§15.11), returned as `baseline.cwb30CompareMm`.
+  The field-height CWB30 stays the value shown. Without an ECMWF grid height the CWB30 percentile is withheld
+  (`grid_elevation_missing`); a day without dew point makes CWB30* missing (`current_window_incomplete`).
+  Percentile = 100 · #{y : X_y ≤ X} / n (§15.6); with the ERA5 tiles both percentiles are given only for
+  n ≥ 20 (`insufficient_baseline_years` below). The two sides' grid heights come from different model terrains
+  (ECMWF orography vs. ERA5 mean pressure); they enter only Rso, about 0.006 mm/day per 100 m in July and
+  0.002 in December (pre-check estimate, not measured on real cells).
 - **Checks.** `backend/tests/test_fa_era5.py`: window boundaries, trapezoid mean and missing hours by hand;
   eq. 7 inversion against `fao56.atmospheric_pressure`; one day's ET₀ against a direct `fao56` call;
   windows (incomplete years, years after the reference, 29 February); the comparison value is unchanged by
   the field-height adjustment and equals the shown CWB30 when the field is at grid height.
+  An independent stdlib reference (pre-check of 00d24a7, written from the specification and FAO-56 without
+  importing DALA) matched `daily_values`, `point_series` and `windows` to within 1e-13 on 1965 synthetic days,
+  including leap years, boundary hours and missing values.
   `backend/tests/test_weather_baseline.py`: an offline build from synthetic hourly files (2.4 mm a day by hand →
   72 mm over 30 days) read back by the backend's window function. No real ERA5 series has been processed yet.
 

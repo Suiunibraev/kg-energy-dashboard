@@ -31,7 +31,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      built: ${{ steps.build.outputs.built }}
+      built: ${{ steps.mark.outputs.built }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,14 +40,21 @@ jobs:
         with:
           python-version: "3.12"
       - run: "pip install --require-hashes --only-binary=:all: -r scripts/weather/requirements-era5.txt"
-      - name: Download the published manifest (public; a missing release means a fresh start)
+      - name: Download the published manifest (public; no release at all means a fresh start)
         env:
           BASE: https://github.com/${{ github.repository }}/releases/download/weather-baseline
+          API: https://api.github.com/repos/${{ github.repository }}/releases/tags/weather-baseline
         run: |
           mkdir -p prev
           code=$(curl -sSL -o prev/manifest.json -w '%{http_code}' "$BASE/manifest.json")
-          if [ "$code" = "404" ]; then rm -f prev/manifest.json; echo "no published baseline yet"; exit 0; fi
-          [ "$code" = "200" ] || { echo "manifest download failed: HTTP $code"; exit 1; }
+          [ "$code" = "200" ] && exit 0
+          rm -f prev/manifest.json
+          [ "$code" = "404" ] || { echo "manifest download failed: HTTP $code"; exit 1; }
+          # No manifest. The builder then rebuilds one from the release's asset names (a manifest upload can fail
+          # after --clobber removed the old one), so no published tile is forgotten or pruned.
+          code=$(curl -sSL -o prev/release.json -w '%{http_code}' -H "Accept: application/vnd.github+json" "$API")
+          if [ "$code" = "404" ]; then rm -f prev/release.json; echo "no published baseline yet"; exit 0; fi
+          [ "$code" = "200" ] || { echo "release lookup failed: HTTP $code"; exit 1; }
       - name: Build tiles
         id: build
         env:
@@ -58,8 +65,14 @@ jobs:
             exit 0
           fi
           python scripts/weather/era5_baseline.py --out out --previous prev --max-minutes 280
+      # Runs even when the build failed or hit the job's time limit: the manifest is rewritten after every
+      # finished tile, so whatever was built is published (pre-check review of 00d24a7, F1).
+      - name: Mark what was built
+        id: mark
+        if: always()
+        run: |
           if [ -f out/manifest.json ]; then echo "built=true" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.build.outputs.built == 'true'
+      - if: always() && steps.mark.outputs.built == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: baseline
@@ -68,7 +81,7 @@ jobs:
 
   publish:
     needs: build
-    if: needs.build.outputs.built == 'true'
+    if: always() && needs.build.outputs.built == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Only the preinstalled GitHub CLI runs with this token. GitHub cannot limit `contents: write` to
@@ -98,14 +111,27 @@ jobs:
           shopt -s nullglob
           tiles=(out/n*.json out/s*.json)
           [ ${#tiles[@]} -gt 0 ] || { echo "no tiles built"; exit 1; }
+          for f in "${tiles[@]}"; do  # only well-named tile files reach the release
+            [[ "$(basename "$f")" =~ ^[ns][0-9]{2}[ew][0-9]{3}-[0-9]{4}-[0-9]{4}\.json$ ]] || { echo "unexpected file $f"; exit 1; }
+          done
           gh release upload weather-baseline "${tiles[@]}" --clobber
           gh release upload weather-baseline out/manifest.json --clobber
-      - name: Remove tiles the new manifest no longer names (superseded years)
+      - name: Remove tiles that neither the new nor the previous manifest names (superseded years)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          keep=$(python3 -I -c 'import json; m = json.load(open("out/manifest.json")); print("\n".join(["manifest.json", *m["tiles"].values()]))')
+          # Names from the previous manifest are kept for one more run, so a backend still holding that manifest
+          # (cached up to an hour) finds its tiles; without a previous manifest nothing is removed.
+          [ -f out/previous-manifest.json ] || { echo "no previous manifest: nothing removed"; exit 0; }
+          keep=$(python3 -I - <<'PY'
+          import json
+          names = {"manifest.json"}
+          for m in ("out/manifest.json", "out/previous-manifest.json"):
+              names |= set(json.load(open(m))["tiles"].values())
+          print("\n".join(sorted(names)))
+          PY
+          )
           gh release view weather-baseline --json assets --jq '.assets[].name' | while read -r name; do
             if ! grep -qxF "$name" <<<"$keep"; then gh release delete-asset weather-baseline "$name" --yes; fi
           done

@@ -351,9 +351,17 @@ REVIEW_HANDOFF Entry F1.
   window's IFS values use the period extremes (`mx2t3`/`mn2t3`). Hourly samples narrow the daily range a little,
   which lowers ET0 a little in the baseline, so the water-balance percentile is biased slightly towards wet.
   The size has not been measured (it needs the real ERA5 download). ERA5 (reanalysis) and IFS HRES
-  (forecast) are also different model versions. **Proposed solution:** after the first real build, compare
+  (forecast) are also different model versions, and the two grid heights come from different model terrains
+  (they enter only clear-sky radiation, an estimated 0.2 mm per 30 days per 100 m in July). **Proposed solution:** after the first real build, compare
   ERA5 and IFS daily ET0 over the dates both cover (2023 onwards) and record the mean difference.
   **Status:** Open.
+
+### WX-07 · Low · With Open-Meteo weather, or the archive fallback, the rainfall percentile is given for any number of years
+- **Description:** the ERA5-tile path gives no percentile below 20 baseline years (`insufficient_baseline_years`,
+  recurring mistake 6). The older Open-Meteo archive path (Open-Meteo weather, or the fallback when the ERA5
+  tiles are missing) still ranks against any n > 0; only the dry-period notice requires 20 years. The archive
+  normally returns 35 years, so this has not been seen. Found by the pre-check of 00d24a7 (F4).
+  **Proposed solution:** apply the same 20-year rule in `_summarize`. **Status:** Open.
 
 ### WX-04 · Low (testing) · Browser suites still exercise the Open-Meteo path
 - **Description:** the fixture backend serves recorded Open-Meteo responses, so the browser suites test

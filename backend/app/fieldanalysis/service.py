@@ -68,8 +68,12 @@ class TTLCache:
 WEATHER_CACHE = TTLCache(3 * 3600, 128)
 BASELINE_CACHE = TTLCache(7 * 24 * 3600, 64)
 SOIL_CACHE = TTLCache(30 * 24 * 3600, 256)
-# One grid point's ERA5 daily series (~25k values each, about 1.6 MB as Python lists): few items.
-ERA5_POINT_CACHE = TTLCache(24 * 3600, 16)
+# One grid point's ERA5 daily series, packed (2 x ~12.8k doubles, about 0.2 MB): all 16 points of a tile
+# are stored after one download, so up to 4 tiles' points. Downloads are serialised (one tile parse, ~11 MB
+# peak, at a time) and a failure is remembered for 10 minutes so requests do not each wait for retries.
+ERA5_POINT_CACHE = TTLCache(24 * 3600, 64)
+ERA5_FAILURES = TTLCache(600, 64)
+_ERA5_FETCH = threading.Lock()
 
 
 def today_bishkek() -> str:
@@ -274,12 +278,37 @@ def _baseline(lat: float, lon: float, ref_day: dt.date, fetch_archive=openmeteo.
 
 
 def _baseline_tile(lat0: int, lon0: int) -> dict:
-    """ERA5 baseline tile for one 1-degree tile (manifest cached 6 h; tiles are immutable by name)."""
+    """ERA5 baseline tile for one 1-degree tile (manifest re-read after an hour)."""
     man = WEATHER_CACHE.get(("era5-manifest",))
-    if man is None or time.time() - man[1] > 6 * 3600:
+    if man is None or time.time() - man[1] > 3600:
         man = (era5_store.fetch_manifest(), time.time())
         WEATHER_CACHE.put(("era5-manifest",), man)
     return era5_store.fetch_tile(man[0], lat0, lon0)
+
+
+def _load_era5_points(lat0: int, lon0: int, fetch_baseline) -> list[dict]:
+    """Download one baseline tile, check every point and cache them all; one download at a time."""
+    with _ERA5_FETCH:
+        failed = ERA5_FAILURES.get((lat0, lon0))
+        if failed is not None:
+            raise ProviderError(era5_store.PROVIDER, failed, "baseline tile recently unavailable")
+        cached = [ERA5_POINT_CACHE.get(("era5pt", lat0, lon0, k)) for k in range(e5.POINTS_PER_TILE)]
+        if all(c is not None for c in cached):  # another request loaded it while this one waited
+            return cached
+        try:
+            tile = fetch_baseline(lat0, lon0)
+            n = int(round(1 / ed.GRID_STEP))
+            points = [e5.extract_point(tile, j * n + i, round(lat0 + j * ed.GRID_STEP, 2), round(lon0 + i * ed.GRID_STEP, 2))
+                      for j in range(n) for i in range(n)]
+        except ProviderError as e:
+            ERA5_FAILURES.put((lat0, lon0), e.code)
+            raise
+        except (KeyError, IndexError, ValueError, TypeError, AttributeError):
+            ERA5_FAILURES.put((lat0, lon0), "bad_response")
+            raise ProviderError(era5_store.PROVIDER, "bad_response", "unexpected baseline content") from None
+        for k, pt in enumerate(points):
+            ERA5_POINT_CACHE.put(("era5pt", lat0, lon0, k), pt)
+        return points
 
 
 def _baseline_era5(clat: float, clon: float, ref_day: dt.date, fetch_baseline) -> dict:
@@ -292,17 +321,12 @@ def _baseline_era5(clat: float, clon: float, ref_day: dt.date, fetch_baseline) -
     hit = BASELINE_CACHE.get(key)
     if hit is not None:
         return hit
+    k = ed.tile_index(lat0, lon0, glat, glon)
+    point = ERA5_POINT_CACHE.get(("era5pt", lat0, lon0, k))
+    if point is None:
+        point = _load_era5_points(lat0, lon0, fetch_baseline)[k]
     try:
-        k = ed.tile_index(lat0, lon0, glat, glon)
-        pkey = ("era5pt", lat0, lon0, k)
-        point = ERA5_POINT_CACHE.get(pkey)
-        if point is None:
-            tile = fetch_baseline(lat0, lon0)
-            point = {"schema": tile["schema"], "start": tile["start"], "end": tile["end"], "points": [tile["points"][k]]}
-            ERA5_POINT_CACHE.put(pkey, point)
         w = e5.windows(point, 0, ref_day, last_year)
-    except ProviderError:
-        raise
     except (KeyError, IndexError, ValueError, TypeError):
         raise ProviderError(era5_store.PROVIDER, "bad_response", "unexpected baseline content") from None
     used = w["yearsUsed"]
@@ -427,12 +451,15 @@ def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: 
             # The dry-period percentile compares like with like: ECMWF days at the grid cell's height against the
             # ERA5 baseline at its grid cell's height, both with DALA's FAO-56 ET0 (dew point first). Computed
             # before the field-height adjustment below, on copies.
-            grid_days = [wx.WeatherDay(**{f: getattr(d, f) for f in d.__dataclass_fields__ if f != "et0_flags"})
-                         for d in days]
-            wx.compute_et0(grid_days, clat, meta["gridElevationM"] if meta["gridElevationM"] is not None else 0.0,
-                           ea_preference=("dewpoint", "rh_extremes", "rh_max"))
-            grid_cwb = {d.date: (None if d.precip_mm is None or d.et0_mm is None else d.precip_mm - d.et0_mm)
-                        for d in grid_days}
+            # Same latitude (the grid point's) and the same humidity method (dew point only) as the baseline
+            # builder; without a grid height there is no like-for-like value (None, reason given later).
+            grid_cwb = None
+            if meta["gridElevationM"] is not None:
+                grid_days = [wx.WeatherDay(**{f: getattr(d, f) for f in d.__dataclass_fields__ if f != "et0_flags"})
+                             for d in days]
+                wx.compute_et0(grid_days, meta["gridLatitude"], meta["gridElevationM"], ea_preference=("dewpoint",))
+                grid_cwb = {d.date: (None if d.precip_mm is None or d.et0_mm is None else d.precip_mm - d.et0_mm)
+                            for d in grid_days}
             fe, fe_src = _field_elevation(clat, clon, field_elevation_m, fetch_elevation or dem.elevation_m)
             grid_elev = meta["gridElevationM"]
             if fe is not None and grid_elev is not None:
@@ -558,7 +585,7 @@ def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, 
 
 
 def _era5_comparison(p30, past, window_end: str, clat: float, clon: float, fetch_archive, fetch_baseline,
-                     grid_cwb: dict) -> tuple[dict, dict | None]:
+                     grid_cwb: dict | None) -> tuple[dict, dict | None]:
     """Baseline section for the ECMWF path: ERA5 baseline with both percentiles; if the ERA5 tiles are not
     available, the Open-Meteo ERA5 archive with the precipitation percentile only (``fallbackFrom``)."""
     ref = dt.date.fromisoformat(window_end)
@@ -578,15 +605,22 @@ def _era5_comparison(p30, past, window_end: str, clat: float, clon: float, fetch
                 "note": "Current window uses ECMWF IFS short-range forecasts; the baseline uses ERA5. Both come from "
                         "models, at different grids. The water-balance percentile is withheld because the baseline's "
                         "ET0 is computed differently."}, drought.dry_notice(pp, base["n"], "30-day precipitation")
-    cwb_cmp = drought.window_sum([grid_cwb.get(d.date) for d in past[-30:]] if len(past) >= 30 else [None])
-    pp = drought.empirical_percentile(p30.value, base["p30"]) if base["n"] else None
-    pc = drought.empirical_percentile(cwb_cmp.value, base["cwb30"]) if base["n"] and cwb_cmp.value is not None else None
+    cwb_cmp = drought.window_sum([grid_cwb.get(d.date) for d in past[-30:]] if grid_cwb is not None and len(past) >= 30
+                                 else [None])
+    enough = base["n"] >= drought.MIN_BASELINE_YEARS  # no ranking against a handful of years (recurring mistake 6)
+    pp = drought.empirical_percentile(p30.value, base["p30"]) if enough else None
+    pc = drought.empirical_percentile(cwb_cmp.value, base["cwb30"]) if enough and cwb_cmp.value is not None else None
     out = {"status": "ok", "years": base["years"], "n": base["n"], "p30Percentile": pp, "cwb30Percentile": pc,
            "cwb30CompareMm": cwb_cmp.value, "source": base["source"], "attribution": base["attribution"],
            "note": "Current window uses ECMWF IFS short-range forecasts; the baseline uses ERA5 reanalysis. Both are "
                    "model values for a 0.25° grid cell, and the water-balance percentile uses DALA's FAO-56 ET0 at the "
                    "grid cell's height on both sides (cwb30CompareMm), not the field-height value above."}
-    if base["n"] and cwb_cmp.value is None:
+    if not enough:
+        out["percentileReason"] = "insufficient_baseline_years"
+        out["cwb30PercentileReason"] = "insufficient_baseline_years"
+    elif grid_cwb is None:
+        out["cwb30PercentileReason"] = "grid_elevation_missing"
+    elif cwb_cmp.value is None:
         out["cwb30PercentileReason"] = "current_window_incomplete"
     return out, drought.dry_notice(pp, base["n"], "30-day precipitation")
 

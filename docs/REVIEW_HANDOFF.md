@@ -38,13 +38,39 @@ see "Evidence" (the commit tested is named in the pull request).
   accumulation convention (value covers the hour ending at the valid time) is the documented ERA5 convention,
   not checked against our own download. Speed of the CDS time-series service for 960 points is unknown.
 
+### Pre-checks of `00d24a7` (same model, started by this thread; not the fresh-thread review)
+Three role runs: `dala-reviewer`, `dala-math` (an independent stdlib reference written from the specification
+matched `daily_values`, `point_series` and `windows` within 1e-13 on 1965 synthetic days; no arithmetic error)
+and `dala-security` (no critical or high finding). Every fix below has a test that fails on `00d24a7`.
+
+| # | Finding | Fix | Test |
+| --- | --- | --- | --- |
+| R-F1 | one failing point ended the run and lost every finished tile; a persistent failure blocked all later tiles | per-tile failure is skipped and retried next run; manifest rewritten after each tile; upload and publish run even if the job fails or times out | `test_a_failing_tile_does_not_discard_or_block_the_others`, workflow test |
+| R-F2 | a dropped tile download (urllib3 error while reading the body) became HTTP 500 | `http.get_json` treats urllib3 errors as network errors (`unreachable`) | `test_dropped_download_falls_back_instead_of_a_500` |
+| R-F3, S3 | tile point not checked against the requested cell; `Infinity` and impossible values accepted | `extract_point`: 16 points, matching coordinates, finite values within 0–1000 mm (P) and 0–30 mm (ET₀); `get_json` rejects NaN/Infinity | `test_reordered_points_…`, `test_implausible_or_infinite_values_…`, `test_json_infinity_…` |
+| R-F4 | percentiles from fewer than 20 years | ERA5 path: none below 20 (`insufficient_baseline_years`); the older archive path is WX-07 | `test_too_few_years_give_no_percentile` |
+| R-F5, M-F3 | missing ECMWF grid height treated as 0 m | CWB30 percentile withheld, `grid_elevation_missing` | `test_missing_grid_height_…` |
+| M-F1 | comparison ET₀ used the field's latitude, the baseline the grid point's | grid-point latitude | `test_comparison_cwb_ignores_the_field_height_adjustment` (direct fao56 recomputation) |
+| M-F2 | comparison ET₀ fell back to RH when dew point was missing; the baseline uses dew point only | dew point only; the window is then incomplete | `test_missing_dew_point_is_not_replaced_…` |
+| S1 | a lost manifest (failed upload after `--clobber`) made the prune delete published tiles | builder rebuilds the manifest from the release's asset names; prune keeps the previous manifest and removes nothing without one | `test_manifest_rebuilt_from_release_assets_when_missing`, `test_previous_manifest_is_written_…` |
+| S2 | each uncached point re-downloaded and parsed the whole tile; concurrent downloads unbounded; 8 MB cap | one download at a time; all 16 points cached packed (`array('d')`); failures remembered 10 min; cap 4 MB | `test_one_download_serves_every_point_…`, `test_a_failed_tile_is_not_retried_…` |
+| S4 | publish uploaded any `n*.json`/`s*.json` | names checked against the tile pattern before upload | workflow test |
+| S6 | `\d` matches non-ASCII digits | `[0-9]` in both tile-name patterns (ERA5 and ECMWF) | `test_tile_names_need_ascii_digits` |
+| S7 | `CDSAPI_URL` could send the key elsewhere | refused unless on `https://cds.climate.copernicus.eu/` | `test_key_is_sent_only_to_the_cds` |
+| R-F7 | "Asia/Bishkek local days" is wrong for 1991–2005 winters (UTC+5) | wording: fixed UTC+6 | docs only |
+| R-F8–F10 | API reasons, 0.30 mm CWB rounding bound, "cannot touch" overstated | docs corrected | — |
+
+Not changed: action SHA pinning (S4; other repositories are outside this session's access); the two grid heights
+come from different terrains (R-F6, M; documented in WX-06); the CWB percentile is not shown on the page (API only).
+
 ### For the reviewer
 1. Check the local-day windows (24 accumulations L−1 19:00 … L 18:00; 25 instants L−1 18:00 … L 18:00).
 2. Check that the CWB30 comparison is like with like (grid height on both sides, the same ET₀ function, the
    same humidity method) and that the field-height value shown is unaffected.
 3. Check that no year at or after the reference year enters the baseline, and that missing days never count as zero.
-4. Check the workflow: the CDS key reaches only the build step, the publish job cannot touch `weather-data`,
-   and the prune keeps every tile the manifest names.
+4. Check the workflow: the CDS key reaches only the build step, the publish job's commands name only
+   `weather-baseline` (its token could still write elsewhere; only a ruleset would prevent that), and the prune
+   keeps every tile the new and previous manifests name.
 5. Question: after the first real build, should a measured ERA5-vs-IFS ET₀ difference (WX-06) be corrected or
    only reported?
 

@@ -182,6 +182,7 @@ def run_ecmwf(tile, today="2026-12-20", past=60, fc=8, **kw):
     kw.setdefault("fetch_baseline", no_era5)  # ERA5 baseline tiles: tests/test_fa_era5.py
     service.BASELINE_CACHE.clear()
     service.ERA5_POINT_CACHE.clear()
+    service.ERA5_FAILURES.clear()
     manifest = {"schema": ed.STORE_SCHEMA, "run": tile["run"], "tiles": {}}
     return service.weather_summary(42.8701, 74.5902, past, fc, fetch_store=lambda lat0, lon0: (manifest, tile),
                                    fetch_forecast=down, fetch_archive=down, today=today, source="ecmwf", **kw)

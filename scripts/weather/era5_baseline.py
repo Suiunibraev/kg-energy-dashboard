@@ -13,7 +13,9 @@ backend uses for the current window) and writes one JSON file per 1 x 1 degree t
 The work is resumable: tiles that ``--previous`` already holds for the same years are skipped, tiles are
 built nearest to the Chuy valley first, and no new tile is started after ``--max-minutes``. ``OUT`` gets
 the new tiles and a manifest naming every finished tile (earlier ones included), or nothing when there
-was nothing to do. A point whose series cannot be read stops its tile: a tile is complete or not written.
+was nothing to do. A point whose series cannot be read stops its tile (a tile is complete or not written); the
+run goes on with the next tile and exits 1 only when it built nothing and something failed. The manifest is
+rewritten after every finished tile.
 
 Needs ``CDSAPI_KEY`` (a free Climate Data Store account's API key, with the ERA5 licence accepted) unless
 ``--from-csv`` gives local files named ``<lat>_<lon>.csv`` (tests). Licence CC BY 4.0 (Copernicus).
@@ -28,6 +30,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 import time
@@ -38,12 +41,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 from app.fieldanalysis import ecmwf_daily as ed  # noqa: E402
 from app.fieldanalysis import era5_daily as e5  # noqa: E402
+from app.fieldanalysis.providers.era5_store import MAX_TILE_BYTES  # noqa: E402  the backend's download limit
 
 LAT_TILES = range(39, 44)  # the daily ECMWF tile area (scripts/weather/ecmwf_ingest.py)
 LON_TILES = range(69, 81)
 CENTRE = (42.85, 74.6)  # Chuy valley: built first
 CDS_URL = "https://cds.climate.copernicus.eu/api"
-MAX_TILE_BYTES = 8_000_000  # backend/app/fieldanalysis/providers/era5_store.py
 
 
 def default_years(today: dt.date) -> tuple[int, int]:
@@ -94,6 +97,8 @@ class Fetcher:
         if from_csv is None:
             if not key:
                 raise SystemExit("CDSAPI_KEY is not set (or pass --from-csv)")
+            if not url.startswith("https://cds.climate.copernicus.eu/"):  # the key goes only to the CDS
+                raise SystemExit("CDSAPI_URL must be on https://cds.climate.copernicus.eu/")
             import cdsapi
             self.client = cdsapi.Client(url=url, key=key, quiet=True, progress=False, retry_max=20, sleep_max=60)
 
@@ -135,20 +140,39 @@ def build_tile(fetcher: Fetcher, lat0: int, lon0: int, years: tuple[int, int], w
     return {"schema": e5.BASELINE_SCHEMA, "lat0": lat0, "lon0": lon0, "start": f"{years[0]}-01-01",
             "end": f"{years[1]}-12-31", "generatedAt": generated, "dataset": e5.DATASET, "source": e5.SOURCE,
             "units": {"precipMm": "mm per local day", "et0Mm": "mm per local day (FAO-56, DALA)"},
-            "timezone": "Asia/Bishkek", "points": points}
+            "timezone": "UTC+06:00 (fixed; Asia/Bishkek's offset since 2005)", "points": points}
+
+
+TILE_ASSET_RE = re.compile(r"([ns][0-9]{2}[ew][0-9]{3})-([0-9]{4})-([0-9]{4})\.json")
+
+
+def manifest_from_assets(names: list[str]) -> dict[str, str]:
+    """Tile name -> file, rebuilt from a release's asset names (latest end year, then latest start year)."""
+    best: dict[str, tuple[tuple[str, str], str]] = {}
+    for n in names:
+        m = TILE_ASSET_RE.fullmatch(n) if isinstance(n, str) else None
+        if m and (m.group(1) not in best or (m.group(3), m.group(2)) > best[m.group(1)][0]):
+            best[m.group(1)] = ((m.group(3), m.group(2)), n)
+    return {k: v[1] for k, v in sorted(best.items())}
 
 
 def load_previous(prev: Path | None) -> dict[str, str]:
-    """Tile name -> published file name, only for files present and well named."""
-    if prev is None or not (prev / "manifest.json").exists():
+    """Tile name -> published file name, from ``manifest.json``, or else rebuilt from ``release.json`` (the
+    GitHub API's release object) when the release has tiles but lost its manifest."""
+    if prev is None:
+        return {}
+    if not (prev / "manifest.json").exists():
+        if (prev / "release.json").exists():
+            tiles = manifest_from_assets([a.get("name") for a in json.loads((prev / "release.json").read_text())["assets"]])
+            print(f"manifest missing; rebuilt from {len(tiles)} published tile(s)")
+            return tiles
         return {}
     m = json.loads((prev / "manifest.json").read_text())
     if m.get("schema") != e5.BASELINE_SCHEMA or not isinstance(m.get("tiles"), dict):
         raise SystemExit("previous manifest is not a baseline manifest")
     out = {}
     for name, f in m["tiles"].items():
-        lat0, lon0 = int(name[1:3]) * (1 if name[0] == "n" else -1), int(name[4:7]) * (1 if name[3] == "e" else -1)
-        if ed.tile_name(lat0, lon0) != name or not isinstance(f, str) or not f.startswith(name + "-"):
+        if not isinstance(f, str) or not TILE_ASSET_RE.fullmatch(f) or TILE_ASSET_RE.fullmatch(f).group(1) != name:
             raise SystemExit(f"unexpected entry in previous manifest: {name!r}: {f!r}")
         out[name] = f
     return out
@@ -184,27 +208,42 @@ def main(argv=None) -> int:
     generated = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     t0 = time.monotonic()
     manifest_tiles = dict(published)
-    built = 0
+    built, failed = 0, []
     for lat0, lon0 in todo:
         if (time.monotonic() - t0) / 60 > a.max_minutes:
-            print(f"time budget reached; {len(todo) - built} tiles left for the next run")
+            print(f"time budget reached; {len(todo) - built - len(failed)} tiles left for the next run")
             break
         name = ed.tile_name(lat0, lon0)
         t1 = time.monotonic()
-        tile = build_tile(fetcher, lat0, lon0, years, a.workers, generated)
+        try:
+            tile = build_tile(fetcher, lat0, lon0, years, a.workers, generated)
+        except (e5.SeriesError, RuntimeError, OSError, ValueError) as exc:
+            # One bad point must not discard the tiles already built, nor block the tiles after it
+            # (pre-check review of 00d24a7, F1); the next run tries this tile again.
+            failed.append(name)
+            print(f"::warning::{name} not built: {type(exc).__name__}: {str(exc)[:200]}")
+            continue
         body = json.dumps(tile, separators=(",", ":"), allow_nan=False)
         if len(body) > MAX_TILE_BYTES:
-            raise SystemExit(f"{name}: {len(body)} bytes is over the backend's limit")
+            failed.append(name)
+            print(f"::warning::{name}: {len(body)} bytes is over the backend's limit; not written")
+            continue
         fname = tile_file(name, years)
         (a.out / fname).write_text(body)
         manifest_tiles[name] = fname
         built += 1
+        # Written after every tile, so a run stopped by the job's time limit still publishes what it built.
+        if built == 1 and published:  # what was published before this run: kept one more run by the prune step
+            (a.out / "previous-manifest.json").write_text(json.dumps(
+                {"schema": e5.BASELINE_SCHEMA, "tiles": dict(sorted(published.items()))}, indent=1))
+        tmp = a.out / "manifest.json.tmp"
+        tmp.write_text(json.dumps({"schema": e5.BASELINE_SCHEMA, "generatedAt": generated, "source": e5.SOURCE,
+                                   "tiles": dict(sorted(manifest_tiles.items()))}, indent=1))
+        tmp.replace(a.out / "manifest.json")
         print(f"{name}: {len(body) / 1e6:.1f} MB in {time.monotonic() - t1:.0f} s")
-    if built:
-        (a.out / "manifest.json").write_text(json.dumps(
-            {"schema": e5.BASELINE_SCHEMA, "generatedAt": generated, "source": e5.SOURCE,
-             "tiles": dict(sorted(manifest_tiles.items()))}, indent=1))
-    return 0
+    if failed:
+        print(f"{len(failed)} tile(s) failed: {', '.join(failed)}")
+    return 1 if failed and not built else 0
 
 
 if __name__ == "__main__":

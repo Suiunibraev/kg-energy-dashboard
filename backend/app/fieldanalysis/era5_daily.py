@@ -1,4 +1,4 @@
-"""Daily precipitation and ET0 for Asia/Bishkek local days from hourly ERA5, for the past-years baseline.
+"""Daily precipitation and ET0 for local days (fixed UTC+6) from hourly ERA5, for the past-years baseline.
 
 Pure functions, no network. The builder (``scripts/weather/era5_baseline.py``, run in GitHub Actions)
 downloads one hourly series per grid point from the Copernicus Climate Data Store and calls these; the
@@ -17,7 +17,9 @@ with DALA's own FAO-56 ET0, so the baseline is computed here with the same funct
 
 Local days
 ----------
-Local day L (UTC+6, no daylight saving) is the UTC interval [L-1 18:00, L 18:00).
+Local day L is the UTC interval [L-1 18:00, L 18:00): UTC+6, Asia/Bishkek's offset since 2005 and the one
+the current window uses. (Asia/Bishkek itself was UTC+5 in some winters from 1991 to 2005; the baseline keeps
+one fixed offset so every year's day is the same 24 UTC hours.)
 
 * precipitation (``tp``, m) and solar radiation (``ssrd``, J m-2) are hourly accumulations; the value
   at valid time T covers the hour ending at T (ERA5 convention for hourly data on the CDS). The day is
@@ -188,11 +190,45 @@ def point_series(rows: dict[dt.datetime, dict[str, float | None]], lat: float, s
 
 # ---------------------------------------------------------------- stored tiles (read by the backend)
 
+POINTS_PER_TILE = 16
+# Plausibility bounds for stored daily values (mm). Anything outside, or not finite, refuses the tile:
+# a wrong or tampered file must not become a percentile.
+P_MAX_MM = 1000.0
+ET0_MAX_MM = 30.0
+
 def _num(x) -> float | None:
     if x is None:
         return None
     x = float(x)
     return None if math.isnan(x) else x
+
+
+def extract_point(tile: dict, k: int, glat: float, glon: float) -> dict:
+    """One grid point of a stored tile, checked (schema, point count, coordinates, lengths, value ranges) and
+    packed as ``array('d')`` with NaN for missing (about 0.4 MB per point instead of ~1.6 MB of lists).
+    Returns a one-point tile that ``windows(..., 0, ...)`` reads. Raises ValueError on anything unexpected."""
+    from array import array
+
+    if tile.get("schema") != BASELINE_SCHEMA:
+        raise ValueError(f"unexpected baseline schema {tile.get('schema')!r}")
+    pts = tile["points"]
+    if not isinstance(pts, list) or len(pts) != POINTS_PER_TILE:
+        raise ValueError("unexpected number of points")
+    pt = pts[k]
+    if abs(float(pt["lat"]) - glat) > 1e-6 or abs(float(pt["lon"]) - glon) > 1e-6:
+        raise ValueError("tile point does not match the requested grid point")
+    n = (dt.date.fromisoformat(tile["end"]) - dt.date.fromisoformat(tile["start"])).days + 1
+    out = {}
+    for key, hi in (("precipMm", P_MAX_MM), ("et0Mm", ET0_MAX_MM)):
+        vals = pt[key]
+        if not isinstance(vals, list) or len(vals) != n:
+            raise ValueError("baseline arrays do not match the date range")
+        arr = array("d", (math.nan if v is None else float(v) for v in vals))
+        if any(not (0.0 <= v <= hi) for v in arr if not math.isnan(v)):  # also refuses +-inf
+            raise ValueError(f"{key} value outside 0..{hi}")
+        out[key] = arr
+    return {"schema": BASELINE_SCHEMA, "start": tile["start"], "end": tile["end"],
+            "points": [{"lat": pt["lat"], "lon": pt["lon"], **out}]}
 
 
 def windows(tile: dict, k: int, ref_day: dt.date, last_year: int) -> dict:
@@ -203,7 +239,7 @@ def windows(tile: dict, k: int, ref_day: dt.date, last_year: int) -> dict:
     start = dt.date.fromisoformat(tile["start"])
     end = dt.date.fromisoformat(tile["end"])
     pt = tile["points"][k]
-    p, e = pt["precipMm"], pt["et0Mm"]
+    p, e = pt["precipMm"], pt["et0Mm"]  # lists (tiles) or arrays with NaN (``extract_point``)
     if len(p) != (end - start).days + 1 or len(e) != len(p):
         raise ValueError("baseline arrays do not match the date range")
     p30, cwb30, years = [], [], []

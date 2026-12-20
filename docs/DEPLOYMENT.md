@@ -139,7 +139,8 @@ merge itself changes nothing visible.
    time-series dataset page, copy the API key from the profile page, and add it as the repository secret
    `CDS_API_KEY` (Settings → Secrets and variables → Actions). Without it the workflow ends with a warning.
 2. After the merge: GitHub → Actions → **weather-baseline** → **Run workflow**. A run stops starting tiles
-   after 280 minutes and the daily schedule resumes; the Chuy valley tiles come first. It creates the
+   after 280 minutes and the daily schedule resumes; the Chuy valley tiles come first. A tile that fails is
+   skipped with a warning and tried again on the next run; finished tiles are published even when the run fails. It creates the
    `weather-baseline` pre-release and pushes nothing to any branch.
 3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's
    `baseline.source` starts with "ERA5 (Copernicus" and has `cwb30Percentile` (no `fallbackFrom`).
