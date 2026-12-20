@@ -7,6 +7,13 @@ stay short. Calculations and assertions belong in tests and scripts, not in skil
 Skills are loaded by Claude Code from the checked-out revision. They are available only on branches
 that contain `.claude/skills/` (on `main` only after the pull request that adds them is merged).
 
+## Starting a session
+
+`bash scripts/dala/bootstrap.sh` installs what the lock files name and prints a readiness report;
+`python scripts/dala/check_environment.py` prints the report alone. MISSING means a suite cannot run here,
+WARNING is optional, SKIPPED was not checked and is never a pass. The intended setup as a whole, with the
+reason for each choice, is in `docs/TARGET_ENVIRONMENT.md`.
+
 ## Shared rules
 
 ### Status words
@@ -50,6 +57,14 @@ input**, or **model estimate**. Synthetic results are never field evidence. A mi
   reproduction and a suggested fix.
 - If a permission or tool is missing, record the gap and continue with what is available. Optional
   plugins (Superpowers, Anthropic Engineering, Data, Design, Context7) may help; no skill needs one.
+
+### Self-review and independent review
+
+A review by the thread that wrote the change is a self-review and is labelled as one. The independent
+review is a separate thread started fresh for the pull request, given the commit, the owner's request and
+the acceptance checks, and not the implementer's conclusions (`docs/TARGET_ENVIRONMENT.md` §1.1). It is
+the same model family as the implementer: report it as a fresh-thread review, never as external
+validation.
 
 ### Stop and report when
 

@@ -5,7 +5,7 @@ description: Review a finished DALA diff against the original request and the cu
 
 # DALA final review
 
-Shared rules: [docs/SKILLS.md](../../../docs/SKILLS.md). This is a self-review by the same model that may have written the code. Say so in the handoff. It does not replace the independent reviewer.
+Shared rules: [docs/SKILLS.md](../../../docs/SKILLS.md). This is a self-review by the same model that may have written the code. Say so in the handoff. It does not replace the independent review, which is a separate fresh thread that was not part of the implementation (`docs/TARGET_ENVIRONMENT.md` §1.1).
 
 ## Inputs
 
