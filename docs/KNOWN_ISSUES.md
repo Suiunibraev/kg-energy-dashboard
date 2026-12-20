@@ -249,7 +249,45 @@ that pull request changed documents and `.env.example` only.
 - **Description:** before branch `claude/project-thread-io66sq`, the browser title was "Kyrgyzstan · Water & Energy Intelligence" (`frontend/app/layout.tsx`), the API title was "Kyrgyzstan Water & Energy Intelligence API" (`backend/app/main.py`) and the home link's label used the same name (`frontend/components/nav/SiteNav.tsx`). Only the My Land workspace said DALA. **Proposed solution:** the owner decides the public name and where it appears; then one change with its translations. **Status:** Fixed on branch `claude/project-thread-io66sq` (draft, not merged, not deployed). The owner chose on 2026-12-20 to keep the name and add "by DALA" (DECISIONS D-BRAND-01). No new Russian or Kyrgyz text was needed: the header, home page and browser titles exist in English only, which remains a gap for Russian and Kyrgyz readers outside My Land.
 
 ### DOC-04 · Low (process) · The satellite path has not been exercised on production
-- **Description:** on 2026-12-20 production reported engine `dala-fa-0.2.0` and the page loaded, which shows `shapely` and `pyproj` built on Render. `rasterio` is imported only when a scene is read, and no analysis was run on production, so whether satellite reads work and how long they take on the deployed stack is unverified (see also FA-06, ENV-04). **Proposed solution:** with the owner's agreement, run one analysis of a fictional field on production and record the timings. **Status:** Open.
+- **Description:** on 2026-12-20 production reported engine `dala-fa-0.2.0` and the page loaded, which shows `shapely` and `pyproj` built on Render. `rasterio` is imported only when a scene is read, and no analysis was run on production, so whether satellite reads work and how long they take on the deployed stack is unverified (see also FA-06, ENV-04). **Proposed solution:** with the owner's agreement, run one analysis of a fictional field on production and record the timings. **Status:** Done 2026-12-20 (owner approved): the run found PROD-01 and PROD-02 below. Timings of a working satellite read on production are still to be taken after PROD-01's fix is deployed.
+
+## Production check of field analysis (added 2026-12-20)
+
+One analysis of a fictional field (`narrow_irregular_1p1ha` in `scripts/fieldanalysis/audit_polygons.py`)
+was run against production on 2026-12-20, through the API and through the page. Details and timings:
+REVIEW_HANDOFF Entry F1.
+
+### PROD-01 · Critical · Every satellite request fails on production
+- **Description:** `/observations` and `/history` answered HTTP 500 on production (Render deploy of `main`
+  `b40ddbb`). Render's log shows `ImportError: libexpat.so.1: cannot open shared object file` when
+  `rasterio` is imported. The `rasterio` 1.5.2 wheel bundles GDAL 3.12.2 but links the system
+  `libexpat.so.1`, which `python:3.12-slim` (Debian 13) does not ship. The import happens only when a scene
+  is read, so the service started and passed `/health` and `/status`, and no satellite value has ever been
+  served from production. Reproduced in the same base image with the same requirements. The page shows
+  "Unavailable" for both satellite sections; it shows no wrong numbers. **Fix:** PR #24 installs
+  `libexpat1` in `backend/Dockerfile`; the build now runs `python -m app.fieldanalysis.selfcheck` and fails
+  if the libraries cannot load; CI job `backend-image` builds the image and checks `rasterReady` in
+  `/api/v1/fields/analysis/status`. **Status:** IMPLEMENTED and TESTED in CI (image job red without the fix
+  on `ee89aae`, green with it on `350499c`). Not deployed; LIVE VERIFIED only after the owner merges and
+  `rasterReady` is `true` on production.
+
+### PROD-02 · High · Weather is unavailable on production when Open-Meteo's free quota is used up
+- **Description:** `/weather` answered 503 `rate_limited` three times between 08:35 and 08:42 UTC and 503
+  `unreachable` once at 08:47 UTC. Open-Meteo's free tier limits calls per IP address (10,000 a day), and a
+  free Render service shares its outgoing addresses with other customers. A direct request from the
+  development container (a different, also shared address) got 429 "Daily API request limit exceeded",
+  `X-RateLimit-Remaining: 0`, reset at 00:00 UTC. Render's own response headers were not visible, so the
+  cause on Render is inferred from the `rate_limited` code, which the backend emits only for HTTP 429.
+  Without weather the water balance is skipped ("Weather is unavailable…"); nothing wrong is shown. The
+  free tier is also non-commercial only (K-01, FA terms). **Partial fix in PR #24:** a 429 with a
+  Retry-After over 10 s is no longer retried, which saves two calls and the 3 s of back-off per request (unit-tested with doubles); it does not
+  restore weather. **Proposed solution:** owner decision between a paid Open-Meteo plan (needed for
+  commercial use anyway), accepting the outages for now, or self-hosting. **Status:** Open (owner decision).
+
+### PROD-03 · Low (UX) · A server error is shown as "http 500 (Internal Server Error)"
+- **Description:** when the API fails without a coded reason, the section reads "Unavailable: http 500
+  (Internal Server Error)". It is honest but technical for a farmer, and untranslated in Russian and
+  Kyrgyz. **Proposed solution:** map `http_5xx` to a plain sentence in all three languages. **Status:** Open.
 
 ### DOC-06 · Low (process) · The self-review loop is a written rule, not an enforced one
 - **Description:** `CLAUDE.md` requires every thread to run the suites, the `dala-review` skill and the `dala-reviewer` pre-check before reporting. Nothing checks that a thread did. CI enforces only what it runs: the test suites, the skill validator and the Markdown link check. A reviewer started by the implementing thread shares its model, and can share its blind spots (ENV-02). No scheduled review of `main` exists. **Proposed solution:** the fresh-thread review per pull request (`docs/TARGET_ENVIRONMENT.md` §1.1) stays the independent step; a scheduled weekly review of `main` can be added if the owner wants one. **Status:** Open.
@@ -331,7 +369,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** `sentinel-2-c1-l2a` has no items for tile 43TDH in 2017 and 2022, few in 2018. History shows `no_scene` for those years. The older `sentinel-2-l2a` collection could fill gaps but has different offsets; not used. **Status:** Open.
 
 ### FA-06 · Medium · Deployed timing untested
-- **Description:** history took about 30 s live in the container. Vercel's proxy to an external backend allows 120 s; a sleeping Render free instance adds a cold start. Not measured on the deployed stack. **Status:** Open.
+- **Description:** history took about 30 s live in the container. Vercel's proxy to an external backend allows 120 s; a sleeping Render free instance adds a cold start. Not measured on the deployed stack. **Status:** Open. *2026-12-20:* still unmeasured: the production run failed before any scene was read (PROD-01). Locally, against live Earth Search, `/observations` (up to 4 scenes) and `/history` (1 year back, 1 scene per season, smaller than the page's request) each took about 3 s for a 1.4 ha fictional field.
 
 ### FA-07 · Medium · SoilGrids basis assumption and coarse resolution
 - **Description:** retention values are assumed to refer to fine earth and are reduced by coarse fragments (unverified); 250 m model values; the REST service is labelled beta by ISRIC and may be unavailable. Manual soil values are offered. **Status:** Open.
@@ -482,8 +520,15 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Update 2026-12-20 (PR #19):** cause found. The map is WebGL drawn in software on the runner; the phone context rendered at pixel ratio 2.6 and the first page stayed open, so screenshots took 9 to 16 s and some clicks up to 19.7 s against a 20 s limit (2 of 6 runs of unchanged code failed). Fixed in the suite: phone context at pixel ratio 1, first page closed after check 4, step limit 60 s. After the fix the slowest step in 12 hosted runs was 11.0 s and all 12 passed. No assertion changed. Details: REVIEW_HANDOFF Entry T3. **Status:** Fixed in PR #19, pending merge; keep watching the failure rate.
 - **Update 2026-12-20:** PR #19 merged. Status: Resolved, with the failure rate still to be watched (`docs/TARGET_ENVIRONMENT.md` asks for 20 consecutive green runs before any required check).
 
+### T-06 · Low (process) · Language suite check 6b failed once in two runs
+- **Description:** on 2026-12-20 (`cd58552`, whose page is identical to `main` `b40ddbb`), `i18n.e2e.mjs`
+  check 6b failed with "Russian shows 12,5" and passed on the next run of the same build. The check reads
+  the Russian input's value once, right after the dialog appears, without waiting; a re-render that has not
+  yet applied the stored value or the Russian number format would explain it. Not confirmed whether the page
+  can briefly show another value. This suite does not run in CI. **Proposed solution:** reproduce with
+  repeated runs; if it is timing, wait for the expected value (`expect.poll`) and check that the page never
+  shows a wrong value. **Status:** Open.
+- **Also seen, recorded by PR #25 (2026-12-20; one entry kept for the two reports of the same check):** the fresh-thread review of PR #25 ran `frontend/e2e/i18n.e2e.mjs` and saw check 6b fail on unchanged `main` `b40ddbb` and on the combined tree, on a different assertion each run ("English shows 0.8 / 12.5" on `main`, "Russian shows 12,5" on the combined tree). Both are in the part of 6b that runs after a language switch. On 2026-12-20 the same suite passed 12/12 once on the PR #25 branch after `main` (with #22 and #23) was merged into it, so that run did not reproduce it. CI does not run this suite (T-01). Cause unknown; per `CLAUDE.md` "Known recurring mistakes" item 7, a longer time limit or a retry is not a fix. **Proposed solution:** run 6b repeatedly with `DEBUG=pw:api`, print the failing step, and find whether the panel is read before the new language's values are rendered. **Status:** Open.
+
 ### T-05 · Low (product, performance) · My Land loads the 3D terrain scene invisibly and animates every frame
 - **Description:** `components/stage/StageHost.tsx` is mounted on every page. On `/my-land` (no stage slot) it still mounts the full-screen 3D scene with opacity 0 and runs a `requestAnimationFrame` loop forever (60 requests per second; about 23 % of one core for an idle page under software rendering; the hidden scene added roughly 10 to 25 % to page-load CPU in a one-core measurement). Found while diagnosing T-04. Not measured on a real GPU or phone. **Status:** Open; product change, needs the owner's go-ahead.
-
-### T-06 · Low (process) · Language browser check 6b fails intermittently after a language switch
-- **Description:** the fresh-thread review of PR #25 (2026-12-20) ran `frontend/e2e/i18n.e2e.mjs` and saw check 6b fail on unchanged `main` `b40ddbb` and on the combined tree, on a different assertion each run ("English shows 0.8 / 12.5" on `main`, "Russian shows 12,5" on the combined tree). Both are in the part of 6b that runs after a language switch. On 2026-12-20 the same suite passed 12/12 once on the PR #25 branch after `main` (with #22 and #23) was merged into it, so that run did not reproduce it. CI does not run this suite (T-01). Cause unknown; per `CLAUDE.md` "Known recurring mistakes" item 7, a longer time limit or a retry is not a fix. **Proposed solution:** run 6b repeatedly with `DEBUG=pw:api`, print the failing step, and find whether the panel is read before the new language's values are rendered. **Status:** Open.

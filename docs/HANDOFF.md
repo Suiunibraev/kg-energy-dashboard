@@ -13,8 +13,15 @@ describes the pull request when the section was written. As of 2026-12-20:
 
 One pull request is open: the recurring-mistakes list and self-review loop (REVIEW_HANDOFF Entry D2). The sections below that say "draft" for #18 and #19 were written before they merged.
 
+**Update later on 2026-12-20 (`main` `b40ddbb`; PR #24 open as a draft, refreshed on `main` after #22 and #23 merged).** The first
+field analysis on production, with a fictional field, found that **every satellite request fails**
+(KNOWN_ISSUES PROD-01: `rasterio` cannot load in the Render image) and that **weather is unavailable** while
+Open-Meteo's shared free quota is spent (PROD-02, owner decision). Soil and the water balance work. Draft PR #24
+fixes the image and adds a build-time check, a CI image job and `rasterReady` in the status response. After it
+merges, check `rasterReady: true` and run one analysis (`docs/DEPLOYMENT.md`). REVIEW_HANDOFF Entry F1.
+
 - Production (observed before #18–#20 merged; those three changed no product code): Vercel was on `main` `e49a6f6`; the API reported engine `dala-fa-0.2.0` and
-  `dala.waterbalance.v2`. No analysis was run on production (`docs/DEPLOYMENT.md`).
+  `dala.waterbalance.v2`. No analysis was run on production (`docs/DEPLOYMENT.md`). *(Superseded by the update above.)*
 - Nothing is field-validated. No pilot session has been held. Russian and Kyrgyz are unreviewed drafts.
 - Off by default and not configured anywhere: cloud sync, the experimental irrigation scheduler.
 - Start a session with `CLAUDE.md`, then `bash scripts/dala/bootstrap.sh`. Every document is listed in
@@ -26,12 +33,6 @@ One pull request is open: the recurring-mistakes list and self-review loop (REVI
   and CI is the only part that runs by itself (KNOWN_ISSUES DOC-06).
 - Next priorities are in `docs/ROADMAP.md` ("Next priorities").
 - Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
-
-## Public name (2026-12-20, branch `claude/project-thread-io66sq`, draft, not merged)
-
-The owner chose to keep "Kyrgyzstan Water & Energy Intelligence" and add "by DALA" (DECISIONS D-BRAND-01,
-KNOWN_ISSUES DOC-03). The wording is in `frontend/lib/brand.ts`; the API title and the Streamlit titles repeat it.
-See REVIEW_HANDOFF Entry B1. Open: the header, home page and browser titles are still English only.
 
 ## First pilot plan (2026-12-20, branch `claude/project-thread-vg2k9k`, draft, not merged)
 
@@ -45,6 +46,12 @@ REVIEW_HANDOFF Entry P1.
 The intermittent Chromium failure (T-04) was slow software rendering against a 20 s step limit, not a product
 defect. Fixed in the suite only; see REVIEW_HANDOFF Entry T3. Open product follow-up: T-05 (hidden 3D scene on
 My Land).
+
+## Public name (2026-12-20, branch `claude/project-thread-io66sq`, draft, not merged)
+
+The owner chose to keep "Kyrgyzstan Water & Energy Intelligence" and add "by DALA" (DECISIONS D-BRAND-01,
+KNOWN_ISSUES DOC-03). The wording is in `frontend/lib/brand.ts`; the API title and the Streamlit titles repeat it.
+See REVIEW_HANDOFF Entry B1. Open: the header, home page and browser titles are still English only.
 
 ## Evaluation verdicts (2026-12-19, PR #16, draft)
 
