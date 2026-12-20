@@ -96,10 +96,16 @@ async function stub(ctx) {
   });
 }
 
+/* Step limit. The map is WebGL drawn in software (SwiftShader), so on a shared CI runner a new page is slow to
+   produce frames, and Playwright waits for frames before every click and screenshot: single steps were measured
+   at 13 to 20 s on GitHub's runners (KNOWN_ISSUES T-04) against 0.2 to 1.5 s on a developer machine. The limit
+   only bounds how long a broken step takes to fail; it is not what any check asserts. */
+const STEP_MS = 60000;
+
 async function newPage(ctx) {
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
-  page.setDefaultTimeout(20000);
+  page.setDefaultTimeout(STEP_MS);
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e.message || e)));
   return { page, errors };
@@ -233,6 +239,10 @@ await check(4, "Deleting the field removes its stored analysis", async (t) => {
   t.ok(n === 0, `analysis records left: ${n}`);
 });
 
+// Checks 1 to 4 are done with the first page. Left open, its map and animations keep competing for the software
+// renderer while checks 5 and 6 load their own pages (T-04). Its request log is kept: check 7 reads apiLog.
+await page.close();
+
 await check(5, "Provider outage: every section explains, field stays usable", async (t) => {
   const octx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
   await stub(octx);
@@ -263,6 +273,9 @@ await check(5, "Provider outage: every section explains, field stays usable", as
 });
 
 await check(6, "Phone layout", async (t) => {
+  // Phone viewport, user agent and touch, but one device pixel per CSS pixel: at the phone's own ratio (2.6 to 3) the
+  // software-rendered map has about seven times the pixels and one screenshot took 9 to 16 s on CI (T-04). The
+  // check is about layout in CSS pixels, which the ratio does not change.
   const mctx = await browser.newContext({ ...devices[useWebKit ? "iPhone 13" : "Pixel 7"], deviceScaleFactor: 1, timezoneId: "Asia/Bishkek" });
   await stub(mctx);
   const { page: p, errors: errs } = await newPage(mctx);
