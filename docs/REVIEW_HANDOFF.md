@@ -349,7 +349,7 @@ production.
 | | |
 | --- | --- |
 | Branch | `claude/project-thread-65pexx`, restarted from `main` `b40ddbb` (after #18–#21 merged). Draft |
-| Changed | `CLAUDE.md`; `scripts/dala/check_docs.py` (new); `backend/tests/test_dala_docs.py` (new, 8 tests); documents. **No product code** |
+| Changed | `CLAUDE.md`; `scripts/dala/check_docs.py` (new); `backend/tests/test_dala_docs.py` (new, 9 tests after the fresh-thread review); documents. **No product code** |
 | Merged / deployed | **No** |
 
 **Request.** The owner asked whether role sub-agents and a recurring review exist, and asked for the
@@ -397,6 +397,14 @@ implementer.
 list? (2) Is the reduced loop for documents-only changes too weak? (3) Should the three-round limit be lower?
 
 **Tests executed:** in the pull request description, with the commit they ran on.
+
+**Fresh-thread review of `71ec9f5` (2026-12-20, posted on PR #22).** Verdict: ready. Two items:
+(1) Low: `[^1]: Source text` footnote definitions were reported as broken links, and so were links inside
+HTML comments. Reproduced on `71ec9f5` (`(3, 'Source')`, `(4, 'GONE.md')`). Test
+`test_footnotes_and_html_comments_are_not_links` failed on `71ec9f5`; the checker now skips footnote
+definitions and HTML comments, including comments over several lines; 9 passed. (2) For the owner: the
+loop read literally required a sub-agent pre-check from read-only threads. Scoped: steps 3–5 apply to
+threads that change the repository or call a pull request ready. The owner can reverse this.
 
 ## Entry T1 (PR #17) — 2026-12-19, engineering tooling: eight skills, check scripts, browser test in CI
 

@@ -16,6 +16,9 @@ Checked in each file, outside fenced code blocks and inline code spans:
   * HTML `href="…"` and `src="…"` attributes.
 Percent-encoding in a target is decoded. A target must resolve to an existing path inside the repository.
 
+Skipped on purpose: footnote definitions (`[^1]: text`) and anything inside an HTML comment
+(`<!-- … -->`, also over several lines), because neither is rendered as a link.
+
 Not checked: absolute URLs, `mailto:` and other schemes, pure `#anchor` links, whether an anchor exists,
 indented (four-space) code blocks, which are scanned like prose, and anything after a code fence that is
 never closed (Markdown treats the rest of the file as code).
@@ -32,7 +35,8 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[2]
 EXTERNAL = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//|#)")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-REFERENCE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(?:<([^>]*)>|(\S+))")
+REFERENCE = re.compile(r"^ {0,3}\[(?!\^)[^\]]+\]:\s*(?:<([^>]*)>|(\S+))")  # `[^n]:` is a footnote
+COMMENT = re.compile(r"<!--.*?-->")
 HTML_ATTR = re.compile(r"""\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1")
 
@@ -76,7 +80,12 @@ def link_targets(text: str) -> list[tuple[int, str]]:
     """(line number, raw target) for every link found outside code."""
     found: list[tuple[int, str]] = []
     fence: tuple[str, int] | None = None
+    in_comment = False
     for number, line in enumerate(text.splitlines(), 1):
+        if in_comment:
+            if "-->" not in line:
+                continue
+            line, in_comment = line.split("-->", 1)[1], False
         m = FENCE.match(line)
         if fence is None and m:
             fence = (m.group(1)[0], len(m.group(1)))
@@ -85,7 +94,9 @@ def link_targets(text: str) -> list[tuple[int, str]]:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
                 fence = None
             continue
-        line = CODE_SPAN.sub("", line)
+        line = COMMENT.sub("", CODE_SPAN.sub("", line))
+        if "<!--" in line:
+            line, in_comment = line.split("<!--", 1)[0], True
         ref = REFERENCE.match(line)
         if ref:
             found.append((number, ref.group(1) if ref.group(1) is not None else ref.group(2)))

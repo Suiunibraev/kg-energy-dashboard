@@ -76,8 +76,11 @@ words in `docs/SKILLS.md`, name the commit, the command and the kind of input, a
 
 ## Self-review loop before every report
 
-Mandatory for every thread. The owner should see a result that has already been checked, not the first
-draft. Run the loop, fix what it finds, and run the affected steps again, before reporting anything as done.
+Mandatory for every thread that changes the repository or reports a pull request as ready. The owner should
+see a result that has already been checked, not the first draft. Run the loop, fix what it finds, and run the
+affected steps again, before reporting anything as done. A thread that only reads or answers a question
+skips steps 3–5 (each reviewer run costs a full sub-agent run), but still checks its answer against "Known
+recurring mistakes" and states what it did not check.
 
 1. **Run the suites that cover the change**, chosen with the `dala-test` skill. Any change to code, tests,
    CI or dependencies runs all of them: backend, shared analytics, frontend unit tests, type check, lint,

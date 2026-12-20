@@ -56,7 +56,7 @@ and labelled as such.
   "Self-review loop before every report" (suites, the mistakes list, `dala-review`, the `dala-reviewer`
   pre-check, fix and repeat up to three rounds, confirm on GitHub, report).
 - `scripts/dala/check_docs.py`: checks that relative links in Markdown files resolve.
-  `backend/tests/test_dala_docs.py` (8 tests) runs it in CI and keeps the two `CLAUDE.md` sections in place.
+  `backend/tests/test_dala_docs.py` (9 tests) runs it in CI and keeps the two `CLAUDE.md` sections in place.
 - `docs/SKILLS.md`, `ARCHITECTURE` §15.6, `TESTING` §1, `HANDOFF`, `KNOWN_ISSUES` DOC-06.
 - No product code changed.
 

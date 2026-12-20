@@ -107,3 +107,15 @@ def test_claude_md_keeps_the_mistakes_list_and_the_self_review_loop():
     # every script the two sections name exists
     for script in set(re.findall(r"scripts/dala/[a-z_]+\.(?:py|sh)", mistakes + loop)):
         assert (ROOT / script).is_file(), script
+
+
+def test_footnotes_and_html_comments_are_not_links(tmp_path):  # fresh-thread review of 71ec9f5
+    text = (
+        "Text with a note.[^1]\n"
+        "[^1]: Source text here\n"
+        "[^long-note]: GONE.md is mentioned in prose, not linked\n"
+        "<!-- [old](GONE1.md) --> [kept](GONE2.md)\n"
+        "<!-- a comment over\n[two lines](GONE3.md)\n-->\n"
+        "[after the comment](GONE4.md)\n"
+    )
+    assert _broken(tmp_path, text) == [(4, "GONE2.md"), (8, "GONE4.md")]
