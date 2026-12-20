@@ -50,6 +50,12 @@ and labelled as such.
 - No product code, CI job or browser suite changed. Placed below the PR #17 entry on purpose, to keep
   clear of another open change to this file.
 
+## 2026-12-20 · Merge states refreshed after #18, #19 and #20 merged (documents only)
+
+- `HANDOFF` "Current state", `PROJECT_CONTEXT`, `ROADMAP` priorities, `DEVELOPMENT_STATUS` and `docs/README.md`
+  no longer call #18 and #19 open. `main` is at `c719524`; no pull request is open.
+- The entry below was written while #20 was a draft; it merged on 2026-12-20.
+
 ## 2026-12-20 · Documentation audit: every document checked against `main` (draft, branch `claude/project-thread-65pexx`)
 
 Documents and `.env.example` only. No product code, test, CI job or deployment changed.
