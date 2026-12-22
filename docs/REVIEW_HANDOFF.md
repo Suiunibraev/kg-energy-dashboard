@@ -564,6 +564,213 @@ hand through the runner. WebKit on Linux is not Safari; phones are emulation. Th
 doubles for git and GitHub, so they prove the argument handling and exit codes, not git itself; the live runs
 above cover the real path once. Accessibility observations A11Y-T1 to T3 are open product items.
 
+## Entry S1 — 2026-12-20, the 3D stage only exists while a page has a slot (KNOWN_ISSUES T-05)
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-983zhv` (draft PR), cut from `main` `b40ddbb`. No dependency on another open PR |
+| Request | Owner (2026-12-20): fix T-05 so the hidden scene on My Land does not mount or animate. Do not merge or deploy; do not touch site-title or metadata files |
+| Changed | `frontend/components/stage/StageHost.tsx`, `frontend/scene/{Scene.tsx,Markers.tsx,runtime.ts}`, new `frontend/e2e/stage.e2e.mjs`, `.github/workflows/ci.yml` (one extra step), documents. Draft PR #28; first head `3d22aa1`, then the commit after the pre-check (see the PR) |
+| Status | IMPLEMENTED and TESTED (Chromium and Playwright WebKit, software WebGL, emulated screens). Not measured on a real phone; not deployed; no mathematics changed |
+
+### What was wrong, and the fix
+
+1. **T-05.** `StageHost` (mounted on every route by `components/Providers.tsx`) always rendered `<Scene>` and ran
+   its own `requestAnimationFrame` loop, also with no slot. Now it renders nothing in its layer until a
+   `<StageSlot>` exists, its loop runs only while a slot exists, and the scene is removed 600 ms after the last
+   slot goes (D-STAGE-01). The 2D fallback fetches `/geography` itself; the 3D scene already did.
+2. **Frozen map after returning (found while testing, present on `main`).** The loop's `lastVisible` started at
+   `true` in every new loop while `visible` state had been set to `false` by the no-slot branch, so `setVisible(true)`
+   was never called and the scene's `frameloop` stayed `"never"`. It now starts at `null`.
+3. **Label removal error (appeared once the scene could unmount).** drei `<Html>` chooses its parent from
+   `events.connected || gl.domElement.parentNode`; a label mounted before the canvas connected was attached to one
+   parent and removed from another, and React threw `removeChild … not a child of this node`. Labels now get
+   `portal={labelLayer}`, an element `Scene.tsx` renders before the canvas (`absolute inset-0 z-10`).
+
+### Evidence (each a test that failed before the fix)
+
+`frontend/e2e/stage.e2e.mjs`, run through `npm run test:e2e:smoke` (fixture backend, stubbed tiles):
+
+| Check | `main` `b40ddbb` | without fix 3 (labels) | with all fixes |
+| --- | --- | --- | --- |
+| 1 `/my-land` direct (emulated Pixel 7): no terrain canvas, no three.js, no `/geography`, no textures, ≤ 12 frame requests in 2 s | FAIL (120 frames, three.js loaded, 1 + 5 requests) | PASS | PASS (0 frames; WebKit 1) |
+| 2 `/methodology` direct, same (its own height-data figures allowed) | FAIL | PASS | PASS |
+| 3 `/electricity` → My Land → `/electricity` → Methodology | FAIL, but by a 60 s timeout: the first suite looked for `data-stage-host`, which `main` lacks (corrected below) | FAIL (page error on the second removal) | PASS |
+| 4 Overview → My Land → story → My Land | not run on `main` | FAIL (page error) | PASS |
+| 5 no request leaves the machine | PASS | PASS | PASS |
+
+Overview's labels were checked by eye on a screenshot after a trip to My Land and back (placed on the terrain as
+before).
+
+### Suites run on the working tree that became this branch's head (base `b40ddbb`)
+
+On `3d22aa1`: backend 409 passed, 1 skipped; shared analytics 29 passed; frontend unit 288 passed, 3 skipped;
+lint, type check and production build clean; browser (Chromium): field-analysis 7/7, i18n 12/12, a11y 27 states
+with 0 serious or critical, stress PASS, my-land 22/22, stage 5/5; browser (Playwright WebKit): field-analysis 7/7,
+stage 5/5. Results on the commit after the pre-check are in the pull request.
+
+### Reproduce
+
+```
+bash scripts/dala/bootstrap.sh
+cd frontend && BACKEND_URL=http://127.0.0.1:8000 npm run build
+SMOKE_SUITE=stage.e2e.mjs npm run test:e2e:smoke            # BROWSER=webkit for WebKit
+```
+To see the failures, build `main` (`git stash` the product files, or check out `b40ddbb` in a worktree) and run the
+same command; keep `stage.e2e.mjs`.
+
+### Pre-check review (same day) and what changed after it
+
+A `dala-reviewer` role started by this thread reviewed `3d22aa1` (a pre-check, not the fresh-thread review). It
+found no product defect and reproduced: stage suite 5/5 at head in both engines and 1/5 on `b40ddbb`; the frozen map
+on `main` (17 redraws in 3 s, then 0 after My Land and back; head 20 then 22); the 982 KB three.js chunk no longer
+downloaded on `/my-land`; the label portal is required (without it checks 3 and 4 hit the `removeChild` error);
+labels in the same places; fly transition, reduced motion, 2D quality and no-WebGL correct by hand. Findings and
+outcomes:
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| F1 | The evidence row for check 3 on `main` stated a reason the suite could not reproduce | Corrected above; the suite now finds the host by `.fixed` when `data-stage-host` is absent |
+| F2 | Fly transition, quick return, reduced motion, 2D setting and no-WebGL only checked by hand | Checks 3 (200 ms return), 5, 6 and 7 added |
+| F3 | three.js caught only when run, not when downloaded | Checks 1–2 fail if any downloaded script contains `WebGLRenderer` |
+| F4 | Console errors and warnings not collected | Collected; known noise filtered by pattern (listed in the suite) |
+| F5 | The CI stage step was skipped when the step before failed | `if: ${{ !cancelled() }}` |
+| F6 | "Fixed" is not a status word | KNOWN_ISSUES K-04 and T-05 reworded |
+
+Also after `3d22aa1`:
+- **CI result on `3d22aa1`:** WebKit passed; Chromium failed check 3 with 15 frame requests in the 2 s after
+  arriving on My Land from Electricity (0 locally; 120 when the stage loop runs). A burst, not a loop: the idle check
+  now passes when one of five consecutive 2 s windows stays at or under 12, and a failure prints the busiest callers
+  of `requestAnimationFrame` so the next one names its source. The cause of the burst on the runner was not
+  established.
+- **Product change:** with no slot, `StageHost` now waits one frame before fading out and forgetting the active slot.
+  A route change can commit the old page's removal before the new page's slot; acting at once could cut the flight
+  between them (the old per-frame loop never saw such a gap). This came from reasoning plus the reviewer's 6 vs 7
+  distinct positions; a failing case was not isolated, so there is no test that fails without it.
+
+### Fresh-thread review of `9929b9c` (2026-12-20)
+
+A separate fresh Claude thread reviewed `9929b9c` (posted on PR #28 as review 6430867609; separate-context
+review, not external validation). Verdict: no defect in the diff. It reproduced checks 1–4 failing on `b40ddbb` and
+8/8 passing on the branch, the frozen map on `main` (0 redraws), label removal without errors across rapid toggles
+and Back/Forward, my-land 22/22, and the unit, type and lint results. Its one finding is outside the diff: opening
+the home page and then My Land still runs about 128 frame requests per 2 s (120 from the GSAP chunk), which is
+KNOWN_ISSUES T-07 (T-06 when the review was written); it recommends not calling the battery problem solved until T-07 is fixed. Residual risks it
+named: `labelLayer` assumes one scene at a time; no real-phone measurement; merge order against #22–#27 not
+rehearsed (append-only documents only).
+
+### T-07 fixed after the fresh-thread review
+
+The owner chose on 2026-12-20 (decision card) to fix T-07 in this pull request. The commit was prepared locally and
+pushed after the answer, on top of the refreshed head `fa41ef6`. `features/explore/Story.tsx` enables ScrollTrigger
+only while the story is open (`useScrollTriggerWhileOpen`, a layout effect declared before `useGSAP`). Check 4 now
+counts frames on My Land after the story (before: 128 per 2 s in all five windows, callers ScrollTrigger's
+`_rafBugFix` 120 and its scroll handler 8; after: within the limit) and checks that a chapter's text is still shown
+2.5 s after scrolling to it, on the first visit and after returning (a timeline that ScrollTrigger does not drive
+plays once in 1 s and ends hidden). A variant build without `ScrollTrigger.enable()` fails that check on both
+visits, so it is not vacuous. Local runs on the fixed build: stage 8/8 in Chromium and WebKit; unit 288 passed (3
+skipped), lint, type check; field-analysis 7/7, i18n 12/12, a11y 0 serious or critical, stress PASS, my-land 22/22.
+Reviewer question: disabling ScrollTrigger is global; `Story.tsx` is its only importer today.
+
+### Fresh-thread review of `b89dee2` and the fixes for its two Low findings
+
+The fresh-thread review of `b89dee2` (GitHub review 6431333894) passed all six acceptance checks and reported two
+Low findings. Each was reproduced, given a check that fails on `b89dee2`, and fixed.
+
+| Finding | Reproduction and test | Fix | Result |
+| --- | --- | --- | --- |
+| L1: each `ScrollTrigger.enable()` re-adds global listeners (an "(orientation: portrait)" media query, three gsap event handlers), so returning to the story piles them up | Check 4 wraps `window.matchMedia` and counts orientation queries over two more story → My Land → story round trips: **3 before, 5 after on `b89dee2` (FAIL)** | ScrollTrigger removed from `features/explore/Story.tsx`. Each chapter text is a paused timeline (same tweens as before); on scroll or resize (and once when the listeners attach), one rAF reads the chapter's rectangle and eases the timeline's progress to `chapterProgress(top, bottom, vh)` over 0.6 s (`expo`, as ScrollTrigger's scrub tween in gsap 3.15). Listeners, the pending rAF and the tweens are removed when the story closes | Window scroll and resize listeners counted too; all unchanged across visits; reveal works on cold load, after Overview, on return and after two more returns |
+| L2: "first visit" in check 4 follows `/?view=overview`, which mounts the story briefly, so it is not a first mount | Read from the test; no failing run needed | Check 4 first loads `/` cold in its own page and checks the reveal there; the later assertion is renamed "after Overview" | Passes in Chromium and WebKit |
+
+`chapterProgress` (`features/explore/chapterProgress.ts`) reproduces ScrollTrigger's `start: "top 85%", end:
+"bottom 15%"`: progress = clamp((0.85 vh − top) / (bottom − top + 0.7 vh), 0, 1), with top and bottom relative to
+the viewport. Its unit test uses values worked by hand from that definition (start and end boundaries, two interior
+points, a zero span and NaN), not values produced by the function.
+
+**Found on the way (accessibility).** The a11y suite then failed "home" in three of nine locale and screen states:
+two `text-faint` labels in the story's opening at 4.19 : 1. The labels are not new. Under the suite's fixed clock
+(`page.clock.setFixedTime`), the opening stayed at opacity 0 while ScrollTrigger was registered (probed: all eight
+opening elements `0/hidden` at 0, 2 and 5 s on the `b89dee2` story; `1/visible` without ScrollTrigger), so axe never
+scanned it. Both labels now use `text-muted` (KNOWN_ISSUES P6-07 update). The cause of the freeze under the fixed
+clock was not investigated further, because ScrollTrigger is gone.
+
+**Pre-check (dala-reviewer role, on local commit `b6cbcd8`).** No product defect. It reproduced the 3 → 5 failure,
+checked `chapterProgress` against a model built from absolute scroll positions (2000 random cases, largest
+difference 5e-16), and found: L1 the ease was `power3`, not ScrollTrigger's `expo` (now `expo`; the comment says
+ScrollTrigger retargets one tween where this starts a new one); L2 the leak check saw only ScrollTrigger's signature,
+since a build without the story's own `removeEventListener` calls passed 8/8 (the check now also counts window
+scroll and resize listeners; that build fails it, 5 → 7 scroll and 6 → 8 resize); L3 `undefined === undefined` would
+pass (counters must now be integers); N2 the label change also reaches Analytics (docs corrected); N3 status wording
+ahead of the commit (corrected below). The cold-load check passes on `b89dee2` too; it closes a coverage gap and is
+not a regression test.
+
+**Found while fixing L1.** After the ease change the cold-load reveal failed once in each engine. The helper scrolled
+relative to the opening section, which put the first chapter in the middle of its fade-in (opacity about 0.7 against
+a limit of 0.5), and a scroll made before the listeners attached was not picked up. The helper now places the top of
+the chapter that holds the text at 10 % of the viewport (inside the hold), and the hook runs one update when it
+attaches. Which of the two caused the failure was not isolated. A build whose scroll handler does nothing fails all
+four reveal assertions, so the check is not vacuous.
+
+Runs on the final tree, which is the pushed head (frontend files changed after `b6cbcd8`; backend and shared
+analytics unchanged since their runs on `b6cbcd8`'s tree): stage 8/8 in Chromium (twice) and Playwright WebKit; unit
+292 passed (3 skipped); lint; type check; field-analysis 7/7; i18n 12/12; a11y 27 states, 0 serious or critical;
+stress PASS; my-land PASS (suite exit 0; the count line was not captured) (see the pull request for the head commit). Backend 434 passed, 1 skipped; shared
+analytics 29 passed (on `b6cbcd8`'s tree). Not checked: a real phone; how the scroll feels next to the old version;
+a dev build under StrictMode.
+
+### Fresh-thread re-review of `257f6df`: H1 (High) and its fix
+
+The re-review (GitHub review 6431979140) passed acceptance checks 2 to 6 and failed check 1 for reduced motion. H1:
+with reduced motion on, no chapter text was shown (11 of 11 `0/hidden` on desktop, all 6 displayed on phone; `main`
+26ec3a9 showed all). Cause, as the review traced it: the preference is applied in `Providers`' effect after the
+story mounts, so the timelines are first built for full motion and set every text to its hidden start; `useGSAP` with
+`dependencies` and no `revertOnUpdate` does not revert on update, so when `reduced` became true the callback emptied
+the list and returned, leaving the texts hidden and no longer updated.
+
+| Step | Result |
+| --- | --- |
+| Regression check (stage check 5): load `/` with `reducedMotion: "reduce"`, scroll each chapter into view, require every displayed `[data-reveal]` at opacity 1 and visible, desktop 1280×800 and phone | On the `257f6df` build: **FAIL**, desktop 0 shown and 11 not, phone 0 shown and 6 not |
+| Fix (the review's suggestion): `revertOnUpdate: true`, and the context's cleanup kills the progress tweens (made outside the context) | Same check: desktop 11 shown, phone 6 shown; stage 8/8 in Chromium and Playwright WebKit |
+
+Other runs on the fixed tree (Chromium): unit 292 passed (3 skipped), lint, type check, field-analysis 7/7, i18n
+12/12, a11y 27 states with 0 serious or critical, stress PASS, my-land 22/22. Backend and shared analytics have no
+changes since their runs. The review's minor note on TESTING.md check 4 wording is corrected. Not tested on its own:
+switching Settings → Motion while the story is open (same code path); the hero `useGSAP` keeps its no-revert
+behaviour (its one-second intro completes either way).
+
+### Not done, and limits
+
+- No battery, CPU or GPU measurement on a real phone; the numbers are frame requests in a desktop engine.
+- Returning to a slot page after more than 600 ms rebuilds the scene; the camera restart was not tested.
+- Questions for the reviewer: is 600 ms the right linger; is the label portal correct for every label size and
+  page; does anything else read `stage` state while no scene exists?
+
+### Merge order
+
+Six other pull requests (#22 to #27) are open, all cut from `main` and all editing the same append-only documents;
+only #24 also edits `.github/workflows/ci.yml` (a different step). None touches the 3D stage. Whichever merges
+first, the others need `main` merged in, keeping both sides in the documents. Merge method: "Create a merge commit".
+
+### Refresh on `main` `26ec3a9` (after #24 merged), 2026-12-20
+
+`main` merged in, no rebase, by the integration thread (not this pull request's author thread). Conflicts only in
+CHANGELOG, HANDOFF and this file; both sides kept, each entry once. The log entries sit below those of #24, the
+pilot plan, #19 and #17, so that the open sibling pull requests (#25 to #29) insert at different places and none
+conflicts after another merges. The follow-up issue was renumbered T-06 → T-07 in the documents (KNOWN_ISSUES T-07
+says why); one code comment still says T-06. `.github/workflows/ci.yml` merged without conflict (this branch's
+stage suite step and #24's `backend-image` job; the file parses and lists `backend`, `backend-image`, `frontend`,
+`browser`). No code file was edited in the refresh. On the merge result: backend 434 passed, 1 skipped (psycopg
+absent); root 29 passed; frontend unit 288 passed, 3 skipped; lint, type check and production build clean;
+`SMOKE_SUITE=stage.e2e.mjs` 8/8 (Chromium, software WebGL, emulated screens, fixture backend). The other browser
+suites were run on the combined rehearsal of all open pull requests, not on this branch alone.
+
+Later the same day (integration thread, on `d57db9f`, documents only): this branch's new row in the `CLAUDE.md`
+"Known recurring mistakes" table is numbered 15 and sits after row 7, because PR #31 adds row 14 at the end of the
+table and the two collided; the sentence above the table no longer counts the rows, with the same words on both
+branches.
+
+---
+
 ## Entry E1 — 2026-12-20, target environment revision 2, session bootstrap and readiness report
 
 Placed below Entry T2 on purpose, to keep clear of another open change at the top of this file.

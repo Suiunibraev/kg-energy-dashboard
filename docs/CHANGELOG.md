@@ -104,6 +104,34 @@ and labelled as such.
 
 ---
 
+## 2026-12-20 · My Land no longer runs the hidden 3D scene (draft, branch `claude/project-thread-983zhv`)
+
+- **Status:** IMPLEMENTED and TESTED (Chromium and Playwright WebKit, software WebGL, emulated screens). Not
+  measured on a real phone; not deployed.
+- **Fixed (product):** `components/stage/StageHost.tsx` creates the 3D scene only while a page has a stage slot.
+  On `/my-land` and `/methodology` there is no scene, no three.js download, no `/geography` request and no
+  animation loop (120 frame requests per 2 s on `main`, 0 now). KNOWN_ISSUES T-05 and K-04.
+- **Fixed (product):** after visiting a page without a slot, the 3D map on the next page stayed frozen; it now
+  redraws again.
+- **Fixed (product):** removing the scene could throw a DOM error from the map labels; labels now sit in an
+  element the scene owns (`scene/runtime.ts` `labelLayer`).
+- **Added:** `frontend/e2e/stage.e2e.mjs` (8 checks: no stage without a slot, scene back after returning, no
+  page or console errors, the fly-between-pages animation and its reduced-motion jump, the 2D setting, the no-WebGL
+  fallback, no outside requests), run in CI after the field-analysis suite, also when that one fails.
+- **Fixed (product, added after the fresh-thread review at the owner's choice):** the story page's scroll
+  animations (GSAP ScrollTrigger) kept a frame loop running after the visitor left, also on My Land (128 frame
+  requests per 2 s); they now run only while the story is open (KNOWN_ISSUES T-07).
+- **Fixed (after the fresh-thread review of `b89dee2`):** returning to the story no longer adds another set of
+  ScrollTrigger listeners each time; the chapter texts follow the scroll without ScrollTrigger
+  (`features/explore/chapterProgress.ts`). The stage suite also loads the story cold and checks that nothing piles up
+  over repeated visits. Two small grey labels on the home page, Overview and Analytics were raised to readable contrast
+  (KNOWN_ISSUES P6-07).
+- **Fixed (after the fresh-thread re-review of `257f6df`, High):** with reduced motion on, the story's chapter texts
+  stayed hidden; they are now shown without animation. Stage check 5 covers it on desktop and phone.
+- Decision D-STAGE-01 supersedes D-P1-13. Details: REVIEW_HANDOFF Entry S1.
+
+---
+
 ## 2026-12-20 · Target environment revision 2 and session setup (draft, branch `claude/project-thread-dtvg9k`)
 
 - `docs/TARGET_ENVIRONMENT.md`: the owner's intended setup, revised. ChatGPT is no longer the reviewer; a

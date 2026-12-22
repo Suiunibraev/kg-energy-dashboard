@@ -72,6 +72,14 @@ jobs:
         env:
           BROWSER: ${{ matrix.browser }}
           SHOT_DIR: ${{ runner.temp }}/dala-smoke
+      # The 3D stage must not exist or animate on pages without a slot (KNOWN_ISSUES T-05). Runs even when the
+      # step above failed, so one result never hides the other.
+      - run: npm run test:e2e:smoke
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        env:
+          BROWSER: ${{ matrix.browser }}
+          SMOKE_SUITE: stage.e2e.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

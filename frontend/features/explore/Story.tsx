@@ -2,7 +2,6 @@
 
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowDown, ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StageSlot } from "@/components/stage/StageSlot";
@@ -14,9 +13,70 @@ import { fmt, MONTH_NAMES, monthLabel, scoreTone, signed } from "@/lib/format";
 import { loadGeo, type GeoMeta } from "@/lib/geo";
 import { stage, useApp } from "@/lib/store";
 import { EChart } from "@/visualizations/EChart";
+import { chapterProgress } from "./chapterProgress";
 import { balanceOption, climatologyOption, flowOption, reservoirOption, seasonsOption } from "@/visualizations/options";
 
-gsap.registerPlugin(ScrollTrigger);
+/**
+ * Scroll-tied reveal of the chapter texts. Each text has a paused timeline (fade in over the first 22 %, hold, fade
+ * out over the last 22 %) whose progress follows the chapter's position: 0 when the chapter's top reaches 85 % of
+ * the viewport height, 1 when its bottom reaches 15 %, eased towards that value over 0.6 s ("expo"). GSAP
+ * ScrollTrigger did this here with `start: "top 85%", end: "bottom 15%", scrub: 0.6`: same positions, duration and
+ * ease (gsap 3.15 ScrollTrigger.js creates its scrub tween with ease "expo"), but it retargets one tween with
+ * resetTo where this starts a new one per scroll frame, so the motion during a scroll can differ slightly. ScrollTrigger was dropped
+ * because, once enabled, it keeps a frame loop and a 250 ms timer running on every later page (KNOWN_ISSUES
+ * T-07), and disabling and re-enabling it per visit left global listeners behind each time (fresh-thread review
+ * of b89dee2, L1). Here work is scheduled only on scroll or resize, and every listener and tween is removed when
+ * the story closes. The progress formula is in chapterProgress.ts, with hand-worked tests.
+ */
+function useChapterReveals(root: React.RefObject<HTMLDivElement | null>, reduced: boolean) {
+  const timelines = useRef<{ el: HTMLElement; sec: HTMLElement; tl: gsap.core.Timeline }[]>([]);
+  useGSAP(
+    () => {
+      timelines.current = [];
+      if (reduced) return;
+      gsap.utils.toArray<HTMLElement>("[data-chapter] [data-reveal]").forEach((el) => {
+        const sec = el.closest("[data-chapter]") as HTMLElement;
+        const tl = gsap
+          .timeline({ paused: true })
+          .fromTo(el, { autoAlpha: 0, y: 48 }, { autoAlpha: 1, y: 0, ease: "power2.out", duration: 0.22 })
+          .to(el, { autoAlpha: 1, duration: 0.56 })
+          .to(el, { autoAlpha: 0, y: -36, ease: "power2.in", duration: 0.22 });
+        timelines.current.push({ el, sec, tl });
+      });
+      const vh = window.innerHeight;
+      for (const { sec, tl } of timelines.current) {
+        const r = sec.getBoundingClientRect();
+        tl.progress(chapterProgress(r.top, r.bottom, vh));
+      }
+      // The progress tweens are made outside this context, so the revert below does not reach them.
+      return () => { for (const { tl } of timelines.current) gsap.killTweensOf(tl); };
+    },
+    // revertOnUpdate: the motion preference is read after the story mounts. Without a revert, the timelines built
+    // for full motion kept their hidden start state when `reduced` became true, and no chapter text was shown.
+    { scope: root, dependencies: [reduced], revertOnUpdate: true },
+  );
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const vh = window.innerHeight;
+      for (const { sec, tl } of timelines.current) {
+        const r = sec.getBoundingClientRect();
+        gsap.to(tl, { progress: chapterProgress(r.top, r.bottom, vh), duration: 0.6, ease: "expo", overwrite: true });
+      }
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    onScroll(); // a scroll between the timelines' creation and this effect would otherwise be missed
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(raf);
+      for (const { tl } of timelines.current) gsap.killTweensOf(tl);
+    };
+  }, []);
+}
 
 function useGeoMeta() {
   const [m, setM] = useState<GeoMeta | null>(null);
@@ -114,18 +174,11 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
   const geo = useGeography();
   const meta = useGeoMeta();
   useStoryProgress(root);
+  useChapterReveals(root, reduced);
 
   useGSAP(
     () => {
       if (reduced) return;
-      gsap.utils.toArray<HTMLElement>("[data-chapter] [data-reveal]").forEach((el) => {
-        const sec = el.closest("[data-chapter]") as HTMLElement;
-        gsap
-          .timeline({ scrollTrigger: { trigger: sec, start: "top 85%", end: "bottom 15%", scrub: 0.6 } })
-          .fromTo(el, { autoAlpha: 0, y: 48 }, { autoAlpha: 1, y: 0, ease: "power2.out", duration: 0.22 })
-          .to(el, { autoAlpha: 1, duration: 0.56 })
-          .to(el, { autoAlpha: 0, y: -36, ease: "power2.in", duration: 0.22 });
-      });
       gsap.fromTo("[data-hero] > *", { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, stagger: 0.08, duration: 1, ease: "expo.out", delay: 0.2 });
     },
     { scope: root, dependencies: [reduced] },
@@ -192,7 +245,7 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
                 : heroKeys.map((k) => <div key={k} className="skeleton h-[74px]" />)}
           </div>
           <div className="mt-4 flex items-center justify-between">
-            <span className="t-num text-[10.5px] text-faint">41.20°N 74.77°E · Copernicus DEM GLO-90 · vertical ×3.2</span>
+            <span className="t-num text-[10.5px] text-muted">41.20°N 74.77°E · Copernicus DEM GLO-90 · vertical ×3.2</span>
             <span className="t-label hidden !text-[9.5px] md:block">Scroll to follow the water</span>
           </div>
         </div>

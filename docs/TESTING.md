@@ -300,9 +300,27 @@ is not a pass: the account store is untested in any run that shows these skips.
 | `land/sync/__tests__/{migration,oidc}.test.ts` | 19 (3 skipped), 4 |
 | `i18n/__tests__/{i18n,numbers}.test.ts` | 29, 13 |
 
-Browser scripts in `frontend/e2e/`: `field-analysis`, `my-land`, `i18n`, `a11y`, `stress` (`*.e2e.mjs`).
-Only `field-analysis` runs in CI. `a11y.e2e.mjs` needs `axe-core` and `my-land.e2e.mjs` needs `sharp`;
+Browser scripts in `frontend/e2e/`: `field-analysis`, `my-land`, `i18n`, `a11y`, `stress`, `stage` (`*.e2e.mjs`).
+Only `field-analysis` and `stage` (added 2026-12-20, see below) run in CI. `a11y.e2e.mjs` needs `axe-core` and `my-land.e2e.mjs` needs `sharp`;
 both are installed only as dependencies of other packages (KNOWN_ISSUES DOC-02).
+
+### 3D stage lifecycle suite (added 2026-12-20, KNOWN_ISSUES T-05)
+
+`SMOKE_SUITE=stage.e2e.mjs npm run test:e2e:smoke` (about two minutes; `BROWSER=webkit` for WebKit). Eight checks:
+1–2 `/my-land` (emulated phone) and `/methodology` opened directly create no terrain canvas, neither download nor run
+three.js, request neither `/api/v1/geography` nor the scene's textures, and stop requesting animation frames (one
+2-second window out of five with at most 12; a perpetual loop never gets there, a short burst does);
+3 `/electricity` → My Land → `/electricity` → My Land and back within 200 ms → Methodology removes the scene, brings
+it back drawing (at least 2 WebGL clears in 5 s), keeps one canvas on a quick return, and removes it again;
+4 a cold load of the story, then Overview → My Land → story → My Land → story and two more round trips, does the
+same for the story page, counts frames on My Land (KNOWN_ISSUES T-07), checks a chapter's scroll animation on the
+cold load, after Overview, on the return and after the two extra round trips, and checks that orientation media
+queries and window scroll and resize listeners do not grow over those two round trips;
+5 Electricity → Water: the map flies (a frame more than 100 px from its slot), and with reduced motion it jumps;
+under reduced motion every displayed chapter text of the story is fully shown (desktop and phone);
+6 the 2D setting; 7 no WebGL; 8 no request leaves the machine. Page errors and console errors or warnings (minus
+404s from stubs, three.js notices and software-WebGL driver notes) fail checks 1–5. It counts frames, canvases
+and positions in desktop engines with software WebGL; it says nothing about battery or a real phone.
 
 ### Suites as of 2026-12-18 (Phase 1 record, kept as written)
 

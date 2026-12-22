@@ -70,6 +70,15 @@ See REVIEW_HANDOFF Entry B1. Open: the header, home page and browser titles are 
 Read the comparison verdict from `report["comparison"]["status"]`, not from `audit["evidence_ready"]` (input
 audit only). See `docs/evaluation/METHOD.md` §4.1 and REVIEW_HANDOFF Entry 16.
 
+## Hidden 3D scene on My Land (2026-12-20, branch `claude/project-thread-983zhv`, draft)
+
+The owner approved fixing KNOWN_ISSUES T-05. `StageHost` now creates the 3D scene only while a page has a stage
+slot, so My Land and Methodology run no 3D scene or animation loop. Two defects found on the way were fixed too
+(frozen map after returning; label error when the scene is removed). New browser suite `e2e/stage.e2e.mjs`, also
+in CI. The story page's scroll-animation loop (T-07) is fixed in the same pull request; after the fresh-thread
+review of `b89dee2` the story no longer uses GSAP ScrollTrigger at all (its listeners piled up per visit). Not
+measured on a real phone. See REVIEW_HANDOFF Entry S1 and DECISIONS D-STAGE-01.
+
 ## Setup and reviewer change (2026-12-20, branch `claude/project-thread-dtvg9k`, draft, not merged)
 
 ChatGPT no longer reviews. Independent review is a separate fresh thread per pull request

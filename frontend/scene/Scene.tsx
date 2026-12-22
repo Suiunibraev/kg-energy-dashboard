@@ -10,6 +10,7 @@ import type { Envelope, Geography, RegionsData } from "@/lib/types";
 import { CameraRig } from "./CameraRig";
 import { Flows, Gauge, PlaceLabels, Plants, Regions, Toktogul } from "./Markers";
 import { Naryn, Rivers } from "./Rivers";
+import { labelLayer } from "./runtime";
 import { Terrain } from "./Terrain";
 
 type Geo = { hf: HeightField; vectors: Vectors; streams: Streams; meta: GeoMeta };
@@ -50,37 +51,42 @@ export default function Scene({ interactive, preset, active }: { interactive: bo
   };
 
   return (
-    <Canvas
-      frameloop={active ? "always" : "never"}
-      dpr={low ? [0.7, 1] : [1, 2]}
-      gl={{ antialias: !low, alpha: true, powerPreference: "high-performance" }}
-      camera={{ fov: 32, near: 0.05, far: 60, position: [0, 6, 7] }}
-      resize={{ debounce: 0, scroll: false }}
-      style={{ touchAction: interactive ? "none" : "auto" }}
-      aria-label="3D terrain model of Kyrgyzstan"
-      role="img"
-    >
-      <PerformanceMonitor onDecline={() => setDegraded(true)} />
-      <AdaptiveDpr pixelated={false} />
-      <fog attach="fog" args={["#06090d", 9, 22]} />
-      <CameraRig interactive={interactive} preset={preset} />
-      {geo && (
-        <Suspense fallback={null}>
-          <Terrain hf={geo.hf} interactive={interactive} onHover={emitHover} onPick={pick} />
-          <Rivers hf={geo.hf} streams={geo.streams} />
-          <Naryn hf={geo.hf} vectors={geo.vectors} />
-          <Toktogul hf={geo.hf} vectors={geo.vectors} interactive={interactive} />
-          <Regions hf={geo.hf} vectors={geo.vectors} interactive={interactive} />
-          <PlaceLabels hf={geo.hf} meta={geo.meta} vectors={geo.vectors} />
-          {geography.data && (
-            <>
-              <Gauge hf={geo.hf} lon={geography.data.gauge.lon} lat={geography.data.gauge.lat} />
-              <Plants hf={geo.hf} plants={geography.data.plants} interactive={interactive} />
-              {regions.data && <Flows hf={geo.hf} regions={regions.data.data.rows} plants={geography.data.plants} />}
-            </>
-          )}
-        </Suspense>
-      )}
-    </Canvas>
+    <div className="relative h-full w-full">
+      {/* Labels: an element this component owns for its whole life (see labelLayer). It comes first so its ref is
+          set before any label mounts, and z-10 keeps it above the canvas. */}
+      <div ref={labelLayer} className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
+      <Canvas
+        frameloop={active ? "always" : "never"}
+        dpr={low ? [0.7, 1] : [1, 2]}
+        gl={{ antialias: !low, alpha: true, powerPreference: "high-performance" }}
+        camera={{ fov: 32, near: 0.05, far: 60, position: [0, 6, 7] }}
+        resize={{ debounce: 0, scroll: false }}
+        style={{ touchAction: interactive ? "none" : "auto" }}
+        aria-label="3D terrain model of Kyrgyzstan"
+        role="img"
+      >
+        <PerformanceMonitor onDecline={() => setDegraded(true)} />
+        <AdaptiveDpr pixelated={false} />
+        <fog attach="fog" args={["#06090d", 9, 22]} />
+        <CameraRig interactive={interactive} preset={preset} />
+        {geo && (
+          <Suspense fallback={null}>
+            <Terrain hf={geo.hf} interactive={interactive} onHover={emitHover} onPick={pick} />
+            <Rivers hf={geo.hf} streams={geo.streams} />
+            <Naryn hf={geo.hf} vectors={geo.vectors} />
+            <Toktogul hf={geo.hf} vectors={geo.vectors} interactive={interactive} />
+            <Regions hf={geo.hf} vectors={geo.vectors} interactive={interactive} />
+            <PlaceLabels hf={geo.hf} meta={geo.meta} vectors={geo.vectors} />
+            {geography.data && (
+              <>
+                <Gauge hf={geo.hf} lon={geography.data.gauge.lon} lat={geography.data.gauge.lat} />
+                <Plants hf={geo.hf} plants={geography.data.plants} interactive={interactive} />
+                {regions.data && <Flows hf={geo.hf} regions={regions.data.data.rows} plants={geography.data.plants} />}
+              </>
+            )}
+          </Suspense>
+        )}
+      </Canvas>
+    </div>
   );
 }
