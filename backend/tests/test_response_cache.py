@@ -132,10 +132,12 @@ def test_real_app_keeps_answers_but_not_encoding_or_origin(client, monkeypatch):
 
     first = client.get(PATH, headers={"Origin": "https://a.vercel.app", "Accept-Encoding": "gzip"})
     monkeypatch.setattr(overview, "calculate_security_index", lambda *_a: 1 / 0)  # any recalculation would fail
+    client.get(PATH, headers={"Accept-Encoding": "gzip"})  # a compressed hit must not alter the kept answer
     plain = client.get(PATH, headers={"Origin": "https://b.vercel.app", "Accept-Encoding": "identity"})
     assert first.status_code == plain.status_code == 200
     assert first.json() == plain.json()
     assert first.headers["content-encoding"] == "gzip" and "content-encoding" not in plain.headers
+    assert int(plain.headers["content-length"]) == len(plain.content)
     assert plain.headers["access-control-allow-origin"] == "https://b.vercel.app"
 
 

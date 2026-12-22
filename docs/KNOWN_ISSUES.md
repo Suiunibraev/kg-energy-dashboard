@@ -275,10 +275,9 @@ REVIEW_HANDOFF Entry F1.
   deployed it; `rasterReady` is `true`; `/observations` and `/history` answer 200 on production for the
   fictional field (HANDOFF "Current state"). **Status:** Fixed, LIVE VERIFIED.
 
-### PROD-04 · High · Backend memory grew with use (fixed in a draft pull request, 2026-12-22)
-- **Description:** measured on a local copy, not on production: memory rose with the number of field analyses and with
-  field size, on a server whose memory is fixed. **Cause:** the C library keeps separate memory pools for the
-  short-lived threads that read satellite bands, and `overlap_weights` built a shape for every pixel of a field.
+### PROD-04 · Backend used more memory than it needs (fixed in a draft pull request, 2026-12-22)
+- **Description:** measured on a local copy, not on production. The C library kept more memory pools than the service
+  needs, and `overlap_weights` built more shapes than it needs.
 - **Fix:** `MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, and shapes only for outline pixels (DECISIONS D-PERF-01, D-PERF-02).
 - **Remaining:** a backend started outside this image does not get the setting. Days of continuous use were not tested.
   **Status:** IMPLEMENTED and TESTED; not LIVE VERIFIED.

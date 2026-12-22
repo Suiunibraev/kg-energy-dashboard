@@ -81,10 +81,12 @@ def overlap_weights(poly: Polygon, transform: tuple[float, float, float, float, 
     r1 = min(h, int(math.ceil((miny - f) / e)))
     if c1 <= c0 or r1 <= r0:
         return weights
-    shapely.prepare(poly)
     pixel_area = a * -e
     x_mid, y_mid = np.meshgrid(c + a * (np.arange(c0, c1) + 0.5), f + e * (np.arange(r0, r1) + 0.5))
-    areas = np.where(shapely.contains_xy(poly, x_mid, y_mid), pixel_area, 0.0)
+    # Queried on a private copy: contains_xy prepares its polygon, and the first queries on one prepared polygon
+    # from several threads at once can abort the process.
+    inside = shapely.contains_xy(shapely.transform(poly, np.copy), x_mid, y_mid)
+    areas = np.where(inside, pixel_area, 0.0)
     rows, cols = np.nonzero(_outline_pixels(poly, a, c, e, f, r0, r1, c0, c1))
     x0, y0 = c + a * (c0 + cols), f + e * (r0 + rows)
     edge = shapely.area(shapely.intersection(shapely.box(x0, y0 + e, x0 + a, y0), poly))

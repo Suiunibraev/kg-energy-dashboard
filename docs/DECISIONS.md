@@ -401,17 +401,17 @@ record; deleting data is a separate, explicit step.
 ## Performance decisions (2026-12-22)
 
 ### D-PERF-01. Two allocator pools, set in the image — Accepted
-- **Problem:** glibc gives threads separate memory pools, up to 8 per core, and rarely returns them. Satellite reads
-  use short-lived threads, so memory rose with use.
+- **Problem:** glibc gives threads separate memory pools, up to 8 per core, which is more than this service needs.
 - **Alternatives:** restart the process on a schedule (interrupts analyses); another allocator such as jemalloc (one more
   library in the image); one long-lived thread pool (a larger change to the service, and other libraries start threads too).
 - **Choice:** `ENV MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, so it travels with the code and not with a hosting setting.
-- **Trade-off:** threads share pools and may wait for each other. The same 60 analyses took about 4% longer (one run each).
+- **Trade-off:** threads share pools and may wait for each other. The same local workload took about 4% longer (one run each).
 
 ### D-PERF-02. Shapes only for outline pixels — Accepted
 - **Problem:** the exact overlap of every pixel with the field was computed as a shape, ten or more times per scene.
 - **Choice:** a pixel the outline does not cross is wholly inside or outside, which its centre decides; only the others are
-  intersected. The areas stay exact, so results and `ENGINE_VERSION` do not change.
+  intersected. The areas stay exact, so results and `ENGINE_VERSION` do not change. The point query uses a private copy
+  of the polygon, because the first queries on one prepared polygon from several threads can abort the process.
 - **Alternatives:** process rows in batches (less memory, same time); a rasterised mask (faster, but not exact at edges).
 
 ### D-PERF-03. Keep finished dashboard answers in the process for 10 minutes — Accepted

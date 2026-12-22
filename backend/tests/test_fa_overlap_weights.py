@@ -93,3 +93,10 @@ def test_shapes_built_grow_with_the_perimeter_not_the_area(monkeypatch):
     side = 1000.0  # 100 ha: 10,000 pixels, about 400 of them on the outline
     overlap_weights(affinity.translate(Polygon([(X, Y), (X + side, Y), (X + side, Y + side), (X, Y + side)]), 3, 3), *grid())
     assert sum(built) <= 4 * (side / 10 + 2)
+
+
+def test_the_callers_polygon_is_not_prepared():
+    """The first point queries on one prepared polygon from several threads at once can abort the process (GEOS)."""
+    field = star(np.random.default_rng(1), 400, 30)
+    overlap_weights(field, *grid())
+    assert not shapely.is_prepared(field)

@@ -171,8 +171,8 @@ and labelled as such.
 
 ## 2026-12-22 · Backend memory and repeated work (draft)
 
-- **Changed:** the backend image limits the C library to two memory pools (`MALLOC_ARENA_MAX=2`). Memory grew with the
-  number of analyses; it now grows far less.
+- **Changed:** the backend image limits the C library to two memory pools (`MALLOC_ARENA_MAX=2`). Together with
+  the next item, peak memory in one local run of a fixed workload was about 40% lower.
 - **Changed:** `overlap_weights` builds shapes only for the pixels on a field's outline. The weights are the same;
   large fields need less time and memory.
 - **Added:** finished answers of the public dashboard endpoints are kept for up to 10 minutes, or until the data

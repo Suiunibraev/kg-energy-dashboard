@@ -631,10 +631,24 @@ each with "Create a merge commit". **Owner's request:** the recommended free cap
 
 **Evidence** (all inputs synthetic or recorded fixtures; nothing was run against production)
 - The regression tests for each of the three parts fail on the previous code and pass now.
-- Whole per-scene results, old `overlap_weights` against new, on 52 random fields: byte-identical JSON.
-- Local runs held to a small server's CPU and memory, real GDAL reads of synthetic files. Sixty analyses, three at a
-  time: peak memory 506 MB with the earlier code and allocator, 289 MB with this branch (resident memory after the last one 493 MB and 254 MB). One run each.
-- Home page data: about 75 ms of processor time per visit before, about 4 ms now.
+- Old `overlap_weights` against new: identical weights in 4,556 random and grid-aligned cases (reviewer role), and
+  identical statistics and quality gates on 5,376 small fields (maths role).
+- Peak memory in one fixed local workload was about 40% lower, one run each, real GDAL reads of synthetic files. The
+  workload and its scripts are with the owner in the project thread, not here.
+- Home page data: the main cost was the repeated calculation, which a kept answer skips. The first measurement gave
+  about 75 ms of processor time per visit before and 4 ms now; the reviewer role measured 120 and 38 ms on eight
+  endpoints, test client included.
+
+**Pre-check** by the `dala-reviewer` and `dala-math` roles on `7818106` (not independent review). No wrong result found: the
+maths role compared 4.4 million pixels with its own exact rational-arithmetic reference, worst difference 1e-9 of a
+pixel. Fixed after it:
+1. `overlap_weights` called from several threads with the same polygon could abort the process (GEOS point queries on a
+   shared prepared polygon). No current caller shares one. It now queries a private copy;
+   `test_the_callers_polygon_is_not_prepared` fails on `7818106`.
+2. The test for replayed encoding missed a change that would let gzip alter a kept answer; it now asks for gzip twice.
+3. Some statements here and in other documents were more detailed than needed or had no source; reworded.
+
+The entry stays in this position on purpose, so that the open pull requests do not conflict.
 
 **To check**
 1. `cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_response_cache.py`
