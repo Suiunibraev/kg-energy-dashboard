@@ -48,6 +48,14 @@ field-analysis 7/7, a11y all pass, stress pass, my-land 22/22 (`QA_NO_SHIM=1`), 
 all jobs green (field-analysis on Chromium and Playwright WebKit among them), including the new `backend-image` (red on `ee89aae`, before the fix, as intended). Production
 requests and the page run are in REVIEW_HANDOFF Entry F1.
 
+## Backend memory and repeated work (2026-12-22)
+
+`cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_response_cache.py` (synthetic shapes and a
+stub application, no network). The first compares every pixel weight with an all-pixels reference written in the test, on
+random, thin, holed, grid-aligned and partly outside shapes. The second covers the time limit at its boundary, a
+dataset reload, errors, size limits and the routes that are never kept. The effect of the allocator setting on memory
+is not a unit test: only its presence in `backend/Dockerfile` is.
+
 ## Independent mathematics verification (2026-12-20)
 
 `python scripts/fieldanalysis/independent/verify.py --out docs/reports/math-verification-2026-12-20` → 278 checks,

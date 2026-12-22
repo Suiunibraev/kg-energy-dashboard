@@ -189,6 +189,13 @@ merge itself changes nothing visible.
 4. Rollback: delete the `weather-baseline` release (the backend falls back to Open-Meteo's archive) or revert
    the merge.
 
+## Backend memory and kept answers (2026-12-22)
+
+Backend only; merge PR #38 first. Old and current pages work with it: responses are unchanged. `MALLOC_ARENA_MAX=2` comes
+with the image, so nothing is set in Render. After the deploy, check `/health`, open the home page twice, run one
+analysis of a fictional field, and compare the memory graph in Render with the days before. To roll back, redeploy the
+previous backend commit.
+
 ## Environment variables
 
 See `.env.example` and `docs/ARCHITECTURE.md` §11. No API keys or paid services are required.

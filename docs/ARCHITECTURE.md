@@ -127,7 +127,8 @@ My Land additions are marked `[My Land]`; additions after Phase 1 are marked `[+
 │   ├── app/models/schemas.py     Pydantic response models (meta envelope)
 │   ├── app/services/datasets.py  bundles, TTL cache, memoised forecasts
 │   ├── app/calculations/         re-exports energy_dashboard functions
-│   ├── app/core/                 config.py (Settings from env), cache.py (TTLCache)
+│   ├── app/core/                 config.py (Settings from env), cache.py (TTLCache),
+│   │                             response_cache.py (finished dashboard answers)
 │   ├── tests/                    conftest.py (offline fixture), test_api.py, test_fa_*.py, test_land_sync.py,
 │   │                             test_pilot*.py, test_evaluation*.py, test_schema_contract.py, test_dala_*.py,
 │   │                             fixtures/ (recorded and synthetic inputs)

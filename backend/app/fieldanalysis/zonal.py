@@ -21,13 +21,54 @@ from shapely.geometry import Polygon, box
 
 PIXEL_FULL_TOL = 1e-6
 SLIVER_FRACTION = 1e-6  # relative: overlap >= (1 - tol) * pixel area counts as an interior pixel
+GRID_LINE_TOL = 1e-6  # pixels: an outline this close to a grid line counts for the pixels on both sides
+
+
+def _outline_pixels(poly: Polygon, a: float, c: float, e: float, f: float, r0: int, r1: int, c0: int, c1: int) -> np.ndarray:
+    """Mask over rows r0..r1-1 and columns c0..c1-1: True for every pixel the polygon's outline passes through.
+
+    Each edge is cut where it crosses a grid line, so every piece lies in one pixel, which the piece's midpoint
+    names. A midpoint within ``GRID_LINE_TOL`` of a grid line marks the pixels on both sides."""
+    height, width = r1 - r0, c1 - c0
+    mask = np.zeros((height + 2, width + 2), dtype=bool)  # one spare pixel all round, dropped at the end
+    for ring in (poly.exterior, *poly.interiors):
+        xy = (np.asarray(ring.coords)[:, :2] - (c, f)) / (a, e)  # pixel units: column, row
+        p, q = xy[:-1], xy[1:]
+        n = len(p)
+        edge, t = [np.arange(n), np.arange(n)], [np.zeros(n), np.ones(n)]
+        for k in (0, 1):
+            first = np.ceil(np.minimum(p[:, k], q[:, k]))
+            count = np.maximum(np.floor(np.maximum(p[:, k], q[:, k])) - first + 1, 0).astype(int)
+            count[p[:, k] == q[:, k]] = 0  # runs along the grid: crosses no line of this direction
+            i = np.repeat(np.arange(n), count)
+            line = first[i] + np.arange(len(i)) - np.repeat(np.cumsum(count) - count, count)
+            edge.append(i)
+            t.append(np.clip((line - p[i, k]) / (q[i, k] - p[i, k]), 0.0, 1.0))
+        i, s = np.concatenate(edge), np.concatenate(t)
+        order = np.lexsort((s, i))
+        i, s = i[order], s[order]
+        same = i[1:] == i[:-1]
+        mid = ((s[1:] + s[:-1]) / 2)[same]
+        i = i[1:][same]
+        pts = p[i] + mid[:, None] * (q[i] - p[i])
+        for dx in (-GRID_LINE_TOL, GRID_LINE_TOL):
+            for dy in (-GRID_LINE_TOL, GRID_LINE_TOL):
+                col = np.floor(pts[:, 0] + dx).astype(int) - c0 + 1
+                row = np.floor(pts[:, 1] + dy).astype(int) - r0 + 1
+                ok = (row >= 0) & (row < height + 2) & (col >= 0) & (col < width + 2)
+                mask[row[ok], col[ok]] = True
+    return mask[1:-1, 1:-1]
 
 
 def overlap_weights(poly: Polygon, transform: tuple[float, float, float, float, float, float], shape: tuple[int, int]) -> np.ndarray:
     """Exact polygon/pixel intersection areas (m2) for a north-up grid.
 
     ``transform`` = (a, b, c, d, e, f) in rasterio/affine order: x = a*col + b*row + c,
-    y = d*col + e*row + f, with b = d = 0 and e < 0 (north-up)."""
+    y = d*col + e*row + f, with b = d = 0 and e < 0 (north-up).
+
+    A pixel the outline does not pass through is wholly inside or wholly outside, which its centre decides.
+    Only the outline's pixels are intersected as shapes, so time and memory grow with the field's perimeter
+    instead of its area."""
     a, b, c, d, e, f = transform
     if b != 0 or d != 0 or e >= 0 or a <= 0:
         raise ValueError("only north-up, non-rotated grids are supported")
@@ -40,18 +81,17 @@ def overlap_weights(poly: Polygon, transform: tuple[float, float, float, float, 
     r1 = min(h, int(math.ceil((miny - f) / e)))
     if c1 <= c0 or r1 <= r0:
         return weights
-    cols = np.arange(c0, c1)
-    rows = np.arange(r0, r1)
-    cc, rr = np.meshgrid(cols, rows)
-    x0 = c + a * cc
-    y0 = f + e * rr
-    boxes = shapely.box(x0.ravel(), (y0 + e).ravel(), (x0 + a).ravel(), y0.ravel())
-    prepared = poly
-    shapely.prepare(prepared)
-    areas = shapely.area(shapely.intersection(boxes, prepared))
+    shapely.prepare(poly)
+    pixel_area = a * -e
+    x_mid, y_mid = np.meshgrid(c + a * (np.arange(c0, c1) + 0.5), f + e * (np.arange(r0, r1) + 0.5))
+    areas = np.where(shapely.contains_xy(poly, x_mid, y_mid), pixel_area, 0.0)
+    rows, cols = np.nonzero(_outline_pixels(poly, a, c, e, f, r0, r1, c0, c1))
+    x0, y0 = c + a * (c0 + cols), f + e * (r0 + rows)
+    edge = shapely.area(shapely.intersection(shapely.box(x0, y0 + e, x0 + a, y0), poly))
     # Slivers below 1e-6 of a pixel come from floating-point round-trips of shared edges, not land.
-    areas[areas < SLIVER_FRACTION * a * -e] = 0.0
-    weights[r0:r1, c0:c1] = areas.reshape(cc.shape)
+    edge[edge < SLIVER_FRACTION * pixel_area] = 0.0
+    areas[rows, cols] = edge
+    weights[r0:r1, c0:c1] = areas
     return weights
 
 

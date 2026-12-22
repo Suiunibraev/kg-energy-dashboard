@@ -3,6 +3,9 @@
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+# glibc gives threads separate memory pools (up to 8 per core) and seldom returns them. The satellite reads use
+# short-lived threads, so memory grew with every analysis; two pools keep it flat (docs/DECISIONS.md D-PERF-01).
+ENV MALLOC_ARENA_MAX=2
 WORKDIR /app
 
 # rasterio's wheel bundles GDAL but links the system libexpat.so.1, which python:3.12-slim (Debian 13)
