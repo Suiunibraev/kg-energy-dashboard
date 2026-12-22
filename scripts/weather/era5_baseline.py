@@ -102,6 +102,7 @@ def _csv_text(blob: bytes) -> str:
 # suspend accounts that do not comply (forum.ecmwf.int/t/15481). A refused or failed request is tried again after
 # these waits; a rejection for "too many requests" needs minutes, not seconds.
 RETRY_WAITS_S = (60, 300, 900)
+JOB_GRACE_MINUTES = 20  # a job submitted before the deadline is waited for this long after it, then deleted
 MAX_CDS_FAILURES_IN_A_ROW = 2  # tiles; then the service is refusing us, and asking on would only make it worse
 
 
@@ -147,7 +148,8 @@ def submit_once(send, open_=lambda: True):
 class Fetcher:
     """One hourly series per point, from the CDS or from local CSV files."""
 
-    deadline = math.inf  # time.monotonic() after which no request is started or waited for
+    deadline = math.inf  # time.monotonic() after which nothing is submitted
+    not_before = 0.0     # and before which nothing is (a pause after the CDS refused a whole tile)
 
     def __init__(self, from_csv: Path | None = None, key: str | None = None, url: str = CDS_URL):
         self.from_csv = from_csv
@@ -162,7 +164,9 @@ class Fetcher:
             if not url.startswith("https://cds.climate.copernicus.eu/"):  # the key goes only to the CDS
                 raise SystemExit("CDSAPI_URL must be on https://cds.climate.copernicus.eu/")
             import cdsapi
-            self.client = cdsapi.Client(url=url, key=key, quiet=True, progress=False, retry_max=6, sleep_max=60)
+            if ":" in key:
+                raise SystemExit("CDSAPI_KEY has the form of the old CDS (user:key); use the current API key")
+            self.client = cdsapi.Client(url=url, key=key, quiet=True, progress=False, retry_max=6, sleep_max=60).client
             self.client.session.request = submit_once(self.client.session.request,
                                                       lambda: time.monotonic() <= self.deadline)
 
@@ -179,35 +183,80 @@ class Fetcher:
                    "date": [f"{years[0] - 1}-12-31/{years[1]}-12-31"], "data_format": "csv"}
         with tempfile.TemporaryDirectory() as d:
             target = Path(d) / "series"
+            return self._from_cds(request, target, f"{lat:.2f},{lon:.2f}")
+
+    def _from_cds(self, request: dict, target: Path, where: str) -> str:
+        """Submit, wait and download, with retries. At most one job of the account is active at any time."""
+        job = None  # kept while it may still deliver: a lost connection is no reason to ask for the same data again
+        try:
             for wait in (*RETRY_WAITS_S, None):
-                if time.monotonic() > self.deadline:
-                    raise BudgetReached
                 t0 = time.monotonic()
                 try:
-                    self.client.retrieve(e5.DATASET, request).download(str(target))
+                    if job is None:
+                        self._until_free()
+                        job = self.client.submit(e5.DATASET, request)
+                    self._until_ready(job)
+                    job.download(str(target))
                     self.fetched += 1
-                    print(f"{lat:.2f},{lon:.2f}: series received in {time.monotonic() - t0:.0f} s", flush=True)
+                    print(f"{where}: series received in {time.monotonic() - t0:.0f} s", flush=True)
                     return _csv_text(target.read_bytes())
                 except (e5.SeriesError, BudgetReached):
                     raise
                 except Exception as exc:  # network or service errors: wait and retry, then give up on this tile
-                    where = f"{lat:.2f},{lon:.2f}: {type(exc).__name__}: {self._reason(exc)}"
-                    response = getattr(exc, "response", None)
-                    status = getattr(response, "status_code", None)
-                    # Only the submission (".../processes/<dataset>" and ".../execution"). A job that was rejected or
-                    # failed later also comes back as HTTP 400, from ".../jobs/<id>/results", and is tried again.
-                    submitting = str(getattr(response, "url", "")).split("?")[0].find("/processes/") > 0
-                    if submitting and 400 <= status < 500 and status not in (408, 429):
+                    text = f"{where}: {type(exc).__name__}: {self._reason(exc)}"
+                    status = getattr(getattr(exc, "response", None), "status_code", None)
+                    final = status is not None and 400 <= status < 500 and status not in (408, 429)
+                    if job is None and final:
                         # The key, licence or request was refused: the same for every point, and repeated invalid
                         # requests can get the account disabled.
-                        raise CdsError(f"CDS refused the request for {where}", fatal=True) from None
+                        raise CdsError(f"CDS refused the request for {text}", fatal=True) from None
+                    if final or type(exc).__name__ == "ProcessingFailedError":
+                        job = None  # this job was rejected, failed or is gone (the client reports it in both ways)
                     if wait is None:
-                        raise CdsError(f"CDS request failed for {where}") from None
+                        self.not_before = time.monotonic() + RETRY_WAITS_S[-1]  # the next tile waits as well
+                        raise CdsError(f"CDS request failed for {text}") from None
                     if time.monotonic() + wait > self.deadline:
                         raise BudgetReached from None
-                    print(f"CDS request for {where}; trying again in {wait} s", flush=True)
+                    print(f"CDS request for {text}; trying again in {wait} s", flush=True)
                     time.sleep(wait)
+        except (CdsError, BudgetReached):
+            if job is not None:
+                self._delete(job)
+            raise
         raise AssertionError("unreachable")
+
+    def _until_free(self) -> None:
+        """Return when the account has no queued or running job. One can be left by a submission whose answer was
+        lost, or by a run that was stopped. It is waited for, not deleted: it may be the owner's own request."""
+        told = False
+        while True:
+            now = time.monotonic()
+            if now > self.deadline or self.not_before > self.deadline:
+                raise BudgetReached
+            if now < self.not_before:
+                time.sleep(self.not_before - now)
+                continue
+            jobs = self.client.get_jobs(limit=100, sortby="-created", status=["accepted", "running"]).json["jobs"]
+            if not any(j["status"] in ("accepted", "running") for j in jobs):
+                return
+            if not told:
+                print("another job of this Copernicus account is still queued or running; waiting for it", flush=True)
+                told = True
+            time.sleep(60)
+
+    def _until_ready(self, job) -> None:
+        pause = 2.0
+        while not job.results_ready:  # raises when the job was rejected or failed
+            if time.monotonic() > self.deadline + JOB_GRACE_MINUTES * 60:
+                raise BudgetReached
+            time.sleep(pause)
+            pause = min(pause * 1.5, 60.0)
+
+    def _delete(self, job) -> None:
+        try:
+            job.delete()
+        except Exception as exc:  # then the next submission waits until it is no longer active
+            print(f"could not delete the abandoned job: {type(exc).__name__}: {self._reason(exc)}", flush=True)
 
 
 def build_point(fetcher: Fetcher, lat: float, lon: float, years: tuple[int, int]) -> dict:
@@ -266,9 +315,13 @@ def crosscheck(point: dict, years: tuple[int, int], get=None) -> dict:
     return {**out, "status": "failed" if problems else "passed", **({"reason": ", ".join(problems)} if problems else {})}
 
 
+def _no_nan(name: str):
+    raise ValueError(f"{name} in a stored point")
+
+
 class PointStore:
-    """Finished points of unfinished tiles, kept between runs: one CDS request can take many minutes, so a tile of
-    16 may not fit into one run. A point made by other code (``stamp``) is not used."""
+    """Finished points of tiles that are not published yet, kept between runs: one CDS request can take many minutes,
+    so a tile of 16 may not fit into one run. A point made by other code (``stamp``) is not used."""
 
     def __init__(self, folder: Path | None):
         self.folder = folder
@@ -288,11 +341,14 @@ class PointStore:
         if self.folder is None:
             return None
         try:
-            d = json.loads(self._file(lat, lon).read_text())
-            ok = (d["stamp"], d["years"], d["point"]["lat"], d["point"]["lon"]) == (self.stamp, list(years), lat, lon)
-            n = (dt.date(years[1], 12, 31) - dt.date(years[0], 1, 1)).days + 1
-            ok = ok and "elevationM" in d["point"] and all(len(d["point"][k]) == n for k in ("precipMm", "et0Mm"))
-            return d["point"] if ok else None
+            d = json.loads(self._file(lat, lon).read_text(), parse_constant=_no_nan)
+            point = d["point"]
+            if (d["stamp"], d["years"]) != (self.stamp, list(years)) or not math.isfinite(point["elevationM"]):
+                return None
+            # the backend's own checks of a stored point: place, number of days, numbers within plausible limits
+            e5.extract_point({"schema": e5.BASELINE_SCHEMA, "start": f"{years[0]}-01-01", "end": f"{years[1]}-12-31",
+                              "points": [point] * e5.POINTS_PER_TILE}, 0, lat, lon)
+            return point
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
@@ -409,6 +465,10 @@ def main(argv=None) -> int:
             ap.error(f"unknown tiles: {sorted(unknown)}")
         tiles = [t for t in tiles if ed.tile_name(*t) in wanted]
     published, rebuilt = load_previous(a.previous)
+    store = PointStore(a.points)
+    for t in tiles:  # points are kept until the published manifest names their tile: publishing can fail
+        if published.get(ed.tile_name(*t)) == tile_file(ed.tile_name(*t), years):
+            store.drop(tile_points(*t))
     todo = [t for t in tiles if published.get(ed.tile_name(*t)) != tile_file(ed.tile_name(*t), years)]
     print(f"years {years[0]}-{years[1]}: {len(tiles) - len(todo)} tiles already published, {len(todo)} to build")
     if not todo:
@@ -423,7 +483,6 @@ def main(argv=None) -> int:
     t0 = time.monotonic()
     manifest_tiles = dict(published)
     fetcher.deadline = t0 + a.max_minutes * 60  # finished points are kept, so nothing is started late
-    store = PointStore(a.points)
     built, failed, refused = 0, [], 0
     cross, mode = None, a.crosscheck
     if mode == "auto":
@@ -495,7 +554,6 @@ def main(argv=None) -> int:
             (a.out / "previous-manifest.json").write_text(json.dumps(
                 {"schema": e5.BASELINE_SCHEMA, "tiles": dict(sorted(published.items()))}, indent=1))
         write_manifest(a.out, manifest_tiles, generated, cross)
-        store.drop(tile_points(lat0, lon0))
         print(f"{name}: {len(body) / 1e6:.1f} MB in {time.monotonic() - t1:.0f} s", flush=True)
     if failed:
         print(f"{len(failed)} tile(s) failed: {', '.join(failed)}")

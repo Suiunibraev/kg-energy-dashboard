@@ -388,21 +388,36 @@ def test_auto_checks_again_when_the_year_range_moves(tmp_path):
 # ---------------------------------------------------------------- CDS rate limits (first real run, 2026-12-22)
 
 class _Cds:
-    """Stand-in for cdsapi.Client: ``outcomes`` are exceptions or CSV texts, the last one repeats. SYNTHETIC."""
+    """Stand-in for ecmwf.datastores.Client: ``outcomes`` are exceptions or CSV texts, the last one repeats. An
+    exception about a job (its URL holds /jobs/) is raised while waiting, any other at the submission. SYNTHETIC.
+    The real client is tested in test_weather_cds_client.py."""
 
     def __init__(self, *outcomes):
         self.outcomes, self.calls = list(outcomes), 0
 
-    def retrieve(self, dataset, request):
+    def get_jobs(self, **k):
+        return type("Jobs", (), {"json": {"jobs": []}})()
+
+    def submit(self, dataset, request):
         self.calls += 1
         out = self.outcomes.pop(0) if len(self.outcomes) > 1 else self.outcomes[0]
-        if isinstance(out, Exception):
+        in_job = "/jobs/" in getattr(getattr(out, "response", None), "url", "")
+        if isinstance(out, Exception) and not in_job:
             raise out
 
-        class R:
+        class Job:
+            @property
+            def results_ready(self):
+                if in_job:
+                    raise out
+                return True
+
             def download(self, target):
                 Path(target).write_text(out)
-        return R()
+
+            def delete(self):
+                pass
+        return Job()
 
 
 @pytest.fixture
@@ -439,21 +454,6 @@ def test_a_refused_key_licence_or_request_is_not_repeated(waits, status, fatal):
     with pytest.raises(bl.CdsError) as e:
         _cds_fetcher(cds).series(42.0, 74.0, YEARS)
     assert e.value.fatal is fatal and cds.calls == (1 if fatal else 4)
-
-
-def test_a_failed_download_of_a_finished_result_is_retried(waits):
-    class NotFound(Exception):
-        response = type("R", (), {"status_code": 404})
-
-    class Cds:
-        def retrieve(self, dataset, request):
-            class R:
-                def download(self, target):
-                    raise NotFound("gone")
-            return R()
-    with pytest.raises(bl.CdsError) as e:
-        _cds_fetcher(Cds()).series(42.0, 74.0, YEARS)
-    assert not e.value.fatal and len(waits) == 3
 
 
 def test_a_job_rejected_after_submission_is_retried_though_it_is_http_400(waits):
@@ -513,28 +513,6 @@ def test_a_failed_submission_is_sent_once_and_left_to_the_long_waits(answer):
     assert sent == ["post"] and getattr(e.value.response, "status_code", None) == (answer if isinstance(answer, int) else None)
 
 
-def test_the_fetcher_wraps_the_clients_session_and_submits_nothing_late(monkeypatch):
-    sent = []
-
-    class Client:  # stand-in for cdsapi.Client: only what the builder touches
-        def __init__(self, **k):
-            self.session = type("S", (), {})()
-            self.session.request = lambda method, url: sent.append(method) or _resp(429)
-
-        def retrieve(self, dataset, request):
-            return self.session.request("post", "u")
-    monkeypatch.setitem(sys.modules, "cdsapi", type("M", (), {"Client": Client}))
-    f = bl.Fetcher(key="k")
-    with pytest.raises(bl.SubmitError):
-        f.client.retrieve("d", {})
-    clock = iter([99.0, 99.0])  # before the deadline when the request starts, after it at the submission
-    f.deadline = 100.0
-    monkeypatch.setattr(bl.time, "monotonic", lambda: next(clock, 101.0))
-    with pytest.raises(bl.BudgetReached):
-        f.series(42.0, 74.0, YEARS)
-    assert sent == ["post"]
-
-
 def test_other_answers_reach_the_client_unchanged():
     assert bl.submit_once(lambda m, u: _resp(401))("post", "u").status_code == 401
     assert bl.submit_once(lambda m, u: _resp(503))("get", "u").status_code == 503  # polling keeps the client's retries
@@ -550,6 +528,31 @@ def test_a_failed_crosscheck_drops_the_kept_points(tmp_path, monkeypatch):
         assert bl.main(["--out", str(tmp_path / "o"), "--years", "2020-2020", "--tiles", "n42e074", "--points", str(store),
                         "--crosscheck", "auto"]) == 2
         assert len(list(store.glob("*.json"))) == kept and (store / "store").exists()
+
+
+def test_points_are_kept_until_the_published_manifest_names_their_tile(tmp_path, monkeypatch):
+    calls = []
+    f = _fake_point(calls)
+    f.limit = 99
+    monkeypatch.setattr(bl, "build_point", f)
+    monkeypatch.setattr(bl, "Fetcher", lambda *a: type("F", (), {"fetched": 0})())
+    args = ["--years", "2020-2020", "--tiles", "n42e074", "--points", str(tmp_path / "p"), "--out"]
+    kept = lambda: len(list((tmp_path / "p").glob("*.json")))  # noqa: E731
+    assert bl.main([*args, str(tmp_path / "run1")]) == 0 and len(calls) == kept() == 16
+    assert bl.main([*args, str(tmp_path / "run2")]) == 0 and len(calls) == kept() == 16  # run 1 was never published
+    assert (tmp_path / "run2/n42e074-2020-2020.json").exists()
+    assert bl.main([*args, str(tmp_path / "run3"), "--previous", str(tmp_path / "run2")]) == 0 and kept() == 0
+
+
+@pytest.mark.parametrize("bad", ["-999.0", '"oops"', "NaN", "Infinity", "1e9", "true"])
+def test_a_kept_point_with_impossible_values_is_requested_again(tmp_path, bad):
+    n = (bl.dt.date(YEARS[1], 12, 31) - bl.dt.date(YEARS[0], 1, 1)).days + 1
+    store = bl.PointStore(tmp_path)
+    store.put({"lat": 42.0, "lon": 74.0, "elevationM": 1.0, "precipMm": [1.0] * n, "et0Mm": [None] * n}, YEARS)
+    assert store.get(42.0, 74.0, YEARS)
+    f = tmp_path / "42.00_74.00.json"
+    f.write_text(f.read_text().replace("[1.0,", f"[{bad},", 1))
+    assert store.get(42.0, 74.0, YEARS) is None
 
 
 def test_refused_tiles_that_received_points_are_not_in_a_row(tmp_path, monkeypatch):
@@ -656,5 +659,7 @@ def test_cds_requests_are_never_parallel(tmp_path, monkeypatch):
         bl.main(["--out", str(tmp_path / "out"), "--workers", "2"])
     wf = (ROOT / ".github/workflows/weather-baseline.yml").read_text()
     assert "--workers" not in wf
+    # the last job's grace, one round of the client's retries (12 min), then the step's limit, then the job's
+    assert 280 + bl.JOB_GRACE_MINUTES + 12 <= 315 and "timeout-minutes: 315" in wf
     # the job's own limit must leave room for the overrun and the upload
     assert "--max-minutes 280" in wf and "timeout-minutes: 330" in wf

@@ -361,13 +361,17 @@ REVIEW_HANDOFF Entry F1.
 - **Description:** in the first real run (2026-12-22, run 50966847623) the owner saw requests rejected as too many in
   a short time. The builder sent four at once (`--workers 4`) and retried a rejection only after 30 and 60 s, then
   gave up the whole tile and went straight on to the next one. ECMWF asks users to "submit requests sequentially"
-  and may suspend accounts that do not comply (forum.ecmwf.int/t/15481); no numeric limit was found. **Fix:** one
-  request at a time, retries after 1, 5 and 15 minutes, the service's reason in the log (never the key), stop after
-  two refused tiles in a row or at once on a refused key, licence or request, and no request after the time budget. The owner had the run cancelled after 59 minutes: no tile (16 points) was finished, and the log
-  shows one dropped connection and three HTTP 502 answers from the service. Finished points are therefore kept
-  between runs. TESTED with stand-ins only. **Not known:** how long one request takes (now logged), so how many daily
-  runs the 960 points need. **Remaining:** when polling fails, a submission's answer is lost or a run is cancelled, the
-  last job can stay queued at Copernicus, so a retry can overlap it. **Status:** Fix implemented, not merged.
+  and may suspend accounts that do not comply (forum.ecmwf.int/t/15481); no numeric limit was found. The owner had
+  the run cancelled after 59 minutes: no tile (16 points) was finished, and the log shows one dropped connection
+  and three HTTP 502 answers from the service. **Fix:** nothing is submitted while the account has a queued or running
+  job, whoever started it; a job is polled again after a lost connection, and deleted when the builder gives up on
+  it; retries after 1, 5 and 15 minutes, also between tiles; stop after two refused tiles in a row or at once on a
+  refused key, licence or request; no submission after 280 minutes and at most 20 minutes more for the last job; the
+  service's reason in the log, never the key; finished points kept until their tile is published. TESTED through the
+  real client library with a fake service only. **Not known:** how long one request takes (now logged), so how many
+  daily runs the 960 points need. **Remaining:** a job started by hand on the same account delays the build, and one
+  that never ends blocks it (the log says so; delete it on the Copernicus website). **Status:** Fix implemented, not
+  merged.
 
 ### WX-10 · Low · The daily Rs ≤ 1.1 Rso limit may refuse whole mountain tiles
 - **Description:** one day above the limit in about 12,800 refuses the point, so the whole tile, and every run

@@ -8,8 +8,8 @@ and labelled as such.
 
 - **Fixed:** `scripts/weather/era5_baseline.py` sent four requests at once to the Climate Data Store, which rejected
   some. Requests are now sequential, a rejection is retried after minutes, and the run stops when the service keeps
-  refusing (KNOWN_ISSUES WX-11). The finished points of an unfinished tile are kept between runs in the Actions
-  cache. No change to the calculations, the tiles or the site.
+  refusing (KNOWN_ISSUES WX-11). Nothing is submitted while the account still has a job. Finished points are kept
+  between runs in the Actions cache until their tile is published. No change to the calculations, the tiles or the site.
 
 ## 2026-12-22 · PRs #25 to #32 merged; status documents updated
 

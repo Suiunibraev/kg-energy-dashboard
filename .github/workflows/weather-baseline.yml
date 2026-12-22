@@ -57,7 +57,7 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" "$API")
           if [ "$code" = "404" ]; then rm -f prev/release.json; echo "no published baseline yet"; exit 0; fi
           [ "$code" = "200" ] || { echo "release lookup failed: HTTP $code"; exit 1; }
-      # Finished points of a tile that did not fit into one run (requests are sequential and can take minutes).
+      # Finished points of tiles that are not published yet (requests are sequential and can take minutes).
       - uses: actions/cache/restore@v4
         with:
           path: points
@@ -65,6 +65,7 @@ jobs:
           restore-keys: era5-points-
       - name: Build tiles
         id: build
+        timeout-minutes: 315  # below the job's limit, so the steps after it still run
         env:
           CDSAPI_KEY: ${{ secrets.CDS_API_KEY }}
         run: |

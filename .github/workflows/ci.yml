@@ -14,6 +14,13 @@ jobs:
       # eccodes is needed only by the weather ingest script; installed here so its GRIB tests run instead of skipping
       - run: pip install -r scripts/weather/requirements.txt
       - run: cd backend && python -m pytest -q
+      # The ERA5 builder against the real Copernicus client (pinned as in weather-baseline.yml) and a fake service
+      - name: ERA5 request rate tests
+        run: |
+          python -m venv /tmp/era5
+          /tmp/era5/bin/pip install -q --require-hashes --only-binary=:all: -r scripts/weather/requirements-era5.txt
+          /tmp/era5/bin/pip install -q pytest
+          cd backend && REQUIRE_CDS_CLIENT=1 /tmp/era5/bin/python -m pytest -q --noconftest tests/test_weather_cds_client.py
       - run: python -m pytest -q tests
   # The image Render builds (backend/Dockerfile). The other jobs run on the runner's own Python and
   # system libraries, so they cannot see a library missing from the image (KNOWN_ISSUES PROD-01).
