@@ -535,7 +535,8 @@ owner chose "Package My Land as an iPhone app", whose stated next step was a rou
 app's origin and refuses look-alikes; (5) the website's build and suites are unchanged; (6) full-screen dialogs stay clear of the status bar and home bar.
 
 **Changed:** `frontend/farmer-app/`, `mobile/`, `backend/app/core/config.py` (one CORS origin), CI (one step in the
-browser job), docs. No calculation, response version or website page changed.
+browser job), docs, and two small fixes in shared My Land code (`LandMap.tsx`: a full worker address;
+`AnalysisPanel.tsx`: the consent box scrolls on a low screen). No calculation or response version changed.
 
 **Reproduce:** `cd frontend && npm ci && npm run build:farmer-app && npm run test:e2e:farmer-app`
 (`BROWSER=webkit` for WebKit); `cd backend && python -m pytest -q tests/test_app_origin.py` (its first test fails
@@ -555,6 +556,15 @@ the map with real imagery inside the app, an analysis from `capacitor://localhos
 | Region borders were missing (`/geo/vectors.json` 404) | `pack.mjs` copies the file | check 6 |
 | Capacitor may serve `.mjs` without a script type; Chromium then draws no field | `pack.mjs` renames the files to `.js` | check 1 |
 | The build accepted an `http://` backend and the cloud-copy flag | `next.config.ts` refuses both | `lib/farmerAppConfig.test.ts` |
+
+**Second pre-check, of `80f8f3e`** (`dala-reviewer`, same model). Fixed:
+
+| Finding | Fix | Check |
+| --- | --- | --- |
+| If the page's origin and its files' origin do not compare equal, as a URL parser says for `capacitor://localhost`, MapLibre loaded its worker from a `file://` address and drew no field. Reproduced with a substituted origin, not on a phone | `LandMap.tsx` passes a full address | check 1, second drawing: 0 pixels before |
+| Sideways, the start of the consent question was above the screen and could not be scrolled to | the box is limited to the screen and scrolls | check 4: top at -50 px before |
+| Check 4 did not cover the import and delete dialogs, the consent box itself, or the phone held sideways | it measures all four dialogs and their buttons, both ways up | check 4 |
+| Running `pack.mjs` twice failed with a misleading message | it says the files are already packed | run by hand |
 
 Recorded, not fixed: APP-07 (cloud copy), APP-08 (phone backups), APP-09 (no content policy), and `npm audit`'s 5 high
 entries in `mobile/`, one advisory in the Capacitor command-line tool's `plist`, which is not in the app.

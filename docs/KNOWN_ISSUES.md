@@ -574,10 +574,10 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ## Farmer app (test build, added 2026-12-22)
 
 ### APP-01 · High · Never compiled or run on an iPhone
-- **Description:** the Xcode project was generated on Linux. Compiling, speed, drawing by finger, location and storage in the app are unknown. **Proposed solution:** `docs/MOBILE_APP.md`, phone check list. **Status:** Open, needs the owner's Mac and iPhone.
+- **Description:** the Xcode project was generated on Linux. Compiling, speed, drawing by finger, location and storage in the app are unknown. The browser suite serves the files from `http://127.0.0.1`; the app's own address is only imitated. **Proposed solution:** `docs/MOBILE_APP.md`, phone check list. **Status:** Open, needs the owner's Mac and iPhone.
 
 ### APP-02 · High · Watering typed without an analysis is lost, and an offline analysis replaces the last good result
-- **Description:** also on the website. Inputs in the analysis panel are stored only when an analysis runs. A run in which every section fails is stored over the previous result (`AnalysisPanel.tsx`, `start`). Reproduced 2026-12-22 on `6c8cd30` in Chromium with the network blocked. **Status:** Open; not fixed in this pull request, which changes no shared screen.
+- **Description:** also on the website. Inputs in the analysis panel are stored only when an analysis runs. A run in which every section fails is stored over the previous result (`AnalysisPanel.tsx`, `start`). Reproduced 2026-12-22 on `6c8cd30` in Chromium with the network blocked. **Status:** Open; not fixed in this pull request.
 
 ### APP-03 · Medium · Export is not expected to work in the app
 - **Description:** export uses a browser download link (`lib/land/geojson.ts`). iPhone apps normally need the system share sheet instead. Not tested. Without export a farmer has no backup. **Proposed solution:** the Capacitor share plugin. **Status:** Open.

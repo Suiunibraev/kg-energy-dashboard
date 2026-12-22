@@ -215,7 +215,7 @@ function ConsentDialog({ onCancel, onAccept }: { onCancel: () => void; onAccept:
   const [ok, setOk] = useState(false);
   return (
     <div className="fixed inset-0 z-[1010] flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="consent-title">
-      <div className="grid max-w-[520px] gap-3 border border-line-strong bg-ink p-5 text-[12.5px] leading-relaxed">
+      <div className="grid max-h-full max-w-[520px] gap-3 overflow-y-auto border border-line-strong bg-ink p-5 text-[12.5px] leading-relaxed">
         <h3 id="consent-title" className="flex items-center gap-2 text-[16px]"><ShieldCheck size={16} />{t.consent.title}</h3>
         <p>{t.consent.intro}</p>
         <ul className="list-disc pl-5">

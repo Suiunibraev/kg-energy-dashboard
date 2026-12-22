@@ -63,7 +63,10 @@ export type { BasemapId } from "./basemaps";
 // survive bundling. Point it at the packaged worker; Turbopack emits it as a static asset
 // (`new URL(..., import.meta.url)` is an asset reference, see next/dist/docs lazy-loading.md).
 if (typeof window !== "undefined") {
-  setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
+  // A full address: Turbopack gives a path, and MapLibre resolves a path against the bundle's file:// address when
+  // the page's origin does not compare equal, as in the phone app (docs/MOBILE_APP.md).
+  const worker = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url);
+  setWorkerUrl(new URL(worker.href, window.location.href).href);
 }
 
 /* ───────────────────────────── public contract ───────────────────────────── */

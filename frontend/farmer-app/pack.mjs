@@ -15,21 +15,28 @@ mkdirSync(path.join(OUT, "geo"), { recursive: true });
 copyFileSync(fileURLToPath(new URL("../public/geo/vectors.json", import.meta.url)), path.join(OUT, "geo/vectors.json"));
 
 const media = path.join(OUT, MEDIA);
+if (readdirSync(media).some((n) => /^maplibre-gl-worker\..*\.js$/.test(n))) {
+  console.log("farmer app already packed: nothing to do");
+  process.exit(0);
+}
 const names = readdirSync(media).filter((n) => n.endsWith(".mjs"));
 if (!names.some((n) => n.startsWith("maplibre-gl-worker."))) throw new Error("The map's worker file is not in the export: check farmer-app/pack.mjs against this Next.js or MapLibre version.");
 const renamed = names.map((n) => [n, n.replace(/\.mjs$/, ".js")]);
 
 let links = 0;
+let left = 0;
 for (const entry of readdirSync(OUT, { recursive: true })) {
   if (!/\.(html|js|mjs|json|txt)$/.test(entry)) continue;
   const file = path.join(OUT, entry);
   const before = readFileSync(file, "utf8");
   const after = renamed.reduce((s, [from, to]) => s.replaceAll(MEDIA + from, MEDIA + to), before);
+  if (/\/_next\/static\/media\/[^"'`\s]*\.mjs/.test(after)) left += 1;
   if (after === before) continue;
   writeFileSync(file, after);
   links += 1;
 }
 if (!links) throw new Error("No page file refers to the map's .mjs files: check farmer-app/pack.mjs against this Next.js version.");
+if (left) throw new Error(`${left} page files still refer to an .mjs file: check farmer-app/pack.mjs.`);
 for (const [from, to] of renamed) {
   if (existsSync(path.join(media, to))) throw new Error(`${to} already exists`);
   renameSync(path.join(media, from), path.join(media, to));

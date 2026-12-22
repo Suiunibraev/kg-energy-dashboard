@@ -43,7 +43,9 @@ const FIELD = JSON.stringify({
   features: [{ type: "Feature", properties: { name: NAME }, geometry: { type: "Polygon", coordinates: [[[74.35, 42.92], [74.354, 42.92], [74.354, 42.923], [74.35, 42.923], [74.35, 42.92]]] } }],
 });
 
-const INSETS = { top: 59, bottom: 34, left: 0, right: 0 }; // an iPhone with a Dynamic Island, upright
+// An iPhone with a Dynamic Island: the edges its bars and rounded corners cover.
+const UPRIGHT = { name: "upright", size: { width: 393, height: 852 }, insets: { top: 59, bottom: 34, left: 0, right: 0 } };
+const SIDEWAYS = { name: "sideways", size: { width: 852, height: 393 }, insets: { top: 0, bottom: 21, left: 59, right: 59 } };
 const FIELD_COLOURS = [[0xa3, 0xc9, 0x8b], [0xee, 0xf7, 0xe8]]; // the outline and fill of a saved field
 
 /** Pixels of the open map, away from the panel's green button, that have a saved field's colours. */
@@ -78,67 +80,110 @@ async function expandPanel(page) {
 
 const browser = await pw[engine].launch();
 try {
-  const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true });
-  ctx.setDefaultTimeout(30_000);
   const refused = new Set();
   const dalaCalls = [];
-  await ctx.route((u) => u.origin !== app, (r) => {
-    const u = new URL(r.request().url());
-    refused.add(u.host);
-    if (u.pathname.startsWith("/api/")) dalaCalls.push({ path: u.pathname, body: r.request().postData() ?? "" });
-    return r.abort("internetdisconnected");
-  });
   const errors = [];
-  const open = async () => {
+  /** A phone with no connection: every address except the package is refused. */
+  const phone = async () => {
+    const ctx = await browser.newContext({ viewport: UPRIGHT.size, hasTouch: true, isMobile: true });
+    ctx.setDefaultTimeout(30_000);
+    await ctx.route((u) => u.origin !== app, (r) => {
+      const u = new URL(r.request().url());
+      refused.add(u.host);
+      if (u.pathname.startsWith("/api/")) dalaCalls.push({ path: u.pathname, body: r.request().postData() ?? "" });
+      return r.abort("internetdisconnected");
+    });
+    return ctx;
+  };
+  /** Only Chromium can emulate the bars. */
+  const hold = async (page, way) => {
+    if (engine !== "chromium") return;
+    await page.setViewportSize(way.size);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: way.insets });
+  };
+  const open = async (ctx) => {
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
-    if (engine === "chromium") await (await ctx.newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: INSETS });
+    await hold(page, UPRIGHT);
     await page.goto(app);
     return page;
   };
+  const inside = async (what, locator, { name, size, insets: i }) => {
+    const b = await locator.boundingBox();
+    const ok = b && b.x >= i.left - 0.5 && b.y >= i.top - 0.5 && b.x + b.width <= size.width - i.right + 0.5 && b.y + b.height <= size.height - i.bottom + 0.5;
+    assert.ok(ok, `${name}: ${what} is under the status bar, notch or home bar: ${JSON.stringify(b)}`);
+  };
+  /** The box, and each of its buttons once scrolled to, clear of the bars both ways up. */
+  const clearOfBars = async (page, what, box, buttons) => {
+    if (engine !== "chromium") return;
+    for (const way of [SIDEWAYS, UPRIGHT]) {
+      await hold(page, way);
+      await page.waitForTimeout(500); // panels and dialogs animate for up to 350 ms
+      if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, `farmer-app-${what.replaceAll(" ", "-")}-${way.name}.png`) });
+      await inside(what, box, way);
+      const all = buttons ? await buttons.all() : [];
+      assert.ok(!buttons || all.length, `no buttons found in ${what}`);
+      for (const b of all) {
+        await b.scrollIntoViewIfNeeded();
+        await inside(`${what}, button ${(await b.getAttribute("aria-label")) ?? (await b.innerText())}`, b, way);
+      }
+    }
+  };
+  const addField = async (page) => {
+    await chooseFile(page, { name: "field.geojson", mimeType: "application/geo+json", buffer: Buffer.from(FIELD) });
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor();
+    await clearOfBars(page, "import", dialog, dialog.getByRole("button"));
+    await dialog.getByRole("button", { name: /^Import/ }).click();
+    await page.getByText("1 field").first().waitFor();
+    let pixels = 0;
+    for (const end = Date.now() + 20_000; pixels < 300 && Date.now() < end; await page.waitForTimeout(500)) pixels = await fieldPixels(page);
+    assert.ok(pixels >= 300, `the field is not drawn on the map (${pixels} pixels in its colours)`);
+    return pixels;
+  };
 
-  let page = await open();
-  await chooseFile(page, { name: "field.geojson", mimeType: "application/geo+json", buffer: Buffer.from(FIELD) });
-  await page.getByRole("dialog").getByRole("button", { name: /^Import/ }).click();
-  await page.getByText("1 field").first().waitFor();
-  let pixels = 0;
-  for (const end = Date.now() + 20_000; pixels < 300 && Date.now() < end; await page.waitForTimeout(500)) pixels = await fieldPixels(page);
-  assert.ok(pixels >= 300, `the field is not drawn on the map (${pixels} pixels in its colours)`);
-  console.log(`ok 1 a field can be added with no connection, and the map draws it (${pixels} pixels)`);
+  const ctx = await phone();
+  let page = await open(ctx);
+  const drawn = await addField(page);
   if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, `farmer-app-map-${engine}.png`) });
   await page.close();
+  // MapLibre loads its worker another way when the page's origin and its files' origin do not compare equal. A URL
+  // parser may say "null" for the app's capacitor://localhost, so the field must be drawn that way too.
+  const other = await phone();
+  await other.addInitScript(() => Object.defineProperty(globalThis, "origin", { value: "capacitor://localhost", configurable: true }));
+  const drawnAsApp = await addField(await open(other));
+  await other.close();
+  console.log(`ok 1 a field can be added with no connection, and the map draws it (${drawn} pixels; ${drawnAsApp} with the app's origin)`);
 
-  page = await open();
+  page = await open(ctx);
   await page.getByText("1 field").first().waitFor();
   await expandPanel(page);
-  await page.getByRole("button", { name: new RegExp(NAME) }).first().waitFor();
+  const field = page.getByRole("button", { name: new RegExp(NAME) }).first();
+  await field.waitFor();
   console.log("ok 2 the field is still there after closing and opening the app with no connection");
 
   assert.equal(await page.getByRole("link", { name: /Electricity|Methodology|Explore/ }).count(), 0, "a website page is linked from the app");
   assert.equal(await page.getByRole("banner").count(), 0, "the website header is in the app");
   console.log("ok 3 only My Land is in the app");
 
-  if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, `farmer-app-${engine}.png`) });
-  await page.getByRole("button", { name: new RegExp(NAME) }).first().click();
+  await clearOfBars(page, "My Land", page.locator(".land-root"));
+  await page.getByRole("button", { name: /^Delete/ }).first().click();
+  const remove = page.getByRole("dialog", { name: /^Delete/ });
+  await remove.waitFor();
+  await clearOfBars(page, "delete", remove, remove.getByRole("button"));
+  await remove.getByRole("button", { name: "Keep it" }).click();
+  await field.click();
   await page.getByRole("button", { name: "Analyze field" }).first().click();
   const analysis = page.getByRole("dialog", { name: /Fictional/ });
   await analysis.waitFor();
-  const inside = async (what, locator) => {
-    const box = await locator.boundingBox();
-    assert.ok(box.y >= INSETS.top && box.y + box.height <= 852 - INSETS.bottom, `${what} is under the status bar or home bar: ${JSON.stringify(box)}`);
-  };
-  if (engine === "chromium") {
-    await inside("My Land", page.locator(".land-root"));
-    await inside("the analysis screen", analysis);
-    await inside("Close analysis", analysis.getByRole("button", { name: "Close analysis" }));
-  }
-  if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, `farmer-app-analysis-${engine}.png`) });
-  console.log(`ok 4 the analysis screen opens${engine === "chromium" ? " clear of the status bar and home bar" : " (status bar not emulated in this engine)"}`);
-
+  await clearOfBars(page, "analysis", analysis, analysis.locator("header").getByRole("button"));
   await analysis.getByRole("button", { name: "Analyze field" }).click();
   const consent = page.getByRole("alertdialog");
   await consent.waitFor();
-  if (engine === "chromium") await inside("the consent question", consent);
+  await clearOfBars(page, "consent", consent.locator("> div"), consent.getByRole("button"));
+  console.log(`ok 4 the import, delete, analysis and consent dialogs open${engine === "chromium" ? " clear of the phone's bars, upright and sideways" : " (the phone's bars are not emulated in this engine)"}`);
+
   assert.ok(await consent.getByRole("button", { name: "Send and analyze" }).isDisabled(), "sending is possible before agreeing");
   await consent.getByRole("button", { name: "Don't send" }).click();
   await consent.waitFor({ state: "detached" });
