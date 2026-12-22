@@ -319,6 +319,56 @@ REVIEW_HANDOFF Entry F1.
   fails when the quota is used up). The water-balance percentile is not shown with ECMWF weather because
   the baseline's ET0 is Open-Meteo's (hourly) and the current one is DALA's daily FAO-56 value (drought.py
   requires one definition for both). **Status:** Open (owner decision asked 2026-12-20).
+  *Update 2026-12-20 (owner chose Copernicus ERA5 directly; follow-up to PR #29):* a new workflow
+  `weather-baseline` builds daily precipitation and DALA FAO-56 ET0 from ERA5 hourly time series (Climate
+  Data Store) for every grid point of the ECMWF tile area, 1991 to the last final year, and publishes them to
+  the `weather-baseline` pre-release. With ECMWF weather the backend ranks both the 30-day rainfall and the
+  30-day water balance against it; the water balance is compared at the grid cell's height on both sides
+  (`baseline.cwb30CompareMm`), the same ET0 function and the same local days. Open-Meteo's archive remains a
+  fallback (precipitation percentile only, `baseline.fallbackFrom`). IMPLEMENTED and TESTED (unit tests and
+  an offline build from synthetic hourly files). BLOCKED for the real build until the owner creates a free CDS
+  account, accepts the ERA5 licence and adds the `CDS_API_KEY` secret (docs/DEPLOYMENT.md); the CSV layout
+  (zip, `valid_time`, short names, SI units) is taken from published client code, not from a download of our
+  own, and the parser refuses anything else. **Status:** Fix implemented, not deployed.
+  *Update 2026-12-20 (fresh-thread review of 92523a1, M1):* the per-hour ranges could not tell a mean flux in
+  W m⁻² from J m⁻² per hour, nor run-accumulated from hourly precipitation. The builder now refuses a series
+  with any day's Rs above 1.1 Rso, a mean Rs/Ra outside 0.3–0.85 or a mean annual P outside 30–3000 mm, and
+  compares the first built tile's last year with Open-Meteo's ERA5 (`--crosscheck auto`); a mismatch publishes
+  nothing. Until one cross-check has passed, a run that cannot reach Open-Meteo also publishes nothing; the passed
+  record is kept in the manifest and later runs need none (WX-08). The page now shows the water-balance rank, why it is
+  withheld, and a fallback with its reason, in en/ru/ky (review m3).
+
+### WX-08 · Medium · The ERA5 conventions are unverified until the first real build passes its cross-check
+- **Description:** the CSV layout, units and accumulation convention are assumed from published client code.
+  The plausibility checks catch a radiation units error (W m⁻² vs J m⁻² is 3600×) everywhere, but run-accumulated
+  precipitation (6–8× too much) only where the true P is above about 400 mm a year: at dry points (valleys,
+  Fergana, the desert edge) it stays inside 30–3000 mm (pre-check of d8f0eb6, F1). A one-hour shift of the
+  accumulation window passes them too. The cross-check against Open-Meteo's ERA5 (daily precipitation
+  MAE ≤ 1 mm, annual P within 10 % or 10 mm, mean ET₀ ratio 0.8–1.25) is therefore required before anything
+  is published (`--crosscheck auto`): until one has passed, a run that cannot reach Open-Meteo publishes
+  nothing. Consequence: if Open-Meteo's quota is spent on the runner's address every day, the baseline is never
+  published and the page keeps using Open-Meteo's archive with `fallbackFrom` shown. **Proposed solution:**
+  after the first successful run, copy the `crossCheck` numbers into MATHEMATICS §15.12. If runs keep ending
+  with "required (none has passed yet)" and `not_run`, compare one point by hand and decide with the owner.
+  **Status:** Open (needs the CDS key).
+
+### WX-10 · Low · The daily Rs ≤ 1.1 Rso limit may refuse whole mountain tiles
+- **Description:** one day above the limit in about 12,800 refuses the point, so the whole tile, and every run
+  retries it (fresh-thread re-review of bc3ac40, R1). Only one real point was measured (max Rs/Rso 1.045,
+  MATHEMATICS §15.12); high mountain cells were not. The effect is a visible fallback, never wrong numbers.
+  The cross-check also uses Open-Meteo's free API, once per new year range; its terms are non-commercial
+  (DATA_SOURCES). **Proposed solution:** after the first build, compare the failed tiles with the Kyrgyz tiles;
+  if mountain tiles fail on a few days, limit the share of days above 1.1 Rso instead of the maximum.
+  **Status:** Open (needs the first build).
+
+### WX-09 · Low (owner action) · Weather workflows: tag-pinned actions and an unprotected `main`
+- **Description:** fresh-thread review of 92523a1, m5. The `weather-baseline` publish job has
+  `contents: write`, which could push to `main` (no ruleset); every workflow in the repository pins actions by
+  tag (`@v4`, `@v5`), not by commit; `workflow_dispatch` on a non-default branch runs that branch's workflow
+  with the CDS secret (only people with write access can start it). The build job has `contents: read`, keeps
+  no credentials and installs hash-pinned packages; the publish job checks out no code and checks file names.
+  **Proposed solution (owner):** a ruleset on `main` that blocks `github-actions[bot]` (repository settings,
+  Suiun's decision), and pinning all actions to commit SHAs in one repository-wide change. **Status:** Open.
 
 ### WX-03 · Low · Scheduled GitHub workflows stop after 60 days without repository activity
 - **Description:** GitHub disables `schedule` triggers in public repositories after 60 days with no
@@ -334,6 +384,28 @@ REVIEW_HANDOFF Entry F1.
   (MATHEMATICS §15.11). On clear, calm winter nights cold air pools in basins (inversions), and the real valley
   is colder than the cell, so the correction then makes Tmin too warm. The method is not checked against
   station observations. **Status:** Open (needs station data; FA-01).
+
+### WX-06 · Low · ERA5 baseline days use hourly temperature samples, not period extremes
+- **Description:** the ERA5 time-series dataset has hourly 2 m temperature but not the maximum and minimum
+  since the previous hour, so a baseline day's Tmax/Tmin are extremes of 25 hourly samples. The current
+  window's IFS values use the period extremes (`mx2t3`/`mn2t3`). Hourly samples narrow the daily range a little,
+  which lowers ET0 a little in the baseline, so the water-balance percentile is biased slightly towards wet.
+  The size has not been measured (it needs the real ERA5 download). ERA5 (reanalysis) and IFS HRES
+  (forecast) are also different model versions, and the two grid heights come from different model terrains
+  (they enter only clear-sky radiation, an estimated 0.2 mm per 30 days per 100 m in July). **Proposed solution:** after the first real build, compare
+  ERA5 and IFS daily ET0 over the dates both cover (2023 onwards) and record the mean difference.
+  **Status:** Open.
+
+### WX-07 · Low · With Open-Meteo weather, or the archive fallback, the rainfall percentile is given for any number of years
+- **Description:** the ERA5-tile path gives no percentile below 20 baseline years (`insufficient_baseline_years`,
+  recurring mistake 6). The older Open-Meteo archive path (Open-Meteo weather, or the fallback when the ERA5
+  tiles are missing) still ranks against any n > 0; only the dry-period notice requires 20 years. The archive
+  normally returns 35 years, so this has not been seen. Found by the pre-check of 00d24a7 (F4).
+  **Proposed solution:** apply the same 20-year rule in `_summarize`. **Status:** Open.
+  *Update 2026-12-20 (same branch, after the second pre-check):* the rule now applies on every path; below 20
+  years both percentiles are null with `percentileReason` `insufficient_baseline_years`
+  (`test_open_meteo_weather_with_few_years_gives_no_percentile`, `test_fallback_archive_with_few_years_…`).
+  **Status:** Fix implemented, not deployed.
 
 ### WX-04 · Low (testing) · Browser suites still exercise the Open-Meteo path
 - **Description:** the fixture backend serves recorded Open-Meteo responses, so the browser suites test

@@ -4,6 +4,31 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-20 · Fixes from the fresh-thread review of PR #32 (at 92523a1)
+
+- **Fixed (M1):** an ERA5 series with impossible radiation or precipitation (wrong units or accumulation) is
+  refused; the build compares one point with Open-Meteo's ERA5 and publishes nothing on a mismatch, nor before
+  a cross-check has passed once (`crossCheck` in the release manifest).
+- **Fixed (m3):** the panel shows the water-balance rank with the compared value, why it is withheld, and an
+  ERA5 fallback with its reason, in English, Russian and Kyrgyz (ru/ky drafts). English ordinals ("23rd", not
+  "23th").
+- **Fixed (m4):** the baseline carries `licence`, `licenceUrl` and (ERA5) `citation`; the panel links the licence.
+- **Tests (m2):** the backend refuses to rank the reference year against itself, tested with a tile that covers it.
+- **Open (m5, owner):** ruleset on `main`, actions pinned to SHAs (KNOWN_ISSUES WX-09).
+
+## 2026-12-20 · Past-years weather comparison from ERA5 (PR #32, stacked on #29)
+
+- **Added:** `scripts/weather/era5_baseline.py` and the resumable `weather-baseline` workflow, which turn ERA5
+  hourly time series (Copernicus Climate Data Store) into daily precipitation and DALA FAO-56 ET₀ for every
+  grid point of the ECMWF tile area, 1991 to the last final year, published to the `weather-baseline`
+  pre-release; `era5_daily.py` (local days, ET₀, windows) and `providers/era5_store.py` (reader).
+- **Changed:** with ECMWF weather, both the rainfall and the water-balance percentiles use the ERA5 tiles; the
+  water balance is compared at grid height on both sides (`baseline.cwb30CompareMm`); Open-Meteo's archive is
+  the reported fallback (`baseline.fallbackFrom`); `/status` lists the ERA5 and Copernicus DEM providers; the
+  source line credits the baseline that was actually used.
+- **Status:** IMPLEMENTED and TESTED (unit tests, offline build from SYNTHETIC hourly files). BLOCKED for the
+  real build until the owner adds the `CDS_API_KEY` secret. Details: REVIEW_HANDOFF Entry W2.
+
 ## 2026-12-20 · Weather from ECMWF open data instead of Open-Meteo (draft, PR #29)
 
 - **Added:** `scripts/weather/ecmwf_ingest.py` and the daily `weather-ingest` workflow, which turn the 12 UTC

@@ -1,0 +1,140 @@
+# ERA5 past-years baseline tiles for Kyrgyzstan (scripts/weather/era5_baseline.py).
+# Publishes to the assets of the "weather-baseline" pre-release, never to a branch (a commit to main would
+# redeploy the Render backend). A separate release from "weather-data", whose publish step prunes assets.
+# The backend reads manifest.json and one tile per request (backend/app/fieldanalysis/providers/era5_store.py).
+#
+# Needs the repository secret CDS_API_KEY: the API key of a free Copernicus Climate Data Store account
+# that has accepted the ERA5 licence. Without it the run ends with a warning and changes nothing.
+# The first build (60 tiles, 960 grid points) takes several runs; each run resumes where the last stopped.
+# Once complete, a run does nothing until a new year becomes final ERA5 (about April), then rebuilds.
+#
+# Two jobs, as in weather-ingest.yml: "build" has a read-only token and no stored git credentials;
+# "publish" has write access but checks out no code, installs nothing, uses no third-party action and
+# runs only `gh run download` and `gh release` commands.
+name: weather-baseline
+
+on:
+  schedule:
+    - cron: "20 2 * * *"  # daily; exits early when every tile is published for the current years
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: weather-baseline
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    outputs:
+      built: ${{ steps.mark.outputs.built }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: "pip install --require-hashes --only-binary=:all: -r scripts/weather/requirements-era5.txt"
+      - name: Download the published manifest (public; no release at all means a fresh start)
+        env:
+          BASE: https://github.com/${{ github.repository }}/releases/download/weather-baseline
+          API: https://api.github.com/repos/${{ github.repository }}/releases/tags/weather-baseline
+          GH_TOKEN: ${{ github.token }}  # read-only here; avoids the 60-an-hour anonymous API limit
+        run: |
+          mkdir -p prev
+          code=$(curl -sSL -o prev/manifest.json -w '%{http_code}' "$BASE/manifest.json")
+          [ "$code" = "200" ] && exit 0
+          rm -f prev/manifest.json
+          [ "$code" = "404" ] || { echo "manifest download failed: HTTP $code"; exit 1; }
+          # No manifest. The builder then rebuilds one from the release's asset names (a manifest upload can fail
+          # after --clobber removed the old one), so no published tile is forgotten or pruned.
+          code=$(curl -sSL -o prev/release.json -w '%{http_code}' -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" "$API")
+          if [ "$code" = "404" ]; then rm -f prev/release.json; echo "no published baseline yet"; exit 0; fi
+          [ "$code" = "200" ] || { echo "release lookup failed: HTTP $code"; exit 1; }
+      - name: Build tiles
+        id: build
+        env:
+          CDSAPI_KEY: ${{ secrets.CDS_API_KEY }}
+        run: |
+          if [ -z "$CDSAPI_KEY" ]; then
+            echo "::warning::CDS_API_KEY is not set; the ERA5 baseline was not built (see docs/DEPLOYMENT.md)"
+            exit 0
+          fi
+          python scripts/weather/era5_baseline.py --out out --previous prev --max-minutes 280 --crosscheck auto
+      # Runs even when the build failed or hit the job's time limit: the manifest is rewritten after every
+      # finished tile, so whatever was built is published (pre-check review of 00d24a7, F1).
+      - name: Mark what was built
+        id: mark
+        if: always()
+        run: |
+          if [ -f out/manifest.json ]; then echo "built=true" >> "$GITHUB_OUTPUT"; fi
+      - if: always() && steps.mark.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline
+          path: out/
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: always() && needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Only the preinstalled GitHub CLI runs with this token. GitHub cannot limit `contents: write` to
+    # releases, so a ruleset on `main` blocking the Actions bot would be the only hard guarantee.
+    permissions:
+      contents: write
+      actions: read  # to download this run's artifact with `gh run download`
+    steps:
+      - name: Download the tiles built by this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run download "${{ github.run_id }}" --name baseline --dir out
+      - name: Make sure the release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view weather-baseline >/dev/null 2>&1 || gh release create weather-baseline --prerelease \
+            --title "Weather baseline (automatic)" \
+            --notes "ERA5 daily precipitation and FAO-56 ET0 for Kyrgyzstan, written by the weather-baseline workflow. Generated using Copernicus Climate Change Service information (CC BY 4.0), modified by DALA. Not a software release."
+      - name: Publish (tiles first, then the manifest that names them)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Upload only the tiles this run built that the manifest names (a stray or partial file never goes up).
+          mapfile -t names < <(python3 -I -c 'import json; print("\n".join(json.load(open("out/manifest.json"))["tiles"].values()))')
+          tiles=()
+          for n in "${names[@]}"; do
+            [[ "$n" =~ ^[ns][0-9]{2}[ew][0-9]{3}-[0-9]{4}-[0-9]{4}\.json$ ]] || { echo "unexpected file $n"; exit 1; }
+            [ -f "out/$n" ] && tiles+=("out/$n")
+          done
+          if [ ${#tiles[@]} -gt 0 ]; then gh release upload weather-baseline "${tiles[@]}" --clobber; fi
+          gh release upload weather-baseline out/manifest.json --clobber
+      - name: Remove tiles that neither the new nor the previous manifest names (superseded years)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Names from the previous manifest are kept for one more run, so a backend still holding that manifest
+          # (cached up to an hour) finds its tiles; without a previous manifest nothing is removed.
+          [ -f out/previous-manifest.json ] || { echo "no previous manifest: nothing removed"; exit 0; }
+          keep=$(python3 -I - <<'PY'
+          import json
+          names = {"manifest.json"}
+          for m in ("out/manifest.json", "out/previous-manifest.json"):
+              names |= set(json.load(open(m))["tiles"].values())
+          print("\n".join(sorted(names)))
+          PY
+          )
+          gh release view weather-baseline --json assets --jq '.assets[].name' | while read -r name; do
+            if ! grep -qxF "$name" <<<"$keep"; then gh release delete-asset weather-baseline "$name" --yes; fi
+          done

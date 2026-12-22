@@ -58,6 +58,17 @@ export function describeWeather(w: WeatherResponse, L: Lang = EN): string[] {
   } else {
     out.push(L.t.explain.noBaseline);
   }
+  if (w.baseline.status === "ok") {
+    // Review of 92523a1, m3: the water-balance rank and a baseline fallback are shown, not only sent.
+    const b = w.baseline, t = L.t.explain;
+    const mm = b.cwb30CompareMm ?? (b.cwb30Percentile != null ? i.cwb30Mm : null);
+    if (b.cwb30Percentile != null && mm != null) {
+      out.push(t.balancePercentile(n0(mm), n0(b.cwb30Percentile), String(b.years), b.n ?? 0));
+    } else if (b.cwb30PercentileReason) {
+      out.push(t.balanceNoRank(t.balanceReasons[b.cwb30PercentileReason] ?? t.balanceReasons.other));
+    }
+    if (b.fallbackFrom) out.push(t.baselineFallback(t.fallbackReasons[b.fallbackFrom.reason] ?? t.fallbackReasons.other));
+  }
   if (w.notice) out.push(w.notice.text);
   if (w.flags.includes("snowfall_in_window")) out.push(L.t.explain.snow);
   return out;

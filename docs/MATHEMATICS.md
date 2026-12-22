@@ -775,6 +775,78 @@ before each step to 144 h), `mx2t6`/`mn2t6` (over the 6 h before each later step
   offline end-to-end run). One real point-day (42.75 N 74.5 E, 2026-12-21, run 2026121912) was recomputed with
   eccodes' own nearest-point lookup and written-out window arithmetic: P 3.174 mm, Rs 3.736 MJ, Tmax −4.31 °C,
   Tmin −10.60 °C, p 88.613 kPa, equal to the stored values within their rounding.
+- **Update (ERA5 baseline, §15.12):** with the ERA5 tiles available, the CWB30 percentile is no longer withheld;
+  it is computed on the grid-height basis described there.
+
+### 15.12 Past-years baseline from ERA5 (`era5_daily.py`, added 2026-12-20)
+
+Source: ERA5 hourly time series on single levels (CDS dataset `reanalysis-era5-single-levels-timeseries`;
+Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC BY 4.0. Variables per hour:
+`t2m`, `d2m` (K), `u10`, `v10` (m s⁻¹), `sp` (Pa), instantaneous at the valid time; `tp` (m) and `ssrd`
+(J m⁻²), accumulated over the hour ending at the valid time.
+
+- **Local day L** = [L−1 18:00, L 18:00) UTC as in §15.11: a fixed UTC+6 for every year (Asia/Bishkek's offset
+  since 2005; the zone itself was UTC+5 in some winters before), so each year's day is the same 24 UTC hours. P = 1000 Σ tp and Rs = Σ ssrd / 10⁶ over the 24
+  values valid at L−1 19:00 … L 18:00. Tmax and Tmin are the extremes of the 25 instantaneous values valid at
+  L−1 18:00 … L 18:00 (hourly samples, so slightly narrower than period extremes; KNOWN_ISSUES WX-06); Td, p
+  and wind speed √(u² + v²) are trapezoidal means of the same 25 values (end weights ½, divided by 24).
+  Any missing hour makes the values that need it missing, never zero. A value outside its physical range
+  (e.g. a temperature in °C or a pressure in hPa, or more than 0.1 m of precipitation in one hour) refuses the
+  whole series.
+- **Plausibility of the converted series** (fresh-thread review of 92523a1, M1; `era5_daily.check_plausible`).
+  A mean flux in W m⁻² read as J m⁻² per hour gives Rs 3600× too small, and precipitation accumulated from the
+  forecast start gives P several times too large; both pass the per-hour ranges. The series is refused when
+  (a) any day's Rs > 1.1 Rso, Rso = (0.75 + 2·10⁻⁵ z) Ra (eqs. 21, 37, z from eq. 7); (b) the mean Rs/Ra over
+  at least 30 complete days lies outside 0.3–0.85 (FAO-56 gives 0.25–0.75 for overcast to clear days; the
+  limits leave room for clear high-altitude days and rule out a 3600× error); (c) the mean annual P over at
+  least 365 complete days, Σ P / n · 365.25, lies outside 30–3000 mm. Margins measured on one real
+  ERA5 point (Open-Meteo's ERA5, 1991–2025, 39.25 N 79.5 E in the Taklamakan edge, grid 1130 m; pre-check of
+  d8f0eb6): max Rs/Rso 1.045, mean Rs/Ra 0.659, mean annual P 49.6 mm (single years 9–159 mm). Deeper desert
+  cells may be drier, and high mountain cells (most likely to approach 1.1 Rso) were not checked; a tile that
+  fails a limit is not built and the page shows the Open-Meteo fallback with its reason. The P limits refuse
+  run-accumulated precipitation only where the true P exceeds about 400 mm a year, which is why the
+  cross-check below is required. Tests: `test_fa_era5.py` (the reviewer's ÷3600 reproduction, the Rso limit at
+  ±0.001 Ra, the P limits on both sides), which fail on 92523a1.
+- **Cross-check with the same reanalysis** (`scripts/weather/era5_baseline.py` `crosscheck`). Each run compares
+  the first built tile's south-west point over the last baseline year with Open-Meteo's ERA5
+  (`models=era5`, `timezone=Asia/Bishkek`, `elevation=nan`, daily `precipitation_sum` and
+  `et0_fao_evapotranspiration`). It fails when annual P differs by more than 10 % and more than 10 mm, when
+  the mean ET₀ ratio is outside 0.8–1.25 (Open-Meteo sums hourly FAO-56, DALA uses daily aggregates, a few
+  tenths of a mm per day apart), or when the mean absolute daily P difference exceeds 1 mm (catches the right
+  total on the wrong days). A failure publishes nothing from the run. With `--crosscheck auto` (the workflow)
+  it is required until one has passed for the build's last year, and that record is kept as `crossCheck` in the
+  release manifest; a build for a new year range is checked again.
+  Not yet run on real data (KNOWN_ISSUES WX-08).
+- **ET₀** is `weather.compute_et0` (FAO-56 eq. 6) with the dew point (eq. 14), the day's mean surface
+  pressure for γ, and the grid height for Rso (eq. 37) only. That height is z = (293 / 0.0065)(1 −
+  (p̄ / 101.3)^(1/5.26)) m, FAO-56 eq. 7 solved for z, with p̄ the series' mean pressure in kPa. Stored to
+  0.01 mm per day, so a 30-day P sum is within 0.15 mm of the unrounded value and a 30-day P − ET₀ sum within
+  0.30 mm (two rounded values a day).
+- **Windows.** For reference day R (the last complete local day) and each year y from 1991 to R's year − 1
+  that the tile covers: P30_y = Σ P and CWB30_y = Σ(P − ET₀) over the 30 days ending on R's calendar day in y
+  (29 February → 28 February). A year with any missing day is left out; n is the number of years used.
+  Only years before R's year are used, so no value from after the reference day enters the baseline. This is
+  enforced in the backend (`service._baseline_era5`), not only by the builder's default years:
+  `test_service_never_ranks_the_reference_year_against_itself` uses a tile that covers the reference year and
+  fails if that year is used (review of 92523a1, m2).
+- **Current value compared** (ECMWF weather): P30 as shown, and CWB30* = Σ(P − ET₀,grid) over the same 30
+  days, where ET₀,grid is DALA's ET₀ from the ECMWF day at the ECMWF grid point's latitude and height, dew point
+  only (as the builder), before the field-height adjustment (§15.11), returned as `baseline.cwb30CompareMm`.
+  The field-height CWB30 stays the value shown. Without an ECMWF grid height the CWB30 percentile is withheld
+  (`grid_elevation_missing`); a day without dew point makes CWB30* missing (`current_window_incomplete`).
+  Percentile = 100 · #{y : X_y ≤ X} / n (§15.6); on every path (ERA5 tiles, archive fallback, Open-Meteo
+  weather) percentiles are given only for n ≥ 20 (`insufficient_baseline_years` below). The two sides' grid heights come from different model terrains
+  (ECMWF orography vs. ERA5 mean pressure); they enter only Rso, about 0.006 mm/day per 100 m in July and
+  0.002 in December (pre-check estimate, not measured on real cells).
+- **Checks.** `backend/tests/test_fa_era5.py`: window boundaries, trapezoid mean and missing hours by hand;
+  eq. 7 inversion against `fao56.atmospheric_pressure`; one day's ET₀ against a direct `fao56` call;
+  windows (incomplete years, years after the reference, 29 February); the comparison value is unchanged by
+  the field-height adjustment and equals the shown CWB30 when the field is at grid height.
+  An independent stdlib reference (pre-check of 00d24a7, written from the specification and FAO-56 without
+  importing DALA) matched `daily_values`, `point_series` and `windows` to within 1e-13 on 1965 synthetic days,
+  including leap years, boundary hours and missing values.
+  `backend/tests/test_weather_baseline.py`: an offline build from synthetic hourly files (2.4 mm a day by hand →
+  72 mm over 30 days) read back by the backend's window function. No real ERA5 series has been processed yet.
 
 ## 17. Pilot unit conversions (Phase 8, `backend/app/pilot/units.py`)
 

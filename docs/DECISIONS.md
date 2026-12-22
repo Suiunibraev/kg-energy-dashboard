@@ -472,6 +472,44 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
 
 ## Weather source decisions (2026-12-20)
 
+### D-WX-02. ERA5 past-years baseline built in GitHub Actions from the Climate Data Store — Accepted (owner chose ERA5 directly, 2026-12-20)
+- **Problem:** the dry-period comparison needs at least 20 past years of the same quantities, with the same ET0
+  definition as the current window (drought.py). ECMWF open data starts in 2023; Open-Meteo's archive is
+  quota-limited, non-commercial and uses a different ET0 (KNOWN_ISSUES WX-02).
+- **Alternatives:** a one-off table from Open-Meteo (non-commercial terms, same ET0 mismatch); the ARCO-ERA5
+  Zarr store on Google Cloud (chunked one hour by the whole globe, so 35 years for one point means terabytes);
+  calling the CDS per request (minutes of queueing per point, and an account key on the backend); no baseline.
+- **Choice:** `.github/workflows/weather-baseline.yml` runs `scripts/weather/era5_baseline.py`, which asks the
+  CDS dataset `reanalysis-era5-single-levels-timeseries` for one point at a time (hourly 2 m temperature and dew
+  point, 10 m wind, surface pressure, precipitation, solar radiation), forms Asia/Bishkek local days and ET0 with
+  the backend's own functions (`era5_daily.py` imports `weather.compute_et0`) and writes one tile per 1°×1° tile
+  to the `weather-baseline` pre-release. The backend downloads a tile once (requests for one tile share a download; at most two downloads run at once),
+  checks every point (count, coordinates, finite and plausible values) and keeps all 16 points packed (about
+  0.2 MB each, up to 64 points); a failure is remembered for 10 minutes; it falls back to Open-Meteo's archive,
+  saying so. The download runs in Actions, so no host is added to any
+  allow-list and the CDS key never reaches the backend.
+- **Like with like:** the water-balance percentile compares P − ET0 at the grid cell's height (ECMWF, before
+  the field-height adjustment) with P − ET0 at the ERA5 grid cell's height; the field-height value stays the one
+  shown. ERA5's grid height (used only for clear-sky radiation) is inverted from its mean surface pressure (FAO-56
+  eq. 7).
+- **Robustness (pre-checks of 00d24a7 and b78c144):** a failing tile is skipped, the run turns red and the tile is
+  retried next run; tiles are written under a temporary name and renamed when complete; the manifest is rewritten
+  after every tile and the publish job runs after a failed build step too (behaviour after a job timeout is not
+  verified); only tiles the manifest names are uploaded; a lost manifest is rebuilt from the release's asset
+  names and republished even when nothing needs building; the prune keeps the previous manifest's files for one more run and removes nothing
+  without one; only well-named files are uploaded; the key is sent only to the CDS host.
+- **Limits:** the first build takes several runs (960 points); the CDS time-series service is labelled
+  experimental; hourly temperature samples (WX-06); a separate release because the daily publish step prunes
+  every asset its manifest does not name.
+- **Guarding the first build (fresh-thread review of 92523a1, M1):** the CSV layout is assumed from client code,
+  so the build checks physical plausibility of every converted series (Rs ≤ 1.1 Rso each day, mean Rs/Ra
+  0.3–0.85, annual P 30–3000 mm) and compares one point with Open-Meteo's copy of the same reanalysis. The
+  plausibility limits alone do not refuse run-accumulated precipitation at dry points (pre-check of d8f0eb6,
+  F1), so the comparison is required until one has passed (`--crosscheck auto`); its record is then kept in
+  the manifest, because the conventions are the same for every tile and run. A mismatch always stops the run.
+  Trade-off: if Open-Meteo's free quota is always spent on the runner's shared address, nothing is published
+  and the page keeps the visible Open-Meteo fallback; publishing unchecked tiles was judged worse.
+
 ### D-WX-01. ECMWF open data, aggregated once a day in GitHub Actions and published as release assets — Accepted (owner chose ECMWF)
 - **Problem:** Open-Meteo's free quota is per IP address, and Render's shared addresses use it up, so
   production weather fails (KNOWN_ISSUES PROD-02); its free tier is also non-commercial.

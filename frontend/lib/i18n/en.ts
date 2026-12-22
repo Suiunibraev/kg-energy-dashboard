@@ -1,4 +1,7 @@
 /** English source strings for My Land and field analysis. Keys are stable; texts may change. */
+/** English ordinal suffix for a formatted whole number: 1st, 2nd, 3rd, 11th, 23rd. */
+const ord = (s: string) => s + (/1[123]$/.test(s) ? "th" : /1$/.test(s) ? "st" : /2$/.test(s) ? "nd" : /3$/.test(s) ? "rd" : "th");
+
 const en = {
   common: {
     language: "Language",
@@ -411,8 +414,22 @@ const en = {
     pass: (date: string, platform: string, scene: string | null, cloud: number) => `Satellite pass of ${date} (${platform}, scene ${scene}). Cloud and shadow covered ${cloud}% of the field.`,
     rain30: (end: string, mm: string) => `Rain and snow in the 30 days to ${end}: ${mm} mm at the weather grid cell.`,
     rain30Unknown: "The 30-day total is unknown because some days are missing.",
-    percentile: (pct: string, years: string, n: number) => `That is at the ${pct}th percentile of the same 30 days in ${years} (n = ${n}).`,
+    percentile: (pct: string, years: string, n: number) => `That is at the ${ord(pct)} percentile of the same 30 days in ${years} (n = ${n}).`,
     noBaseline: "No long-term comparison is available right now.",
+    balancePercentile: (mm: string, pct: string, years: string, n: number) => `Rain minus reference evapotranspiration (P − ET₀) over those 30 days was ${mm} mm, at the ${ord(pct)} percentile of the same days in ${years} (n = ${n}).`,
+    balanceNoRank: (why: string) => `Rain minus evapotranspiration (P − ET₀) is not compared with past years: ${why}.`,
+    balanceReasons: {
+      insufficient_baseline_years: "fewer than 20 past years are complete",
+      grid_elevation_missing: "the height of the model grid cell is unknown",
+      current_window_incomplete: "some of the last 30 days are missing",
+      baseline_et0_definition_differs: "the past years' evapotranspiration was computed by a different method",
+      other: "the comparison is not available",
+    } as Record<string, string>,
+    baselineFallback: (why: string) => `DALA's own ERA5 baseline was unavailable (${why}), so the past years come from Open-Meteo's copy of ERA5.`,
+    fallbackReasons: {
+      outside_coverage: "there is none for this area yet",
+      other: "it could not be read",
+    } as Record<string, string>,
     snow: "Some precipitation fell as snow; it is not counted as water in the soil until it melts, and melt is not modelled.",
   },
   reasons: {

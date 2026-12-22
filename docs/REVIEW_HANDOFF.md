@@ -7,6 +7,132 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry W2 (follow-up to PR #29) — 2026-12-20, past-years comparison from ERA5
+
+**Branch** cut from PR #29's head `05964f8` (a linear chain: it contains #29 and merges after it).
+**Owner's request:** the owner chose "Copernicus ERA5 directly" for the past-years comparison (decision card,
+2026-12-20 16:11 UTC), then asked for overnight work without further questions. **Head and test results:**
+see "Evidence" (the commit tested is named in the pull request).
+
+### What changed
+- `backend/app/fieldanalysis/era5_daily.py`: CSV parsing with unit and column refusals, Asia/Bishkek local
+  days from hourly values, ET₀ with `weather.compute_et0`, the 30-day windows. MATHEMATICS §15.12.
+- `scripts/weather/era5_baseline.py` + `.github/workflows/weather-baseline.yml`: one CDS request per grid point
+  (`cdsapi`, hash-pinned in `scripts/weather/requirements-era5.txt`), tiles nearest the Chuy valley first, a
+  time budget per run, resume from the published manifest; release `weather-baseline` (separate from
+  `weather-data`, whose publish step prunes unknown assets). Build job read-only with the CDS key in one step;
+  publish job runs only the GitHub CLI.
+- `providers/era5_store.py`, `service._baseline_era5`, `service._era5_comparison`: ECMWF path ranks P30 and
+  CWB30* (P − ET₀ at the ECMWF grid height, computed on copies before the field-height adjustment) against
+  ERA5; one point kept in memory; Open-Meteo archive fallback with `fallbackFrom`.
+- `/status` provider list (ERA5, Copernicus DEM); frontend types and the baseline credit.
+
+### Evidence
+- Unit tests: `test_fa_era5.py` (hand-calculated window boundaries, trapezoid, missing hours, eq. 7 inversion,
+  one day's ET₀ against a direct `fao56` call, windows, store reader, service paths, status) and
+  `test_weather_baseline.py` (offline build of one tile from SYNTHETIC hourly files, resume, budget, refusals,
+  workflow permissions).
+- Final run on the commit after the second pre-check's fixes: backend 578 passed, 1 skipped; analytics 29; frontend
+  unit 288 passed, 3 skipped; type check, lint and build clean; field-analysis browser suite 7/7; i18n 11/12 — check
+  6b ("Russian shows 12,5") failed, the known intermittent T-06, which earlier runs on this branch passed (12/12);
+  not re-run to green. Rehearsal: `origin/main` (`26ec3a9`) is already contained in the branch, and #29's head
+  (`05964f8`) is its base, so merging #29 then this branch gives exactly the tested tree.
+- Not done: no real ERA5 download (the CDS host is not reachable from this container and no key exists yet). The
+  CSV layout (zip archive, `valid_time`, `latitude`/`longitude`, short names `t2m` … `ssrd`, SI units) was taken
+  from published client code (SUEWS `supy.util._era5`), and the parser refuses any other layout. The hourly
+  accumulation convention (value covers the hour ending at the valid time) is the documented ERA5 convention,
+  not checked against our own download. Speed of the CDS time-series service for 960 points is unknown.
+
+### Pre-checks of `00d24a7` (same model, started by this thread; not the fresh-thread review)
+Three role runs: `dala-reviewer`, `dala-math` (an independent stdlib reference written from the specification
+matched `daily_values`, `point_series` and `windows` within 1e-13 on 1965 synthetic days; no arithmetic error)
+and `dala-security` (no critical or high finding). Every fix below has a test that fails on `00d24a7`.
+
+| # | Finding | Fix | Test |
+| --- | --- | --- | --- |
+| R-F1 | one failing point ended the run and lost every finished tile; a persistent failure blocked all later tiles | per-tile failure is skipped and retried next run; manifest rewritten after each tile; upload and publish run even if the job fails or times out | `test_a_failing_tile_does_not_discard_or_block_the_others`, workflow test |
+| R-F2 | a dropped tile download (urllib3 error while reading the body) became HTTP 500 | `http.get_json` treats urllib3 errors as network errors (`unreachable`) | `test_dropped_download_falls_back_instead_of_a_500` |
+| R-F3, S3 | tile point not checked against the requested cell; `Infinity` and impossible values accepted | `extract_point`: 16 points, matching coordinates, finite values within 0–1000 mm (P) and 0–30 mm (ET₀); `get_json` rejects NaN/Infinity | `test_reordered_points_…`, `test_implausible_or_infinite_values_…`, `test_json_infinity_…` |
+| R-F4 | percentiles from fewer than 20 years | ERA5 path: none below 20 (`insufficient_baseline_years`); the older archive path is WX-07 | `test_too_few_years_give_no_percentile` |
+| R-F5, M-F3 | missing ECMWF grid height treated as 0 m | CWB30 percentile withheld, `grid_elevation_missing` | `test_missing_grid_height_…` |
+| M-F1 | comparison ET₀ used the field's latitude, the baseline the grid point's | grid-point latitude | `test_comparison_cwb_ignores_the_field_height_adjustment` (direct fao56 recomputation) |
+| M-F2 | comparison ET₀ fell back to RH when dew point was missing; the baseline uses dew point only | dew point only; the window is then incomplete | `test_missing_dew_point_is_not_replaced_…` |
+| S1 | a lost manifest (failed upload after `--clobber`) made the prune delete published tiles | builder rebuilds the manifest from the release's asset names; prune keeps the previous manifest and removes nothing without one | `test_manifest_rebuilt_from_release_assets_when_missing`, `test_previous_manifest_is_written_…` |
+| S2 | each uncached point re-downloaded and parsed the whole tile; concurrent downloads unbounded; 8 MB cap | one download at a time; all 16 points cached packed (`array('d')`); failures remembered 10 min; cap 4 MB | `test_one_download_serves_every_point_…`, `test_a_failed_tile_is_not_retried_…` |
+| S4 | publish uploaded any `n*.json`/`s*.json` | names checked against the tile pattern before upload | workflow test |
+| S6 | `\d` matches non-ASCII digits | `[0-9]` in both tile-name patterns (ERA5 and ECMWF) | `test_tile_names_need_ascii_digits` |
+| S7 | `CDSAPI_URL` could send the key elsewhere | refused unless on `https://cds.climate.copernicus.eu/` | `test_key_is_sent_only_to_the_cds` |
+| R-F7 | "Asia/Bishkek local days" is wrong for 1991–2005 winters (UTC+5) | wording: fixed UTC+6 | docs only |
+| R-F8–F10 | API reasons, 0.30 mm CWB rounding bound, "cannot touch" overstated | docs corrected | — |
+
+Second pre-check (`dala-reviewer`, on `b78c144`): items 2, 3, 5, 6, 8 confirmed fixed with its own reproductions
+(independent recomputation of `cwb30CompareMm`: 9.615889 vs 9.615888607; loopback sockets for dropped and
+stalled bodies; 32 threads on one uncached tile → one download). New or remaining, all fixed in the next commit,
+each with a test that fails on `b78c144`:
+
+| # | Finding | Fix | Test |
+| --- | --- | --- | --- |
+| M1 | a lost manifest was not republished when no tile needed building | rebuilt manifest written and published | `test_manifest_rebuilt_from_release_assets_when_missing` |
+| M2 | archive paths still ranked against < 20 years | 20-year rule on every path (WX-07) | `test_fallback_archive_with_few_years_…`, `test_open_meteo_weather_with_few_years_…` |
+| L1 | one lock for all tiles: a stalled download blocked every tile | a lock per tile, at most two downloads at once | `test_a_slow_tile_does_not_hold_up_another_tile` |
+| L2 | `1e400` parsed as infinity; deeply nested JSON escaped as a 500 | `parse_float` refuses non-finite numbers; RecursionError → `bad_response` | `test_non_finite_or_absurd_json_…` |
+| L3 | strings, booleans and NaN coordinates accepted in a tile | numeric types and finite coordinates required | `test_non_numbers_in_a_tile_are_refused` |
+| L4 | a partly written tile could be uploaded | `.part` then rename; upload only manifest-named tiles | `test_a_failing_tile_…` (no stray files), `test_publish_uploads_only_manifest_named_files` |
+| L5 | anonymous API call (60 an hour on shared runner IPs) | the job's read-only token | workflow (not run) |
+| L6 | a persistently failing tile stayed green; a failed tile waited for all 16 downloads | exit 1 when any tile fails (publishing still runs); remaining downloads cancelled | `test_a_failing_tile_…` |
+| L7 | 0.4 vs 0.2 MB per point | 0.2 MB | docs |
+| L8 | the page does not say why no percentile | not changed: "No long-term comparison is available right now" is shown; reasons are in the API | — |
+
+Not changed: action SHA pinning (S4; other repositories are outside this session's access); the two grid heights
+come from different terrains (R-F6, M; documented in WX-06); the CWB percentile is not shown on the page (API only).
+
+### For the reviewer
+1. Check the local-day windows (24 accumulations L−1 19:00 … L 18:00; 25 instants L−1 18:00 … L 18:00).
+2. Check that the CWB30 comparison is like with like (grid height on both sides, the same ET₀ function, the
+   same humidity method) and that the field-height value shown is unaffected.
+3. Check that no year at or after the reference year enters the baseline, and that missing days never count as zero.
+4. Check the workflow: the CDS key reaches only the build step, the publish job's commands name only
+   `weather-baseline` (its token could still write elsewhere; only a ruleset would prevent that), and the prune
+   keeps every tile the new and previous manifests name.
+5. Question: after the first real build, should a measured ERA5-vs-IFS ET₀ difference (WX-06) be corrected or
+   only reported?
+
+### Fresh-thread review of 92523a1 and fixes (PR #32, 2026-12-20)
+Review: github.com/Suiunibraev/kg-energy-dashboard/pull/32#pullrequestreview-6431416603 (changes requested; maths,
+windows and merge order found sound). Each fix has a test that fails on 92523a1.
+
+| Finding | Fix | Test (fails on 92523a1) |
+| --- | --- | --- |
+| M1 units guard one-sided: `ssrd` as W m⁻² passed, July ET₀ 5.37 → 2.34 | `era5_daily.check_plausible` (Rs ≤ 1.1 Rso daily, mean Rs/Ra 0.3–0.85, annual P 30–3000 mm), hourly `tp` ≤ 0.1 m; builder `crosscheck` against Open-Meteo ERA5, mismatch publishes nothing, result in manifest `crossCheck`; workflow `--crosscheck auto` (after the pre-check below) | `test_mean_flux_in_w_m2_read_as_j_m2_is_refused` and 6 more in `test_fa_era5.py` (7 failed on the old module); cross-check tests in `test_weather_baseline.py` (new code) |
+| m2 leakage guard untested | none needed (code was right) | `test_service_never_ranks_the_reference_year_against_itself` ×3: fails with the mutant `last_year = ref_day.year` |
+| m3 rank and fallback not shown | `describeWeather`: rank line with the compared value, reason line, fallback line; en/ru/ky strings (ru/ky drafts); English ordinals | `baseline-display.test.ts` (10 of 12 failed on the old `explain.ts`); browser check 8 |
+| m4 licence notice | `baseline.licence`, `licenceUrl`, `citation` (Hersbach et al. 2020); panel links the licence (https only) | `test_baseline_carries_licence_link_and_citation`, fallback and archive variants; browser check 8 |
+| m5 workflow privileges | owner actions, not code: KNOWN_ISSUES WX-09 | — |
+
+Not fixed here: the dataset's own DOI is not cited (not verified from the container); the panel's source line
+is still English only, as before this PR; the cross-check is skipped when Open-Meteo cannot be reached (WX-08).
+Browser check 8 was not run against the old frontend.
+
+**Pre-check of the fixes (dala-reviewer at d8f0eb6, a self-review, not the fresh-thread review).**
+F1 (medium): run-accumulated precipitation at a dry point (SYNTHETIC 162 mm/yr → 1296 mm) passed the
+plausibility limits, and with `--crosscheck optional` an unreachable Open-Meteo let it be published. Fixed:
+`--crosscheck auto` (workflow) requires a passed cross-check before anything is published and keeps that record
+(also F4: the manifest no longer loses which state the tiles were checked in); tests
+`test_auto_requires_a_crosscheck_until_one_has_passed` ×3, `test_auto_keeps_a_passed_record…`,
+`test_auto_first_build_publishes_after_a_pass`; docs no longer say the limits catch accumulation errors.
+F2 (low): the driest cell is not Kashgar; one real ERA5 point (39.25 N 79.5 E) had max Rs/Rso 1.045 and
+annual P 49.6 mm, recorded in MATHEMATICS §15.12; mountain cells unchecked. F3 (low): the Open-Meteo path now
+gives `cwb30PercentileReason` (`insufficient_baseline_years`, `current_window_incomplete`);
+`test_open_meteo_path_says_why_the_water_balance_is_withheld` fails on d8f0eb6. F5 (low): ru/ky now say
+"эвапотранспирация" for ET₀ (drafts, pending native review).
+
+**Fresh-thread re-review of bc3ac40** (github.com/Suiunibraev/kg-energy-dashboard/pull/32#pullrequestreview-6431587184):
+the four items fixed, no blocking findings. L1: the Open-Meteo archive path's leakage guard was untested; added
+`test_archive_fallback_never_ranks_the_reference_year_against_itself` ×2 (fails with `last_year = ref_day.year`
+in `service._baseline`). L2: the table row above said "optional"; corrected. R2: `auto` now checks again when the
+last baseline year changes (`test_auto_checks_again_when_the_year_range_moves`). R1 (mountain tiles refused by
+the daily Rso limit) is recorded as KNOWN_ISSUES WX-10, to be judged on the first build's failed-tile list.
+
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 
 **Branch** `claude/project-thread-kmxnt0`, base `main` `26ec3a9`; the branch also carries the documents-only

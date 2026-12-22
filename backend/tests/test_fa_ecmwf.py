@@ -171,10 +171,18 @@ def down(*a, **k):
     raise ProviderError("open-meteo", "unreachable", "offline")
 
 
+def no_era5(lat0, lon0):
+    raise ProviderError("era5-baseline-store", "outside_coverage", "no baseline tile (test)")
+
+
 def run_ecmwf(tile, today="2026-12-20", past=60, fc=8, **kw):
     service.WEATHER_CACHE.clear()
     service.SOIL_CACHE.clear()
     kw.setdefault("fetch_elevation", lambda lat, lon: tile["elevationM"][0])  # field at grid height: no correction
+    kw.setdefault("fetch_baseline", no_era5)  # ERA5 baseline tiles: tests/test_fa_era5.py
+    service.BASELINE_CACHE.clear()
+    service.ERA5_POINT_CACHE.clear()
+    service.ERA5_FAILURES.clear()
     manifest = {"schema": ed.STORE_SCHEMA, "run": tile["run"], "tiles": {}}
     return service.weather_summary(42.8701, 74.5902, past, fc, fetch_store=lambda lat0, lon0: (manifest, tile),
                                    fetch_forecast=down, fetch_archive=down, today=today, source="ecmwf", **kw)
@@ -227,7 +235,7 @@ def test_service_ecmwf_shorter_forecast_is_flagged_not_padded():
     assert out["days"][-1]["date"] == "2026-12-24" and "forecast_shorter_than_requested" in out["flags"]
 
 
-def test_service_ecmwf_baseline_withholds_cwb_percentile(monkeypatch):
+def test_service_ecmwf_without_era5_tiles_withholds_cwb_percentile(monkeypatch):
     def fake_baseline(lat, lon, ref, fetch):
         return {"years": "1991-2025", "n": 35, "p30": [float(i) for i in range(35)], "cwb30": [float(-i) for i in range(35)],
                 "source": "SYNTHETIC baseline"}
@@ -236,6 +244,7 @@ def test_service_ecmwf_baseline_withholds_cwb_percentile(monkeypatch):
     b = out["baseline"]
     assert b["status"] == "ok" and b["p30Percentile"] is not None
     assert b["cwb30Percentile"] is None and b["cwb30PercentileReason"] == "baseline_et0_definition_differs"
+    assert b["fallbackFrom"] == {"source": "era5", "reason": "outside_coverage"}
 
 
 @pytest.mark.parametrize("problem,code", [
