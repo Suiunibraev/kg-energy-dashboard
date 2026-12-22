@@ -1,6 +1,6 @@
 # Roadmap
 
-Phases 0–8 of DALA. *Status table updated 2026-12-20 against `main` at `e49a6f6`.* Status words are the
+Phases 0–8 of DALA. *Status table updated 2026-12-22 against `main` at `18f664f`.* Status words are the
 ones in `docs/SKILLS.md`. Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where the
 owner has set them. In the phase sections below, "Current status" lines dated 2026-12-18 or 2026-12-19 were
 written while the work was on draft branches; each now has a 2026-12-20 line saying what merged.
@@ -11,10 +11,10 @@ written while the work was on draft branches; each now has a 2026-12-20 line say
 | 1 | Interactive agricultural mapping | IMPLEMENTED, TESTED; merged (PRs #9, #10) |
 | 2 | Satellite imagery and vegetation analysis | IMPLEMENTED, TESTED; merged (PRs #11, #12). Not field-validated |
 | 3 | Historical environmental intelligence | IMPLEMENTED, TESTED (same-window history, common-mask change, Theil–Sen trend); merged. Not field-validated |
-| 4 | Weather and drought monitoring | IMPLEMENTED, TESTED (weather, ET₀, dry-period percentile, soil prior, FAO-56 water balance); merged. Not field-validated |
+| 4 | Weather and drought monitoring | IMPLEMENTED, TESTED (weather, ET₀, dry-period percentile, soil prior, FAO-56 water balance); merged. ECMWF weather and ERA5 baseline tiles merged (PRs #29, #32), first builds not run yet. Not field-validated |
 | 5 | Database and user accounts | IMPLEMENTED behind a development flag, off by default; merged (PR #13). Not deployable yet |
 | 6 | Multilingual accessibility and distribution | IMPLEMENTED for My Land and field analysis; merged (PR #14). Russian and Kyrgyz are unreviewed drafts |
-| 7 | Machine learning and forecasting | Evaluation pipeline IMPLEMENTED; merged (PR #16). No ground truth, no model, no accuracy result |
+| 7 | Machine learning and forecasting | Evaluation pipeline IMPLEMENTED; merged (PR #16; irrigation rules PRs #26, #31). No ground truth, no model, no accuracy result |
 | 8 | Real-world agricultural validation | Preparation IMPLEMENTED; merged (PR #15). No field session held |
 
 ## Next priorities (2026-12-20)
@@ -67,7 +67,7 @@ In order. Each needs the owner's decision before it starts.
 - **Update 2026-12-20:** merged to `main` as PR #11 (2026-12-18) with the audit fixes of PR #12 (2026-12-19). The production API reports engine `dala-fa-0.2.0`. The field-analysis browser suite runs in CI on Chromium and Playwright WebKit against fixtures.
 - **Remaining work:** deployed timing on Render/Vercel; tile-seam mosaicking; Safari and physical phones; comparison with ground observations (Phase 8).
 - **Recommended next steps:** time `/observations` and `/history` on production with a fictional field.
-- **Update 2026-12-20 (production check):** done once; satellite requests failed on production (KNOWN_ISSUES PROD-01, fix in draft PR #24) and weather was rate limited (PROD-02, owner decision). Timings remain to be taken after the fix is deployed. *After #24 merged:* satellite reads LIVE VERIFIED; `/observations` 4 s, `/history` 12 s, page 17 s on one run. Next: replace Open-Meteo with free sources (PROD-02). *Later 2026-12-20:* ECMWF open-data tiles IMPLEMENTED and TESTED in draft PR #29 (owner chose ECMWF); baseline source open (WX-02). Owner chose ERA5 directly: baseline tiles IMPLEMENTED and TESTED on a follow-up branch; the real build waits for the owner's CDS key.
+- **Update 2026-12-20 (production check):** done once; satellite requests failed on production (KNOWN_ISSUES PROD-01, fix in draft PR #24) and weather was rate limited (PROD-02, owner decision). Timings remain to be taken after the fix is deployed. *After #24 merged:* satellite reads LIVE VERIFIED; `/observations` 4 s, `/history` 12 s, page 17 s on one run. Next: replace Open-Meteo with free sources (PROD-02). *Later 2026-12-20:* ECMWF open-data tiles IMPLEMENTED and TESTED in draft PR #29 (owner chose ECMWF); baseline source open (WX-02). Owner chose ERA5 directly: baseline tiles IMPLEMENTED and TESTED on a follow-up branch; the real build waits for the owner's CDS key. *2026-12-22:* #29 and #32 merged; neither workflow has run yet.
 
 ## Phase 3 — Historical environmental intelligence
 
@@ -133,16 +133,15 @@ In order. Each needs the owner's decision before it starts.
 - **Completion criteria:** documented sessions with real farmers; findings recorded without invented quotes or figures.
 - **Current status:** PREPARATION IMPLEMENTED (2026-12-18, branch `claude/phase8-pilot-1797620000`, draft PR): protocol, English consent draft, data dictionary, area comparison sheet, feedback questions, capture/store/export/delete tools, prediction snapshots, synthetic dry run. **No field session has been held; no validation exists.** (Earlier note kept: the owner plans interviews with 2–3 Kyrgyz farmers, December 2026 plan.)
 - **Update 2026-12-20:** merged to `main` as PR #15.
-- **Update 2026-12-20 (plan):** PLANNED. `docs/pilot/PILOT_PLAN.md` sets out one season on 3 fields: measurements, sourced list prices, frequency, proposed success criteria and the owner's steps. Nothing bought, nobody contacted. It found four gaps to close first (KNOWN_ISSUES P7-11, P8-11, P8-12, P8-13). Merged to `main` as PR #23 on 2026-12-20; P7-11 is fixed in #26 (open).
+- **Update 2026-12-20 (plan):** PLANNED. `docs/pilot/PILOT_PLAN.md` sets out one season on 3 fields: measurements, sourced list prices, frequency, proposed success criteria and the owner's steps. Nothing bought, nobody contacted. It found four gaps to close first (KNOWN_ISSUES P7-11, P8-11, P8-12, P8-13). Merged to `main` as PR #23 on 2026-12-20; P7-11 is fixed in #26 and P7-13 in #31 (both merged 2026-12-22).
 - **Remaining work:** owner review of the protocol and consent; native-speaker Kyrgyz/Russian consent; choose and calibrate a moisture sensor (optional); run the sessions; record area comparisons and season observations; Phase 7 scoring.
 - **Recommended next steps:** after deployment, ask 2–3 farmers to map one field each and compare the area with what they know.
 
 ## Engineering follow-ups (added 2026-12-20)
 
-- **IMPLEMENTED and TESTED (draft pull request, branch `claude/project-thread-983zhv`, approved by the owner
-  2026-12-20):** the 3D terrain scene and its animation loop no longer run on pages without a stage slot, such as
+- **IMPLEMENTED and TESTED (PR #28, approved by the owner 2026-12-20, merged 2026-12-22):** the 3D terrain scene and its animation loop no longer run on pages without a stage slot, such as
   My Land (KNOWN_ISSUES T-05). **PLANNED:** measure battery or CPU on a real phone before and after.
-- **IMPLEMENTED and TESTED (same draft pull request, owner's choice 2026-12-20):** the story page's
+- **IMPLEMENTED and TESTED (also PR #28, owner's choice 2026-12-20):** the story page's
   scroll-animation loop stops when the visitor leaves it (KNOWN_ISSUES T-07).
 - **PLANNED:** apply the same step limit and page hygiene to the browser suites that are not in CI (`my-land`,
   `i18n`, `a11y`, `stress`) if they are ever added to CI.

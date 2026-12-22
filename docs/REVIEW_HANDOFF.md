@@ -3,9 +3,30 @@
 Shared progress record, one entry per piece of work, begun with the Phases 2–4 build. Newer entries are
 towards the top, but entries of pull requests that were open at the same time were placed apart on
 purpose, so read the dates. Earlier entries are kept as history: their "draft" and "not merged" lines
-describe the day they were written (all pull requests up to #17 have merged). The reviewer is a separate
+describe the day they were written (all pull requests up to #32 have merged). The reviewer is a separate
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
+
+## Entry T5 — 2026-12-22, PRs #25 to #32 merged; status documents updated
+
+**Merged by the owner**, with merge commits, in this order: #25, #26, #27, #28, #29, #30, #31, #32 (03:08 to 03:13 UTC).
+`main` is `18f664f`. Its tree is `d72d1df`, the exact tree of the last rehearsal, so the combined test results
+below describe `main` itself. Heads merged: #25 `f474c89`, #26 `6b6d30f`, #27 `c68a70e`, #28 `50303be`, #29 `05964f8`,
+#30 `d2436a9`, #31 `cee004b`, #32 `f8cbb97`.
+
+**Last rehearsal (2026-12-20, after Entry T4's record; #28, #30 and #31 had moved).** 56 ordered pairs and 62 full orders
+without conflict, one tree. On it: backend 655 passed, 5 skipped (psycopg, eccodes not installed); shared analytics 29;
+`verify.py --quick` 278 checks, 0 failed (repeated on this branch 2026-12-22, same result); frontend unit 320 passed,
+3 skipped; lint, type check, build clean; field-analysis 8/8 and stage 8/8 (Chromium; stage also on Playwright WebKit),
+i18n 12/12, a11y pass, stress pass. Not rerun on that tree: my-land, and field-analysis on WebKit (both passed
+on the pass before it).
+
+**This change:** documents only (HANDOFF, ROADMAP, DEVELOPMENT_STATUS, DEPLOYMENT, KNOWN_ISSUES, PROJECT_CONTEXT,
+DATA_SOURCES, this file, CHANGELOG). A separate-context pre-check of `7574487` confirmed heads, order and live values and
+found five stale or loose wordings; four are fixed. The fifth (ARCHITECTURE §15.1 says weather is "normally" read from
+ECMWF tiles) describes the design and stays; HANDOFF says no tiles exist yet.
+
+**Not checked:** an analysis on production after the merges; a real phone; either weather workflow (no run exists yet).
 
 ## Entry W2 (follow-up to PR #29) — 2026-12-20, past-years comparison from ERA5
 
