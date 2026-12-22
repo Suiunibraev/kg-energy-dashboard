@@ -830,7 +830,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   it instead of the watering. **Fix:** the check asks for the exact label, which waits for the watering row.
   **Status:** Fixed in a draft PR (Entry K1).
 
-### T-09 · Low (process) · Stress suite once reported three requests still running
+### T-10 · Low (process) · Stress suite once reported three requests still running
 - **Description:** on 2026-12-22 one run (seed 7) ended with observations, weather and soil requests counted as in
   flight after everything was closed; its last step was a reload. It passed in the run before and in the next six.
   Shown separately: Playwright goes on counting an intercepted request that was in flight at a page reload, though the

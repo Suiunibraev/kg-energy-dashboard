@@ -171,7 +171,7 @@ per season and says so: is that enough? (4) The new Russian and Kyrgyz sentences
   accessibility, stress, stage 9/9; Playwright WebKit field analysis 9/9 and My Land checks 21–31. Fixture backend,
   synthetic satellite values, stubbed map tiles.
 - **Also changed:** `i18n.e2e.mjs` check 6b read the wrong box (T-06, cause found). The stress suite failed once
-  and its cause is not established (T-09).
+  and its cause is not established (T-10).
 - **Limits:** K-07 (corner editing), K-09 (concave refusal), K-30 (partly failed runs). Keyboard drawing was not
   tried with a screen reader or on a physical device. Test fields are synthetic and map tiles are stubs.
 
