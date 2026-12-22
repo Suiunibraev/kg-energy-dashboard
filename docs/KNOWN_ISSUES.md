@@ -822,6 +822,18 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   repeated runs; if it is timing, wait for the expected value (`expect.poll`) and check that the page never
   shows a wrong value. **Status:** Open.
 - **Also seen, recorded by PR #25 (2026-12-20; one entry kept for the two reports of the same check):** the fresh-thread review of PR #25 ran `frontend/e2e/i18n.e2e.mjs` and saw check 6b fail on unchanged `main` `b40ddbb` and on the combined tree, on a different assertion each run ("English shows 0.8 / 12.5" on `main`, "Russian shows 12,5" on the combined tree). Both are in the part of 6b that runs after a language switch. On 2026-12-20 the same suite passed 12/12 once on the PR #25 branch after `main` (with #22 and #23) was merged into it, so that run did not reproduce it. CI does not run this suite (T-01). Cause unknown; per `CLAUDE.md` "Known recurring mistakes" item 7, a longer time limit or a retry is not a fix. **Proposed solution:** run 6b repeatedly with `DEBUG=pw:api`, print the failing step, and find whether the panel is read before the new language's values are rendered. **Status:** Open.
+- **Cause found, 2026-12-22:** a failing run read `""`. `getByLabel` matches the words anywhere in a label, so
+  "Planned net depth in mm" also matched; that box exists before the saved inputs are read, and `.first()` then read
+  it instead of the watering. **Fix:** the check asks for the exact label, which waits for the watering row.
+  **Status:** Fixed in a draft PR (Entry K1).
+
+### T-09 · Low (process) · Stress suite once reported three requests still running
+- **Description:** on 2026-12-22 one run (seed 7) ended with observations, weather and soil requests counted as in
+  flight after everything was closed; its last step was a reload. It passed in the run before and in the next six.
+  Shown separately: Playwright goes on counting an intercepted request that was in flight at a page reload, though the
+  reload ended it. Not shown: that this is what happened in the failing run, or why the request had not been cancelled.
+- **Proposed solution:** log each request's step when it fails again. The check was left unchanged.
+- **Status:** Open.
 
 ### T-05 · Low (product, performance) · My Land loads the 3D terrain scene invisibly and animates every frame
 - **Description:** `components/stage/StageHost.tsx` is mounted on every page. On `/my-land` (no stage slot) it still mounts the full-screen 3D scene with opacity 0 and runs a `requestAnimationFrame` loop forever (60 requests per second; about 23 % of one core for an idle page under software rendering; the hidden scene added roughly 10 to 25 % to page-load CPU in a one-core measurement). Found while diagnosing T-04. Not measured on a real GPU or phone. **Status:** Open; product change, needs the owner's go-ahead.
