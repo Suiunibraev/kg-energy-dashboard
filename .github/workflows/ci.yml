@@ -61,7 +61,7 @@ jobs:
     permissions: { contents: read }
     strategy:
       fail-fast: false
-      matrix: { browser: [chromium], attempt: [1, 2, 3, 4, 5, 6] } # TEMPORARY sampling for T-12
+      matrix: { browser: [chromium, webkit] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

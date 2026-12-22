@@ -47,6 +47,7 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
 - Tabs follow each other's changes (K-21); half-filled forms survive a map click and a closed phone sheet (K-22).
 - Analysis inputs are saved as typed (K-29); a run that fetches nothing keeps the last saved result (K-30).
 - A crop or planting date edited on the field wins over older saved analysis inputs (K-31).
+- After the second review: an offline run on slow storage keeps the saved result; the water section says when it is older than the inputs; the import dialog opens only once saved fields are read.
 - A partly failed run keeps the fuller saved result. An older result stays visible after an input changes, marked with its date.
 - A watering row counts only once a depth is entered. A tab that is behind another saves nothing and says so.
 - New Russian and Kyrgyz strings are unreviewed drafts.

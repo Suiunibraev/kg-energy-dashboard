@@ -338,6 +338,7 @@ const en = {
     historyTitle: "Same window in earlier seasons",
     weatherTitle: "Weather and the last 30 days of rain",
     soilTitle: "Soil assumptions",
+    staleWater: "Older than your last changes: this water estimate does not include them.",
     balanceTitle: "Root-zone water, today and the next 7 days",
     season: "Season",
     ndviMedian: "NDVI median",

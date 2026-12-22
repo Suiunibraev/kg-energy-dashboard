@@ -224,6 +224,17 @@ a message; an old run could overwrite another tab's newer result. All were repro
   records without them are hidden as before. A change of boundary, crop or engine version still hides it.
 - **Not changed:** the details form (K-32).
 
+### Second look at 2bb7aef (separate review, 2026-12-22) and fixes
+
+The four findings of the first review were resolved. Two more changes were asked for, and one fix for a possible cause of T-12.
+Each got a check in `my-land.e2e.mjs` that failed on `2bb7aef`'s app code first:
+
+- **Check 42.** An offline run while storage was slow left the empty run in the panel's record, so the next typed watering wiped the
+  saved result. Now what the panel last saw stored counts when storage does not answer.
+- **Check 43.** The "older result" banner was far above the water figures on a phone. The water section now says so itself.
+  The ru and ky sentences are drafts.
+- **Check 44.** Import before the field database opened failed with a fading message. The dialog now waits for the stored data.
+
 ## Entry W2 (follow-up to PR #29) — 2026-12-20, past-years comparison from ERA5
 
 **Branch** cut from PR #29's head `05964f8` (a linear chain: it contains #29 and merges after it).
