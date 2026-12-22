@@ -21,7 +21,7 @@ running).** `/api/v1/fields/analysis/status` reports `"engineVersion":"dala-fa-0
 `"weatherSource":"ecmwf"`; `/`, `/my-land` and `/methodology` answer 200. No analysis was run, so the new weather path
 was not LIVE VERIFIED then. **Weather, later the same day:** `weather-ingest` ran and the live API answered three
 fictional points from ECMWF tiles (Entry W3). The first `weather-baseline` run was cancelled with no tile finished,
-so the past-years baseline still comes from Open-Meteo; the next run needs the fix for WX-11.
+so the past-years baseline still comes from Open-Meteo until the WX-12 fix deploys and withholds the comparison; the next run needs the fix for WX-11.
 
 **Production, 2026-12-20 after #24 merged (Render deploy of `26ec3a9`, live about 80 s after the merge).**
 `/api/v1/fields/analysis/status` reports `"rasterReady":true`. One analysis of the fictional field
@@ -73,14 +73,6 @@ issue, by date and depth; a request without a log is treated as unknown. Base is
 then retarget to `main`. Needed before the first real forecast is frozen. See
 REVIEW_HANDOFF Entry P3.
 
-## Rain no longer ranked against another model's past years (2026-12-22, branch `claude/project-thread-26rhvw`, draft, not merged)
-
-A comparison with Kyrgyz stations showed that ECMWF and ERA5 rain are not comparable, and that at Talas the
-dry-period notice would have appeared on 59% of dates against 23% like for like (KNOWN_ISSUES WX-12). The rank and
-notice are withheld with an explanation. Next: a comparable baseline, tested on held-out dates, before listing a pair
-in `drought.COMPARABLE_PRECIP`. The ERA5 tile build can go on, but nothing reads its tiles until then. See
-REVIEW_HANDOFF Entry W4.
-
 ## Irrigation after a forecast (2026-12-20, branch `claude/p7-11-irrigation-windows-1797756000`, draft, not merged)
 
 Readings taken after post-issue irrigation are now skipped in evaluation (P7-11). This branch is cut from the
@@ -116,6 +108,14 @@ See REVIEW_HANDOFF Entry B1. Open: the header, home page and browser titles are 
 
 Read the comparison verdict from `report["comparison"]["status"]`, not from `audit["evidence_ready"]` (input
 audit only). See `docs/evaluation/METHOD.md` §4.1 and REVIEW_HANDOFF Entry 16.
+
+## Rain no longer ranked against another model's past years (2026-12-22, branch `claude/project-thread-26rhvw`, draft, not merged)
+
+A comparison with Kyrgyz stations showed that ECMWF and ERA5 rain are not comparable, and that at Talas the
+dry-period notice would have appeared on 59% of dates against 23% like for like (KNOWN_ISSUES WX-12). The rank and
+notice are withheld with an explanation. Next: a comparable baseline, tested on held-out dates, before listing a pair
+in `drought.COMPARABLE_PRECIP`. The ERA5 tile build can go on, but nothing reads its tiles until then. See
+REVIEW_HANDOFF Entry W4.
 
 ## Hidden 3D scene on My Land (2026-12-20, branch `claude/project-thread-983zhv`, draft)
 

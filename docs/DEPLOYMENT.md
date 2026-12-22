@@ -161,7 +161,7 @@ Either order works, and no variable or migration is needed. New backend with the
 long-term comparison is available. New page with the old backend: the page ignores a rank or notice that lacks
 `baseline.comparable`, also in results saved on a device. Check after both are live: an analysis of a fictional field
 shows the 30-day rain and "DALA does not compare this total with past years", and no percentile. Rollback: revert the
-merge; the false notices then return.
+merge; the rank and notice, which are not reliable, then return.
 
 ### ERA5 past-years baseline (PR #32, merged 2026-12-22)
 

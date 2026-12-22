@@ -354,7 +354,8 @@ REVIEW_HANDOFF Entry F1.
   MAE ≤ 1 mm, annual P within 10 % or 10 mm, mean ET₀ ratio 0.8–1.25) is therefore required before anything
   is published (`--crosscheck auto`): until one has passed, a run that cannot reach Open-Meteo publishes
   nothing. Consequence: if Open-Meteo's quota is spent on the runner's address every day, the baseline is never
-  published and the page keeps using Open-Meteo's archive with `fallbackFrom` shown. **Proposed solution:**
+  published and the page keeps using Open-Meteo's archive with `fallbackFrom` shown (with the
+  WX-12 fix deployed, the comparison is withheld and neither baseline is requested). **Proposed solution:**
   after the first successful run, copy the `crossCheck` numbers into MATHEMATICS §15.12. If runs keep ending
   with "required (none has passed yet)" and `not_run`, compare one point by hand and decide with the owner.
   **Status:** Open (needs the CDS key).
