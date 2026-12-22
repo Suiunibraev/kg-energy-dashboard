@@ -73,7 +73,7 @@ jobs:
             echo "::warning::CDS_API_KEY is not set; the ERA5 baseline was not built (see docs/DEPLOYMENT.md)"
             exit 0
           fi
-          python scripts/weather/era5_baseline.py --out out --previous prev --points points --max-minutes 280 --crosscheck auto
+          python scripts/weather/era5_baseline.py --out out --previous prev --points points --max-minutes 265 --crosscheck auto
       - if: always() && hashFiles('points/store') != ''
         uses: actions/cache/save@v4
         with:

@@ -659,7 +659,7 @@ def test_cds_requests_are_never_parallel(tmp_path, monkeypatch):
         bl.main(["--out", str(tmp_path / "out"), "--workers", "2"])
     wf = (ROOT / ".github/workflows/weather-baseline.yml").read_text()
     assert "--workers" not in wf
-    # the last job's grace, one round of the client's retries (12 min), then the step's limit, then the job's
-    assert 280 + bl.JOB_GRACE_MINUTES + 12 <= 315 and "timeout-minutes: 315" in wf
+    # the last job's grace, two rounds of the client's retries (last poll, delete; 12 min each), then the step's limit, then the job's
+    assert 265 + bl.JOB_GRACE_MINUTES + 24 <= 315 and "timeout-minutes: 315" in wf
     # the job's own limit must leave room for the overrun and the upload
-    assert "--max-minutes 280" in wf and "timeout-minutes: 330" in wf
+    assert "--max-minutes 265" in wf and "timeout-minutes: 330" in wf

@@ -35,6 +35,8 @@ step has its own limit (315 of the job's 330 minutes). 3: points were dropped be
 manifest names their tile. 4: no wait between refused tiles; now 15 minutes. 5: kept points were not range-checked; now
 with the backend's own `extract_point`. `test_weather_cds_client.py` runs the real client against a fake service: 6 of
 its 14 tests fail on `3076ec8`, all pass now. Unknown jobs are waited for, not deleted: one may be the owner's own.
+**Pre-check of the fixes** (on `af5475c`): one low finding. With every connection timing out after the budget the run could
+reach 322 minutes; the budget is now 265 instead of 280.
 **Open question for the reviewer:** the job list's `status` filter is taken from the client's source and is not
 confirmed against the live service; if the service refused it, the run would stop at once with the reason in the log.
 **Not checked:** a real run with this version; the duration of one request; the Actions cache steps.

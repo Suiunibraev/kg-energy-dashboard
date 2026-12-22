@@ -366,7 +366,7 @@ REVIEW_HANDOFF Entry F1.
   and three HTTP 502 answers from the service. **Fix:** nothing is submitted while the account has a queued or running
   job, whoever started it; a job is polled again after a lost connection, and deleted when the builder gives up on
   it; retries after 1, 5 and 15 minutes, also between tiles; stop after two refused tiles in a row or at once on a
-  refused key, licence or request; no submission after 280 minutes and at most 20 minutes more for the last job; the
+  refused key, licence or request; no submission after 265 minutes and about 20 more for the last job; the
   service's reason in the log, never the key; finished points kept until their tile is published. TESTED through the
   real client library with a fake service only. **Not known:** how long one request takes (now logged), so how many
   daily runs the 960 points need. **Remaining:** a job started by hand on the same account delays the build, and one
