@@ -241,13 +241,13 @@ python -m venv /tmp/pcse && /tmp/pcse/bin/pip install pcse==6.1.1
 ```
 
 ### Evidence
-- Backend 785 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 91 are new; shared analytics 29 passed; frontend unit
+- Backend 800 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 106 are new; shared analytics 29 passed; frontend unit
   322 passed, 3 skipped; type check, lint and build clean; browser suites `field-analysis` 8/8 (rerun after the fixes) and
   `stress` (Chromium, fixture backend). `my-land`, `i18n` and `a11y` not rerun: no frontend file changed; the frontend unit tests, type
   check, lint and build ran on `bbbffa4` for the same reason.
 - PCSE 6.1.1 comparison: 21 runs, every date within one day (MATHEMATICS §15.7a). Same-model check of the existing crops: 300
   seeded SYNTHETIC requests give identical output on `main` and on this branch (278 valid plans; the optimiser's run time excluded).
-- 15 deliberate faults (parameters, six-day rule, forecast leakage, return to winter, winter refusal, single prescription) each fail a test.
+- 19 deliberate faults (parameters, six-day rule, DVS limit, event list, forecast leakage, return to winter, winter refusal, single prescription) each fail a test.
 - Data: ERA5 daily means at three public places (reanalysis, not observations); soil, ET₀ and rain in the tests are SYNTHETIC.
 - Not checked: any real flowering date, production, a run with the flag on outside the tests.
 
@@ -260,7 +260,7 @@ for byte. The defects below were reproduced; 11 new tests failed on `bbbffa4` an
 | --- | --- | --- |
 | A | today's temperature missing: roots fell back to 0.15 m, so depletion was 15 mm instead of 102 mm | start of the day = end of the last known day |
 | B | events vanished in the winter-rest and after-maturity answers | `eventsNotUsed` with date, amount and reason |
-| C | six mild days ended the winter for good; Osh 2021 ran through −6.1 °C | a later cold run returns the crop to its winter rest; shorter freezes are flagged |
+| C | six mild days ended the winter for good; Osh 2021 ran through −6.1 °C | a later cold run returns the crop to its winter rest (narrowed by P3 and P4 below); shorter freezes are flagged |
 | D | a January "flowering" date switched off the winter refusal | refused before 1 April or without spring growth |
 | E | one date written two ways passed the duplicate check | checked after parsing |
 | F | year 9999 gave HTTP 500, also for maize on `main` | years outside 1900–2200 are refused for every crop |
@@ -270,8 +270,24 @@ for byte. The defects below were reproduced; 11 new tests failed on `bbbffa4` an
 | M-F4 | Kc jumped from 0.4 to 1.15 when a mild series flowers before spring | refused (`winter_wheat_no_winter`) |
 | M-F5 | the stage sensitivity can skip one side when the soil is almost empty | not changed: it is listed as skipped |
 
+### Second pre-checks, of `d6d27db` (same two roles)
+Own implementations again: about 5,000 random SYNTHETIC seasons for the stages and about 270,000 day rows through the planner agree to
+2e-13 mm; an own day-by-day tracker agrees on 4,000 series of warm and cold runs; 398 of 400 requests with the flag off equal `main`
+(the other two are the reworded refusal). 14 new tests fail on `d6d27db` (one of them because it calls a changed function) and pass now.
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| P1 | with a gap in history or forecast, or after the horizon or maturity, events still vanished | every unused event is listed with its own reason |
+| P2 | a soil-water observation vanished when no balance is given | listed as `observation` |
+| P3 | the return to winter (fix C) refused the rest of the season, and an observed flowering date too, after a cold week in May | no return to winter from DVS 0.5 on; an observed flowering date needs only that spring growth had once begun |
+| P4 | six cold days in May set Kc from about 0.9 back to 0.4 and threw away the water history | same limit; Kc counts from the first spring growth |
+| P5 | the frost flag was lost when dates were written `YYYYMMDD` | normalised dates |
+| P6 | one watering date written two ways dropped one amount, for every crop and on `main` | refused (`duplicate_date`) |
+| P7 | gaps and one wrong sentence in §15.7a | corrected |
+| P8 | frost broken every few days by a day of 5 °C is never a winter rest; a crop that would flower in autumn gets one day of Kc 1.15 before it is refused | not changed: contrived or flagged, stated in Limits (frost) and here |
+
 ### For the reviewer
-1. Is the balance right to refuse the winter, and to start at the last warm run without a later cold run?
+1. Is the balance right to refuse the winter, and is DVS 0.5 a sensible limit for returning to it? It has no source.
 2. Roots follow DVS, so they are shallow when spring growth starts (about 0.3–0.5 m). Is that acceptable against Annex 8?
 3. Does the page-to-text reading of [R], [A], [B] and [V] match the originals? A person or a session with access should check.
 4. `kc_ini` 0.4 is used in autumn as well; Table 12 gives 0.7 for non-frozen soils.

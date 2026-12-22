@@ -31,6 +31,7 @@ import copy
 import datetime as dt
 import math
 from dataclasses import dataclass, field, replace
+from typing import Callable
 
 from . import crops, scheduler, winter_wheat
 from .fao56 import InputError
@@ -363,17 +364,20 @@ def _winter_season(req: PlanRequest, planting: dt.date, today: dt.date) -> winte
     return winter_wheat.build_season(req.winter_wheat, planting, today, today + dt.timedelta(days=req.horizon_days))
 
 
-def _events_not_used(req: PlanRequest, reason: str, before: dt.date | None = None) -> list[dict]:
-    """Supplied water events that no balance used (all of them, or those before a date), each with its reason."""
+def _events_not_used(req: PlanRequest, reason: Callable[[str], str | None]) -> list[dict]:
+    """Supplied water events that no balance used. ``reason`` maps a date to why it was not used, or None if it was."""
     rows = [("irrigation", None, k, v) for k, v in req.irrigation_log.items()]
     rows += [("rain", None, k, v) for k, v in req.user_rain.items()]
     rows += [("schedule", name, k, v) for name, ev in req.schedules.items() for k, v in ev.items()]
-    return [{"kind": kind, "name": name, "date": k, "amountMm": v, "reason": reason}
-            for kind, name, k, v in sorted(rows, key=lambda x: (x[2], x[0], x[1] or "")) if before is None or k < before.isoformat()]
+    return [{"kind": kind, "name": name, "date": k, "amountMm": v, "reason": reason(k)}
+            for kind, name, k, v in sorted(rows, key=lambda x: (x[2], x[0], x[1] or "")) if reason(k) is not None]
 
 
 def _no_winter_wheat_balance(req: PlanRequest, code: str, reason: str, flags: set[str], phenology: dict | None = None) -> dict:
-    events = _events_not_used(req, code)
+    events = _events_not_used(req, lambda _: code)
+    if req.initial_kind in ("depletion", "theta"):  # the soil-water observation; amountMm is None for water contents
+        seen = _date(req.initial_date, "initial date").isoformat() if req.initial_date else req.today
+        events.insert(0, {"kind": "observation", "name": None, "date": seen, "amountMm": req.initial_depletion_mm if req.initial_kind == "depletion" else None, "reason": code})
     return {"schema": PLAN_SCHEMA, "status": "out_of_season", "reasonCode": code, "reason": reason,
             "flags": sorted(flags | ({"supplied_events_not_used"} if events else set())), "eventsNotUsed": events,
             **({"phenology": phenology} if phenology else {})}
@@ -407,12 +411,20 @@ def plan(req: PlanRequest) -> dict:
     if req.rain_fed and (req.schedules or any(v > 0 for v in req.irrigation_log.values())):
         raise InputError("rain_fed_conflict", "a rain-fed field cannot have irrigation schedules or recorded irrigation; switch off rain-fed or remove them")
     log: dict[str, float] = {}
+
+    def put(target: dict[str, float], d: dt.date, amount: float, what: str) -> None:
+        if d.isoformat() in target:  # the same day written two ways: keeping one would drop the other silently
+            raise InputError("duplicate_date", f"{what} has two entries for {d}")
+        target[d.isoformat()] = amount
+
     for k, v in req.irrigation_log.items():
         d = _date(k, "irrigation date")
         if d > today:
             raise InputError("irrigation_log_in_future", f"recorded irrigation on {d} is after today; planned watering goes in a schedule")
-        log[d.isoformat()] = _amount(v, f"recorded irrigation on {d}")
-    user_rain = {(_date(k, "rain date")).isoformat(): _amount(v, f"rain on {k}", upper=1000.0) for k, v in req.user_rain.items()}
+        put(log, d, _amount(v, f"recorded irrigation on {d}"), "recorded irrigation")
+    user_rain: dict[str, float] = {}
+    for k, v in req.user_rain.items():
+        put(user_rain, _date(k, "rain date"), _amount(v, f"rain on {k}", upper=1000.0), "rain")
     schedules: dict[str, dict[str, float]] = {}
     for name, ev in req.schedules.items():
         if name in RESERVED_BRANCHES:
@@ -424,7 +436,7 @@ def plan(req: PlanRequest) -> dict:
                 raise InputError("schedule_in_past", f"scenario '{name}' has an event on {d}; recorded irrigation goes in the log")
             if d > horizon_end:
                 raise InputError("schedule_outside_horizon", f"scenario '{name}' has an event on {d}, after the {req.horizon_days}-day projection ends on {horizon_end}")
-            evs[d.isoformat()] = _amount(v, f"event on {d} in '{name}'", allow_zero=False)
+            put(evs, d, _amount(v, f"event on {d} in '{name}'", allow_zero=False), f"schedule '{name}'")
         schedules[name] = evs
     rotation = sorted({_date(x, "rotation date").isoformat() for x in req.rotation_dates})
     req = copy.copy(req)
@@ -519,7 +531,7 @@ def plan(req: PlanRequest) -> dict:
             flags.add("irrigation_before_start_ignored")
 
     if season is not None:
-        temps = req.winter_wheat.temperature
+        temps = season.temperature
         if any((temps.get(d.isoformat()) or 0.0) < 0.0 for d in _days(start, today - dt.timedelta(days=1))):
             flags.add("freezing_days_after_spring_growth" if season.balance_start > planting else "freezing_days_after_sowing")
         if recorded:
@@ -692,6 +704,24 @@ def plan(req: PlanRequest) -> dict:
         "todayIsPartial": True, "recommendationWithheld": recorded and not single and not req.rain_fed,
         "reasons": reasons,
     }
+    unused: list[dict] = []
+    if season is not None:
+        used = {d.date for d in hist_days} | ({d.date for d in proj_days} if history_complete else set())
+
+        def why(k: str) -> str | None:
+            if k in used:
+                return None
+            if k < start.isoformat():
+                return "before_balance_start"
+            if k > season_end.isoformat():
+                return "after_season_end"
+            if k > horizon_end.isoformat():
+                return "after_projection"
+            return "incomplete_projection" if history_complete else "missing_history"
+
+        unused = _events_not_used(req, why)
+        if unused:
+            flags.add("supplied_events_not_used")
     status = "ok" if history_complete and horizon_complete else ("incomplete_history" if not history_complete else "partial_projection")
     kmid_r, kend_r, _ = kc_adjusted(req, crop)
     return {
@@ -702,7 +732,7 @@ def plan(req: PlanRequest) -> dict:
         "initialStates": results, "singlePrescriptionAllowed": single,
         "rainFed": req.rain_fed, "flags": sorted(flags), "quality": quality,
         "window": {"start": start.isoformat(), "today": today.isoformat(), "horizonEnd": horizon_end.isoformat(), "seasonEnd": season_end.isoformat() if season_end != dt.date.max else None},
-        **({"phenology": season.to_dict(today), "eventsNotUsed": _events_not_used(req, "before_balance_start", start)} if season is not None else {}),
+        **({"phenology": season.to_dict(today), "eventsNotUsed": unused} if season is not None else {}),
         "assumptions": {
             "model": "FAO-56 single crop coefficient; ETa = Ks Kc ET0",
             "stepOrder": "rain and irrigation early in the day, drainage of excess, then ET with Ks from post-input depletion",

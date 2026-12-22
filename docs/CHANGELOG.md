@@ -52,7 +52,8 @@ and labelled as such.
 - **Behaviour:** no water balance in the winter rest; no single prescription for winter wheat; missing temperatures are refused.
   Events that no balance used are listed in `eventsNotUsed`.
 - **Fixed for every crop:** a planting, event or observation date outside 1900–2200 (such as year 9999) is refused with
-  `invalid_date`; it gave HTTP 500.
+  `invalid_date`; it gave HTTP 500. One irrigation, rain or schedule date written in two formats is refused (`duplicate_date`); one of the two
+  amounts was dropped silently.
 - **Unchanged:** maize, potato and spring wheat results, the response version and the engine version. The page does not
   offer winter wheat.
 - **Status:** IMPLEMENTED, TESTED. No parameter comes from a Kyrgyz variety, and nothing is field-validated.

@@ -466,3 +466,104 @@ def test_flowering_without_a_winter_is_refused():  # F4; SYNTHETIC mild series
     with pytest.raises(InputError) as e:
         planner.plan(r)
     assert e.value.code == "winter_wheat_no_winter"
+
+
+# ----------------------------------------------------------------- pre-check findings on d6d27db (REVIEW_HANDOFF WW1)
+
+EVENTS = dict(irrigation_log={"2023-05-03": 30.0, "2023-05-05": 12.0}, schedules={"my": {"2023-05-08": 40.0}},
+              user_rain={"2023-05-04": 5.0, "2023-05-10": 9.0, "2023-05-20": 8.0})
+
+
+def unused(out) -> set[tuple]:
+    assert ("supplied_events_not_used" in out["flags"]) == bool(out["eventsNotUsed"])
+    return {(e["kind"], e["date"], e["amountMm"], e["reason"]) for e in out["eventsNotUsed"]}
+
+
+def test_every_unused_event_is_listed_in_every_answer():
+    """P1: each supplied amount is either in a calculated day or in eventsNotUsed, never in neither."""
+    late = ("rain", "2023-05-20", 8.0, "after_projection")
+    assert unused(planner.plan(request("2023-05-05", **EVENTS))) == {late}
+    r = request("2023-05-05", **EVENTS)  # history gap: nothing after it is calculated
+    r.weather = [w for w in r.weather if w.date != "2023-05-01"]
+    out = planner.plan(r)
+    assert out["status"] == "incomplete_history" and unused(out) == {
+        ("irrigation", "2023-05-03", 30.0, "missing_history"), ("rain", "2023-05-04", 5.0, "missing_history"),
+        ("irrigation", "2023-05-05", 12.0, "missing_history"), ("schedule", "2023-05-08", 40.0, "missing_history"),
+        ("rain", "2023-05-10", 9.0, "missing_history"), late}
+    r = request("2023-05-05", **EVENTS)  # today's temperature missing: no projection
+    r.winter_wheat.temperature["2023-05-05"] = None
+    assert unused(planner.plan(r)) == {("irrigation", "2023-05-05", 12.0, "incomplete_projection"),
+                                       ("schedule", "2023-05-08", 40.0, "incomplete_projection"), ("rain", "2023-05-10", 9.0, "incomplete_projection"), late}
+    r = request("2023-05-05", **EVENTS)
+    r.weather = [w for w in r.weather if w.date != "2023-05-09"]
+    assert unused(planner.plan(r)) == {("rain", "2023-05-10", 9.0, "incomplete_projection"), late}
+    out = planner.plan(request("2023-06-30", initial_date="2023-06-20", user_rain={"2023-07-04": 3.0, "2023-07-06": 9.0}))
+    assert unused(out) == {("rain", "2023-07-06", 9.0, "after_season_end")}
+
+
+def test_unused_soil_water_observation_is_listed():  # P2
+    out = planner.plan(request("2023-01-15", first="2022-12-01", initial_date="2023-01-10", initial_depletion_mm=33.0))
+    assert unused(out) == {("observation", "2023-01-10", 33.0, "winter_dormancy")}
+    out = planner.plan(request("2023-07-20", initial_date="2023-06-20"))
+    assert unused(out) == {("observation", "2023-06-20", 10.0, "after_maturity")}
+
+
+def cold(request_: planner.PlanRequest, first: D, days: int, t: float = 4.5) -> planner.PlanRequest:  # SYNTHETIC change
+    for i in range(days):
+        request_.winter_wheat.temperature[(first + i * DAY).isoformat()] = t
+    return request_
+
+
+@pytest.mark.parametrize("days", [5, 6, 7, 12])
+def test_cold_week_in_may_is_not_a_new_winter(days):
+    """P3, P4: six cold days in May put a nearly flowering crop back to Kc 0.4 or refused the rest of the season."""
+    kw = dict(initial_date="2023-04-20")
+    out = planner.plan(cold(request("2023-05-16", **kw), D(2023, 5, 2), days))
+    assert out["status"] == "ok" and out["phenology"]["regrowthStart"] == "2023-03-02"
+    replay = [x["kc"] for x in out["initialStates"]["recorded"]["replay"]]
+    assert all(b >= a - 1e-12 for a, b in zip(replay, replay[1:])) and replay[-1] > 0.9
+    wheat = {"flowering_date": "2023-05-25"}
+    r = cold(request("2023-06-10", initial_kind="unknown", wheat=wheat), D(2023, 5, 12), days)
+    assert planner.plan(r)["window"]["start"] == "2023-05-25"
+    assert planner.plan(cold(request("2023-06-10", initial_kind="unknown"), D(2023, 5, 12), days))["status"] == "ok"
+
+
+def test_kc_does_not_drop_after_a_return_to_winter():
+    """Osh 2021 returns to its winter rest in February. Kc then counts from the first spring growth (7 February)."""
+    out = planner.plan(request("2021-04-20", first="2021-02-01", initial_kind="unknown", **OSH))
+    dev = ww.build_season(request("2021-04-20", **OSH).winter_wheat, D(2020, 10, 1), D(2021, 4, 20), D(2021, 4, 27))
+    x0, x = dev.development.days[D(2021, 2, 7)].dvs_start, dev.development.days[D(2021, 4, 20)].dvs_end
+    assert dev.regrowth > D(2021, 2, 26) and dev.first_regrowth == D(2021, 2, 7)
+    assert rows(out, state="wet")[0]["kc"] == pytest.approx(0.4 + 0.75 * (x - x0) / (1 - x0), abs=1e-9)
+
+
+def test_return_to_winter_depends_on_the_stage():
+    """The limit is DVS 0.5 on the first cold day; it is DALA's choice (MATHEMATICS 15.7a)."""
+    s, dev = D(2022, 10, 1), ww.Development()
+    temps = constant(4.0, s, D(2023, 4, 30))
+    for i in range(20):
+        temps[(D(2023, 3, 1) + i * DAY).isoformat()] = 10.0
+    first_cold = D(2023, 3, 21)
+    for dvs, expected in ((0.4999, None), (0.5, D(2023, 3, 1))):
+        dev.days = {first_cold: ww.DayStage(dvs, dvs, 0.0)}
+        assert ww._winter(temps, s, D(2023, 1, 1), D(2023, 4, 20), dev)[1:] == (D(2023, 3, 1), expected)
+
+
+def test_frost_flag_does_not_depend_on_how_dates_are_written():  # P5
+    r = request("2023-05-05")
+    r.winter_wheat.temperature["2023-04-22"] = -3.0
+    r.winter_wheat.temperature = {k.replace("-", ""): v for k, v in r.winter_wheat.temperature.items()}
+    assert "freezing_days_after_spring_growth" in planner.plan(r)["flags"]
+
+
+@pytest.mark.parametrize("crop", ["maize", "winter_wheat"])
+@pytest.mark.parametrize("field", [dict(irrigation_log={"2023-05-03": 30.0, "20230503": 10.0}), dict(user_rain={"2023-05-03": 30.0, "20230503": 10.0}),
+                                   dict(schedules={"my": {"2023-05-08": 30.0, "20230508": 10.0}})])
+def test_same_event_date_written_two_ways_is_refused(crop, field):
+    """P6: the second spelling silently replaced the first, for every crop."""
+    r = request("2023-05-05", **field)
+    if crop == "maize":
+        r.crop, r.winter_wheat, r.planting_date = crop, None, "2023-04-15"
+    with pytest.raises(InputError) as e:
+        planner.plan(r)
+    assert e.value.code == "duplicate_date"
