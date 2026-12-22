@@ -234,7 +234,7 @@ await check(3, "Persist, reload, stale on input change", async (t) => {
 
   await panel.locator('input[type="date"]').first().fill("2025-05-10");
   await panel.getByText(/Inputs changed since the last analysis/).waitFor();
-  t.ok(await panel.getByText(/^Analysed /).count() === 0, "stale results hidden");
+  t.ok(await panel.getByText(/^Analysed /).count() === 1 && await panel.getByText(/does not include the changes you just made/).count() === 1, "the earlier result stays, marked with its date");
   t.ok(apiLog.length === before, "editing inputs sends nothing");
   await panel.locator('input[type="date"]').first().fill("2025-05-01");
   await panel.getByText(/^Analysed /).waitFor();

@@ -1937,6 +1937,149 @@ await check(35, "Clearing removes what is shown, here and in other tabs; an unre
   await context.close();
 });
 
+/* Separate review of 10d14ac: ways to lose or change a grower's data. */
+const failPuts = (p) => p.evaluate(() => {
+  const put = IDBObjectStore.prototype.put;
+  window.__failPut = true;
+  IDBObjectStore.prototype.put = function (...args) {
+    if (window.__failPut) throw new DOMException("full (test)", "QuotaExceededError");
+    return put.apply(this, args);
+  };
+});
+const runDone = (dlg) => dlg.getByRole("button", { name: "Analyze again", exact: true }).and(dlg.locator(":enabled")).waitFor({ timeout: 60000 });
+const okSections = (r) => ["observations", "history", "weather", "soil", "balance"].filter((n) => r?.[n]?.status === "ok").join("+");
+const CONFLICT = "changed or cleared in another tab";
+
+await check(36, "A partly failed run does not replace a fuller saved result", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  const dlg = await openAnalysis(p);
+  await startRun(p, dlg);
+  await runDone(dlg);
+  await sleep(500);
+  const before = (await storedRecord(p)).result;
+  await context.route(/analysis\/(soil|observations|history|water-balance)/, (r) => r.abort("internetdisconnected"));
+  await startRun(p, dlg, "Analyze again");
+  await sleep(300);
+  await runDone(dlg);
+  await sleep(600);
+  const after = (await storedRecord(p)).result;
+  t.ok(okSections(after) === okSections(before), `saved before ${okSections(before)}; after ${okSections(after)}`);
+  t.ok((await dlg.getByText("your last fuller result", { exact: false }).count()) === 1, "the panel says which result is kept");
+  await context.close();
+});
+
+await check(37, "A watering row without a depth is not stored or sent, and stops the analysis until filled or removed", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  let dlg = await openAnalysis(p);
+  await dlg.getByRole("button", { name: "+ Add a watering" }).click();
+  await sleep(500);
+  t.ok(JSON.stringify((await storedRecord(p))?.inputs?.irrigationLog ?? []) === "[]", "nothing stored for an empty row");
+  await dlg.getByRole("button", { name: /^Analyze/ }).first().click();
+  t.ok((await p.getByRole("alertdialog").count()) === 0, "the analysis does not start over an empty row");
+  await closeAnalysis(p);
+  dlg = await openAnalysis(p);
+  t.ok((await dlg.getByLabel("Net depth in mm", { exact: true }).count()) === 0, "the empty row is gone after closing");
+  await context.close();
+});
+
+await check(38, "A not-saved warning stays through Analyze and Cancel", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  const dlg = await openAnalysis(p);
+  await failPuts(p);
+  await addWatering(dlg, "44");
+  await dlg.getByText("could not be saved", { exact: false }).waitFor();
+  await context.route("**/api/v1/fields/analysis/**", async (r) => { await sleep(4000); await r.abort().catch(() => {}); });
+  await startRun(p, dlg);
+  await sleep(400);
+  await dlg.getByRole("button", { name: "Cancel", exact: true }).click();
+  await sleep(500);
+  t.ok((await dlg.getByText("could not be saved", { exact: false }).count()) === 1, "still shown while the watering is unsaved");
+  await context.close();
+});
+
+/** Two tabs on the same field; returns both panels. */
+async function twoPanels(noChannel = false) {
+  const { context, open, page: first } = await fresh();
+  await importTwo(first);
+  if (noChannel) await context.addInitScript(() => { delete window.BroadcastChannel; });
+  const a = await open();
+  const b = await open();
+  return { context, a, b, da: await openAnalysis(a), db: await openAnalysis(b) };
+}
+
+await check(39, "Two tabs never overwrite each other's watering: the one that is behind saves nothing and says so", async (t) => {
+  let { context, a, da, db } = await twoPanels();
+  await failPuts(a);
+  await addWatering(da, "44");
+  await sleep(500);
+  await addWatering(db, "10");
+  await sleep(800);
+  await a.evaluate(() => { window.__failPut = false; });
+  await da.getByRole("checkbox").first().check();
+  await sleep(800);
+  t.ok((await depths(a)) === "10", `after a failed save: stored ${await depths(a)}`);
+  t.ok((await da.getByText(CONFLICT, { exact: false }).count()) === 1, "and the first tab says it is not saving");
+  await context.close();
+
+  ({ context, a, da, db } = await twoPanels(true));
+  await addWatering(db, "10");
+  await sleep(400);
+  await addWatering(da, "44");
+  await sleep(600);
+  t.ok((await depths(a)) === "10" && (await da.getByText(CONFLICT, { exact: false }).count()) === 1, `without BroadcastChannel: stored ${await depths(a)}`);
+  await context.close();
+
+  ({ context, a, da, db } = await twoPanels());
+  await holdStore(a);
+  await addWatering(da, "44");
+  await sleep(1000);
+  await addWatering(db, "10");
+  await sleep(1500);
+  await releaseStore(a);
+  await sleep(1500);
+  t.ok((await depths(a)) === "44" && (await db.getByText(CONFLICT, { exact: false }).count()) === 1, `busy storage: stored ${await depths(a)}, second tab told`);
+  await context.close();
+});
+
+await check(40, "After a watering typed offline the last result stays, marked with its date", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  let dlg = await openAnalysis(p);
+  await startRun(p, dlg);
+  await runDone(dlg);
+  await sleep(500);
+  await context.route("**/api/v1/fields/analysis/**", (r) => r.abort("internetdisconnected"));
+  await addWatering(dlg, "44");
+  const marked = () => dlg.getByText("does not include the changes you just made", { exact: false });
+  t.ok((await marked().count()) === 1 && (await dlg.getByText("Analysed", { exact: false }).count()) === 1, "shown at once, marked");
+  await closeAnalysis(p);
+  dlg = await openAnalysis(p);
+  await sleep(500);
+  t.ok((await marked().count()) === 1 && (await dlg.getByText("Analysed", { exact: false }).count()) === 1, "and after reopening");
+  await context.close();
+});
+
+await check(41, "A run started before another tab's change does not replace that tab's newer result", async (t) => {
+  const { context, a, b, da, db } = await twoPanels();
+  let release;
+  const held = new Promise((r) => (release = r));
+  await a.route("**/api/v1/fields/analysis/**", async (r) => { await held; await r.fallback(); });
+  await startRun(a, da);
+  await addWatering(db, "10");
+  await sleep(500);
+  await startRun(b, db);
+  await runDone(db);
+  await sleep(500);
+  const theirs = (await storedRecord(b)).result.inputsHash;
+  release();
+  await sleep(6000);
+  t.ok((await storedRecord(b)).result.inputsHash === theirs && (await depths(a)) === "10", "the newer result and its watering are stored");
+  await context.close();
+});
+
 await browser.close();
 
 /* ───────────────────────── summary ───────────────────────── */

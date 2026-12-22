@@ -4,7 +4,8 @@
  * is sent anywhere.
  */
 import { openDB, type IDBPDatabase } from "idb";
-import { ANALYSIS_MODEL_VERSION, BALANCE_SCHEMA, savedInputs, type InputsBasis } from "./payload";
+import type { Field } from "../types";
+import { ANALYSIS_MODEL_VERSION, BALANCE_SCHEMA, inputsHash, savedInputs, type InputsBasis } from "./payload";
 import type { AnalysisInputs, AnalysisResult } from "./types";
 
 export const ANALYSIS_DB = "dala-analysis";
@@ -16,39 +17,55 @@ export interface FieldAnalysisRecord {
   consentAt?: string;
   result?: AnalysisResult;
   basis?: InputsBasis;
+  /** Changes with every guarded write, so a form can tell that what is stored is no longer what it was shown. */
+  token?: string;
+}
+
+/** What one form knows of the stored record. */
+export interface Writer {
+  seen: Set<string>;
+  had: boolean;
+}
+
+export const newWriter = (): Writer => ({ seen: new Set(), had: false });
+
+/** Call with every record the form is shown. */
+export function remember(w: Writer, rec: FieldAnalysisRecord | undefined): void {
+  if (!rec) return;
+  w.seen.add(rec.token ?? "");
+  w.had = true;
+}
+
+/** Only over what the form has seen; and nothing new where a record it saw has been removed. */
+export function mayWrite(cur: FieldAnalysisRecord | undefined, w: Writer): boolean {
+  return cur ? w.seen.has(cur.token ?? "") : !w.had;
 }
 
 export interface AnalysisStore {
   get(fieldId: string): Promise<FieldAnalysisRecord | undefined>;
   put(rec: FieldAnalysisRecord): Promise<void>;
   /**
-   * Save one typed change on top of what is stored now, in one step, so that a panel opened earlier never puts back
-   * a removed result or an older watering. `shown` is used only when nothing is stored yet.
+   * Save unless the stored record is newer than what ``writer`` has seen, or was removed, in one step: a removal
+   * asked for later always comes after it. False when refused; nothing is changed then.
    */
-  saveTyped(fieldId: string, patch: Partial<AnalysisInputs>, shown: AnalysisInputs, basis: InputsBasis): Promise<void>;
-  /** Saves unless the field has a record that ``form`` did not write, in one step: a removal asked for later always comes
-   * after it. False if another record was there and is kept. Sets ``form.saved``, so that the same form may save again. */
-  putFirst(rec: FieldAnalysisRecord, form: { saved: boolean }): Promise<boolean>;
+  putOwn(rec: FieldAnalysisRecord, writer: Writer): Promise<boolean>;
   remove(fieldId: string): Promise<void>;
   clear(): Promise<void>;
 }
 
-function withTyped(rec: FieldAnalysisRecord | undefined, fieldId: string, patch: Partial<AnalysisInputs>, shown: AnalysisInputs, basis: InputsBasis): FieldAnalysisRecord {
-  // on top of what is stored, so another tab's waterings stay; `shown` only when nothing is stored yet
-  const under = rec?.inputs ? savedInputs(basis, rec) : shown;
-  return { ...rec, fieldId, inputs: { ...under, ...patch }, basis };
-}
+const newToken = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 export function memoryAnalysisStore(): AnalysisStore {
   const m = new Map<string, FieldAnalysisRecord>();
   return {
     async get(id) { const v = m.get(id); return v ? structuredClone(v) : undefined; },
     async put(rec) { m.set(rec.fieldId, structuredClone(rec)); },
-    async saveTyped(id, patch, shown, basis) { m.set(id, structuredClone(withTyped(m.get(id), id, patch, shown, basis))); },
-    async putFirst(rec, form) {
-      if (m.has(rec.fieldId) && !form.saved) return false;
-      form.saved = true;
-      m.set(rec.fieldId, structuredClone(rec));
+    async putOwn(rec, w) {
+      if (!mayWrite(m.get(rec.fieldId), w)) return false;
+      const token = newToken();
+      w.seen.add(token);
+      m.set(rec.fieldId, structuredClone({ ...rec, token }));
+      w.had = true;
       return true;
     },
     async remove(id) { m.delete(id); },
@@ -72,19 +89,16 @@ export function indexedDbAnalysisStore(dbName = ANALYSIS_DB): AnalysisStore {
   return {
     async get(id) { return (await db()).get(STORE, id); },
     async put(rec) { await (await db()).put(STORE, rec); },
-    async saveTyped(id, patch, shown, basis) {
+    async putOwn(rec, w) {
       const tx = (await db()).transaction(STORE, "readwrite");
-      await tx.store.put(withTyped(await tx.store.get(id), id, patch, shown, basis));
-      await tx.done;
-    },
-    async putFirst(rec, form) {
-      const tx = (await db()).transaction(STORE, "readwrite");
-      const free = (await tx.store.getKey(rec.fieldId)) === undefined || form.saved;
+      const free = mayWrite(await tx.store.get(rec.fieldId), w);
       if (free) {
-        form.saved = true;
-        await tx.store.put(rec);
+        const token = newToken();
+        w.seen.add(token); // before the commit, so that a save queued behind this one knows it
+        await tx.store.put({ ...rec, token });
       }
       await tx.done;
+      if (free) w.had = true;
       return free;
     },
     async remove(id) { await (await db()).delete(STORE, id); },
@@ -102,6 +116,29 @@ export function getAnalysisStore(): AnalysisStore {
 /** False when every section failed or was skipped, as when the device is offline. */
 export function hasAnyData(r: AnalysisResult): boolean {
   return [r.observations, r.history, r.weather, r.soil, r.balance].some((s) => s?.status === "ok");
+}
+
+const SECTIONS = ["observations", "history", "weather", "soil", "balance"] as const;
+
+/**
+ * Whether the saved result stays in place of a new run: the run brought nothing, or some part failed and a part that
+ * the saved result has would be lost. A saved result of another engine version is never kept.
+ */
+export function keepsSaved(next: AnalysisResult, saved: AnalysisResult | undefined): boolean {
+  if (!saved || !freshResult({ fieldId: saved.fieldId, result: saved }, saved.inputsHash)) return false;
+  if (!hasAnyData(next)) return hasAnyData(saved);
+  return SECTIONS.some((n) => next[n]?.status === "error") && SECTIONS.some((n) => saved[n]?.status === "ok" && next[n]?.status !== "ok");
+}
+
+/**
+ * The stored result to show, possibly from older inputs (the panel then marks it). Never one computed for another
+ * boundary, crop or engine version: hashing its own inputs with today's field must give its hash again.
+ */
+export function showableResult(rec: FieldAnalysisRecord | undefined, field: Field): AnalysisResult | undefined {
+  const r = rec?.result;
+  if (!r) return undefined;
+  if (r.inputs && inputsHash(field, r.inputs) === r.inputsHash) return freshResult(rec, r.inputsHash);
+  return freshResult(rec, inputsHash(field, savedInputs(field, rec)));
 }
 
 /** A stored result is shown only if it was computed from the same inputs. */

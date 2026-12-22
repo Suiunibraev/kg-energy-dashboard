@@ -6,9 +6,9 @@ import { createPortal } from "react-dom";
 import { Label } from "@/components/ui";
 import { AnalysisSession } from "@/lib/land/analysis/client";
 import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, et0ComparisonText, floor1, knownText, newerUnreadText, noClearImageText, reasonText, seasonStatusText, pastYearsComparable } from "@/lib/land/analysis/explain";
-import { defaultInputs, INPUT_LIMITS, inputLimitProblem, inputsBasis, inputsHash, savedInputs, type InputLimit, MAX_ANALYSIS_AREA_HA, modelCropFor, overwateredDates } from "@/lib/land/analysis/payload";
+import { defaultInputs, INPUT_LIMITS, inputLimitProblem, inputsBasis, inputsHash, savedInputs, storedInputs, type InputLimit, MAX_ANALYSIS_AREA_HA, modelCropFor, overwateredDates } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
-import { answersInTime, freshResult, getAnalysisStore, hasAnyData, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
+import { answersInTime, getAnalysisStore, hasAnyData, keepsSaved, newWriter, remember, showableResult, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
 import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
 import type { Field, FieldMeasurement } from "@/lib/land/types";
 import { ActionButton } from "../parts";
@@ -64,9 +64,9 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [live, setLive] = useState<Partial<Record<SectionName, Section<unknown>>>>({});
-  const [storageNote, setStorageNote] = useState<"storageRead" | "storageWrite" | "storageRemove" | "storageKept" | "inputsNotSaved" | null>(null);
-  /** The reason a run brought nothing back while an earlier saved result was left in place. */
-  const [keptSaved, setKeptSaved] = useState<string | null>(null);
+  const [storageNote, setStorageNote] = useState<"storageRead" | "storageWrite" | "storageRemove" | "storageKept" | "storageConflict" | "inputsNotSaved" | null>(null);
+  /** Why a run did not replace the saved result: nothing was fetched, or only a part. */
+  const [keptSaved, setKeptSaved] = useState<{ code: string; partial: boolean } | null>(null);
   // the latest of both, for saves made from callbacks that began before the last change
   const latest = useRef<{ inputs: AnalysisInputs; rec: FieldAnalysisRecord }>({ inputs, rec: { fieldId: field.id } });
   const clearGen = useRef(0);
@@ -78,11 +78,13 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   const changes = useRef<ReturnType<typeof openLandChanges> | null>(null);
   // the field whose saved record was read (or removed) here; readSaved for rendering
   const [readFor, setReadFor] = useState<Field | null>(null);
-  /** A record for this field has been seen on the device, so finding none means it was removed elsewhere. */
-  const stored = useRef(false);
-  /** Typed values that are not yet known to be stored; each save carries all of them. */
-  const unsaved = useRef<Partial<AnalysisInputs>>({});
-
+  /** What this form has seen of the stored record. */
+  const writer = useRef(newWriter());
+  /** Changes made here, and how many of them are known to be stored. */
+  const edits = useRef(0);
+  const savedEdits = useRef(0);
+  /** Something newer is stored than this form was shown, and it holds changes of its own: it saves nothing more. */
+  const conflict = useRef(false);
   /** Tells other tabs, also when the panel has closed before a slow save finished. */
   const announce = useCallback(() => {
     const channel = changes.current ?? openLandChanges("dala-analysis-changes");
@@ -95,8 +97,10 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     clearGen.current += 1;
     session.current.cancel();
     runningNow.current = false;
-    stored.current = false;
-    unsaved.current = {};
+    writer.current = newWriter();
+    edits.current = 0;
+    savedEdits.current = 0;
+    conflict.current = false;
     latest.current = { inputs: defaultInputs(field), rec: { fieldId: field.id } };
     setRec(latest.current.rec);
     setInputs(latest.current.inputs);
@@ -106,42 +110,58 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     setLive({});
   }, [field]);
 
-  const saveTyped = useCallback(() => {
-    const patch = unsaved.current;
-    const done = store.saveTyped(field.id, patch, latest.current.inputs, inputsBasis(field)).then(() => {
-      stored.current = true;
-      const left = { ...unsaved.current };
-      for (const k of Object.keys(patch) as (keyof AnalysisInputs)[]) if (left[k] === patch[k]) delete left[k];
-      unsaved.current = left;
-      if (!Object.keys(left).length) setStorageNote((n) => (n === "inputsNotSaved" ? null : n));
+  /**
+   * Writes the whole of what this form holds, or refuses when something newer is stored. The warning stays until a
+   * write that holds every change has succeeded.
+   */
+  const write = useCallback((rec: FieldAnalysisRecord, failNote: "storageWrite" | "inputsNotSaved") => {
+    if (conflict.current) return;
+    const upTo = edits.current;
+    const gen = clearGen.current;
+    const done = store.putOwn({ ...rec, inputs: rec.inputs && storedInputs(rec.inputs) }, writer.current).then((ok) => {
+      if (gen !== clearGen.current) return; // cleared since: the removal asked for then comes after this
+      if (!ok) {
+        conflict.current = readSaved.current;
+        setStorageNote(readSaved.current ? "storageConflict" : "storageKept");
+        return;
+      }
+      readSaved.current = true;
+      setReadFor(field);
+      savedEdits.current = Math.max(savedEdits.current, upTo);
+      if (savedEdits.current === edits.current) setStorageNote((n) => (n === "inputsNotSaved" || n === "storageWrite" || n === "storageRead" ? null : n));
       announce();
     });
-    const failed = () => { if (Object.keys(unsaved.current).length) setStorageNote("inputsNotSaved"); };
+    const failed = () => {
+      if (gen === clearGen.current && edits.current > savedEdits.current) setStorageNote((n) => (n === "storageKept" || n === "storageConflict" ? n : failNote));
+    };
     answersInTime(done).then((inTime) => { if (!inTime) failed(); }, failed);
     done.catch(failed);
   }, [announce, field, store]);
-  /** Whether this form wrote the record of a field it could not read: it may then replace it with a newer analysis. */
-  const form = useRef({ saved: false });
 
   useEffect(() => {
     let alive = true;
     let late = false;
     const s = session.current;
     readSaved.current = false;
-    form.current = { saved: false };
     touched.current = false;
-    stored.current = false;
     const show = (r: FieldAnalysisRecord | undefined) => {
-      // what could not be saved yet stays in the boxes
-      const base = { ...savedInputs(field, r), ...unsaved.current };
-      stored.current = !!r;
+      if (conflict.current) return;
+      if (edits.current > savedEdits.current) {
+        // the boxes hold something that is not stored: keep them, and say so if the record is no longer the one seen
+        if (r ? !writer.current.seen.has(r.token ?? "") : writer.current.had) {
+          conflict.current = true;
+          setStorageNote("storageConflict");
+        }
+        return;
+      }
+      remember(writer.current, r);
+      const base = savedInputs(field, r);
       latest.current = { inputs: base, rec: r ?? { fieldId: field.id } };
       setRec(latest.current.rec);
       setInputs(base);
-      setResult(freshResult(r, inputsHash(field, base)) ?? null);
+      setResult(showableResult(r, field) ?? null);
       if (!r?.result) setKeptSaved(null);
-      const pending = Object.keys(unsaved.current).length > 0;
-      setStorageNote((n) => (n === "storageRead" || n === "storageWrite" || (n === "inputsNotSaved" && !pending) ? null : n));
+      setStorageNote((n) => (n === "storageRead" || n === "storageWrite" || n === "inputsNotSaved" ? null : n));
     };
     const read = store.get(field.id).then((r) => {
       if (!alive || readSaved.current) return;
@@ -153,8 +173,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
           readSaved.current = true;
           setReadFor(field);
           setStorageNote((n) => (n === "storageRead" ? null : n));
-          unsaved.current = latest.current.inputs;
-          saveTyped();
+          write(latest.current.rec, "inputsNotSaved");
         }
         return;
       }
@@ -176,7 +195,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
       if (!readSaved.current) return;
       store.get(field.id).then((r) => {
         if (!alive) return;
-        if (!r && stored.current) {
+        if (!r && writer.current.had) {
           reset();
           setStorageNote(null);
         } else show(r);
@@ -193,7 +212,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
       setRunning(false);
       setLive({});
     };
-  }, [field, store, reset, saveTyped]);
+  }, [field, store, reset, write]);
 
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -227,7 +246,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   };
 
   /** Shows ``note`` if the storage work fails or is slow, and takes it back when slow work succeeds after all. */
-  const watchStorage = useCallback(async (work: Promise<void>, note: "storageWrite" | "storageRemove" | "inputsNotSaved") => {
+  const watchStorage = useCallback(async (work: Promise<void>, note: "storageRemove") => {
     const done = work.then(() => setStorageNote((n) => (n === note ? null : n)));
     if (!(await answersInTime(done).catch(() => false))) setStorageNote(note);
     done.catch(() => setStorageNote(note));
@@ -242,34 +261,10 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     latest.current = { inputs: next, rec: record };
     setInputs(next);
     setRec(record);
+    edits.current += 1;
     if (!readSaved.current) setStorageNote((n) => (n === "storageKept" ? n : "inputsNotSaved"));
-    else {
-      unsaved.current = { ...unsaved.current, ...patch };
-      saveTyped();
-    }
+    else write(record, "inputsNotSaved");
   };
-
-  const save = useCallback(async (next: FieldAnalysisRecord, gen: number) => {
-    if (!readSaved.current) {
-      // One step, so that deleting the field or clearing, asked for later, also removes what this saves.
-      const saved = await store.putFirst(next, form.current);
-      if (gen !== clearGen.current) return;
-      if (saved) {
-        readSaved.current = true;
-        setReadFor(field);
-        stored.current = true;
-        unsaved.current = {};
-        announce();
-      } else setStorageNote("storageKept");
-      return;
-    }
-    await store.put(next);
-    stored.current = true;
-    unsaved.current = {};
-    // A clear that started while the write was in flight wins: remove what was just written.
-    if (gen !== clearGen.current) await store.remove(field.id);
-    announce();
-  }, [announce, field, store]);
 
   const start = useCallback(async () => {
     setConsentOpen(false);
@@ -281,8 +276,10 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     runningNow.current = true;
     setInterrupted(false);
     setLive({});
-    setStorageNote(null);
+    // warnings about what is not saved stay; only one about a removal is over
+    setStorageNote((n) => (n === "storageRemove" ? null : n));
     setKeptSaved(null);
+    const startedAt = new Date().toISOString();
     try {
       const res = await runAnalysis(field, m, inputs, {
         signal,
@@ -290,27 +287,30 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
       });
       if (!session.current.isCurrent(token, field.id) || gen !== clearGen.current) return; // field switched, edited, cleared or deleted meanwhile
       // what is on the device now, not what this panel remembers: an earlier write may have failed
-      let saved: AnalysisResult | undefined;
+      let onDevice: AnalysisResult | undefined;
       let known = true;
-      if (!hasAnyData(res)) {
-        const look = store.get(field.id).then((r) => { saved = r?.result; });
+      if (!hasAnyData(res) || [res.observations, res.history, res.weather, res.soil, res.balance].some((x) => x.status === "error")) {
+        const look = store.get(field.id).then((r) => { onDevice = r?.result; });
         known = await answersInTime(look).catch(() => false);
         if (!session.current.isCurrent(token, field.id) || gen !== clearGen.current) return;
       }
-      // A run that brought nothing back must not replace a saved result that has something in it.
-      const keep = !hasAnyData(res) && !!saved && hasAnyData(saved);
+      // another tab may have finished a newer run for the inputs as they are now
+      const theirs = latest.current.rec.result;
+      const newer = theirs && theirs.createdAt > startedAt && theirs.inputsHash === inputsHash(field, latest.current.inputs) && res.inputsHash !== theirs.inputsHash ? theirs : undefined;
+      const keep = newer ?? (keepsSaved(res, onDevice) ? onDevice : undefined);
       // the inputs may have changed while the run was going: save what is in the boxes now
-      const next = { fieldId: field.id, inputs: latest.current.inputs, consentAt, result: keep ? saved : res, basis: inputsBasis(field) };
+      const next = { ...latest.current.rec, fieldId: field.id, inputs: latest.current.inputs, consentAt, result: keep ?? res, basis: inputsBasis(field) };
       latest.current = { inputs: next.inputs, rec: next };
       setRec(next);
-      const still = keep ? freshResult(next, res.inputsHash) : undefined;
-      setResult(still ?? res);
-      if (keep) {
-        const failed = [res.weather, res.observations, res.soil].find((s) => s.status === "error");
-        setKeptSaved(failed?.status === "error" ? failed.code : "unknown");
+      // a run that brought nothing shows the kept result; one that brought a part shows what it brought
+      setResult(newer ?? (keep && !hasAnyData(res) ? showableResult(next, field) ?? res : res));
+      if (keep && !newer) {
+        const failed = [res.weather, res.observations, res.soil, res.history, res.balance].find((x) => x.status === "error");
+        setKeptSaved({ code: failed?.status === "error" ? failed.code : "unknown", partial: hasAnyData(res) });
       }
+      edits.current += 1;
       // a run that brought nothing back is not written while what is stored is unknown
-      if (known) await watchStorage(save(next, gen), "storageWrite");
+      if (known) write(next, "storageWrite");
       else setStorageNote("storageWrite");
     } catch {
       /* cancelled: nothing to show */
@@ -321,7 +321,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
       }
       setLive({});
     }
-  }, [field, m, inputs, save, watchStorage, store]);
+  }, [field, m, inputs, write, store]);
 
   const clear = async () => {
     reset();
@@ -362,18 +362,19 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
               {running ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}{result || outdated ? t.analysis.analyzeAgain : t.analysis.analyze}
             </ActionButton>
             {running && <ActionButton tone="ghost" onClick={() => { session.current.cancel(); runningNow.current = false; setRunning(false); setLive({}); }}>{t.analysis.cancel}</ActionButton>}
-            {(result || rec?.consentAt || (rec?.inputs && readFor === field)) && <ActionButton tone="ghost" onClick={clear}><Trash2 size={13} />{t.analysis.clear}</ActionButton>}
-            {stale && <span className="chip" role="status">{t.analysis.stale}</span>}
+            {storageNote !== "storageConflict" && (result || rec?.consentAt || (rec?.inputs && readFor === field)) && <ActionButton tone="ghost" onClick={clear}><Trash2 size={13} />{t.analysis.clear}</ActionButton>}
+            {stale && !result?.inputs && <span className="chip" role="status">{t.analysis.stale}</span>}
           </div>
           {blocked && <p role="alert" className="text-[12px] text-warn">{t.analysis.fixInputs}</p>}
           {m.areaHa > MAX_ANALYSIS_AREA_HA && <p role="status" className="text-[12px] text-warn">{t.analysis.tooLarge(fmtN(m.areaHa, 0), MAX_ANALYSIS_AREA_HA)}</p>}
           {interrupted && !running && <p role="status" className="text-[12px] text-warn">{t.analysis.interrupted}</p>}
-          {keptSaved && <p role="status" className="text-[12px] text-warn">{t.analysis.keptSaved} {reasonText(keptSaved, { t, locale })}</p>}
+          {keptSaved && <p role="status" className="text-[12px] text-warn">{keptSaved.partial ? t.analysis.keptPartial : t.analysis.keptSaved} {reasonText(keptSaved.code, { t, locale })}</p>}
+          {stale && result?.inputs && !running && <p role="status" className="border border-warn p-2 text-[12.5px] text-warn">{t.analysis.staleShown(formatDate(locale, result.createdAt, { dateStyle: "medium", timeStyle: "short" }))}</p>}
           {storageNote && <p role="status" className="text-[12px] text-warn">{t.analysis[storageNote]}</p>}
           {running && <p className="text-[12px] text-muted" role="status" aria-live="polite">{t.analysis.working} {SECTION_ORDER.map((n) => t.analysis.status(t.analysis.sectionName[n], live[n] ? (live[n]!.status === "ok" ? t.analysis.sectionDone : live[n]!.status === "skipped" ? t.analysis.sectionSkipped : t.analysis.sectionFailed) : t.analysis.sectionWaiting)).join(" · ")}</p>}
           {running && Object.keys(live).length > 0 && <Results r={provisional(field.id, hash, live, t.analysis.stillWorking)} inputs={inputs} partial />}
 
-          {!running && result && !stale && <Results r={result} inputs={inputs} />}
+          {!running && result && (!stale || result.inputs) && <Results r={result} inputs={result.inputs ?? inputs} />}
           {rec && !result && !running && <p role={outdated ? "status" : undefined} className="text-[12.5px] text-muted">{outdated ? t.analysis.savedOutdated : t.analysis.nothingYet}</p>}
         </div>
       </div>
@@ -558,12 +559,12 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
           {inputs.irrigationLog.map((r, k) => (
             <div key={k} className="flex flex-wrap items-center gap-2 text-[12px]">
               <input type="date" aria-label={`${T.wateringDate} ${k + 1}`} value={r.date} onChange={(e) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, date: e.target.value } : x)) })} className="border border-line bg-transparent px-2 py-1" />
-              <DecimalInput limit="waterMm" problem={overwatered.has(r.date) ? T.dayTooMuch(INPUT_LIMITS.waterMm.max) : undefined} value={r.netMm} onChange={(v) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, netMm: v ?? 0 } : x)) })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.netDepth} />
+              <DecimalInput limit="waterMm" problem={r.netMm === null ? T.depthMissing : overwatered.has(r.date) ? T.dayTooMuch(INPUT_LIMITS.waterMm.max) : undefined} value={r.netMm} onChange={(v) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, netMm: v } : x)) })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.netDepth} />
               <span className="text-muted">{t.units.mm}</span>
               <button type="button" className="text-muted hover:text-fg" onClick={() => update({ irrigationLog: inputs.irrigationLog.filter((_, j) => j !== k) })} aria-label={T.remove}>×</button>
             </div>
           ))}
-          <button type="button" className="w-fit text-[12px] text-agri" onClick={() => update({ irrigationLog: [...inputs.irrigationLog, { date: bishkekDate(new Date()), netMm: 30 }] })}>{T.addWatering}</button>
+          <button type="button" className="w-fit text-[12px] text-agri" onClick={() => update({ irrigationLog: [...inputs.irrigationLog, { date: bishkekDate(new Date()), netMm: null }] })}>{T.addWatering}</button>
           <span className="text-[11.5px] text-muted">{T.planned}</span>
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
             <input type="date" aria-label={T.plannedDate} value={inputs.candidate?.date ?? ""} onChange={(e) => update({ candidate: e.target.value ? { date: e.target.value, netMm: inputs.candidate?.netMm ?? 30 } : null })} className="border border-line bg-transparent px-2 py-1" />

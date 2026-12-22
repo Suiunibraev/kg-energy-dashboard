@@ -350,7 +350,8 @@ export interface AnalysisInputs {
   manualSoil: { thetaFc: number; thetaWp: number; depthM: number } | null;
   rootDepthMaxM: number | null;
   initial: { kind: "unknown" } | { kind: "depletion"; date: string; depletionMm: number };
-  irrigationLog: { date: string; netMm: number }[];
+  /** A row whose depth is still null is on the screen only: it is not stored, sent or counted. */
+  irrigationLog: { date: string; netMm: number | null }[];
   rainLog: { date: string; mm: number }[];
   efficiency: number | null;
   flowLps: number | null;
@@ -374,6 +375,8 @@ export interface AnalysisResult {
   fieldId: string;
   inputsHash: string;
   createdAt: string;
+  /** What this result was computed from; with it an older result can still be shown, marked with its date. */
+  inputs?: AnalysisInputs;
   observations: Section<ObservationsResponse>;
   history: Section<HistoryResponse>;
   weather: Section<WeatherResponse>;

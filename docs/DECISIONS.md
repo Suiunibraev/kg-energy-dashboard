@@ -574,6 +574,14 @@ pointer events, so it passes the same checks as a click. A separate keyboard dra
 ### D-LAND-02. A run that fetches nothing does not replace a saved result — Proposed
 Results from different runs are never mixed section by section. Only a run with no successful section keeps the old one.
 
+### D-LAND-03. A tab that is behind refuses to save, instead of merging — Proposed
+Every guarded write carries a new token. A form writes only over a token it was shown, and never re-creates a removed record.
+Merging watering rows was rejected: two tabs can change the same row, and a wrong merge loses water silently.
+
+### D-LAND-04. An older result stays visible, marked, after an input changes — Proposed
+Chosen by the coordinator for the offline case. Shown only when today's field and engine version still match the inputs the
+result was computed from.
+
 ## API limits (2026-12-22)
 
 ### D-API-01. Bound each kind of work, and wait on the event loop — Accepted

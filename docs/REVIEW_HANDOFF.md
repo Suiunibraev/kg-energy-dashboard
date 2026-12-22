@@ -210,7 +210,19 @@ read in time.
 to other tabs (F1), Clear undone by a run in another tab (F2), a failed save's warning cleared while the value was still unsaved (F3),
 messages outliving the result they describe (F4, F5), a filled form with nothing stored after Clear (F6), a Clear button for a record
 never shown (F7), wording (F8). All were fixed; F1 to F7 have browser checks 32 to 35, which failed before the fix. Clear now also
-empties the form. These fixes have not been reviewed again.
+empties the form. These fixes have not been reviewed again at that point.
+
+**Separate review of `10d14ac`** (another thread, Chromium, fictional fields): a partly failed run replaced a full saved result; an empty
+"Add a watering" row was saved as 30 mm; the not-saved warning vanished on Analyze then Cancel; two tabs could lose a watering without
+a message; an old run could overwrite another tab's newer result. All were reproduced with the reviewer's probe and fixed (browser checks
+36 to 41; unit tests for the guarded write, `keepsSaved` and `showableResult`).
+
+- **Two tabs:** no merging. A write is refused when the stored record is one the form was not shown, or was removed; the form then saves
+  nothing more and says so. The reviewer's probe checks 50, 51 and 53 expect both waterings to be stored; here the second tab is told that
+  its entry is not saved, as the coordinator preferred.
+- **Older result:** after an input changes, the last result stays, marked with its date. This needs the inputs saved with the result; older
+  records without them are hidden as before. A change of boundary, crop or engine version still hides it.
+- **Not changed:** the details form (K-32).
 
 ## Entry W2 (follow-up to PR #29) — 2026-12-20, past-years comparison from ERA5
 

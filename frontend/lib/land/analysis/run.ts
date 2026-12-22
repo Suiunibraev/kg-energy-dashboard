@@ -11,7 +11,7 @@
  */
 import type { Field, FieldMeasurement } from "../types";
 import { AnalysisError, postJson, type Fetcher } from "./client";
-import { BALANCE_SCHEMA, coarsePoint, inputsHash, manualLayers, observationRequest, PayloadError, waterBalanceRequest } from "./payload";
+import { BALANCE_SCHEMA, coarsePoint, inputsHash, storedInputs, manualLayers, observationRequest, PayloadError, waterBalanceRequest } from "./payload";
 import { postBalance, rangesOption } from "./ranges";
 import type { AnalysisInputs, AnalysisResult, HistoryResponse, ObservationsResponse, Section, SoilLayerIn, SoilResponse, WaterBalanceResponse, WeatherResponse } from "./types";
 
@@ -22,7 +22,7 @@ export interface RunDeps {
   /** Called as sections finish (for progressive display). */
   onSection?: (name: SectionName, s: Section<unknown>) => void;
 }
-export type SectionName = keyof Omit<AnalysisResult, "fieldId" | "inputsHash" | "createdAt" | "balanceSent">;
+export type SectionName = keyof Omit<AnalysisResult, "fieldId" | "inputsHash" | "inputs" | "createdAt" | "balanceSent">;
 
 /** Kyrgyzstan uses UTC+6 all year (no daylight saving). */
 export const BISHKEK_OFFSET_MS = 6 * 3600 * 1000;
@@ -203,6 +203,7 @@ export async function runAnalysis(field: Field, m: FieldMeasurement, inputs: Ana
   return {
     fieldId: field.id,
     inputsHash: inputsHash(field, inputs),
+    inputs: storedInputs(inputs),
     createdAt: now.toISOString(),
     observations: sat.observations, history: sat.history,
     weather: wat.weather, soil: wat.soil, balance: wat.balance,

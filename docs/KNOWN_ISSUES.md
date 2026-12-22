@@ -206,11 +206,15 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 
 ### K-30 · Medium (data loss) · A run with no connection replaced the last saved result with errors
 - **Description:** every finished run was stored, even when no section succeeded.
-- **Status:** Fixed for a run in which nothing succeeds. **Still open:** a partly failed run (for example weather unavailable, satellite fine) still replaces the whole saved result, including an earlier water balance. IMPLEMENTED and TESTED in a draft PR (2026-12-22).
+- **Status:** Fixed: a run that brought nothing, or in which some part failed and a part the saved result has would be lost, is not saved over it (`keepsSaved`, check 36). Results are never mixed section by section, so a service that keeps failing keeps the saved result old. IMPLEMENTED and TESTED in a draft PR (2026-12-22).
 
 ### K-31 · Low · Saved analysis inputs kept an older crop or planting date after the field was edited
 - **Description:** stored panel inputs took priority over the field record, and since K-29 they are stored without a run.
 - **Status:** Fixed: the field values the inputs were started from are stored, and a later edit of the field wins. Records written before this have no such note and keep their old behaviour. IMPLEMENTED and TESTED in a draft PR (2026-12-22).
+
+### K-32 · Low (data loss) · An open details form saves every value, so it can undo another tab's change
+- **Description:** with the form open in two tabs, saving notes in one puts back the name the other had just changed. Older than the two-tab fixes; found by the separate review of 2026-12-22.
+- **Status:** Open. The fix is to save only the values that were changed.
 
 ## 2. Resolved in this session
 
