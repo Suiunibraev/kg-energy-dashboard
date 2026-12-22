@@ -729,7 +729,8 @@ enforced by `backend/tests/test_schema_contract.py`). The page shows a "differen
 any other water-balance version instead of rendering it.
 
 Ranges (`ranges.py`, `dala.ranges.v1`, versioned on its own) repeat the finished plan's balance 4000 times with numpy, only
-when a request asks: about 30 ms of processor time and no network. A failure there never removes the base result.
+when a request asks: about 30 ms of processor time (about 0.2 s and 26 MB for a whole season) and no network. One range is
+computed at a time per process; a request that waits more than 2 s gets its balance without a range. A failure never removes the base result.
 
 The constrained irrigation scheduler (`scheduler.py`) is experimental and runs only when the server sets
 `DALA_EXPERIMENTAL_OPTIMIZER=1`. The status route reports `experimentalOptimizer`.

@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "backend/app/fieldanalysis/data/forecast_rain_misses.json"
 POINTS = [(42.75, 74.5), (42.75, 73.75), (42.5, 72.25), (41.0, 73.0), (40.5, 72.75), (40.0, 70.75), (42.5, 78.0), (41.5, 76.0)]
 LEADS = 8
-BINS_MM = [0.0, 0.2, 1.0, 5.0]  # lower edges of the forecast-rain classes
+BINS_MM = [0.0, 0.2, 1.0, 5.0, 10.0]  # lower edges of the forecast-rain classes; the last is open and kept as a share of the forecast
 QUANTILES = 41
 
 
@@ -51,7 +51,7 @@ def fetch(first: dt.date, days: int, out: Path) -> None:
 
     runs = [first + dt.timedelta(days=i) for i in range(days)]
     keys = [(r, 6 + 24 * k) for i, r in enumerate(runs) for k in range(min(LEADS, days - i) + 1)]
-    with ThreadPoolExecutor(12) as ex:
+    with ThreadPoolExecutor(8) as ex:
         tp = dict(ex.map(job, keys))
 
     def rain(run, k, j):  # local day k (Bishkek, UTC+6) after a 12 UTC run is steps 6 + 24k to 30 + 24k
@@ -69,18 +69,26 @@ def table(pairs: Path, out: Path) -> None:
     q = np.linspace(0, 1, QUANTILES)
     edges = BINS_MM + [np.inf]
     leads = []
-    for k, (f, t) in enumerate(json.loads(pairs.read_text())["rain"][:LEADS]):
-        f, t = np.array(f), np.array(t)
+    data = json.loads(pairs.read_text())
+    first = dt.date.fromisoformat(data["from"])
+    for k, (f, t) in enumerate(data["rain"][:LEADS]):
+        f, t = np.array(f, float), np.array(t, float)
+        if not (np.isfinite(f).all() and np.isfinite(t).all()):
+            raise SystemExit("the pairs hold a value that is not a finite number; nothing written")
         rows = []
         for lo, hi in zip(edges, edges[1:]):
-            x = t[(f >= lo) & (f < hi)]
-            rows.append({"n": int(x.size), "mm": [round(float(v), 2) for v in np.quantile(x, q)]})
+            m = (f >= lo) & (f < hi)
+            if m.sum() < QUANTILES - 1:
+                raise SystemExit(f"only {m.sum()} forecasts of {lo} mm or more at lead {k}; nothing written")
+            top = hi == np.inf
+            x = t[m] / f[m] if top else t[m]
+            rows.append({"n": int(x.size), "ofForecast" if top else "mm": [round(float(v), 3 if top else 2) for v in np.quantile(x, q)]})
         leads.append({"leadDay": k, "classes": rows})
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps({
-        "what": "Quantiles of day-0 rain (mm/day) given the rain forecast for that day, by lead day and forecast class",
+        "what": "Quantiles of day-0 rain (mm/day) given the rain forecast for that day, by lead day and forecast class; in the top class as a share of the forecast",
         "source": "Contains modified ECMWF open data (CC BY 4.0), IFS 12 UTC runs, 8 valley grid cells in Kyrgyzstan",
-        "period": "2026-05-01 to 2026-08-31",
+        "period": f"{first} to {first + dt.timedelta(days=data['days'] - 1)}",
         "classLowerEdgesMm": BINS_MM, "leads": leads,
     }, separators=(",", ":")) + "\n")
     print(out, out.stat().st_size, "bytes", [[c["n"] for c in x["classes"]] for x in leads])

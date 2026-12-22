@@ -420,10 +420,19 @@ await check(9, "Ranges: cannot tell yet, a range with best estimate, three langu
     t.ok(/same probe a day or two after a full watering/.test(txt), "names the paired measurement");
     t.ok(!(await balance.locator("table").isVisible()), "single-estimate table folded away");
     t.ok(!/would (most )?improve this estimate/i.test(txt), "no second, different measurement advice");
+    const chart = () => balance.locator('svg[role="img"]').first().getAttribute("aria-label");
+    t.ok(!/stress line/.test(await chart()), "chart description gives no single date");
     await scrollToSection(p, "Root-zone water");
     await shot(p, "ranges-cannot-tell.png");
     await balance.getByText("Show the single-estimate calculation").click();
     t.ok(await balance.locator("table").isVisible(), "table opens on request");
+
+    await panel.getByRole("button", { name: "+ Add a watering" }).click(); // today
+    await panel.getByLabel("Net depth in mm", { exact: true }).first().fill("5");
+    txt = await analyze();
+    r = answers.at(-1).body.ranges;
+    t.ok(r?.shortage?.verdict === "cannot_tell" && !(await balance.locator("table").isVisible()) && await balance.getByTestId("applied-today").isVisible(), `5 mm recorded today (${r?.shortage?.verdict}): stays visible beside the closed table`);
+    await panel.getByRole("button", { name: "Remove" }).click();
 
     await panel.getByLabel("Crop model").selectOption("potato");
     await panel.getByLabel("On date").fill("2025-08-16");
@@ -431,16 +440,18 @@ await check(9, "Ranges: cannot tell yet, a range with best estimate, three langu
     txt = await analyze();
     r = answers.at(-1).body.ranges;
     t.ok(r?.shortage?.verdict === "between" && r.refill?.volumeM3, `potato, 40 mm short today: ${r?.shortage?.verdict ?? r?.reason}`);
-    t.ok(/could start running short between 16 August and 22 August\. Best estimate: 16 August\./.test(txt), "date range with best estimate");
+    const { earliest, latest, best: bestDay } = r.shortage; // the page must show the backend's dates, whatever they are
+    const shown = (iso, months) => (months ? `${Number(iso.slice(8))} ${months}` : iso.split("-").reverse().join("."));
+    t.ok([earliest, latest, bestDay].every((d) => d?.startsWith("2025-08-")) && txt.includes(`could start running short between ${shown(earliest, "August")} and ${shown(latest, "August")}. Best estimate: ${shown(bestDay, "August")}.`), `date range ${earliest} to ${latest}, best estimate ${bestDay}`);
     const m = /would take about ([\d,]+) to ([\d,]+) m³\. Best estimate: ([\d,]+) m³/.exec(txt);
     const [lo, hi, best] = (m ?? []).slice(1).map((x) => Number(x.replaceAll(",", "")));
     const v = r.refill?.volumeM3 ?? {};
     t.ok(m && lo <= v.low && hi >= v.high && Math.abs(best - v.best) <= 0.06 * v.best && lo > 0.8 * v.low && hi < 1.2 * v.high, `amount shown ${lo} to ${hi}, best ${best} m³`);
-    t.ok(await balance.locator("table").isVisible() && /single best estimates/.test(txt), "table shown and labelled as single estimates");
+    t.ok(await balance.locator("table").isVisible() && /single estimates, not ranges/.test(txt), "table shown and labelled as single estimates");
     await scrollToSection(p, "Root-zone water");
     await shot(p, "ranges-between.png");
 
-    for (const [lang, needles] of [["ru", ["с 16 августа по 22 августа", "Лучшая оценка: 16 августа"]], ["ky", ["16.08.2025 – 22.08.2025", "Эң жакшы баалоо: 16.08.2025"]]]) {
+    for (const [lang, needles] of [["ru", [`с ${shown(earliest, "августа")} по ${shown(latest, "августа")}`, `Лучшая оценка: ${shown(bestDay, "августа")}`]], ["ky", [`${shown(earliest)} – ${shown(latest)}`, `Эң жакшы баалоо: ${shown(bestDay)}`]]]) {
       await panel.getByTestId("language-switcher").selectOption(lang);
       const s = (await panel.evaluate((el) => el.textContent)).replace(/[\u00a0\u202f]/g, " ");
       t.ok(needles.every((x) => s.includes(x)), `${lang}: range and best estimate`);

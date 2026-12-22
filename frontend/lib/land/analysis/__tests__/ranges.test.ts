@@ -18,7 +18,7 @@ const DAYS = ["2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11", "2026-07-1
 
 type Shortage = NonNullable<IrrigationRanges["shortage"]>;
 const okRanges = (s: Partial<Shortage>, refill: IrrigationRanges["refill"] = null): IrrigationRanges => ({
-  schema: "dala.ranges.v1", status: "ok", shortage: { verdict: "between", earliest: DAYS[1], latest: DAYS[6], best: DAYS[4], days: 8, ...s }, refill,
+  schema: "dala.ranges.v1", status: "ok", shortage: { verdict: "between", earliest: DAYS[1], latest: DAYS[6], best: DAYS[4], days: 8, lean: null, ...s }, refill,
 });
 
 function balance(ranges?: unknown, crossing: string | null = DAYS[4]): WaterBalanceResponse {
@@ -34,7 +34,7 @@ const text = (b: WaterBalanceResponse, L: (typeof LANGS)[number] = LANGS[0]) => 
 
 describe("what the farmer reads", () => {
   it("gives the range with the best estimate beside it, for the date and the amount", () => {
-    const s = text(balance(okRanges({}, { date: DAYS[5], netMm: { low: 40, best: 60, high: 90 }, volumeM3: { low: 1104, best: 1774, high: 2948 } })));
+    const s = text(balance(okRanges({}, { date: DAYS[5], netMm: { low: 40, best: 60, high: 90 }, volumeM3: { low: 1104, best: 1774, high: 2948 }, moreThanOneDay: false })));
     expect(s).toContain("between 9 July and 14 July. Best estimate: 12 July.");
     expect(s).toContain("on 13 July would take about 1,100 to 3,000 m³. Best estimate: 1,800 m³.");
     expect(s).toContain("has not been checked on fields in Kyrgyzstan");
@@ -42,7 +42,7 @@ describe("what the farmer reads", () => {
     expect(s).toContain("would most improve this estimate: soil texture test");
   });
   it("falls back to millimetres when the efficiency is unknown", () => {
-    expect(text(balance(okRanges({}, { date: DAYS[5], netMm: { low: 41.2, best: 60, high: 89.1 }, volumeM3: null })))).toContain("about 41 to 90 mm of water in the soil. Best estimate: 60 mm.");
+    expect(text(balance(okRanges({}, { date: DAYS[5], netMm: { low: 41.2, best: 60, high: 89.1 }, volumeM3: null, moreThanOneDay: false })))).toContain("about 41 to 90 mm of water in the soil. Best estimate: 60 mm.");
   });
   it("cannot tell yet: no single date anywhere, one paired measurement named", () => {
     const s = text(balance(okRanges({ verdict: "cannot_tell", earliest: DAYS[0], latest: null })));
@@ -54,7 +54,7 @@ describe("what the farmer reads", () => {
     expect(text(balance(okRanges({ verdict: "cannot_tell", earliest: DAYS[0], latest: DAYS[7] })))).not.toContain("or later");
   });
   it("an open end says so, with or without a best date", () => {
-    expect(text(balance(okRanges({ verdict: "open_ended", earliest: DAYS[2], latest: null })))).toContain("as early as 10 July, or not by 15 July at all. Best estimate: 12 July.");
+    expect(text(balance(okRanges({ verdict: "open_ended", earliest: DAYS[2], latest: null })))).toContain("from 10 July on, or not by 15 July at all. Best estimate: 12 July.");
     expect(text(balance(okRanges({ verdict: "open_ended", earliest: DAYS[2], latest: null, best: null }), null))).toContain("Best estimate: no shortage by then.");
   });
   it("a date that does not move, today, and no shortage", () => {
@@ -62,9 +62,28 @@ describe("what the farmer reads", () => {
     expect(text(balance(okRanges({ verdict: "one_day", earliest: DAYS[0], latest: DAYS[0], best: DAYS[0] })))).toMatch(/by the end of today\. This also held/);
     expect(text(balance(okRanges({ verdict: "none_in_window", earliest: null, latest: null, best: null }), null))).toMatch(/not projected to run short in the 8 .*This also held/);
   });
+  it("says nothing the calculation does not support, in each state", () => {
+    const open = (s: Partial<Shortage>, refill: IrrigationRanges["refill"] = null, over: Partial<WaterBalanceResponse> = {}) => text({ ...balance(okRanges(s, refill)), ...over });
+    const amount = { date: DAYS[5], netMm: { low: 40, best: 60, high: 90 }, volumeM3: null, moreThanOneDay: true };
+    expect(open({ lean: "earlier" })).toContain("sooner than in the best estimate");
+    expect(open({ lean: "later" })).toContain("later than in the best estimate, or not at all");
+    expect(open({})).not.toMatch(/more than half/i);
+    expect(open({}, amount)).toContain("takes more than one day");
+    expect(open({}, { ...amount, moreThanOneDay: false })).not.toContain("more than one day");
+    expect(open({})).toContain("Up to one in five of these calculations fell outside a range");
+    const same = { verdict: "one_day", earliest: DAYS[3], latest: DAYS[3], best: DAYS[3] } as const;
+    expect(open(same)).not.toContain("fell outside"); // no range shown
+    expect(open(same, amount)).toContain("fell outside");
+    const unsure = { verdict: "cannot_tell", earliest: DAYS[0], latest: null, lean: "earlier" } as const;
+    const ends = { window: { start: DAYS[0], today: DAYS[0], horizonEnd: DAYS[7], seasonEnd: DAYS[7] } } as Partial<WaterBalanceResponse>;
+    expect(open(unsure, null, ends)).toContain("to 15 July, or not at all this season");
+    expect(open(unsure)).not.toMatch(/this season|best estimate/);
+    expect(open(unsure, null, { rainFed: true })).toContain("after rain that soaks the root zone");
+    expect(open(unsure, null, { rainFed: true })).not.toContain("full watering");
+  });
   it.each(LANGS)("every kind of answer is complete in $locale", (L) => {
     const day = (n: number) => (L.locale === "ky" ? `${String(n).padStart(2, "0")}.07.2026` : L.locale === "ru" ? `${n} июля` : `${n} July`);
-    const amount = { date: DAYS[5], netMm: { low: 1, best: 2, high: 3 }, volumeM3: { low: 410, best: 560, high: 760 } };
+    const amount = { date: DAYS[5], netMm: { low: 1, best: 2, high: 3 }, volumeM3: { low: 410, best: 560, high: 760 }, moreThanOneDay: false };
     const between = text(balance(okRanges({}, amount)), L);
     for (const x of [day(9), day(14), day(12), "410", "760", "560"]) expect(between).toContain(x);
     const unsure = text(balance(okRanges({ verdict: "cannot_tell", earliest: DAYS[0], latest: null })), L);
@@ -77,10 +96,10 @@ describe("what the farmer reads", () => {
 });
 
 describe("answers without a usable range", () => {
-  it("an old backend: the single date as before, no word about ranges", () => {
+  it("no range in the answer (old backend, older saved result, map without low and high values): a rough estimate", () => {
     const s = text(balance());
     expect(s).toContain("projected to start running short on 2026-07-12");
-    expect(s).not.toMatch(/range/i);
+    expect(s).toContain("There is no range for this result, so treat it as a rough estimate");
   });
   it("asked but not possible: the single date is called a rough estimate", () => {
     const s = text(balance({ schema: "dala.ranges.v1", status: "unavailable", reason: "soil_map_unusable" }));

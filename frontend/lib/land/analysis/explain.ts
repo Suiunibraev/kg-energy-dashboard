@@ -103,11 +103,11 @@ export function describeBalance(b: WaterBalanceResponse, L: Lang = EN): string[]
     }
     const ranges = usableRanges(b);
     if (ranges && nb?.rows.length) {
-      out.push(...describeRanges(ranges, today, nb.rows[nb.rows.length - 1].date, L));
+      out.push(...describeRanges(ranges, { today, end: nb.rows[nb.rows.length - 1].date, seasonEnd: b.window?.seasonEnd, rainFed: b.rainFed }, L));
     } else if (nb) {
       const days = q?.projectionDaysCovered ?? 8;
       out.push(nb.firstRawCrossing ? (nb.firstRawCrossing === today ? t.shortToday : t.shortOn(nb.firstRawCrossing)) : t.noShortage(days));
-      if (b.ranges && b.status === "ok") out.push(t.rangeUnavailable); // asked for, but none could be given
+      if (b.status === "ok") out.push(t.rangeUnavailable); // refused, not asked for (no low and high map values), or saved before ranges
     }
   } else {
     out.push(t.unknownStart);

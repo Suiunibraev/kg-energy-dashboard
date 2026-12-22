@@ -705,6 +705,32 @@ check 9: the test chose an input before saved inputs were read, and the choice w
 test now waits as check 1 does. Old page with new backend 8/8 and new page with old backend 9/9, real builds of `bb48d7e`,
 run before `ranges.ts` was split out of `explain.ts` and `payload.ts` (code moved, not changed).
 
+### Pre-check of `4ba7104` (three separate-context agents: review, mathematics, data handling)
+
+All reproduced; each fix has a test unless stated.
+
+| Finding | Outcome |
+| --- | --- |
+| 20 whole-season requests at once killed a 512 MB server | one range at a time, `busy` after 2 s; 40 at once now peak at 387 MB |
+| An infinite value failed after the guard and removed the base result | the block is checked inside the guard |
+| With a flow or per-watering limit the amount looked like one day's delivery | `moreThanOneDay` and a sentence saying so |
+| "Cannot tell yet" still gave one date in the chart's description, and hid water already applied and events not counted | removed; both now stay outside the closed table (browser check; the not-counted line shares the code and has no check of its own) |
+| Texts untrue in some states: a "range above" that was not there, "or later" after the season end, "full watering" for a rain-fed field, "as early as" | reworded per state, three languages |
+| Page did not say that some calculations fall outside, or that most fell before the best estimate | two sentences; `lean` in the answer |
+| Potato: first-stage Kc drawn mostly below its own value, stage lengths taken from maize rows | per crop |
+| Every forecast of 5 mm or more was treated alike | new class from 10 mm, as a share of the forecast |
+| Net water applied could exceed what was pumped; `runs` counted repeats | capped; distinct draws |
+| No range because the map had no low and high values was silent | called a rough estimate, like every result without a range |
+| Specification not reproducible; rain bias of the cited source not mentioned | MATHEMATICS §15.13 completed |
+| Table script: fixed period, accepted NaN, 12 parallel downloads | fixed; 8 downloads as in the daily ingest (no test for the number) |
+
+Left as they are, documented: rain bias not corrected; Kc,mid spread partly double-counted; verdict can change with the seed at a limit.
+
+**After the fixes:** backend 779 passed, 6 skipped; root suite 808 passed, 6 skipped; `verify.py --quick` 278 checks, 0 failed; Vitest 340 passed,
+3 skipped; type check, lint, build clean; field-analysis 9/9 in Chromium and WebKit; i18n and accessibility suites pass. Afterwards the
+guard moved from `fields.py` into `ranges_or_reason` to avoid a conflict with #38 and #42; `test_fa_ranges.py`, `test_fa_service.py` and
+`test_schema_contract.py` 113 passed. The mixed page and backend versions were run on `4ba7104` and not again.
+
 ### Open questions for the reviewer
 
 1. Are the input ranges marked J in §15.13 reasonable, above all "refilled may be 0–25 % short of full", which can only move
@@ -718,6 +744,7 @@ Heads on 2026-12-22, 07:00 UTC, simulated on `bb48d7e`: #36, #38, #39 and #40 me
 conflicts (backend 922 passed, 6 skipped; Vitest 355 passed); one order was run, and each also merges cleanly with
 this branch alone.
 
+- **#42** (backend memory, opened later): merges cleanly with this branch alone; tests of the pair not run.
 - **#37** (pilot gaps): one conflict, in `run.ts`. Keep its block that records `balanceSent` with the plain `request`, and send it
   with `postBalance(request, rangesOption(…), opts)`. With that, type check and Vitest pass.
 - **#41** (live-test fixes): no conflict in Git, but `test_soil_request_asks_for_the_low_and_high_map_values` fails: it asks

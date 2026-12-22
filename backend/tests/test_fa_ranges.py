@@ -202,11 +202,12 @@ def test_only_unmeasured_future_rain_is_redrawn():
 
 def test_forecast_rain_table():
     edges, table = ranges._rain_misses()
-    assert edges.tolist() == [0.0, 0.2, 1.0, 5.0] and table.shape[:2] == (8, 4)
+    assert edges.tolist() == [0.0, 0.2, 1.0, 5.0, 10.0] and table.shape[:2] == (8, 5)
     assert (np.diff(table, axis=2) >= 0).all() and table.min() >= 0
     # lead 0 is the reference itself, so its values stay inside their own class (rounded to 0.01 mm)
     for k in range(4):
-        assert table[0, k, 0] >= edges[k] - 0.005 and (k == 3 or table[0, k, -1] <= edges[k + 1] + 0.005)
+        assert table[0, k, 0] >= edges[k] - 0.005 and table[0, k, -1] <= edges[k + 1] + 0.005
+    assert (table[0, 4] == 1).all() and 0.3 < np.median(table[1:, 4]) < 1.2  # the open class holds shares of the forecast
 
 
 @pytest.mark.parametrize("lo,hi,days,verdict", [
@@ -354,7 +355,7 @@ def test_api_adds_ranges_only_when_asked_and_changes_nothing_else(client):
 def test_api_keeps_the_base_result_when_ranges_fail(client, monkeypatch, caplog):
     def boom(*a, **k):
         raise RuntimeError("2.0 ha on 2025-07-12")
-    monkeypatch.setattr("app.api.fields.irrigation_ranges", boom)
+    monkeypatch.setattr(ranges, "irrigation_ranges", boom)
     r = client.post(URL, json=body(ranges={"soilMap": SOIL_JSON}))
     assert r.status_code == 200 and r.json()["status"] == "ok"
     assert r.json()["ranges"] == {"schema": "dala.ranges.v1", "status": "unavailable", "reason": "internal_error"}
@@ -375,3 +376,102 @@ def test_soil_request_asks_for_the_low_and_high_map_values(monkeypatch):
     soil.fetch(42.8, 74.6)
     asked = {(k, v) for k, v in sent["params"]}
     assert {("value", v) for v in ("mean", "Q0.05", "Q0.95")} | {("property", p) for p in ("wv0033", "wv1500", "cfvo")} <= asked
+
+
+# --------------------------------------------------------------- findings of the pre-check of 4ba7104
+
+def test_heavier_forecast_rain_gives_more_rain_to_the_runs():
+    means = []
+    for mm in (5.0, 9.0, 20.0, 60.0):
+        req = request()
+        tomorrow = (dt.date.fromisoformat(TODAY) + dt.timedelta(days=1)).isoformat()
+        req.weather = [dataclasses.replace(w, rain=mm) if w.date == tomorrow else w for w in req.weather]
+        case, rows = case_of(req, planner.plan(req))
+        means.append(ranges._rain_draws(case, np.random.default_rng(0), 4000)[:, [r["date"] for r in rows].index(tomorrow)].mean())
+    assert means[1] >= means[0] and means[2] > 1.3 * means[1] and means[3] == pytest.approx(3 * means[2])
+
+
+@pytest.mark.parametrize("crop,planting,days", [("maize", "2025-06-28", (55, 80)), ("potato", "2025-06-28", (49.5, 75)), ("spring_wheat", "2025-06-28", (40, 70))])
+def test_crop_draws_lie_around_the_crops_own_values(crop, planting, days):
+    req = request(crop, planting)
+    case, _ = case_of(req, planner.plan(req))
+    d = ranges.draw(case, req, 0.0, SOIL_MAP, 4000, 1)
+    c = crops.CROPS[crop]
+    cover = (c.l_ini + c.l_dev) * d.stage_scale  # FAO-56 Table 11, planting to full cover
+    assert days[0] - 1 <= cover.min() and cover.max() <= days[1] + 1
+    assert 0.35 < (d.kc_ini > c.kc_ini).mean() < 0.65
+
+
+def test_applied_water_never_exceeds_what_was_pumped():
+    req = request(efficiency=0.95)
+    case, _ = case_of(req, planner.plan(req))
+    assert (0.95 * ranges.draw(case, req, 0.0, SOIL_MAP, 2000, 1).irrigation).max() <= 1 + 1e-12
+
+
+def test_a_pump_that_needs_several_days_is_reported():
+    stated = dict(initial_date=TODAY, initial_depletion_mm=40.0, irrigation_log={}, efficiency=0.6)
+    for extra, several in (({}, False), ({"flow_l_s": 5.0}, True), ({"max_net_per_event_mm": 15.0}, True), ({"flow_l_s": 500.0}, False)):
+        req = request("potato", "2025-05-15", **stated, **extra)
+        assert ranges.irrigation_ranges(req, planner.plan(req), SOIL_MAP)["refill"]["moreThanOneDay"] is several, extra
+
+
+def test_lean_says_where_more_than_half_of_the_runs_fell(monkeypatch):
+    req = request()
+    res = planner.plan(req)
+    best = [r["date"] for r in res["initialStates"]["recorded"]["branches"]["no_additional_irrigation"]["rows"]].index(
+        res["initialStates"]["recorded"]["branches"]["no_additional_irrigation"]["firstRawCrossing"])
+    assert best > 0
+    for share_before, lean in ((0.6, "earlier"), (0.5, None), (0.0, "later")):
+        n = 1000
+        days = np.where(np.arange(n) < share_before * n, best - 1, best if share_before else best + 1)
+        monkeypatch.setattr(ranges, "first_crossing", lambda *_, _d=days: _d)
+        assert ranges.irrigation_ranges(req, res, SOIL_MAP, runs=n)["shortage"]["lean"] == lean
+
+
+def test_runs_counts_a_repeated_draw_once():
+    req = request("potato", "2025-05-15", initial_date=TODAY, initial_depletion_mm=60.0, irrigation_log={})
+    r = ranges.irrigation_ranges(req, planner.plan(req), SOIL_MAP)
+    assert 200 <= r["runs"] < ranges.RUNS
+
+
+def test_api_runs_one_range_at_a_time_and_says_busy(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import time
+    active, most = [], []
+
+    def slow(*_):
+        active.append(1)
+        most.append(len(active))
+        time.sleep(0.03)
+        active.pop()
+        return {"status": "ok"}
+    monkeypatch.setattr(ranges, "irrigation_ranges", slow)
+    monkeypatch.setattr(ranges, "WAIT_S", 0.1)
+    with ThreadPoolExecutor(20) as ex:
+        got = list(ex.map(lambda _: ranges.ranges_or_reason(None, {}, None), range(20)))
+    assert max(most) == 1
+    assert {g.get("reason") for g in got if g["status"] != "ok"} == {"busy"} and any(g["status"] == "ok" for g in got)
+    monkeypatch.setattr(ranges, "WAIT_S", 2.0)
+    assert ranges.ranges_or_reason(None, {}, None)["status"] == "ok"  # the place was given back
+
+
+def test_api_keeps_the_base_result_when_a_range_is_infinite(client):
+    r = client.post(URL, json=body(efficiency=7e-306, ranges={"soilMap": SOIL_JSON}))
+    assert r.status_code == 200 and r.json()["ranges"]["reason"] == "internal_error"
+
+
+def test_table_script_refuses_bad_pairs_and_names_its_period(tmp_path):
+    sys.path.insert(0, str(ROOT / "scripts" / "fieldanalysis"))
+    import forecast_misses
+    rng = np.random.default_rng(0)
+    pairs = [[np.repeat([0.1, 0.5, 2.0, 7.0, 20.0], 50).tolist(), rng.random(250).tolist()] for _ in range(8)]
+    src, out = tmp_path / "pairs.json", tmp_path / "table.json"
+    src.write_text(json.dumps({"rain": pairs, "from": "2024-01-01", "days": 30}))
+    forecast_misses.table(src, out)
+    assert json.loads(out.read_text())["period"] == "2024-01-01 to 2024-01-30"
+    out.unlink()
+    pairs[3][1][5] = float("nan")
+    src.write_text(json.dumps({"rain": pairs, "from": "2024-01-01", "days": 30}))
+    with pytest.raises(SystemExit):
+        forecast_misses.table(src, out)
+    assert not out.exists()

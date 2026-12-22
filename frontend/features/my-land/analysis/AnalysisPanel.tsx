@@ -547,18 +547,16 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
   const sens = b.sensitivity;
   const ranges = usableRanges(b);
   const unsure = ranges?.shortage.verdict === "cannot_tell";
-  const table = states.recorded && <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} label={branchLabel} />;
+  const table = states.recorded && <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} label={branchLabel} fold={unsure ? t.results.rangeTableOpen : undefined} />;
   return (
     <Block title={BALANCE_TITLE} kind="estimate"
       source={<>FAO-56 single crop coefficient model (ETa ≈ Ks·Kc·ET₀), {b.crop?.label}, Kc mid {fmt(b.crop?.kcMid)} ({b.crop?.sources.join(", ")}; global values, provisional for Kyrgyzstan). Days are Bishkek local days; today&apos;s soil water is the start of today, and today itself is a projected (partial) day. Rain and irrigation count early in the day; snow is not counted as water. Runoff {inputs.runoffFraction * 100}% and capillary rise 0 assumed. Refill rows are benchmark rules, not recommendations.</>}>
       {describeBalance(b, L).map((line, k) => <p key={k} className={`text-[12.5px] ${b.status === "partial_projection" && k === 0 ? "text-warn" : ""}`} role={b.status === "partial_projection" && k === 0 ? "status" : undefined}>{line}</p>)}
       <LineChart xs={xs} lines={lines} threshold={raw} thresholdLabel={t.results.stressLine} todayX={today} yLabel={t.results.depletionAxis}
-        summary={t.results.chartSummary(xs[0], xs[xs.length - 1], fmtN(Math.max(...lines.flatMap((l) => l.points.map((p) => p.y))), 0), keyState.branches.no_additional_irrigation.firstRawCrossing ?? null)} />
+        summary={t.results.chartSummary(xs[0], xs[xs.length - 1], fmtN(Math.max(...lines.flatMap((l) => l.points.map((p) => p.y))), 0), ranges ? undefined : keyState.branches.no_additional_irrigation.firstRawCrossing ?? null)} />
       {ranges && <p className="text-[11.5px] text-muted">{unsure ? t.results.rangeChartNote : t.results.rangeTableNote}</p>}
       {table
-        ? unsure
-          ? <details className="grid gap-1"><summary className="cursor-pointer text-[12px] text-muted hover:text-fg">{t.results.rangeTableOpen}</summary>{table}</details>
-          : table
+        ? table
         : <p className="text-[12px] text-muted">{t.results.noAmountUnknown}</p>}
       {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{b.quality?.reasons?.includes("soil_capacity_implausible") ? t.results.comparisonOnlySoil : b.quality?.reasons?.includes("scheduled_events_not_simulated") && b.status === "ok" ? t.results.comparisonOnlyExcluded : t.results.comparisonOnly}</p>}
       {sens && !unsure && sens.status !== "unavailable" && sens.ranked.length > 0 && (
@@ -572,7 +570,13 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
   );
 }
 
-function BranchTable({ branches, rainFed, label }: { branches: Record<string, Branch>; rainFed: boolean; label: (k: string) => string }) {
+function Folded({ title, children }: { title?: string; children: React.ReactNode }) {
+  if (!title) return children;
+  return <details className="grid gap-1"><summary className="cursor-pointer text-[12px] text-muted hover:text-fg">{title}</summary>{children}</details>;
+}
+
+/** ``fold``: title under which the table is closed. Water already applied and events not counted stay visible. */
+function BranchTable({ branches, rainFed, label, fold }: { branches: Record<string, Branch>; rainFed: boolean; label: (k: string) => string; fold?: string }) {
   const L = useI18n();
   const { t } = L;
   const R = t.results;
@@ -589,6 +593,7 @@ function BranchTable({ branches, rainFed, label }: { branches: Record<string, Br
           {R.appliedToday(fmtN(applied.netMm, 1), applied.volumeM3 != null ? fmtN(applied.volumeM3, 0) : null)}
         </p>
       )}
+      <Folded title={fold}>
       <table className="w-full text-[12px]">
         <thead><tr className="text-left text-muted"><th scope="col">{R.scenario}</th><th scope="col">{R.shortageFrom}</th><th scope="col">{R.netToAdd}</th>{!rainFed && <><th scope="col">{R.grossToAdd}</th><th scope="col">{R.volumeToAdd}</th><th scope="col">{R.hoursToAdd}</th><th scope="col">{R.deliverable}</th></>}<th scope="col">{R.stressDays}</th></tr></thead>
         <tbody>
@@ -612,6 +617,7 @@ function BranchTable({ branches, rainFed, label }: { branches: Record<string, Br
           {rainFail ? R.rainFails(rainFail.stressDays, rainFail.endDepletionMm == null ? "—" : fmtN(rainFail.endDepletionMm, 0)) : ""}
         </caption>
       </table>
+      </Folded>
       {excluded.map((line, i) => <p key={i} className="text-[12px] text-warn" role="status">{line}</p>)}
     </>
   );

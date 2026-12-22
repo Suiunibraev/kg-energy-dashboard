@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.fieldanalysis import ENGINE_VERSION, planner, selfcheck, service
 from app.fieldanalysis.fao56 import InputError
 from app.fieldanalysis.providers.http import ProviderError
-from app.fieldanalysis.ranges import VERSION as RANGES_VERSION, SoilMapLayer, irrigation_ranges
+from app.fieldanalysis.ranges import SoilMapLayer, ranges_or_reason
 from app.fieldanalysis.waterbalance import SoilLayer
 
 router = APIRouter(prefix="/fields/analysis", tags=["field-analysis"])
@@ -230,22 +230,12 @@ async def water_balance(body: WaterBalanceRequest, request: Request):
         elif body.sensitivity:
             out["sensitivity"] = {"status": "unavailable", "reason": f"plan_{out.get('status')}", "ranked": [], "skipped": []}
         if body.ranges is not None:
-            out["ranges"] = ranges_block(body.ranges, req, out)
+            soil_map = body.ranges.soilMap
+            out["ranges"] = ranges_or_reason(req, out, None if soil_map is None else [SoilMapLayer(l.topM, l.bottomM, l.fc, l.wp, l.stones) for l in soil_map])
         out["engineVersion"] = ENGINE_VERSION
         return out
 
     return await _run(go)
-
-
-def ranges_block(asked: RangesIn, req: planner.PlanRequest, out: dict) -> dict:
-    """Optional: a failure here must never remove a valid base result. Logs carry no request data."""
-    soil_map = None if asked.soilMap is None else [
-        SoilMapLayer(l.topM, l.bottomM, l.fc, l.wp, l.stones) for l in asked.soilMap]
-    try:
-        return irrigation_ranges(req, out, soil_map)
-    except Exception as e:  # noqa: BLE001
-        log.error("ranges failed: %s", type(e).__name__)
-        return {"schema": RANGES_VERSION, "status": "unavailable", "reason": "internal_error"}
 
 
 def _weather_source() -> str:

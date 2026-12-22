@@ -57,22 +57,32 @@ export function roundSpread(s: Spread): Spread {
   return { low: Math.floor(s.low / step + 1e-9) * step, best: Math.round(s.best / step) * step, high: Math.ceil(s.high / step - 1e-9) * step };
 }
 
+export interface RangeContext { today?: string; end: string; seasonEnd?: string | null; rainFed?: boolean }
+
 /** The shortage date and the water needed as ranges with a best estimate, or "cannot tell yet" and what would help. */
-export function describeRanges(r: NonNullable<ReturnType<typeof usableRanges>>, today: string | undefined, end: string, L: Lang): string[] {
+export function describeRanges(r: NonNullable<ReturnType<typeof usableRanges>>, { today, end, seasonEnd, rainFed }: RangeContext, L: Lang): string[] {
   const t = L.t.explain;
   const day = (iso: string) => formatDate(L.locale, iso, { day: "numeric", month: "long" });
   const s = r.shortage;
   const out: string[] = [];
-  if (s.verdict === "cannot_tell") return [t.rangeCannotTell(day(end), s.latest === null), t.rangeHelp, t.rangeNote];
+  if (s.verdict === "cannot_tell") {
+    const after = s.latest !== null ? null : seasonEnd && seasonEnd <= end ? "never" : "later";
+    return [t.rangeCannotTell(day(end), after), rainFed ? t.rangeHelpRain : t.rangeHelp, t.rangeNote];
+  }
   if (s.verdict === "none_in_window") out.push(`${t.noShortage(s.days)} ${t.rangeHolds}`);
   else if (s.verdict === "one_day") out.push(`${s.earliest === today ? t.shortToday : t.shortOn(day(s.earliest!))} ${t.rangeHolds}`);
   else if (s.verdict === "open_ended") out.push(t.rangeOpen(day(s.earliest!), day(end), s.best ? day(s.best) : null));
   else out.push(t.rangeBetween(day(s.earliest!), day(s.latest!), day(s.best!)));
+  if (s.verdict === "open_ended" || s.verdict === "between") {
+    if (s.lean) out.push(s.lean === "earlier" ? t.rangeEarlier : t.rangeLater);
+  }
   if (r.refill) {
     const v = roundSpread(r.refill.volumeM3 ?? r.refill.netMm);
     const n = (x: number) => formatNumber(L.locale, x, 0);
     out.push((r.refill.volumeM3 ? t.rangeVolume : t.rangeNet)(day(r.refill.date), n(v.low), n(v.high), n(v.best)));
+    if (r.refill.moreThanOneDay) out.push(t.rangeManyDays);
   }
   out.push(t.rangeNote);
+  if (r.refill || s.verdict === "open_ended" || s.verdict === "between") out.push(t.rangeOutside);
   return out;
 }

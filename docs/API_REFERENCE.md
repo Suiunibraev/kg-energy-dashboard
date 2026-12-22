@@ -285,10 +285,11 @@ Example and field-by-field detail: the pydantic models in `backend/app/api/field
 each of `fc`, `wp`, `stones` three fractions: low, middle and high map value (SoilGrids Q0.05, mean, Q0.95, fine earth), for
 the same layers as `layers`; `null` means the soil values are the grower's own. The answer then has a `ranges` block:
 
-- `{schema: "dala.ranges.v1", status: "ok", runs, shortage: {verdict, earliest, latest, best, days}, refill: {date, netMm: {low, best, high}, volumeM3: {low, best, high} | null} | null, basis: {percentiles: [10, 90], calibrated: false, soil: "map" | "own"}}`.
+- `{schema: "dala.ranges.v1", status: "ok", runs, shortage: {verdict, earliest, latest, best, days, lean}, refill: {date, netMm: {low, best, high}, volumeM3: {low, best, high} | null, moreThanOneDay} | null, basis: {percentiles: [10, 90], calibrated: false, soil: "map" | "own"}}`.
   `verdict` is `none_in_window`, `open_ended`, `between`, `one_day` or `cannot_tell`; a `null` date means "not within the projected days".
+  `lean` is `earlier`, `later` or null: where more than half of the runs fell relative to `best`. `moreThanOneDay`: the stated flow or limit cannot deliver `best` in one day.
 - or `{schema, status: "unavailable", reason}` with `plan_<status>`, `start_unknown`, `crop_not_covered`, `soil_capacity_implausible`,
-  `soil_map_invalid`, `soil_map_mismatch`, `no_projection`, `too_few_possible_cases` or `internal_error`.
+  `soil_map_invalid`, `soil_map_mismatch`, `no_projection`, `too_few_possible_cases`, `busy` (another range was being computed for more than 2 s) or `internal_error`.
 
 Nothing else in the answer changes, and without the option the answer is as before. A backend from before this option refuses
 it (422, `extra_forbidden`); the page then asks again without it. Definitions: MATHEMATICS §15.13.

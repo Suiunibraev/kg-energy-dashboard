@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import math
+import threading
 from dataclasses import dataclass, fields, replace
 from functools import lru_cache
 from pathlib import Path
@@ -26,17 +28,24 @@ import numpy as np
 from . import crops, planner
 from .waterbalance import SoilLayer, irrigation_amount
 
+log = logging.getLogger("kg-api.ranges")
 VERSION = "dala.ranges.v1"
 RUNS = 4000
 SEED = 20261222
 LOW_PCT, HIGH_PCT = 10.0, 90.0
+# One at a time per process: a whole season needs about 26 MB while it runs, on a server with 512 MB in all.
+PLACE = threading.Semaphore(1)
+WAIT_S = 2.0
 MIN_USABLE = 200  # fewer distinct usable draws than this: no range
 RAIN_TABLE = Path(__file__).resolve().parent / "data" / "forecast_rain_misses.json"
 
 # Kc_mid as a factor of the table value (low, most likely, high). Maize and wheat: span of published single Kc_mid
 # values; potato: +-15 % (J).
 KC_MID_FACTOR = {"maize": (0.95 / 1.20, 1.0, 1.28 / 1.20), "spring_wheat": (1.00 / 1.15, 1.0, 1.36 / 1.15), "potato": (0.85, 1.0, 1.15)}
-STAGE_LENGTH_FACTOR = (0.79, 1.0, 1.14)  # spread of FAO-56 Table 11 season lengths around the default
+# Days from planting to full cover in FAO-56 Table 11, relative to the default: maize rows 55 to 80 of 70; potato rows 55
+# to 75 of 55, with 0.9 (J) as low end so that an early crop is possible; wheat rows sown for spring growth 40 to 70 of 45.
+STAGE_LENGTH_FACTOR = {"maize": (0.79, 1.0, 1.14), "potato": (0.90, 1.0, 1.36), "spring_wheat": (0.89, 1.0, 1.56)}
+KC_INI_REFERENCE = 0.30  # Table 12 value near which the bare-soil draws lie; other crops are scaled by their own value (J)
 WETTING_INTERVAL_D = (4.0, 14.0)  # days between wettings while the crop is small (J), used in FAO-56 Annex 7
 WETTED_FRACTION = (0.6, 1.0)  # FAO-56 Table 20, furrow to basin
 P_FACTOR = (0.9, 1.1)  # J
@@ -189,11 +198,12 @@ def kc_ini_bare(et0: float, interval_d: np.ndarray, deep: bool) -> np.ndarray:
 @lru_cache(maxsize=1)
 def _rain_misses() -> tuple[np.ndarray, np.ndarray]:
     t = json.loads(RAIN_TABLE.read_text())
-    return np.array(t["classLowerEdgesMm"]), np.array([[c["mm"] for c in lead["classes"]] for lead in t["leads"]])
+    return np.array(t["classLowerEdgesMm"]), np.array([[c.get("mm") or c["ofForecast"] for c in lead["classes"]] for lead in t["leads"]])
 
 
 def _rain_draws(case: Case, rng: np.random.Generator, n: int) -> np.ndarray:
-    """Rain per run and day. A day ahead is redrawn from what followed forecasts of that size at that lead."""
+    """Rain per run and day. A day ahead is redrawn from what followed forecasts of that size at that lead. The top
+    class is open, so its table holds shares of the forecast amount instead of mm."""
     edges, table = _rain_misses()
     grid = np.linspace(0, 1, table.shape[2])
     rain = np.tile(case.rain, (n, 1))
@@ -201,7 +211,8 @@ def _rain_draws(case: Case, rng: np.random.Generator, n: int) -> np.ndarray:
         u = rng.random(n)
         if not case.gauge[i]:
             lead = min(i - case.n_past, table.shape[0] - 1)
-            rain[:, i] = np.interp(u, grid, table[lead, np.searchsorted(edges, case.rain[i], side="right") - 1])
+            k = np.searchsorted(edges, case.rain[i], side="right") - 1
+            rain[:, i] = np.interp(u, grid, table[lead, k]) * (case.rain[i] if k == len(edges) - 1 else 1.0)
     return rain
 
 
@@ -263,8 +274,9 @@ def draw(case: Case, req: planner.PlanRequest, nominal_start: float, soil_map: l
     interval, depth, wetted = r.uniform(*WETTING_INTERVAL_D, n), r.random(n), r.uniform(*WETTED_FRACTION, n)
     et_mean = max(0.5, float(case.et0.mean()))
     kc_ini = wetted * ((1 - depth) * kc_ini_bare(et_mean, interval, False) + depth * kc_ini_bare(et_mean, interval, True))
+    kc_ini = np.minimum(kc_ini * c.kc_ini / KC_INI_REFERENCE, 1.15)
     kc_mid = _triangular(r.random(n), *KC_MID_FACTOR[c.key])
-    scale = _triangular(r.random(n), *STAGE_LENGTH_FACTOR)
+    scale = _triangular(r.random(n), *STAGE_LENGTH_FACTOR[c.key])
     shift = np.zeros(n)
     if req.stage_override:  # the grower named today's stage: the crop is somewhere inside it, not always in its middle
         k = crops.STAGES.index(req.stage_override)
@@ -288,6 +300,8 @@ def draw(case: Case, req: planner.PlanRequest, nominal_start: float, soil_map: l
     zeros = np.zeros(n)
     trial = Draws(fc, wp, zeros, zr, subsoil, kc_ini, kc_mid, scale, shift, g["p"].uniform(*P_FACTOR, n), et0, rain,
                   g["irrigation"].uniform(*EFFICIENCY_FACTOR, n))
+    if req.efficiency:  # no more water can reach the roots than was applied
+        trial.irrigation = np.minimum(trial.irrigation, 1.0 / req.efficiency)
     z0 = _root_depth(case, trial, 0)
     capacity = _capacity(fc - wp, case.top, case.bottom, zeros, z0)
     s = g["start"]
@@ -362,6 +376,22 @@ def _spread(values: np.ndarray, best: float) -> dict:
     return {"low": min(float(lo), best), "best": best, "high": max(float(hi), best)}
 
 
+def ranges_or_reason(req: planner.PlanRequest, result: dict, soil_map: list[SoilMapLayer] | None) -> dict:
+    """``irrigation_ranges`` for a server: a failure or a queue here must never remove the base result. The log names the
+    kind of failure only, never request data."""
+    if not PLACE.acquire(timeout=WAIT_S):
+        return _unavailable("busy")
+    try:
+        block = irrigation_ranges(req, result, soil_map)
+        json.dumps(block, allow_nan=False)  # an infinite value would otherwise fail later, outside this guard
+        return block
+    except Exception as e:  # noqa: BLE001
+        log.error("ranges failed: %s", type(e).__name__)
+        return _unavailable("internal_error")
+    finally:
+        PLACE.release()
+
+
 def irrigation_ranges(req: planner.PlanRequest, result: dict, soil_map: list[SoilMapLayer] | None, *, runs: int = RUNS, seed: int = SEED) -> dict:
     """Ranges for one finished plan. ``soil_map`` None means the soil values are the grower's own."""
     if result.get("status") != "ok":
@@ -395,9 +425,10 @@ def irrigation_ranges(req: planner.PlanRequest, result: dict, soil_map: list[Soi
     lo, hi = min(lo, best), max(hi, best)
     verdict = verdict_for(lo, hi, days)
     at = lambda i: dates[i] if i < days else None  # noqa: E731
+    lean = "earlier" if (crossing < best).mean() > 0.5 else "later" if (crossing > best).mean() > 0.5 else None
     return {
-        "schema": VERSION, "status": "ok", "runs": runs,
-        "shortage": {"verdict": verdict, "earliest": at(lo), "latest": at(hi), "best": at(best), "days": days},
+        "schema": VERSION, "status": "ok", "runs": len(np.unique(draws.p)),  # draws repeated to fill the array count once
+        "shortage": {"verdict": verdict, "earliest": at(lo), "latest": at(hi), "best": at(best), "days": days, "lean": lean},
         "refill": None if verdict == "cannot_tell" else _refill(req, state, case, draws, out, dates),
         "basis": {"percentiles": [LOW_PCT, HIGH_PCT], "calibrated": False, "soil": "own" if soil_map is None else "map"},
     }
@@ -422,4 +453,5 @@ def _refill(req: planner.PlanRequest, state: dict, case: Case, draws: Draws, out
     if req.efficiency is not None:
         efficiency = np.minimum(1.0, req.efficiency * draws.irrigation)
         volume = _spread(need / efficiency * req.area_ha * 10.0, irrigation_amount(best, req.area_ha, req.efficiency, None).volume_m3)
-    return {"date": date, "netMm": _spread(need, best), "volumeM3": volume}
+    # True when the stated flow or per-watering limit makes the planner spread this water over several days.
+    return {"date": date, "netMm": _spread(need, best), "volumeM3": volume, "moreThanOneDay": rule["events"][date] < best - 1e-6}

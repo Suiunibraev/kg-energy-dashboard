@@ -865,38 +865,45 @@ Ks = clip((TAW − D)/(TAW − RAW), 0, 1); D ← D + min(Ks ETc, TAW − D). Al
   the best estimate; the range is widened to contain it if needed.
 - **Verdict:** `none_in_window` (both ends beyond the window), `one_day`, `between`, `open_ended` (only the late end
   beyond), `cannot_tell` (today is possible and so is the last projected day or later).
+- **Lean:** `earlier` or `later` when more than half of the runs fell before or after the best estimate, else null.
 - **Amount** = max(0, D_start − f RAW) on the day the benchmark rule `refill_at_raw` first waters, f the requested
   target; 10th–90th percentile; volume = 10 A · net / efficiency (m³, A in ha). It is the need before any pump or
   per-watering limit. Withheld for `cannot_tell`, rain-fed fields, no watering by the rule, or water already recorded that day.
+  `moreThanOneDay` is true when the stated flow or per-watering limit makes the planner spread it over several days.
 
 | Input | Drawn from | Basis |
 | --- | --- | --- |
-| Field capacity, wilting point, stones (map) | two-piece normal through SoilGrids Q0.05, mean, Q0.95; one score for all depths; correlation 0.8 between the two water contents (J); draws with 0–1 m fine-earth capacity outside 0.05–0.20 m³/m³ (widened to include the map's own middle) rejected | SoilGrids v2.0; FAO-56 Table 19 |
+| Field capacity, wilting point, stones (map) | two-piece normal through SoilGrids Q0.05, mean, Q0.95; one score for all depths; correlation 0.8 between the two water contents (J); draws with 0–1 m fine-earth capacity outside 0.05–0.20 m³/m³ (widened to include the map's own middle) rejected, as are layers holding 0.02 m³/m³ or less; stones limited to 0–0.8 | SoilGrids v2.0; FAO-56 Table 19 |
 | Soil capacity (grower's own values) | × 0.84–1.16, uniform, wilting point kept | FAO-56 Table 19, spread inside one class (loam) |
-| Maximum root depth | crop's published range, or stated value × 0.8–1.2 | FAO-56 Table 22; J for a stated value |
-| Kc,ini | FAO-56 Annex 7 eq. 7-3/7-4, wetting every 4–14 days (J), 60–100 % of the surface wetted | FAO-56 Annex 7, Table 20 |
-| Kc,mid | triangular: maize 0.95–1.20–1.28, wheat 1.00–1.15–1.36, potato ± 15 % (J), as factors of the climate-adjusted value | [review of field studies](https://repositorio.ulisboa.pt/server/api/core/bitstreams/bc169874-aa8a-4d56-9a74-f0f0d7725267/content); its wheat rows are winter wheat |
-| Stage lengths | × 0.79–1–1.14, triangular; a stage named by the grower: anywhere inside that stage | FAO-56 Table 11 |
-| p | × 0.9–1.1 | FAO-56 ch. 8, texture effect |
-| ET₀ | standing error 9 % and daily error 10.7 % (standard deviations); forecast days also a lognormal error of 8.5 % (day 1) to 21 % (day 7), 0.7 of it shared by all days (J) | ERA5-Land against [38 stations in Sicily](https://www.iris.unisa.it/bitstream/11386/4773823/2/Pelosi%20and%20Chirico%202021_post-print.pdf); days 1, 3, 5 measured on ECMWF runs, the rest interpolated or extrapolated (J) |
-| Rain | standing lognormal factor 0.316; runoff up to 0.2 on top of the stated share (J); days ahead redrawn from what followed forecasts of that size and lead (`data/forecast_rain_misses.json`); the grower's own gauge readings kept | [ERA5-Land against gauges in Central Asia](https://www.mdpi.com/2072-4292/14/23/6039); ECMWF open data, 8 valley cells, May–August 2026 |
-| Recorded irrigation, efficiency | stated × 0.67–1.25, one factor for the net depth already applied and for the volume (at most 1) | [FAO](https://www.fao.org/4/t7202e/t7202e08.htm) 60 % for surface irrigation; limits J |
+| Maximum root depth | uniform over the crop's published range, or stated value × 0.8–1.2 | FAO-56 Table 22; J for a stated value |
+| Kc,ini | w [(1−u) K₂₉ + u K₃₀ᵦ]: Annex 7 eq. 7-3/7-4 for light (Figure 29) and heavy (Figure 30b) wettings, one interval of 4–14 days (J) for both, u uniform 0–1 (J), wetted share w 0.6–1.0, at the mean ET₀ of the whole window (at least 0.5 mm/d); then × the crop's Table 12 value / 0.30 (J: a crop with a higher table value is wetted more often), at most 1.15 | FAO-56 Annex 7, Tables 12, 20 |
+| Kc,mid | triangular: maize 0.95–1.20–1.28, wheat 1.00–1.15–1.36, potato ± 15 % (J), as factors of the climate-adjusted value | [review of field studies](https://repositorio.ulisboa.pt/server/api/core/bitstreams/bc169874-aa8a-4d56-9a74-f0f0d7725267/content); its wheat rows are winter wheat. These are observed values, multiplied into a climate-adjusted Kc, so climate spread is partly counted twice |
+| Stage lengths | one factor for all stages, triangular: maize 0.79–1–1.14, potato 0.90 (J)–1–1.36, spring wheat 0.89–1–1.56; a stage named by the grower: anywhere inside that stage | FAO-56 Table 11, days from planting to full cover relative to the default (55–80 of 70, 55–75 of 55, 40–70 of 45) |
+| p | × 0.9–1.1, uniform | FAO-56 ch. 8, texture effect |
+| ET₀ | standing error 9 % (normal) and daily error 10.7 % (lognormal, mean 1); forecast days 1–7 also a lognormal error of 8.5, 10, 11.6, 14.3, 17.1, 19 and 21 %, its score 0.7 × one shared by all days + 0.714 × the day's own (J) | ERA5-Land against [38 stations in Sicily](https://www.iris.unisa.it/bitstream/11386/4773823/2/Pelosi%20and%20Chirico%202021_post-print.pdf): 14 % in all, the split into two parts is DALA's; days 1, 3, 5 measured on ECMWF runs, the rest interpolated or extrapolated (J) |
+| Rain | standing lognormal factor 0.316, median 1 (also on redrawn days); runoff up to 0.2 on top of the stated share (J); days ahead redrawn, each on its own, from what followed forecasts of that size and lead (`data/forecast_rain_misses.json`; from 10 mm up as a share of the forecast); the grower's own gauge readings kept | [ERA5-Land against gauges in Central Asia](https://www.mdpi.com/2072-4292/14/23/6039); ECMWF open data, 8 valley cells, May–August 2026 |
+| Recorded irrigation, efficiency | stated × 0.67–1.25, uniform, one factor for the net depth already applied and for the volume; efficiency at most 1 | [FAO](https://www.fao.org/4/t7202e/t7202e08.htm) 60 % for surface irrigation; limits J |
 | Start: "refilled" | 0–25 % of TAW short of full (J) | judgement; it can only move the date earlier |
 | Start: a stated shortage or moisture reading | ± 0.03 m³/m³ (standard deviation); runs whose soil cannot hold the stated shortage are dropped | illustrative sensor error (J) |
-| Dryness of soil that new roots reach | 0–50 % of its capacity | J |
+| Dryness of soil that new roots reach | 0–50 % of its capacity, uniform (the planner assumes 0) | J |
 
-J = judgement, not a published range. Fewer than 200 distinct possible draws: no range (`too_few_possible_cases`).
+J = judgement, not a published range. Fewer than 200 distinct possible draws: no range (`too_few_possible_cases`); `runs` counts distinct draws.
 
 **Checks** (`backend/tests/test_fa_ranges.py`): with nothing varied the repeated balance equals the planner within
 1e-9 mm in all tested cases; the bare-soil Kc equals `scripts/fieldanalysis/independent/reference.py`; hand values
 for stage length, p and new root depth; the percentile step on known outcomes. Against the separate vector model of the
-22 December study (20 000 runs, 10 cases) the share of runs short by each day differed by at most 0.012 and both ends of
+22 December study (not in this repository; 20 000 runs, 10 cases) the share of runs short by each day differed by at most 0.012 and both ends of
 every range fell on the same day. Dates can still move by up to about 3 days between seeds at a late end that few
-runs reach; the shares move by less than 0.04.
+runs reach, and a verdict at the limit can change to or from `cannot_tell` (3 of 45 cases over 12 seeds); the shares move by less than 0.04.
+In the pre-check of `4ba7104` a loop written from this section agreed in 13 cases (shares within 0.0063 at 200 000 runs) once choices
+missing here were filled in; they are now stated above. The factors for Kc,ini, stage length, heavy rain and efficiency changed after it.
 
-**Limits.** An error that every weather model run shares is not in the ranges: ECMWF rain was 1.3–1.8 times the gauges at
-valley stations (station check of 22 December), which would move shortages earlier. Capillary rise, stage shifts from
-heat and salinity are not varied. The rain table comes from one season and compares the model with itself, not with gauges.
+**Limits.** A bias of the rain is **not** in the ranges: ECMWF rain was 1.3–1.8 times the gauges at valley stations (station
+check of 22 December), and the Central Asia study cited above also finds its model too wet at 93 % of stations. With rain
+divided by 1.58 the share of runs short today rose from 0.60 to 0.78 for one maize case and ranges ended 2 to 3 days earlier. Three draws can only move
+dates earlier than the planner (refill short of full, extra runoff, dry subsoil), and on the test soil the middle of the
+drawn capacities is about 20 % below the mean the planner uses, so the best estimate is often later than most runs; the page then says so. Capillary rise, Kc,end, today's
+own forecast error, stage shifts from heat and salinity are not varied. The rain table comes from one season and compares the model with itself, not with gauges.
 
 ## 17. Pilot unit conversions (Phase 8, `backend/app/pilot/units.py`)
 
