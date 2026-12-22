@@ -632,9 +632,10 @@ each with "Create a merge commit". **Owner's request:** the recommended free cap
 **Evidence** (all inputs synthetic or recorded fixtures; nothing was run against production)
 - The regression tests for each of the three parts fail on the previous code and pass now.
 - Old `overlap_weights` against new: identical weights in 4,556 random and grid-aligned cases (reviewer role), and
-  identical statistics and quality gates on 5,376 small fields (maths role).
+  identical statistics and quality gates on 5,376 small fields (maths role), both on `7818106`. After the fix below, on
+  `179d9bf`: identical weights in 2,438 cases, and in 592 more by the reviewer role (189 with holes).
 - Peak memory in one fixed local workload was about 40% lower, one run each, real GDAL reads of synthetic files. The
-  workload and its scripts are with the owner in the project thread, not here.
+  workload and its scripts are with the owner, so this figure is not reproducible from this repository.
 - Home page data: the main cost was the repeated calculation, which a kept answer skips. The first measurement gave
   about 75 ms of processor time per visit before and 4 ms now; the reviewer role measured 120 and 38 ms on eight
   endpoints, test client included.
@@ -646,7 +647,9 @@ pixel. Fixed after it:
    shared prepared polygon). No current caller shares one. It now queries a private copy;
    `test_the_callers_polygon_is_not_prepared` fails on `7818106`.
 2. The test for replayed encoding missed a change that would let gzip alter a kept answer; it now asks for gzip twice.
-3. Some statements here and in other documents were more detailed than needed or had no source; reworded.
+3. Wording and sources of some statements in the documents.
+
+A second pre-check, of the fixes only (`179d9bf`), found no code or test defect and four low documentation points, fixed.
 
 The entry stays in this position on purpose, so that the open pull requests do not conflict.
 
@@ -657,7 +660,7 @@ The entry stays in this position on purpose, so that the open pull requests do n
 3. The kept answers: nothing from a field, an account or one visitor's origin or encoding can be replayed to another.
 4. The image sets the variable: `docker run --rm <image> env`. The image was not built here (no Docker daemon); CI builds it.
 
-**Limits of this change:** the memory figures are estimates for production. Days of continuous use were not tested, and
+**Limits of this change:** the memory figures are local; the effect on production is not known. Days of continuous use were not tested, and
 the terrain-height read was replaced by a delay in the local runs.
 
 ## Entry M1 — 2026-12-20, independent verification of the mathematics

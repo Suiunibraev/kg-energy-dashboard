@@ -275,7 +275,7 @@ REVIEW_HANDOFF Entry F1.
   deployed it; `rasterReady` is `true`; `/observations` and `/history` answer 200 on production for the
   fictional field (HANDOFF "Current state"). **Status:** Fixed, LIVE VERIFIED.
 
-### PROD-04 · Backend used more memory than it needs (fixed in a draft pull request, 2026-12-22)
+### PROD-04 · High · Backend used more memory than it needs (fixed in a draft pull request, 2026-12-22)
 - **Description:** measured on a local copy, not on production. The C library kept more memory pools than the service
   needs, and `overlap_weights` built more shapes than it needs.
 - **Fix:** `MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, and shapes only for outline pixels (DECISIONS D-PERF-01, D-PERF-02).
