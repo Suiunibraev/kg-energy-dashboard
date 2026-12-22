@@ -37,8 +37,6 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app.fieldanalysis import winter_wheat
-
 TZ = ZoneInfo("Asia/Bishkek")
 MAX_LEAD = 7
 PERSISTENCE_MAX_AGE_DAYS = 10
@@ -195,6 +193,8 @@ def replay_start(inputs: dict) -> date | None:
 
 
 def _winter_wheat_start(inputs: dict, today: date) -> date | None:
+    from app.fieldanalysis import winter_wheat  # only these requests need the crop model
+
     w = inputs["winterWheat"]
     try:
         season = winter_wheat.build_season(
