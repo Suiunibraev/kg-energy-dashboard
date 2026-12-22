@@ -564,7 +564,7 @@ theorem, the part of a pixel (row r, column c) covered by a region equals Σ Δy
 the pixel, plus Σ Δy over the pieces in the same row further left. Δy is the signed height of a piece (positive when it descends, with
 the field's inside on its left on the map) and x̄ the column of its midpoint; the formula is exact because a piece is straight. Holes
 count with the opposite sign. The share times the pixel area gives w_i. Shares within
-10⁻⁹ of 1 are set to 1, which is the largest error; rounding alone stays near 10⁻¹¹ for UTM coordinates. Over valid pixels *V*:
+10⁻⁹ of 1 are set to 1, which is the largest error of a pixel that is kept; rounding alone stays near 10⁻¹¹ for UTM coordinates. Over valid pixels *V*:
 
 - mean = Σ w_i x_i / Σ w_i; variance = Σ w_i (x_i − mean)² / Σ w_i; std = √variance.
 - Weighted quantile (median, P10, P90): lower weighted quantile, the smallest x with cumulative weight

@@ -203,8 +203,8 @@ with the image, so nothing is set in Render. After the deploy, check `/health`, 
 analysis of a fictional field, and compare the memory graph in Render with the days before. To roll back, redeploy the
 previous backend commit.
 
-**Fields up to 10 km across (draft follow-up).** Frontend and backend may deploy in either order. An older page shows the new refusal as
-"too wide" (in English also the server's sentence); a newer page with an older backend never receives it.
+**Fields that stretch too far (draft follow-up).** Frontend and backend may deploy in either order. An older page shows the new refusal as
+"too spread out" (in English also the server's sentence); a newer page with an older backend never receives it.
 
 ## Environment variables
 

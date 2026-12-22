@@ -107,7 +107,7 @@ See REVIEW_HANDOFF Entry M1.
 Two memory pools instead of many, shapes only for outline pixels, and dashboard
 answers kept for up to 10 minutes. IMPLEMENTED and TESTED. Seen live at 08:37 UTC: two reads of `/api/v1/status` two seconds apart gave the same
 `generated_at`. REVIEW_HANDOFF Entry C1, KNOWN_ISSUES PROD-04.
-**Follow-up (draft):** pixel overlaps are summed along the outline (D-PERF-04) and fields more than 10 km across are not
+**Follow-up (draft):** pixel overlaps are summed along the outline (D-PERF-04) and fields that stretch too far are not
 analysed (D-PERF-05), REVIEW_HANDOFF Entry C2.
 
 ## Browser job in CI (2026-12-20, PR #19, draft)

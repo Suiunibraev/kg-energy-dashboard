@@ -768,33 +768,34 @@ reading are not independent. (2) Irrigation depth carries the area's uncertainty
 the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
 them. (4) P7-11 is handled in #26. No test applies (documents only).
 
-## Entry C2 — 2026-12-22, pixel overlap summed along the outline; fields up to 10 km across
+## Entry C2 — 2026-12-22, pixel overlap summed along the outline; fields that fit one satellite read
 
 **Branch** `claude/project-thread-4f0v1i`, cut from `main` `5004c8b` after PRs #38 and #42 merged; no other pull request is
 needed first. **Request:** a follow-up to the review of PR #42, so that the time of an analysis depends less on the field's outline.
 
 **What changed**
 - `overlap_weights` in `backend/app/fieldanalysis/zonal.py` (method: MATHEMATICS §15.2, reasons: DECISIONS D-PERF-04).
-- `parse_boundary` in `geometry.py`: code `too_wide` (D-PERF-05), and its message in `frontend/lib/i18n/{en,ru,ky}.ts`.
+- `parse_boundary` in `geometry.py`: code `too_spread_out` (D-PERF-05), and its message in `frontend/lib/i18n/{en,ru,ky}.ts`.
 - Status lines of PRs #38 and #42 in the documents. **No change** to response schemas or `ENGINE_VERSION`.
 
 **Evidence** (synthetic shapes and values, local; the comparison scripts are not in the repository, so repeat them with your own)
 - Old against new, 12,816 random cases, most of them snapped to a grid or rectangular: largest weight difference 8·10⁻¹⁰ of a
   pixel, the same pixels counted, the same quality gates, eight ties (D-PERF-04).
-- The `dala-math` role, on `d75c328`, against its own exact rational reference: 3,027 shapes, largest error 10⁻⁹ of a pixel; 5,766 fields with the
+- The `dala-math` role, on `d75c328`, against its own exact rational reference: 3,027 shapes, largest error 10⁻⁹ of a pixel (dropped slivers apart); 5,766 fields with the
   same counts and gates as before, four ties.
-- `test_no_shape_operation_per_pixel` and the three refusals in `test_a_field_is_at_most_10_km_across` fail on the earlier code.
+- `test_no_shape_operation_per_pixel` and the refusals in `test_how_far_a_field_may_stretch` fail on the earlier code.
   (`test_edges_added_in_groups_give_the_same_areas` also fails there, only because the constant did not exist.)
 
 **Pre-checks** (`dala-reviewer`, `dala-math`; not independent review). The first commit (`b41cb2b`) limited the length of the outline instead;
-that did not bound the work and was removed. On `d75c328`: areas correct; the work was not bounded for fields that stretch very far, now D-PERF-05; four
-statements in the documents corrected.
+that did not bound the work and was removed. On `d75c328`: areas correct; the extent of a field had no limit; four statements in the documents corrected. On `f181a2f` (third
+and last round): areas and time as intended; fields under the new 10 km limit could still be too large for a satellite read, and the page then gave a false reason.
+Fixed after that round and tested, but not pre-checked again: `_fits_one_read`, `test_every_accepted_field_fits_in_one_satellite_read` (fails on `f181a2f`).
 
 **To check**
 1. `cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_fa_service.py`
 2. `overlap_weights` against your own reference: outlines on and beside grid lines, holes and parts in both drawing directions, fields
    partly outside the grid on each side, 2,000 vertices.
-3. Whether leaving `ENGINE_VERSION` unchanged is justified, and whether 10 km could refuse a real field.
+3. Whether leaving `ENGINE_VERSION` unchanged is justified, and whether the limits could refuse a real field.
 4. The page with a refused field: satellite and earlier seasons explain it, weather, soil and water balance go on.
 
 **Limits of this change:** a person has not read the Russian and Kyrgyz messages. The drawing tool does not warn before the analysis.

@@ -440,13 +440,14 @@ record; deleting data is a separate, explicit step.
   cases). A field drawn in longitude and latitude practically never lands on such a tie.
 - **Alternatives:** cut the field into blocks before the shape operations (still slower for detailed outlines).
 
-### D-PERF-05. Analyse fields up to 10 km across — Accepted (draft pull request)
-- **Problem:** area and number of points were limited, but not how far a field may stretch, so the size of a request had no full bound.
-- **Choice:** `parse_boundary` refuses a boundary whose bounding box is more than 10 km from corner to corner (`too_wide`). A square
-  500 ha field has 3.2 km; a 500 ha strip 10 km long is 500 m wide.
+### D-PERF-05. Analyse only fields that fit one satellite read — Accepted (draft pull request)
+- **Problem:** a satellite read has a limit of 160,000 pixels at 10 m, about 16 km² of box around the field. A field above it was accepted, every
+  read was refused, and the page then said that there was no image. Fields are also limited in extent, as they are in area.
+- **Choice:** `parse_boundary` refuses such a field at once (`too_spread_out`), measured on the grid of each UTM zone that may cover it, and any
+  field whose box is more than 10 km from corner to corner. A square 500 ha field has 3.2 km and a box of 5 to 10 km².
 - **Trade-off:** satellite observations and earlier seasons are refused for such a field, with a message in three languages. Weather, soil and
-  the water balance do not use the outline and go on working.
-- **Alternative:** a limit on the length of the outline (tried first): it does not bound the work as well, and is harder to explain.
+  the water balance do not use the outline and go on working. Long diagonal strips are the likely case; they can be drawn as parts.
+- **Alternatives:** a larger read limit (more memory for each analysis); a limit on the length of the outline (tried first, harder to explain).
 
 ## Phase 6 decisions (interface languages, 2026-12-18)
 
