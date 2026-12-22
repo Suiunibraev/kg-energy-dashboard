@@ -169,13 +169,15 @@ def read_export(path: Path) -> object:
         raise ValueError(f"the forecast file cannot be read ({type(e).__name__})") from e
 
 
-def snapshot_from_export(export: object, *, snapshot_id: str, field: FieldRecord, now: datetime, shown_to_grower: bool = False) -> tuple[PredictionSnapshot, list[str]]:
+def snapshot_from_export(export: object, *, snapshot_id: str, field: FieldRecord, now: datetime, shown_to_grower: bool = False,
+                         same_field_confirmed: bool = False) -> tuple[PredictionSnapshot, list[str]]:
     """Build a snapshot from a file saved on the web page. Returns it with warnings.
 
     ``issued_at`` is the time in the file, because that is when the forecast was made. It comes from the
     phone's clock and the file can be edited, so it is checked against the forecast's own "today" and the
     file must be frozen within 24 hours; ``frozen_at`` keeps the time of freezing. The file names no field,
-    so the crop must match the field record, and a different area or planting date gives a warning.
+    so the crop must match the field record. An unknown or different area, or a different planting date, is
+    refused unless ``same_field_confirmed``: a warning after storing would come too late.
     """
     if not isinstance(export, dict) or export.get("schema") != FORECAST_EXPORT_SCHEMA:
         raise ValueError(f"not a DALA forecast file ({FORECAST_EXPORT_SCHEMA})")
@@ -211,6 +213,8 @@ def snapshot_from_export(export: object, *, snapshot_id: str, field: FieldRecord
         warnings.append(f"{snapshot_id}: the forecast is for {area:.2f} ha but {field.field_id} is recorded with {field.dala_area_ha:.2f} ha; check that it is the same field")
     if field.planting_date is not None and request["plantingDate"] != field.planting_date.isoformat():
         warnings.append(f"{snapshot_id}: the forecast is for a crop planted {request['plantingDate']} but {field.field_id} is recorded as planted {field.planting_date}; check that it is the same field")
+    if warnings and not same_field_confirmed:
+        raise ValueError("; ".join(warnings) + ". Nothing was stored. If it is the right field, confirm it (--same-field)")
     snap = snapshot_from_response(snapshot_id=snapshot_id, field_id=field.field_id, request=request, response=response, issued_at=issued,
                                   shown_to_grower=shown_to_grower, synthetic=field.synthetic, frozen_at=now)
     return snap, warnings

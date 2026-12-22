@@ -33,6 +33,7 @@ ID_RE = {
     "correction": re.compile(r"^(SYN-)?C-[A-Z0-9]{4,16}$"),
     "snapshot": re.compile(r"^(SYN-)?S-[A-Z0-9]{4,16}$"),
     "withdrawal": re.compile(r"^(SYN-)?W-[A-Z0-9]{4,16}$"),
+    "retraction": re.compile(r"^(SYN-)?R-[A-Z0-9]{4,16}$"),
 }
 CROPS = ("maize", "potato", "spring_wheat", "winter_wheat", "barley", "alfalfa", "vegetables", "other")
 STAGES = ("pre_planting", "initial", "development", "mid", "late", "harvested", "unknown")
@@ -360,6 +361,20 @@ class PredictionSnapshot(_Base):
         return v
 
 
+class Retraction(_Base):
+    """Takes a stored snapshot out of scoring, for example one frozen under the wrong field. The snapshot stays in
+    the store, and the audit counts retractions, separately those made after an outcome was known."""
+
+    kind: Literal["retraction"] = "retraction"
+    retraction_id: str
+    snapshot_id: str
+    retracted_at: datetime
+    reason: str = Field(min_length=3, max_length=300)
+
+    _t = field_validator("retracted_at")(lambda v: _aware(v))
+    _n = field_validator("reason")(lambda v: _no_contact(v))
+
+
 class Withdrawal(_Base):
     """A participant withdrew consent. Nothing new is recorded for them afterwards, and their records
     leave every evaluation view (dataset building, baselines, scores). Removing their data is a
@@ -375,7 +390,7 @@ class Withdrawal(_Base):
     _n = field_validator("note")(lambda v: _no_contact(v))
 
 
-Record = Participant | FieldRecord | Observation | Correction | PredictionSnapshot | Withdrawal
+Record = Participant | FieldRecord | Observation | Correction | PredictionSnapshot | Retraction | Withdrawal
 KINDS: dict[str, type[_Base]] = {
     "withdrawal": Withdrawal,
     "participant": Participant,
@@ -383,6 +398,7 @@ KINDS: dict[str, type[_Base]] = {
     "observation": Observation,
     "correction": Correction,
     "snapshot": PredictionSnapshot,
+    "retraction": Retraction,
 }
 
 

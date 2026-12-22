@@ -7,7 +7,7 @@ in code and covered by `backend/tests/test_pilot.py` and `test_pilot_gaps.py` un
 
 | Rule | Detail |
 | --- | --- |
-| Ids | Pseudonymous: `P-` participant, `F-` field, `O-` observation, `C-` correction, `S-` snapshot, `W-` withdrawal, then 4–16 uppercase letters/digits. Fictional records use the prefix `SYN-` and `synthetic: true`. |
+| Ids | Pseudonymous: `P-` participant, `F-` field, `O-` observation, `C-` correction, `S-` snapshot, `R-` retraction, `W-` withdrawal, then 4–16 uppercase letters/digits. Fictional records use the prefix `SYN-` and `synthetic: true`. |
 | Time | ISO 8601 with an offset (`2026-07-20T08:00:00+06:00`). Naive timestamps are refused. Pilot zone `Asia/Bishkek` (UTC+6, no DST). |
 | Units | Canonical only: mm, m³/m³, cm, ha. Convert first with `units.py`; unknown units raise. |
 | Free text | Max length per field; text that looks like a phone number or e-mail is refused. |
@@ -139,14 +139,24 @@ forecast (issue time and inputs) cannot be stored under two ids for one field, a
 `schema`, `issuedAt` (the phone's clock, UTC), `request` and `response`, exactly as sent and received. It has no
 field name, id, note, outline or point. `pilot.py snapshot --forecast FILE --field F-… --id S-… --shown` (or `--not-shown`) refuses it when it is
 older than 24 hours, dated in the future, starts on another Bishkek day than its issue time, or is for another crop
-than the field's; a different area (more than 5 %) or planting date gives a warning. The request may hold only the fields of the
+than the field's. If the area is not recorded or differs by more than 5 %, or the planting date differs, nothing is
+stored until the operator checks and adds `--same-field`. The request may hold only the fields of the
 water-balance API, and the answer must be `dala.waterbalance.v2`, usable (`ok` or `partial_projection`), for the same
 crop, start on the issue day without gaps and be physical. The file is plain text: a careful edit within these limits is
 not detected. A reading taken before `frozen_at` is not scored against the forecast (`measured_before_freeze`), also
 when it is entered later, as a soil core always is.
 
+## `retraction` (added 2026-12-22)
+
+`retraction_id` (`R-…`), `snapshot_id`, `retracted_at` (the time of recording, like a correction), `reason` (3–300
+chars). `pilot.py retract --snapshot S-… --id R-… --reason TEXT` writes one. Use it only for a mistake, such as a
+forecast frozen under the wrong field. The snapshot stays in the store and in exports but is never scored, and its file
+can be stored again for the right field within the 24 hours. The audit and the evaluation report count
+`snapshots_retracted` and `snapshots_retracted_after_outcome` (a later moisture reading was already written down),
+because dropping a forecast at that point could hide a bad one. A retraction cannot be undone.
+
 ## Exports
 
 `pilot.py export` writes `participants.csv`, `fields.csv`, `observations.csv`, `corrections.csv`,
-`snapshots.csv` and `bundle.json`. Contacts are never exported. `--synthetic` exports only synthetic
+`snapshots.csv`, `retractions.csv` and `bundle.json`. Contacts are never exported. `--synthetic` exports only synthetic
 records; the default exports only real ones.

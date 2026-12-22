@@ -478,8 +478,10 @@ def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], 
 
 
 def load_from_store(store) -> tuple[list, list[dict]]:
-    """Snapshots and observation histories for evaluation, without withdrawn participants' records."""
+    """Snapshots and observation histories for evaluation, without withdrawn participants' records and without
+    retracted snapshots (PilotStore.retraction_counts() says how many)."""
     gone = store.withdrawn_participants()
     fields_gone = {r.field_id for r in store.records() if r.kind == "field" and r.participant_id in gone}
-    snaps = [r for r in store.records() if r.kind == "snapshot" and r.field_id not in fields_gone]
+    retracted = {r.snapshot_id for r in store.records() if r.kind == "retraction"}
+    snaps = [r for r in store.records() if r.kind == "snapshot" and r.field_id not in fields_gone and r.snapshot_id not in retracted]
     return snaps, store.observation_versions()

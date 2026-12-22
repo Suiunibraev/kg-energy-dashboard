@@ -69,6 +69,9 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
   then run `pilot.py snapshot --forecast FILE --field F-… --id S-… --shown` the same day (within 24 hours). Use
   `--shown` if the grower saw the forecast, for example because their phone made it, and `--not-shown` if only the team
   saw it: a grower who saw it may water differently. Save and freeze one field before the next, so files are not mixed up.
+  If the area or planting date does not match the field, nothing is stored: check the field, and add `--same-field` only
+  if it is right. A forecast stored under the wrong field is taken out with `pilot.py retract` and a reason, never
+  because the forecast turned out badly.
   Carry the file by cable or memory card, not by a messenger, and delete it from the phone and the computer once it
   is in the store.
 - **Soil cores.** Weigh the core wet, dry it at 105 °C for at least 24 hours, weigh it dry, and record both weights,

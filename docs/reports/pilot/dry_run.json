@@ -189,6 +189,8 @@
     },
     "corrected_observations": 1,
     "snapshots": 1,
+    "snapshots_retracted": 0,
+    "snapshots_retracted_after_outcome": 0,
     "planting_date_known": true
    },
    {
@@ -210,6 +212,8 @@
     },
     "corrected_observations": 0,
     "snapshots": 0,
+    "snapshots_retracted": 0,
+    "snapshots_retracted_after_outcome": 0,
     "planting_date_known": true
    }
   ]

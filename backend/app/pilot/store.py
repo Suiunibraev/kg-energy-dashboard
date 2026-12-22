@@ -20,7 +20,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .records import (
-    PILOT_TZ, SCHEMA_VERSION, CoreSample, Correction, FieldRecord, Observation, Participant, PredictionSnapshot, Record, Withdrawal, parse_record, record_id,
+    PILOT_TZ, SCHEMA_VERSION, CoreSample, Correction, FieldRecord, Observation, Participant, PredictionSnapshot, Record, Retraction, Withdrawal, parse_record, record_id,
 )
 
 
@@ -173,6 +173,25 @@ class PilotStore:
             if o.core is not None and r.new_value is not None:
                 raise PilotError("a core value comes from its weighings; retract this observation and record a new one with the right masses")
             return w
+        if isinstance(r, Retraction):
+            s = idx["snapshot"].get(r.snapshot_id)
+            if s is None:
+                raise PilotError(f"unknown snapshot {r.snapshot_id}")
+            if s.synthetic != r.synthetic:
+                raise PilotError("synthetic and real records must not be mixed")
+            # Like a correction: the time says what was known, so it must be the time of recording.
+            if r.retracted_at > now + timedelta(minutes=5):
+                raise PilotError("retracted_at is in the future")
+            if now - r.retracted_at > timedelta(hours=1):
+                raise PilotError("retracted_at is more than 1 hour before it is recorded; use the recording time")
+            if r.retracted_at < (s.frozen_at or s.issued_at):
+                raise PilotError("a retraction cannot predate the snapshot")
+            for x in idx["retraction"].values():
+                if x.snapshot_id == r.snapshot_id:
+                    raise PilotError(f"{r.snapshot_id} was already retracted by {x.retraction_id}")
+            if self._outcome_known(s, r.retracted_at, idx):
+                w.append(f"{r.snapshot_id}: retracted after an outcome was known; the audit counts this, because dropping a forecast then could hide a bad one")
+            return w
         if isinstance(r, PredictionSnapshot):
             f, p = self._participant_for_field(r.field_id, idx)
             self._active(p, idx)
@@ -190,7 +209,10 @@ class PilotStore:
                     if o.field_id == r.field_id and o.obs_kind == "soil_moisture" and o.entered_at <= now and _local_day(o.observed_at) > issue_day]
             if (now - r.issued_at) > timedelta(hours=1) and late:
                 raise PilotError(f"snapshot recorded {now - r.issued_at} after issue and outcomes {late[:3]} already exist; it would not be a forecast")
+            retracted = {x.snapshot_id for x in idx["retraction"].values()}
             for s in idx["snapshot"].values():
+                if s.snapshot_id in retracted:
+                    continue  # frozen by mistake; the file may be stored again, for the right field
                 # A page file (it alone has frozen_at) comes from one field, so a second field means a mixed-up
                 # file. Forecasts made in a batch may share the issue time and inputs across fields.
                 one_file = r.frozen_at is not None and s.frozen_at is not None
@@ -209,6 +231,22 @@ class PilotStore:
                 raise PilotError(f"participant {p.participant_id} withdrew on {w.withdrawn_at.date()}; record nothing new")
 
     # ── derived views ──
+    @staticmethod
+    def _outcome_known(s: PredictionSnapshot, t: datetime, idx) -> bool:
+        """A soil-moisture reading of the field, taken after the issue day, was already written down at ``t``."""
+        day = _local_day(s.issued_at)
+        return any(o.field_id == s.field_id and o.obs_kind == "soil_moisture" and o.entered_at <= t and _local_day(o.observed_at) > day
+                   for o in idx["observation"].values())
+
+    def retraction_counts(self, field_id: str | None = None) -> dict[str, int]:
+        """Retracted snapshots (of one field, or of all growers who have not withdrawn), and how many of them were
+        retracted when an outcome was already known."""
+        idx = self._index()
+        skip = self._excluded_fields(idx, True) if field_id is None else set()
+        rows = [(idx["snapshot"][x.snapshot_id], x.retracted_at) for x in idx["retraction"].values()]
+        rows = [(s, t) for s, t in rows if (s.field_id == field_id if field_id else s.field_id not in skip)]
+        return {"snapshots_retracted": len(rows), "snapshots_retracted_after_outcome": sum(self._outcome_known(s, t, idx) for s, t in rows)}
+
     def withdrawn_participants(self) -> set[str]:
         idx = self._index()
         out = {p.participant_id for p in idx["participant"].values() if p.withdrawn_at is not None}
@@ -273,7 +311,8 @@ class PilotStore:
             obs = [o for o in eff if o["field_id"] == f.field_id]
             moist = sorted(datetime.fromisoformat(o["observed_at"]) for o in obs if o["obs_kind"] == "soil_moisture")
             gaps = [[a.date().isoformat(), b.date().isoformat()] for a, b in zip(moist, moist[1:]) if (b - a).days > moisture_gap_days]
-            snaps = [s for s in idx["snapshot"].values() if s.field_id == f.field_id]
+            gone = {x.snapshot_id for x in idx["retraction"].values()}
+            snaps = [s for s in idx["snapshot"].values() if s.field_id == f.field_id and s.snapshot_id not in gone]
             uncalibrated = sum(1 for o in obs if o["obs_kind"] == "soil_moisture" and (o.get("calibration") or {}).get("method") == "none")
             rep["fields"].append({
                 "field_id": f.field_id,
@@ -291,6 +330,7 @@ class PilotStore:
                 "moisture_gaps_over_days": {"days": moisture_gap_days, "gaps": gaps},
                 "corrected_observations": sum(o["corrected"] for o in obs),
                 "snapshots": len(snaps),
+                **self.retraction_counts(f.field_id),
                 "planting_date_known": f.planting_date is not None,
             })
         return rep
@@ -330,12 +370,14 @@ class PilotStore:
             raise PilotError(f"unknown participant {participant_id}")
         fids = {f.field_id for f in idx["field"].values() if f.participant_id == participant_id}
         oids = {o.observation_id for o in idx["observation"].values() if o.field_id in fids}
+        sids = {s.snapshot_id for s in idx["snapshot"].values() if s.field_id in fids}
 
         def linked(r: Record) -> bool:
             return ((isinstance(r, Participant) and r.participant_id == participant_id)
                     or (isinstance(r, FieldRecord) and r.field_id in fids)
                     or (isinstance(r, (Observation, PredictionSnapshot)) and r.field_id in fids)
                     or (isinstance(r, Correction) and r.observation_id in oids)
+                    or (isinstance(r, Retraction) and r.snapshot_id in sids)
                     or (isinstance(r, Withdrawal) and r.participant_id == participant_id))
 
         keep, gone = [], defaultdict(int)

@@ -533,8 +533,22 @@ reproduced before the fix.
 | L2: `shown_to_grower` was silently false for page files | Fixed: `--shown` or `--not-shown` is required with `--forecast`; PROTOCOL §5 says when |
 | L3: the law review left out Article 79 (1) and the third part of 79 (3) | Added, with a question for the lawyer; read again in the same unofficial copy |
 
-After the fixes: backend 776 passed, 6 skipped; root tests 29 passed; frontend 328 passed, 3 skipped; type check, lint and
+**Re-check of `effc76a`** (same fresh thread, same model). The four findings are confirmed fixed. One new finding:
+
+| Finding | Outcome |
+| --- | --- |
+| R1 (medium before real use): a file frozen under the wrong field was stored with only a warning, scored, and could not be retracted | Fixed (P8-17, D-P8-11): refused unless `--same-field`; new `retraction` record and `pilot.py retract`; `test_doubt_about_the_field_must_be_confirmed`, `test_retracted_snapshot_is_kept_not_scored_and_frees_the_file`, `test_retraction_after_the_outcome_is_counted_and_warned`, `test_retraction_rules` |
+
+Merging with #43: both change `frontend/lib/land/analysis/run.ts`. Whichever merges second must keep `balanceSent` equal to
+the request that was really sent, and check that `pilot.py snapshot --forecast` accepts the file. Not tested together.
+
+The WebKit job failed on `effc76a` in `stage` check 4, a fixed 2.5 s wait on the home page that this branch does not
+touch; #39 fixes it (T-09 there).
+
+After the first four fixes: backend 776 passed, 6 skipped; root tests 29 passed; frontend 328 passed, 3 skipped; type check, lint and
 build clean. No page code changed, so the browser suites were not rerun locally; CI runs them.
+After R1: backend 781 passed, 6 skipped; root tests 29 passed; dry run 28 steps, 13 refused as intended. No frontend file
+changed, so its suites were not rerun.
 
 **Limits.** The issue time comes from the phone's clock and the file can be edited. The 24-hour limit, the 5 % area
 warning and the 0.005 m³/m³ tolerance are judgements. Russian and Kyrgyz texts are drafts. The pilot plan is still a

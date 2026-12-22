@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from app.pilot.records import CoreSample, Correction, FieldRecord, Observation, Participant, parse_record
+from app.pilot.records import CoreSample, Correction, FieldRecord, Observation, Participant, Retraction, parse_record
 from app.pilot.snapshot import snapshot_from_export
 from app.pilot.store import PilotError, PilotStore
 
@@ -154,9 +154,9 @@ def with_rows(change):
     return ex
 
 
-def freeze(tmp_path, ex, now=NOW, **field):
+def freeze(tmp_path, ex, now=NOW, confirm=False, **field):
     st = make_store(tmp_path, **field)
-    return snapshot_from_export(ex, snapshot_id="SYN-S-0001", field=st.get_field("SYN-F-TEST"), now=now)
+    return snapshot_from_export(ex, snapshot_id="SYN-S-0001", field=st.get_field("SYN-F-TEST"), now=now, same_field_confirmed=confirm)
 
 
 def test_forecast_file_becomes_a_snapshot(tmp_path):
@@ -254,9 +254,97 @@ def test_request_keys_of_the_page_are_all_accepted():
     assert len(keys) >= 19 and set(keys) <= set(WaterBalanceRequest.model_fields)
 
 
-def test_other_area_warns(tmp_path):
-    assert "no recorded area" in freeze(tmp_path / "none", export(), dala_area_ha=None)[1][0]
-    assert "same field" in freeze(tmp_path, export(), dala_area_ha=1.2)[1][0]
+@pytest.mark.parametrize("field, message", [
+    ({"dala_area_ha": None}, "no recorded area"),
+    ({"dala_area_ha": 1.2}, "1.00 ha"),
+    ({"planting_date": "2026-04-15"}, "planted"),
+])
+def test_doubt_about_the_field_must_be_confirmed(tmp_path, field, message):
+    """Re-check of effc76a, R1: a warning after storing came too late; the wrong field was already scored."""
+    with pytest.raises(ValueError, match=message):
+        freeze(tmp_path / "a", export(), **field)
+    s, w = freeze(tmp_path / "b", export(), confirm=True, **field)
+    assert s.snapshot_id == "SYN-S-0001" and message in w[0]
+
+
+def test_matching_field_needs_no_confirmation(tmp_path):
+    assert freeze(tmp_path / "a", export(), planting_date="2026-05-01")[1] == []
+    assert freeze(tmp_path / "b", export(), dala_area_ha=1.05)[1] == []  # 4.8 % apart
+
+
+def two_fields(tmp_path):
+    st = make_store(tmp_path)
+    st.add(FieldRecord(field_id="SYN-F-OTHER", participant_id="SYN-P-TEST", crop="potato", centre_lat_2dp=42.81, centre_lon_2dp=74.64,
+                       dala_area_ha=1.0, synthetic=True))
+    return st
+
+
+def frozen_as(st, sid, fid, now=NOW):
+    return st.add(snapshot_from_export(export(), snapshot_id=sid, field=st.get_field(fid), now=now)[0], now=now)
+
+
+def retraction(at=NOW, **kw):
+    return Retraction(**{**dict(retraction_id="SYN-R-0001", snapshot_id="SYN-S-0001", retracted_at=at, reason="wrong field", synthetic=True), **kw})
+
+
+def test_retracted_snapshot_is_kept_not_scored_and_frees_the_file(tmp_path):
+    from app.evaluation.dataset import build_pairs, load_from_store
+
+    st = two_fields(tmp_path)
+    frozen_as(st, "SYN-S-0001", "SYN-F-OTHER")
+    assert st.add(retraction(), now=NOW).status == "added"
+    assert frozen_as(st, "SYN-S-0002", "SYN-F-TEST").status == "added"  # now under the right field
+    at = NOW + timedelta(days=2)
+    for i, fid in (("SYN-O-WRONG", "SYN-F-OTHER"), ("SYN-O-RIGHT", "SYN-F-TEST")):
+        o = core_obs(observation_id=i, field_id=fid, observed_at=at, entered_at=at + timedelta(hours=26), value=0.25, core={"wet_mass_g": 370})
+        st.add(o, now=o.entered_at)
+    snaps, obs = load_from_store(st)
+    assert [p.observation_id for p in build_pairs(snaps, obs)[0]] == ["SYN-O-RIGHT"]
+    assert [r.snapshot_id for r in st.records() if r.kind == "snapshot"] == ["SYN-S-0001", "SYN-S-0002"]  # history stays
+    a = {f["field_id"]: f for f in st.audit()["fields"]}
+    assert (a["SYN-F-OTHER"]["snapshots"], a["SYN-F-OTHER"]["snapshots_retracted"], a["SYN-F-OTHER"]["snapshots_retracted_after_outcome"]) == (0, 1, 0)
+    assert (a["SYN-F-TEST"]["snapshots"], a["SYN-F-TEST"]["snapshots_retracted"]) == (1, 0)
+    st.export(tmp_path / "out", include_synthetic=True)
+    assert "wrong field" in (tmp_path / "out" / "retractions.csv").read_text()
+    gone = st.delete_participant("SYN-P-TEST")["removed"]
+    assert gone["retraction"] == 1 and st.records() == []
+
+
+def test_retraction_after_the_outcome_is_counted_and_warned(tmp_path, capsys):
+    """Dropping a forecast once its outcome is known could hide a bad one, so it must be visible."""
+    st = two_fields(tmp_path)
+    frozen_as(st, "SYN-S-0001", "SYN-F-TEST")
+    o = core_obs(observed_at=NOW + timedelta(days=1), entered_at=NOW + timedelta(days=2, hours=3))
+    st.add(o, now=o.entered_at)
+    w = st.add(retraction(at=o.entered_at), now=o.entered_at).warnings
+    assert "after an outcome was known" in w[0]
+    assert st.retraction_counts() == {"snapshots_retracted": 1, "snapshots_retracted_after_outcome": 1}
+    f = st.audit()["fields"][0]
+    assert (f["snapshots_retracted"], f["snapshots_retracted_after_outcome"]) == (1, 1)
+    assert _cli("evaluation/evaluate.py").main(["audit", "--store", str(tmp_path / "store")]) == 0
+    rep = json.loads(capsys.readouterr().out)
+    assert rep["snapshots"] == 0 and rep["retractions"] == {"snapshots_retracted": 1, "snapshots_retracted_after_outcome": 1}
+
+
+def test_retraction_rules(tmp_path):
+    st = two_fields(tmp_path)
+    with pytest.raises(PilotError, match="unknown snapshot"):
+        st.add(retraction(), now=NOW)
+    frozen_as(st, "SYN-S-0001", "SYN-F-TEST")
+    for kw, at, message in [
+        ({}, NOW - timedelta(hours=1, minutes=1), "more than 1 hour"),
+        ({}, NOW + timedelta(minutes=6), "in the future"),
+        ({"retraction_id": "R-0001", "synthetic": False}, NOW, "mixed"),
+    ]:
+        with pytest.raises(PilotError, match=message):
+            st.add(retraction(at=at, **kw), now=NOW)
+    with pytest.raises(PilotError, match="cannot predate"):
+        st.add(retraction(at=NOW - timedelta(minutes=30)), now=NOW)
+    assert st.add(retraction(), now=NOW).status == "added"
+    with pytest.raises(PilotError, match="already retracted by SYN-R-0001"):
+        st.add(retraction(retraction_id="SYN-R-0002"), now=NOW)
+    with pytest.raises(ValueError, match="phone"):
+        retraction(reason="call +996 555 123 456")
 
 
 def test_same_forecast_cannot_be_stored_twice(tmp_path):
@@ -279,11 +367,6 @@ def test_one_file_cannot_be_frozen_under_two_fields(tmp_path):
         else:
             with pytest.raises(PilotError, match="SYN-S-0000 for SYN-F-TEST"):
                 st.add(s, now=NOW)
-
-
-def test_other_planting_date_warns(tmp_path):
-    assert "planted" in freeze(tmp_path / "a", export(), planting_date="2026-04-15")[1][0]
-    assert freeze(tmp_path / "b", export(), planting_date="2026-05-01")[1] == []
 
 
 def test_late_file_is_refused_once_a_later_reading_is_known(tmp_path):
@@ -373,8 +456,8 @@ def test_long_drying_is_not_called_late(tmp_path):
     assert make_store(tmp_path).add(r, now=T + timedelta(hours=75)).warnings == []
 
 
-def _cli():
-    spec = importlib.util.spec_from_file_location("pilot_cli", ROOT / "scripts" / "pilot" / "pilot.py")
+def _cli(path="pilot/pilot.py"):
+    spec = importlib.util.spec_from_file_location("pilot_cli", ROOT / "scripts" / path)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
@@ -401,6 +484,22 @@ def test_command_line_reads_the_forecast_file(tmp_path, capsys):
     assert cli.main([*common, "--id", "SYN-S-0002", "--forecast", str(f)]) == 1  # the same forecast again
     assert cli.main([*common, "--id", "SYN-S-0001", "--forecast", str(f)]) == 0  # the same command again
     assert "repeat" in capsys.readouterr().out
+    # the wrong field first: refused before anything is stored, then confirmed, then retracted
+    PilotStore(tmp_path / "store").add(FieldRecord(field_id="SYN-F-OTHER", participant_id="SYN-P-TEST", crop="potato", centre_lat_2dp=42.81,
+                                                   centre_lon_2dp=74.64, dala_area_ha=2.0, synthetic=True))
+    ex["issuedAt"] = (now + timedelta(milliseconds=1)).isoformat()
+    second = tmp_path / "second.json"
+    second.write_text(json.dumps(ex), encoding="utf-8")
+    other = ["snapshot", "--store", str(tmp_path / "store"), "--field", "SYN-F-OTHER", "--id", "SYN-S-0009", "--not-shown", "--forecast", str(second)]
+    capsys.readouterr()
+    assert cli.main(other) == 1
+    assert "--same-field" in capsys.readouterr().err
+    assert not [r for r in PilotStore(tmp_path / "store").records() if r.kind == "snapshot" and r.snapshot_id == "SYN-S-0009"]
+    assert cli.main([*other, "--same-field"]) == 0
+    assert "2.00 ha" in capsys.readouterr().out
+    retract = ["retract", "--store", str(tmp_path / "store"), "--snapshot", "SYN-S-0009", "--id", "SYN-R-0009", "--reason", "wrong field"]
+    assert cli.main(retract) == 0 and "SYN-R-0009: added" in capsys.readouterr().out
+    assert cli.main([*retract[:-3], "SYN-R-0010", "--reason", "again"]) == 1
     assert cli.main([*common, "--id", "SYN-S-0003", "--forecast", str(tmp_path / "missing.json")]) == 1
     deep = tmp_path / "deep.json"
     deep.write_text("[" * 200_000, encoding="utf-8")

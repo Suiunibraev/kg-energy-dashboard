@@ -69,6 +69,8 @@ def main(argv=None) -> int:
             rep = evaluate(snaps, obs, train_end=_midnight(args.train_end), final_start=_midnight(args.final_start),
                            kind="hindcast" if args.hindcast else "forecast", open_final=args.open_final,
                            include_uncalibrated=args.include_uncalibrated)
+        if snaps is not None:
+            rep["retractions"] = PilotStore(args.store).retraction_counts()  # left out of the scores, so say so
     text = json.dumps(rep, indent=1, ensure_ascii=False, default=str)
     if getattr(args, "out", None):
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)

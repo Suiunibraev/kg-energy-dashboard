@@ -346,6 +346,12 @@ Choice: a download on the device. The file's issue time is used, because that is
 be frozen within 24 hours (a judgement: long enough to carry a file from the field to a laptop the same day). `frozen_at` keeps the time of freezing. Trade-off: the file can be edited and the phone's
 clock can be wrong; both are only partly caught.
 
+### D-P8-11 A wrongly stored forecast is retracted, not deleted — Proposed (2026-12-22)
+Problem: a file frozen under the wrong field was scored and could not be taken back. Alternatives: allow retraction only
+before an outcome is known (a mistake found later would stay in the scores); delete the snapshot (loses the history).
+Choice: retraction at any time with a reason, the snapshot kept, and the count reported, with those made after an outcome
+separate. Trade-off: someone could still drop a bad forecast; the reports show that it happened, not why.
+
 ## Documentation decisions (2026-12-20)
 
 Placed here, away from the end of the file, to keep clear of the entries another open pull request adds there.
