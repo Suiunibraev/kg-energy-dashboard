@@ -195,7 +195,13 @@ and labelled as such.
 
 ---
 
-## 2026-12-22 · Backend memory and repeated work (draft)
+## 2026-12-22 · Limit on the length of a field outline (draft)
+
+- **Added:** the analysis endpoints refuse a boundary whose outline is longer than 50 km (422 `outline_too_long`), with a
+  message in English, Russian and Kyrgyz (Russian and Kyrgyz are machine-made drafts). A square 500 ha field has 9 km.
+- No result changes for a field that is accepted. Details: REVIEW_HANDOFF Entry C2, DECISIONS D-PERF-04.
+
+## 2026-12-22 · Backend memory and repeated work (PR #42, merged)
 
 - **Changed:** the backend image limits the C library to two memory pools (`MALLOC_ARENA_MAX=2`). Together with
   the next item, peak memory in one local run of a fixed workload was about 40% lower (not reproducible from this repository).

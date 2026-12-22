@@ -429,6 +429,14 @@ record; deleting data is a separate, explicit step.
 - **Alternative:** `Cache-Control` for Vercel's edge cache. It would also save the request itself, but Vercel's behaviour
   for a proxied backend was not checked.
 
+### D-PERF-04. Refuse field outlines longer than 50 km — Accepted (draft pull request)
+- **Problem:** since D-PERF-02 the work of an analysis grows with the length of the outline, which had no limit of its own.
+- **Choice:** `parse_boundary` refuses a boundary with an ellipsoidal outline above 50 km (422 `outline_too_long`). A square
+  500 ha field has 9 km; a round 490 ha field drawn with 1,999 points, each up to 4% off the circle, has about 35 km.
+- **Alternatives:** fewer points (would also refuse detailed imported fields); a limit on outline pixels (depends on the
+  satellite grid, harder to explain to a farmer); simplifying the outline (changes the user's field without saying so).
+- **Trade-off:** a real field above the limit gets no analysis, weather or soil. It stays on the device and can be redrawn.
+
 ## Phase 6 decisions (interface languages, 2026-12-18)
 
 ### D-P6-01. Own typed catalogues instead of an i18n library — Accepted

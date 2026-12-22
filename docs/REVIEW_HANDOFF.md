@@ -768,6 +768,23 @@ reading are not independent. (2) Irrigation depth carries the area's uncertainty
 the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
 them. (4) P7-11 is handled in #26. No test applies (documents only).
 
+## Entry C2 — 2026-12-22, limit on the length of a field outline
+
+**Branch** `claude/project-thread-4f0v1i`, cut from `main` `5004c8b` after PRs #38 and #42 merged; no other pull request is
+needed first. **Request:** the reviewer of PR #42 recommended a limit; the author's thread carried it out as a small follow-up.
+
+**What changed:** `parse_boundary` (`backend/app/fieldanalysis/geometry.py`) refuses an outline above 50 km, measured on the
+WGS 84 ellipsoid, with code `outline_too_long`; one message in each of the three languages; status lines of PRs #38 and
+#42 in the documents. **No change** to calculations, `ENGINE_VERSION` or response schemas.
+
+**To check**
+1. `cd backend && python -m pytest -q tests/test_fa_service.py -k "outline or limits or detailed"`: two of these fail without the limit.
+2. Whether a real field of at most 500 ha could have an outline above 50 km (D-PERF-04).
+3. The page with a refused field: the message, and that weather, soil and satellite cards all explain it.
+
+**Limits of this change:** a person has not read the Russian and Kyrgyz messages. The field drawing tool does not warn
+before the analysis. The cost of an analysis was measured on a local computer only.
+
 ## Entry C1 — 2026-12-22, lower backend memory and reused dashboard answers (KNOWN_ISSUES PROD-04)
 
 **Branch** `claude/project-thread-4f0v1i`, cut from PR #38's branch and containing it. **Merge order: #38, then this one**,

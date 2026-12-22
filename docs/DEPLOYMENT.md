@@ -198,10 +198,13 @@ WX-12), so building, changing or deleting the baseline changes nothing visible.
 
 ## Backend memory and kept answers (2026-12-22)
 
-Backend only; merge PR #38 first. Old and current pages work with it: responses are unchanged. `MALLOC_ARENA_MAX=2` comes
+Backend only (PRs #38 and #42, merged 2026-12-22). Old and current pages work with it: responses are unchanged. `MALLOC_ARENA_MAX=2` comes
 with the image, so nothing is set in Render. After the deploy, check `/health`, open the home page twice, run one
 analysis of a fictional field, and compare the memory graph in Render with the days before. To roll back, redeploy the
 previous backend commit.
+
+**Outline limit (draft follow-up).** Merge in one step; either side may deploy first. An older page shows the new refusal
+as "outline too long" in English in every language; a newer page with an older backend never receives it.
 
 ## Environment variables
 
