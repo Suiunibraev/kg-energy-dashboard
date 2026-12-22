@@ -1808,6 +1808,135 @@ await check(31, "On a phone, adjusting a new boundary keeps the typed name", asy
   await context.close();
 });
 
+/* Separate-context pre-check of 5af034a: findings F1 to F7. */
+/** Keeps the store of saved analyses busy, so that every other read and write waits, until releaseStore. */
+const holdStore = (p) => p.evaluate(() => new Promise((ready, fail) => {
+  const open = indexedDB.open("dala-analysis", 1);
+  open.onupgradeneeded = () => open.result.createObjectStore("byField", { keyPath: "fieldId" });
+  open.onerror = () => fail(open.error);
+  open.onsuccess = () => {
+    const tx = open.result.transaction("byField", "readwrite");
+    window.__release = false;
+    tx.oncomplete = () => open.result.close();
+    const spin = () => { if (!window.__release) tx.objectStore("byField").count().onsuccess = spin; };
+    spin();
+    ready();
+  };
+}));
+const releaseStore = (p) => p.evaluate(() => { window.__release = true; });
+const storedRecord = (p) => p.evaluate(() => new Promise((resolve, reject) => {
+  const open = indexedDB.open("dala-analysis");
+  open.onsuccess = () => {
+    const all = open.result.transaction("byField").objectStore("byField").getAll();
+    all.onsuccess = () => { open.result.close(); resolve(all.result[0] ?? null); };
+    all.onerror = () => reject(all.error);
+  };
+  open.onerror = () => reject(open.error);
+}));
+const addWatering = async (dlg, mm) => {
+  await dlg.getByRole("button", { name: "+ Add a watering" }).click();
+  await dlg.getByLabel("Net depth in mm", { exact: true }).last().fill(mm);
+};
+const depths = async (p) => ((await storedRecord(p))?.inputs?.irrigationLog ?? []).map((e) => e.netMm).join(",");
+const startRun = async (p, dlg, button = "Analyze field") => {
+  await dlg.getByRole("button", { name: button, exact: true }).click();
+  const consent = p.getByRole("alertdialog");
+  await consent.getByRole("checkbox").check();
+  await consent.getByRole("button").last().click();
+};
+
+await check(32, "A watering saved after a slow read reaches the other open tab", async (t) => {
+  const { context, open, page: a } = await fresh();
+  await importTwo(a);
+  const b = await open();
+  const db = await openAnalysis(b);
+  await sleep(500);
+  await holdStore(a);
+  const da = await openAnalysis(a);
+  await da.getByText("could not be read", { exact: false }).waitFor({ timeout: 15000 });
+  await addWatering(da, "44");
+  await releaseStore(a);
+  await sleep(1500);
+  await addWatering(db, "10");
+  await sleep(1000);
+  t.ok((await depths(a)) === "44,10", `stored waterings: ${await depths(a)}`);
+  await context.close();
+});
+
+await check(33, "Clearing in one tab stops a run in another from storing the field again", async (t) => {
+  const { context, open, page: a } = await fresh();
+  await importTwo(a);
+  const da = await openAnalysis(a);
+  await addWatering(da, "44");
+  await startRun(a, da);
+  await da.getByRole("button", { name: "Analyze again", exact: true }).and(da.locator(":enabled")).waitFor({ timeout: 60000 });
+  let release;
+  const held = new Promise((r) => (release = r));
+  await context.route("**/api/v1/fields/analysis/**", async (route) => { await held; await route.abort().catch(() => {}); });
+  const b = await open();
+  const db = await openAnalysis(b);
+  await startRun(a, da, "Analyze again");
+  await db.getByRole("button", { name: /Clear stored analysis/ }).click();
+  await sleep(1000);
+  release();
+  await sleep(2000);
+  t.ok((await storedRecord(a)) === null, "nothing is stored again");
+  t.ok((await da.getByLabel("Net depth in mm", { exact: true }).count()) === 0, "the cleared watering is gone from the first tab");
+  t.ok(await da.getByRole("button", { name: /^Analyze/ }).first().isEnabled(), "Analyze can be pressed again");
+  await context.close();
+});
+
+await check(34, "A failed save stays reported until the value is stored, and is retried", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  const dlg = await openAnalysis(p);
+  await dlg.getByRole("checkbox").first().check();
+  await sleep(500);
+  await p.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    window.__failPut = false;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (window.__failPut) throw new DOMException("full (test)", "QuotaExceededError");
+      return put.apply(this, args);
+    };
+  });
+  await p.evaluate(() => { window.__failPut = true; });
+  await addWatering(dlg, "44");
+  await dlg.getByText("could not be saved", { exact: false }).waitFor({ timeout: 5000 });
+  await p.evaluate(() => { window.__failPut = false; });
+  await dlg.getByRole("checkbox").first().uncheck();
+  await sleep(1000);
+  t.ok((await depths(p)) === "44", `the earlier watering is saved with the next change: ${await depths(p)}`);
+  t.ok((await dlg.getByText("could not be saved", { exact: false }).count()) === 0, "and the warning goes once it is");
+  await context.close();
+});
+
+await check(35, "Clearing removes what is shown, here and in other tabs; an unread record offers no blind clear", async (t) => {
+  const { context, open, page: a } = await fresh();
+  await importTwo(a);
+  let da = await openAnalysis(a);
+  await addWatering(da, "44");
+  await startRun(a, da);
+  await da.getByRole("button", { name: "Analyze again", exact: true }).and(da.locator(":enabled")).waitFor({ timeout: 60000 });
+  await context.route("**/api/v1/fields/analysis/**", (route) => route.abort("internetdisconnected"));
+  await startRun(a, da, "Analyze again");
+  await da.getByText("has not been replaced", { exact: false }).waitFor({ timeout: 60000 });
+  const b = await open();
+  const db = await openAnalysis(b);
+  await db.getByRole("button", { name: /Clear stored analysis/ }).click();
+  await sleep(1000);
+  t.ok((await db.getByLabel("Net depth in mm", { exact: true }).count()) === 0, "the clearing tab's form is emptied");
+  t.ok((await da.getByText("has not been replaced", { exact: false }).count()) === 0, "the other tab no longer says a result was kept");
+  await closeAnalysis(a);
+  await holdStore(a);
+  da = await openAnalysis(a);
+  await da.getByText("could not be read", { exact: false }).waitFor({ timeout: 15000 });
+  await addWatering(da, "7");
+  t.ok((await da.getByRole("button", { name: /Clear stored analysis/ }).count()) === 0, "no Clear button for a record that was never shown");
+  await releaseStore(a);
+  await context.close();
+});
+
 await browser.close();
 
 /* ───────────────────────── summary ───────────────────────── */

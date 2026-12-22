@@ -192,7 +192,13 @@ per season and says so: is that enough? (4) The new Russian and Kyrgyz sentences
 **Merge with PR 41 at `ccfb7a1` (same day).** PR 41 fixed the same danger from its side (LT-12: never write over a stored record that
 was not read). Its rule is kept and save-as-typed obeys it: nothing typed is written until the record has been read; if the read shows
 nothing was saved, what was typed meanwhile is saved then. A run that fetched nothing is not written while the stored result cannot be
-read in time. This combination is in `AnalysisPanel.tsx` and has not had a separate review.
+read in time.
+
+**Separate-context pre-check of `5af034a`** (same model, a component harness without a DOM or browser) found: a late save not announced
+to other tabs (F1), Clear undone by a run in another tab (F2), a failed save's warning cleared while the value was still unsaved (F3),
+messages outliving the result they describe (F4, F5), a filled form with nothing stored after Clear (F6), a Clear button for a record
+never shown (F7), wording (F8). All were fixed; F1 to F7 have browser checks 32 to 35, which failed before the fix. Clear now also
+empties the form. These fixes have not been reviewed again.
 
 ## Entry W2 (follow-up to PR #29) — 2026-12-20, past-years comparison from ERA5
 
