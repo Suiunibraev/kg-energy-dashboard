@@ -125,12 +125,15 @@ class SubmitError(RuntimeError):
         self.response = response
 
 
-def submit_once(send):
+def submit_once(send, open_=lambda: True):
     """Wrap the client session's ``request``: a POST (it queues a job) that fails is not repeated by the client's own
-    retry loop, which would ask again every 60 s and could queue a second job. The caller waits minutes instead."""
+    retry loop, which would ask again every 60 s and could queue a second job. The caller waits minutes instead.
+    Nothing is submitted once ``open_`` is false."""
     def request(method, *args, **kwargs):
         if method.upper() != "POST":
             return send(method, *args, **kwargs)
+        if not open_():  # the client's own retries before the submission can take minutes
+            raise BudgetReached
         try:
             r = send(method, *args, **kwargs)
         except Exception as exc:
@@ -160,7 +163,8 @@ class Fetcher:
                 raise SystemExit("CDSAPI_URL must be on https://cds.climate.copernicus.eu/")
             import cdsapi
             self.client = cdsapi.Client(url=url, key=key, quiet=True, progress=False, retry_max=6, sleep_max=60)
-            self.client.session.request = submit_once(self.client.session.request)
+            self.client.session.request = submit_once(self.client.session.request,
+                                                      lambda: time.monotonic() <= self.deadline)
 
     def _reason(self, exc: Exception) -> str:
         """The service's own words on one line (why a request was rejected), never the key."""
@@ -184,7 +188,7 @@ class Fetcher:
                     self.fetched += 1
                     print(f"{lat:.2f},{lon:.2f}: series received in {time.monotonic() - t0:.0f} s", flush=True)
                     return _csv_text(target.read_bytes())
-                except e5.SeriesError:
+                except (e5.SeriesError, BudgetReached):
                     raise
                 except Exception as exc:  # network or service errors: wait and retry, then give up on this tile
                     where = f"{lat:.2f},{lon:.2f}: {type(exc).__name__}: {self._reason(exc)}"
@@ -274,6 +278,8 @@ class PointStore:
                                     + Path(__file__).read_bytes()).hexdigest()
         if folder is not None:
             folder.mkdir(parents=True, exist_ok=True)
+            # The workflow caches the folder when this file is there: an emptied store must replace the older cache.
+            (folder / "store").touch()
 
     def _file(self, lat: float, lon: float) -> Path:
         return self.folder / f"{lat:.2f}_{lon:.2f}.json"

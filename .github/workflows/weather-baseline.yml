@@ -73,7 +73,7 @@ jobs:
             exit 0
           fi
           python scripts/weather/era5_baseline.py --out out --previous prev --points points --max-minutes 280 --crosscheck auto
-      - if: always() && hashFiles('points/*.json') != ''
+      - if: always() && hashFiles('points/store') != ''
         uses: actions/cache/save@v4
         with:
           path: points

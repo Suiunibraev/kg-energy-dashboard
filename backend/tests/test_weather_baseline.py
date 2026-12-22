@@ -513,6 +513,28 @@ def test_a_failed_submission_is_sent_once_and_left_to_the_long_waits(answer):
     assert sent == ["post"] and getattr(e.value.response, "status_code", None) == (answer if isinstance(answer, int) else None)
 
 
+def test_the_fetcher_wraps_the_clients_session_and_submits_nothing_late(monkeypatch):
+    sent = []
+
+    class Client:  # stand-in for cdsapi.Client: only what the builder touches
+        def __init__(self, **k):
+            self.session = type("S", (), {})()
+            self.session.request = lambda method, url: sent.append(method) or _resp(429)
+
+        def retrieve(self, dataset, request):
+            return self.session.request("post", "u")
+    monkeypatch.setitem(sys.modules, "cdsapi", type("M", (), {"Client": Client}))
+    f = bl.Fetcher(key="k")
+    with pytest.raises(bl.SubmitError):
+        f.client.retrieve("d", {})
+    clock = iter([99.0, 99.0])  # before the deadline when the request starts, after it at the submission
+    f.deadline = 100.0
+    monkeypatch.setattr(bl.time, "monotonic", lambda: next(clock, 101.0))
+    with pytest.raises(bl.BudgetReached):
+        f.series(42.0, 74.0, YEARS)
+    assert sent == ["post"]
+
+
 def test_other_answers_reach_the_client_unchanged():
     assert bl.submit_once(lambda m, u: _resp(401))("post", "u").status_code == 401
     assert bl.submit_once(lambda m, u: _resp(503))("get", "u").status_code == 503  # polling keeps the client's retries
@@ -527,7 +549,7 @@ def test_a_failed_crosscheck_drops_the_kept_points(tmp_path, monkeypatch):
     for status, kept in (("not_run", 16), ("failed", 0)):
         assert bl.main(["--out", str(tmp_path / "o"), "--years", "2020-2020", "--tiles", "n42e074", "--points", str(store),
                         "--crosscheck", "auto"]) == 2
-        assert len(list(store.iterdir())) == kept
+        assert len(list(store.glob("*.json"))) == kept and (store / "store").exists()
 
 
 def test_refused_tiles_that_received_points_are_not_in_a_row(tmp_path, monkeypatch):
@@ -562,7 +584,8 @@ def test_points_of_an_unfinished_tile_are_kept_for_the_next_run(tmp_path, monkey
     kept.write_text("{")
     assert bl.PointStore(tmp_path).get(42.0, 74.0, YEARS) is None
     store.drop(bl.tile_points(42, 74))
-    assert not list(tmp_path.iterdir())
+    assert [f.name for f in tmp_path.iterdir()] == ["store"]  # and the emptied store is still cached:
+    assert "hashFiles('points/store')" in (ROOT / ".github/workflows/weather-baseline.yml").read_text()
 
 
 def _main_with_cds(tmp_path, monkeypatch, fail, *args):

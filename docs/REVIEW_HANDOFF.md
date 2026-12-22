@@ -25,6 +25,8 @@ retries were cut from 20 to 6 per call.
 none starts after 280 minutes, which leaves 50 for the last one; a failed cross-check was repeated from the same kept
 points, now dropped; an incomplete kept point was accepted; an HTTP 401 before the submission was not final; tiles
 that received points counted as refused in a row.
+**Third pre-check** (on `36a0e0f`), fixed with tests: dropped points came back from an older cache; a submission could
+follow the client's own retries past the budget; the wrapper's installation was untested. No fourth round was run.
 **Not checked:** a real run with this version; the duration of one request; the Actions cache steps.
 **Production, same day:** `weather-ingest` run 50965427526 succeeded (60 tiles) and three fictional points
 (42.81 N 74.64 E, 40.52 N 72.80 E, 41.43 N 76.00 E) were answered from ECMWF tiles without `fallbackFrom`: ECMWF weather
