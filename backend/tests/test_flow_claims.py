@@ -63,3 +63,9 @@ def test_flow_exports_say_modelled_in_every_row(client, dataset):
     rows = list(csv.DictReader(io.StringIO(client.get(f"/api/v1/exports/{dataset}.csv").text)))
     assert rows and {r["flow_basis"] for r in rows} == {"modelled (GloFAS), not measured; can differ from official inflow"}
     assert not {"classification", "dry_season_streak"} & set(rows[0])
+
+
+def test_reservoir_note_does_not_say_that_volumes_are_not_public(client):
+    """ICWC bulletins print the Toktogul volume after May 2025 too (KNOWN_ISSUES HY-02)."""
+    notes = " ".join(client.get("/api/v1/water/reservoirs").json()["meta"]["notes"])
+    assert "Not a full record" in notes and "still print the volume" in notes

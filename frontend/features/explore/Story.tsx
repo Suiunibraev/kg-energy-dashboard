@@ -326,7 +326,7 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
         }
       >
         <p>Toktogul holds the Naryn&apos;s water. Farms downstream need it released in summer; the power system needs it in winter, when electricity demand peaks. Water released for one is not available for the other.</p>
-        <p className="mt-3">Regular volume figures have been restricted since May 2025, so only a handful of officially quoted numbers are public.</p>
+        <p className="mt-3">The chart shows figures that officials gave to the press. It is not a full record: the bulletins of the regional water commission (ICWC) also print the volume, and they are not shown here yet.</p>
       </Chapter>
 
       <Chapter

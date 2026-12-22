@@ -94,7 +94,7 @@ Hard-coded `REGIONAL_POPULATION_2025` (Bishkek City 1,321,900; Chuy 971,300; Osh
 | --- | --- |
 | File | `data/toktogul_volume_reports.csv`: 4 rows — 2024-05-15 8.245 bcm, 2025-05-15 9.529, 2026-01-01 9.14, 2026-04-01 7.0 |
 | Columns | `date, volume_bcm, reported_by, source_publication, source_url, note` (loader requires `date, volume_bcm, source_url`) |
-| Limitations | Irregular, press-quoted; "Regular reservoir figures have been restricted to official use since May 2025" (`backend/app/api/water.py::reservoirs` notes; README links fergana.agency/news/138144). No interpolation. Test `tests/test_water.py::test_toktogul_reports_are_sourced` checks https links and 0–19.5 bcm range |
+| Limitations | Irregular, press-quoted; not a full record. The press reported a restriction in May 2025 (fergana.agency/news/138144), but ICWC bulletins still print the volume; reuse terms not checked (KNOWN_ISSUES HY-02). No interpolation. Test `tests/test_water.py::test_toktogul_reports_are_sourced` checks https links and 0–19.5 bcm range |
 
 ### 2.7 WRI Global Power Plant Database v1.3
 `data/power_plants_gppd.csv`: 8 plants (6 hydro, 1 coal, 1 oil) with `gppd_idnr, name, capacity_mw, latitude, longitude, primary_fuel, source (GEODB), url, geolocation_source, display_name, on_naryn_cascade`. `display_name` and `on_naryn_cascade` are repo-added columns (e.g. "At-Bashy HPP (listed as Al-Bashy)"). Licence CC BY 4.0 (`meta.py`). Database version is static (v1.3); vintage of capacities not stated in repo.

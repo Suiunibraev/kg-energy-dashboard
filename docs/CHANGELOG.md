@@ -240,6 +240,14 @@ and labelled as such.
 
 ---
 
+## 2026-12-22 · Toktogul volumes are no longer called "not public" (draft)
+
+- **Fixed:** the site, the API note, the Streamlit app and the README said that regular Toktogul volumes stopped being
+  public in May 2025. Bulletins of the regional water commission (ICWC) still print them, so the text now says that the
+  figures shown come from the press and are not a full record (KNOWN_ISSUES HY-02). No number changed.
+
+---
+
 ## 2026-12-22 · No dry or wet labels on modelled river flow (draft)
 
 - **Removed:** the dry and wet labels, the red and blue colours that carried them and the "in a row" count, from the

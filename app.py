@@ -370,8 +370,8 @@ elif page == "Water & farming":
     )
     st.caption(
         "Only figures with a public source are listed; see `data/toktogul_volume_reports.csv` for links. "
-        f"Since May 2025, regular reservoir figures are [no longer published]({TOKTOGUL_RESTRICTION_URL}), "
-        "which is one reason this page relies on modelled river flow."
+        f"The press reported in May 2025 that regular figures were [restricted]({TOKTOGUL_RESTRICTION_URL}), but the "
+        "bulletins of the regional water commission (ICWC) still print the volume. They are not shown here yet."
     )
 
 
@@ -669,8 +669,8 @@ elif page == "About the data":
         - **Regional electricity:** Kyrgyz Electricity Settlement Center, official 2024 balance.
         - **River flow:** Copernicus GloFAS model via the [Open-Meteo Flood API]({OPEN_METEO_FLOOD_DOCS}), monthly
           from 1997. Modelled, not gauge measurements, and it can differ from official inflow.
-        - **Toktogul reservoir:** individual figures from officials quoted in the press; regular figures
-          [stopped being published]({TOKTOGUL_RESTRICTION_URL}) in May 2025.
+        - **Toktogul reservoir:** individual figures from officials quoted in the press; not a full
+          record. The bulletins of the regional water commission (ICWC) also print the volume and are not used here yet.
         - **Growing season (April–September):** [{SEASON_SOURCE}]({SEASON_SOURCE_URL}).
         """
     )
