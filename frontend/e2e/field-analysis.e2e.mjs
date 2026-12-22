@@ -352,11 +352,31 @@ await check(9, "A wrong value is named in the form and nothing is sent", async (
   try {
     await importFields(p);
     const det = await openField(p, "Demo maize plot");
+    // Slow device storage: another transaction keeps the store busy, so the saved inputs arrive 2 s late. What was
+    // typed before that used to be replaced by them without a word (seen as a random failure of this check in CI).
+    await p.evaluate(() => new Promise((ready, fail) => {
+      const open = indexedDB.open("dala-analysis", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("byField", { keyPath: "fieldId" });
+      open.onerror = () => fail(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("byField", "readwrite"), until = performance.now() + 2000;
+        window.__storeBusy = true;
+        tx.oncomplete = () => { window.__storeBusy = false; open.result.close(); };
+        const spin = () => { if (performance.now() < until) tx.objectStore("byField").count().onsuccess = spin; };
+        spin();
+        ready();
+      };
+    }));
     await det.getByRole("button", { name: "Analyze field" }).click();
     const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
     await panel.waitFor();
     const before = apiLog.length;
     const eff = panel.getByRole("textbox", { name: /^Irrigation efficiency/ });
+    t.ok(await p.evaluate(() => window.__storeBusy), "saved inputs still loading when the form is opened");
+    await eff.fill("0.55");
+    await p.waitForFunction(() => window.__storeBusy === false);
+    await p.waitForTimeout(500);
+    t.ok(await eff.inputValue() === "0.55", `typed value kept after the saved inputs loaded (${await eff.inputValue()})`);
     const names = await panel.getByRole("textbox").evaluateAll((els) => els.map((e) => [...(e.labels ?? [])].map((l) => l.textContent).join(" ")));
     t.ok(names.length > 2 && names.every((n) => !/not a number/i.test(n)), "empty boxes are not named as wrong");
     const analyze = panel.getByRole("button", { name: "Analyze field" });

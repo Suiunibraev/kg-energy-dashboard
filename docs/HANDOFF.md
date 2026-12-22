@@ -36,7 +36,7 @@ skipped on such days.
 
 **Live test of the deployed site, 2026-12-22 (`main` `64a6f23`, one fictional field).** Satellite, earlier seasons, ECMWF weather,
 soil and the water balance answered, and the 60-day balance matched a separate recalculation. Nine problems were found
-and are fixed on a draft pull request (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1).
+and eight are fixed on a draft pull request; slow soil data (LT-02) stays open (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1).
 
 **Weather, later on 2026-12-20 (draft PR #29, owner chose ECMWF).** The branch replaces Open-Meteo with daily
 ECMWF open-data tiles built by a GitHub Actions workflow (`weather-ingest`) and published as release assets;

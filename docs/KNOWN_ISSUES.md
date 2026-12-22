@@ -476,13 +476,12 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
 
 ### LT-02 · Medium · Soil data is slow and sometimes fails
 - **Description:** on the live site `/soil` failed twice after about 42 s and answered once after 33 s; without soil there is no
-  water balance unless the grower types soil values. The backend asked SoilGrids for the mean, Q0.05 and Q0.95 and used only the
-  mean. **Measured from the container (2026-12-22, two points):** provider time 4.4 and 7.4 s for three statistics, 1.6 and 2.1 s
-  for the mean alone. The one-statistic requests ran second, so provider caching may have helped them.
-- **Fix:** only the mean is requested. The time limit (20 s) and the single retry are unchanged. **Status:** the smaller request is
-  TESTED; **the time-outs themselves were not reproduced and their cause on Render was not measured, so this stays open.** Next
-  step: time `/soil` on production after the merge. If it still fails, a stored copy of SoilGrids for Kyrgyzstan would remove
-  the dependency (larger work, owner decision).
+  water balance unless the grower types soil values. **Measured from the container (2026-12-22):** two points, 4.4 and 7.4 s for the
+  mean, Q0.05 and Q0.95, then 1.6 and 2.1 s for the mean alone (run second, so provider caching may have helped). Later the same
+  day another thread got no answer in 45 s at one point, neither for the mean alone nor for the full request.
+- **Status:** **Open, no fix.** Asking for the mean alone was tried in PR #41 and taken back: it was not shown to end the time-outs, and
+  the planned ranges for watering dates need Q0.05 and Q0.95. Next step: time `/soil` on production. A stored copy of SoilGrids for
+  Kyrgyzstan would remove the dependency (larger work, owner decision).
 
 ### LT-03 · Medium · A value out of range failed the whole water balance without naming the field
 - **Description:** an irrigation efficiency of 7 was sent and came back as "invalid request". **Fix:** `INPUT_LIMITS`
@@ -526,6 +525,12 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
   suites were running on the same four cores; the next run on its own passed 22/22 (zoom 16.2). `settle()` treats a map that did not
   change for 0.8 s as still, so a stalled frame loop can end the wait early. That is the likely cause from the code, not reproduced on
   purpose. This suite does not run in CI. **Proposed solution:** wait for MapLibre's own `isMoving()` to be false. **Status:** Open.
+
+### LT-12 · Medium · A value typed right after opening the analysis form could be replaced
+- **Description:** the form could be used before the inputs saved on the device were read; when they arrived they replaced what had been
+  typed, without a word. Older than PR #41; found because check 9 of `field-analysis.e2e.mjs` failed in CI, on Chromium at `238646b` and on
+  both engines at `fba432d`. **Fix:** the form and its button stay locked until the saved inputs are read. **Status:** TESTED: with the store held busy
+  for 2 s the typed value was lost on the old form and is kept now (Chromium, WebKit).
 
 ## 3. Pre-existing issues (water and electricity analytics, backend, process)
 

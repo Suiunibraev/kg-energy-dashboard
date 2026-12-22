@@ -19,15 +19,16 @@ and labelled as such.
 - **Changed:** status documents only. No code. **Open:** the first run of `weather-ingest` and of `weather-baseline`.
   Details: REVIEW_HANDOFF Entry T5.
 
-## 2026-12-22 · Nine problems found by the live test, fixed (draft PR #41, not merged)
+## 2026-12-22 · Nine problems found by the live test, eight fixed (draft PR #41, not merged)
 
 Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1.
 
 - **Fixed, satellite (LT-01):** when none of the newest 6 passes is clear, `/observations` now looks further back (cloud mask
   only, up to 24 older passes, 45 s) and analyses the clear ones. "No clear image" is said only when every pass was checked;
   otherwise the page says how many were. `/history` gives the same counts per season.
-- **Changed, soil (LT-02):** one SoilGrids statistic is requested instead of three, because only the mean was used. The live
-  time-outs were not reproduced, so this lowers the load but is not proven to end them.
+- **Not fixed, soil (LT-02):** SoilGrids is slow at the provider; asking for less was tried and not shown to help.
+- **Fixed, form (LT-12):** the analysis form is locked until the inputs saved on the device are read, so they no longer replace a value typed
+  just after opening it.
 - **Fixed, form (LT-03, LT-08):** a value outside the backend's limits is named under its box and nothing is sent; empty boxes
   are no longer read out as "Not a number".
 - **Fixed, electricity (LT-04, LT-07):** the scenario text no longer says that the wet year improves an index that is the same in

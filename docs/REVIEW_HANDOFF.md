@@ -65,13 +65,13 @@ ECMWF tiles) describes the design and stays; HANDOFF says no tiles exist yet.
 
 **Not checked:** an analysis on production after the merges; a real phone; either weather workflow (no run exists yet).
 
-## Entry L1 (PR #41) — 2026-12-22, nine problems found by the live test, fixed (draft, not merged)
+## Entry L1 (PR #41) — 2026-12-22, nine problems found by the live test, eight fixed (draft, not merged)
 
 | | |
 | --- | --- |
 | Branch and base | `claude/project-thread-yl8qtc`, cut from `main` `6c8cd30`, with `main` `bb48d7e` (#35) merged in. No dependency on another pull request |
 | Request | The owner asked to test the live site ("test everything and verify it all works"); this pull request fixes what that found. The problems are KNOWN_ISSUES LT-01 to LT-09 |
-| Backend | `fieldanalysis/service.py` (which passes are read, statuses, counts), `satellite.py` (`read_mask_fractions`), `soil.py` (one statistic), `api/electricity.py` (peaks), `energy_dashboard/policy.py` (scenario text), `app.py` |
+| Backend | `fieldanalysis/service.py` (which passes are read, statuses, counts), `satellite.py` (`read_mask_fractions`), `api/electricity.py` (peaks), `energy_dashboard/policy.py` (scenario text), `app.py` |
 | Frontend | `AnalysisPanel.tsx`, `payload.ts` (`INPUT_LIMITS`), `explain.ts`, three languages, `scene/Markers.tsx` with `lib/declutter.ts`, Overview, Water page, phone sheet |
 | Mathematics | No formula, threshold or engine version changed. New is which passes are chosen (MATHEMATICS §15.4) and which months the peaks come from |
 | Status | IMPLEMENTED and TESTED. Not LIVE VERIFIED |
@@ -82,7 +82,7 @@ checked, 6.2 s from the container). LT-03, LT-08, LT-09: `field-analysis.e2e.mjs
 check 9. LT-04: `tests/test_reporting.py`. LT-07: `test_forecast_peaks_belong_to_the_next_12_months`.
 
 **Tests before the fix.** Run on the code before each fix, these failed: 15 pass-search tests, 18 frontend unit tests, 2 on the scenario
-text, 2 on the peaks, 1 on the soil request, and the form-limits contract. The new browser checks run against the page of `main`: stage check 9
+text, 2 on the peaks, and the form-limits contract. The new browser checks run against the page of `main`: stage check 9
 fails on every point (hidden indicators, 35 labels drawn with overlaps at both widths, the Water sentence), and field-analysis checks 6 and 9 fail.
 
 **Old and new versions together (Chromium, fixtures).** New page with the backend of `main`: field-analysis 9/9. Page of `main` with the
@@ -123,6 +123,13 @@ frontend unit 351 passed, 3 skipped; type check, lint and build clean; `field-an
 round 3 and with `main` `bb48d7e` (#35) merged in: backend 737 passed, 6 skipped; analytics 33; frontend unit 351 passed, 3 skipped; type check,
 lint, build clean; `field-analysis` 9/9. The other browser suites were not rerun, because only the satellite service and one text
 function had changed. CI also runs `field-analysis` and `stage` in Chromium and Playwright WebKit.
+
+**After CI.** Check 9 of `field-analysis` failed in CI on Chromium at `238646b` and on both engines at `fba432d`. Cause: a real,
+older defect (LT-12), now fixed; the check holds the device store busy for 2 s and fails every time on the old form. The smaller SoilGrids request was
+taken back (LT-02), so `soil.py` is as on `main`. Results on
+the final code: backend 736 passed, 6 skipped (one test less, the soil request); frontend unit 351 passed, 3 skipped; type check, lint, build clean;
+`field-analysis` 9/9 on Chromium and Playwright WebKit; `a11y`, `stress`, `i18n` passed; `my-land` 22/22. `stage` was not rerun locally. The form
+lock was not in any pre-check round.
 
 **For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are the masks of 24 older passes and 4 further
 analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` still opens only 2 or 3 images
