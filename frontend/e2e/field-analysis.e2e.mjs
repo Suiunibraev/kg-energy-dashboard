@@ -132,11 +132,24 @@ async function importFields(page) {
   await chooseFile(page, IMPORT);
   const dlg = page.getByRole("dialog");
   await dlg.waitFor();
+  await page.evaluate(() => { window.__clicks = []; document.addEventListener("click", (e) => window.__clicks.push(e.target.textContent?.slice(0, 40)), true); });
   await dlg.getByRole("button", { name: /^Import/ }).click();
   await dlg.waitFor({ state: "detached" }).catch(async (e) => {
     // T-12: say what the dialog held, so that a stuck import can be told from a lost click
     const seen = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].map((d) => ({ text: d.innerText.slice(0, 200), disabled: [...d.querySelectorAll("button")].map((b) => b.disabled) })));
     console.log(`[import] dialog still open: ${JSON.stringify(seen)}`);
+    const more = await page.evaluate(async () => {
+      const open = (n) => new Promise((ok) => { const r = indexedDB.open(n); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); r.onblocked = () => ok(null); setTimeout(() => ok("no answer in 5 s"), 5000); });
+      const out = { clicks: window.__clicks, dbs: (await indexedDB.databases()).map((d) => d.name) };
+      for (const name of out.dbs) {
+        const db = await open(name);
+        if (!db || typeof db === "string") { out[name] = db; continue; }
+        for (const st of db.objectStoreNames) out[`${name}/${st}`] = await new Promise((ok) => { const c = db.transaction(st).objectStore(st).count(); c.onsuccess = () => ok(c.result); setTimeout(() => ok("no answer in 5 s"), 5000); });
+        db.close();
+      }
+      return out;
+    }).catch((x) => String(x));
+    console.log(`[import] ${JSON.stringify(more)}`);
     throw e;
   });
 }
