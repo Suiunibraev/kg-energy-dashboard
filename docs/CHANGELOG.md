@@ -4,14 +4,6 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
-## 2026-12-22 · Results saved by an older engine are no longer shown (FA-22)
-
-- **Fixed:** the page's saved-result key named engine `dala-fa-0.2.0` while the backend is on 0.2.1. Results saved
-  before the update are now hidden until the grower analyzes the field again; fields and inputs are kept.
-- **Added:** a CI check that `ANALYSIS_MODEL_VERSION` equals the backend's `ENGINE_VERSION`, and a page check that
-  refuses a saved result computed by another engine version (for example during an update).
-- **Status:** TESTED. No calculation changed.
-
 ## 2026-12-20 · Fixes from the fresh-thread review of PR #32 (at 92523a1)
 
 - **Fixed (M1):** an ERA5 series with impossible radiation or precipitation (wrong units or accumulation) is
@@ -23,6 +15,15 @@ and labelled as such.
 - **Fixed (m4):** the baseline carries `licence`, `licenceUrl` and (ERA5) `citation`; the panel links the licence.
 - **Tests (m2):** the backend refuses to rank the reference year against itself, tested with a tile that covers it.
 - **Open (m5, owner):** ruleset on `main`, actions pinned to SHAs (KNOWN_ISSUES WX-09).
+
+## 2026-12-22 · Results saved by an older engine are no longer shown (FA-22)
+
+- **Fixed:** the page's saved-result key named engine `dala-fa-0.2.0` while the backend is on 0.2.1. Results saved
+  before the update are now hidden until the grower analyzes the field again; fields and inputs are kept.
+- **Added:** a CI check that `ANALYSIS_MODEL_VERSION` equals the backend's `ENGINE_VERSION`, and a page check that
+  refuses a saved result whose satellite, history or water-balance section names another engine version (for
+  example during an update). The weather response carries no engine version, so weather alone is not checked.
+- **Status:** TESTED. No calculation changed.
 
 ## 2026-12-20 · Past-years weather comparison from ERA5 (PR #32, stacked on #29)
 

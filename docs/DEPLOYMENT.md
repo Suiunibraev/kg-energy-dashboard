@@ -136,6 +136,7 @@ overcast days differ, so the effect is small, but it is real until the frontend 
 Update 2026-12-22 (FA-22): the page now names `dala-fa-0.2.1`, and CI requires the page and backend versions to
 match. Either deployment order still works. If the page updates first, an answer from the old backend is shown
 when it arrives but is not shown again after the panel is reopened; the grower runs the analysis again.
+Rolling back only the backend hides saved results in the same way until both are on one version.
 
 ## Previews and staging (2026-12-20)
 

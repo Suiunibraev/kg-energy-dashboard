@@ -133,6 +133,20 @@ in `service._baseline`). L2: the table row above said "optional"; corrected. R2:
 last baseline year changes (`test_auto_checks_again_when_the_year_range_moves`). R1 (mountain tiles refused by
 the daily Rso limit) is recorded as KNOWN_ISSUES WX-10, to be judged on the first build's failed-tile list.
 
+## Entry E1 (PR #34) — 2026-12-22, saved results keep to the backend's engine version (FA-22)
+
+| | |
+| --- | --- |
+| Base | `main` `18f664f`; no dependency on another open pull request |
+| Changed | `frontend/lib/land/analysis/payload.ts` (`ANALYSIS_MODEL_VERSION` 0.2.1), `store.ts` (`freshResult`), `types.ts` (optional field), tests `test_schema_contract.py`, `audit2.test.ts`, documents. No calculation |
+| Status | IMPLEMENTED and TESTED. Production not checked |
+
+Both new tests failed before the fix. On `7e885b1`: backend 656 passed, 5 skipped; shared analytics 29; frontend unit
+321 passed, 3 skipped; type check, lint and build clean; `field-analysis` in Chromium 8/8 on fixtures. A separate-context
+pre-check of `7e885b1` found no blocking defect. Its Low finding is an accepted limit: `/weather` carries no engine
+version, so a result saved during an update with weather as its only successful section is not caught. Its document
+findings were corrected.
+
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 
 **Branch** `claude/project-thread-kmxnt0`, base `main` `26ec3a9`; the branch also carries the documents-only
