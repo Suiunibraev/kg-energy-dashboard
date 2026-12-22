@@ -297,14 +297,14 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-FA-14. A version mismatch is refused, not adapted — Accepted (2026-12-19)
 - The v2 page does not render `dala.waterbalance.v1`: v1 lacks the per-day pump limit and the excluded-event report, so an adapter would show advice the review found unsafe. A mismatch shows its own message and the other sections still work. Backend first is the preferred rollout; either order is safe.
 
-### D-FA-15. Winter wheat stages come from temperature, experimental and off — Proposed (2026-12-22)
+### D-FA-08. Fixture backend for browser tests — Accepted
+- `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.
+
+### D-FA-16. Winter wheat stages come from temperature, experimental and off — Proposed (2026-12-22)
 - **Choice:** WOFOST-type development stage with the published responses of Rezaei et al. 2018, three parameter sets for the published range, and FAO-56 Kc, p and roots driven by that stage (MATHEMATICS §15.7a). Server flag `DALA_EXPERIMENTAL_WINTER_WHEAT=1` plus `winterWheat` in the request; never a single prescription.
 - **Alternatives:** the fixed Table 11 calendar (FAO-56 itself says it changes with winter length); APSIM's stage model (its cultivar sums could not be read from the available document); CropSyst values for Kyrgyz varieties (Sommer et al. 2013; table not reliably readable, other equations).
 - **The balance does not cross the winter:** a snow and frozen-soil model would add parameters with no local evidence. A new observation in spring is simpler and safer. A six-day cold run that begins before DVS 0.5 returns the crop to its winter rest (stricter than the source, so a mild spell in Osh cannot start the balance too early); a later one does not. The limit 0.5 is a judgement without a source; in Naryn it falls at the end of May, so a cold week in early May there still asks the grower for a new observation.
 - **Engine version unchanged:** 300 seeded requests for the three existing crops give the same results as `main`, so saved results stay valid. Change it if the feature is ever offered on the page and its numbers change.
-
-### D-FA-08. Fixture backend for browser tests — Accepted
-- `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.
 
 ## Phase 8 decisions (pilot capture, 2026-12-18)
 

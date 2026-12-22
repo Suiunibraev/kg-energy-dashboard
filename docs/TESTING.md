@@ -20,16 +20,6 @@ record of one piece of work and keeps the branch names and counts of its day.
   (rank, reasons and fallback lines in en/ru/ky, English ordinals); `frontend/e2e/field-analysis.e2e.mjs`
   check 8 (a SYNTHETIC ERA5 baseline patched into the fixture backend's answer shows the rank and a licence link).
 
-## Winter wheat stages (2026-12-22)
-
-- `backend/tests/test_fa_winter_wheat.py`: each response at and beside its limits, a hand-calculated season (SYNTHETIC
-  constant temperature), dates against PCSE's for 7 place-seasons and 3 sets, the six-day rule, Kc by hand from PCSE's DVS,
-  no balance across the winter, forecast temperatures cannot change the current state, missing days, flag off by default,
-  and the pre-check findings (of its 109 tests, 11 failed on `bbbffa4`, 14 on `d6d27db` and 2 on `b05035e`; REVIEW_HANDOFF WW1).
-- Fixtures: `winter_wheat_temperature.json` (ERA5 daily means at three public places) and `winter_wheat_pcse.json` (written by
-  `scripts/fieldanalysis/independent/pcse_phenology.py`, which needs `pip install pcse==6.1.1` in its own environment).
-- Not covered: any real flowering date, the page (it does not offer winter wheat).
-
 ## ECMWF weather, PR #29 (2026-12-20)
 
 - `backend/tests/test_fa_ecmwf.py`: windows, hand-calculated daily values at leads 6, 126 and 150 h, packing
@@ -57,6 +47,16 @@ requests and the page run are in REVIEW_HANDOFF Entry F1.
 0 failed (3 000 random balance sequences, 86 400-step Ra integration). `cd backend && python -m pytest -q
 tests/test_fa_math_verification.py` → 16 passed (14 fail with `b40ddbb`'s `fao56.py` and `waterbalance.py`). Full results of the
 suites on the PR head are in REVIEW_HANDOFF Entry M1.
+
+## Winter wheat stages (2026-12-22)
+
+- `backend/tests/test_fa_winter_wheat.py`: each response at and beside its limits, a hand-calculated season (SYNTHETIC
+  constant temperature), dates against PCSE's for 7 place-seasons and 3 sets, the six-day rule, Kc by hand from PCSE's DVS,
+  no balance across the winter, forecast temperatures cannot change the current state, missing days, flag off by default,
+  and the pre-check findings (of its 109 tests, 11 failed on `bbbffa4`, 14 on `d6d27db` and 2 on `b05035e`; REVIEW_HANDOFF WW1).
+- Fixtures: `winter_wheat_temperature.json` (ERA5 daily means at three public places) and `winter_wheat_pcse.json` (written by
+  `scripts/fieldanalysis/independent/pcse_phenology.py`, which needs `pip install pcse==6.1.1` in its own environment).
+- Not covered: any real flowering date, the page (it does not offer winter wheat).
 
 ## PR #16 review round 2 (2026-12-19)
 

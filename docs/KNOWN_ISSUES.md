@@ -507,7 +507,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 ### FA-02 · High (product) · Winter wheat is not supported
 - **Description:** winter wheat needs vernalisation and degree-day staging; the planner refuses it (`unsupported_crop`), as well as rice, alfalfa, orchards, pasture and greenhouse crops. **Status:** Open.
-- **Update 2026-12-22 (draft PR):** an experimental stage model exists in the backend, off by default (MATHEMATICS §15.7a, DECISIONS D-FA-15). IMPLEMENTED, TESTED, not FIELD VALIDATED. Growers still cannot use it. Open before it could be offered:
+- **Update 2026-12-22 (draft PR):** an experimental stage model exists in the backend, off by default (MATHEMATICS §15.7a, DECISIONS D-FA-16). IMPLEMENTED, TESTED, not FIELD VALIDATED. Growers still cannot use it. Open before it could be offered:
   1. **Parameters:** none is from a Kyrgyz variety. Published ranges put flowering 3 to 4 weeks apart in Chuy and more in Naryn. Needs observed heading or flowering dates for local varieties (for example from Sommer et al. 2013 or the pilot).
   2. **Temperatures since sowing:** the weather endpoint gives at most 92 past days, less than an autumn sowing needs in spring. The caller must supply the series, or an observed flowering date.
   3. **Page:** no input for winter wheat, no texts for its reasons, no en/ru/ky strings.

@@ -222,7 +222,8 @@ completed. `docs/HANDOFF.md` and the status tables are left to PR #33, which edi
 
 ## Entry WW1 — 2026-12-22, winter wheat growth stages (FA-02, experimental, off by default)
 
-**Branch** `claude/project-thread-ms0pmw`, cut from `main` `bb48d7e`; no dependency on another open pull request.
+**Branch** `claude/project-thread-ms0pmw`, cut from `main` `bb48d7e`; no dependency on another open pull request. The ids
+D-FA-16 and mistake 20 leave D-FA-15, 18 and 19 to other open pull requests.
 **Owner's request:** ten heavy tasks to run unattended; this one is winter wheat (FA-02), designed from sourced methods, checked by an
 independent route, one draft PR, off by default, saying where published parameters may not suit Kyrgyz varieties.
 
