@@ -90,7 +90,7 @@ def test_refusal_keeps_cross_origin_headers(client):
 
 def _dates(n):
     import datetime as dt
-    return {(dt.date(2024, 1, 1) + dt.timedelta(days=i)).isoformat(): 1.0 for i in range(n)}
+    return {(dt.date(2010, 1, 1) + dt.timedelta(days=i)).isoformat(): 1.0 for i in range(n)}
 
 
 @pytest.mark.parametrize("name", ["userRain", "irrigationLog"])
@@ -118,7 +118,7 @@ def test_gate_runs_a_fixed_number_queues_a_fixed_number_and_refuses_the_rest():
 
         async def job():
             nonlocal running, peak
-            async with gate:
+            async with gate.hold():
                 running += 1
                 peak = max(peak, running)
                 await release.wait()
@@ -128,13 +128,13 @@ def test_gate_runs_a_fixed_number_queues_a_fixed_number_and_refuses_the_rest():
         await asyncio.sleep(0.01)
         t0 = time.monotonic()
         with pytest.raises(limits.Busy):
-            async with gate:
+            async with gate.hold():
                 pass
         assert time.monotonic() - t0 < 0.5
         release.set()
         await asyncio.gather(*tasks)
         assert peak == 2
-        async with gate:  # every place was given back
+        async with gate.hold():  # every place was given back
             pass
     asyncio.run(go())
 
@@ -142,18 +142,18 @@ def test_gate_runs_a_fixed_number_queues_a_fixed_number_and_refuses_the_rest():
 def test_gate_gives_up_after_the_wait_and_cancelled_waiters_leave_no_trace():
     async def go():
         gate = limits.Gate("t", running=1, waiting=1, wait_s=0.05)
-        async with gate:
+        async with gate.hold():
             with pytest.raises(limits.Busy):
-                async with gate:
+                async with gate.hold():
                     pass
             gate.wait_s = 5
-            t = asyncio.create_task(gate.__aenter__())
+            t = asyncio.create_task(gate.hold().__aenter__())
             await asyncio.sleep(0.01)
             t.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await t
             assert gate.waiting_now == 0
-        async with gate:
+        async with gate.hold():
             assert gate.waiting_now == 0
     asyncio.run(go())
 
@@ -163,7 +163,7 @@ def test_gate_works_again_on_a_new_event_loop():
 
     async def go():
         async def job():
-            async with gate:
+            async with gate.hold():
                 await asyncio.sleep(0.01)
         await asyncio.gather(job(), job())
     asyncio.run(go())
@@ -225,3 +225,116 @@ def test_a_satellite_request_waits_long_enough_to_be_useful_and_answers_before_t
     assert len(page_limits_s) == 2
     assert fields.SATELLITE.wait_s >= 60
     assert fields.SATELLITE.wait_s + 30 <= min(page_limits_s)  # time left to do the work after waiting
+
+
+# ------------------------------------------------------------------ visitors who leave, wiring, error size
+
+def test_a_waiter_whose_client_left_frees_its_place_and_never_runs():
+    async def go():
+        gate, left, ran = limits.Gate("t", running=1, waiting=1, wait_s=30), asyncio.Event(), []
+
+        async def job():
+            async with gate.hold(left.wait):
+                ran.append(1)
+
+        async with gate.hold():
+            t = asyncio.create_task(job())
+            await asyncio.sleep(0.01)
+            assert gate.waiting_now == 1
+            left.set()
+            with pytest.raises(limits.Left):
+                await asyncio.wait_for(t, 1)
+            assert gate.waiting_now == 0
+        async with gate.hold(left.wait):  # the running place came back too
+            pass
+        assert ran == []
+    asyncio.run(go())
+
+
+def test_a_place_that_frees_as_the_client_leaves_is_given_back():
+    async def go():
+        gate, left = limits.Gate("t", running=1, waiting=1, wait_s=30), asyncio.Event()
+        first = gate.hold()
+        await first.__aenter__()
+        t = asyncio.create_task(gate.hold(left.wait).__aenter__())
+        await asyncio.sleep(0.01)
+        left.set()
+        await first.__aexit__(None, None, None)
+        await asyncio.wait([t], timeout=1)
+        if not t.exception():
+            pytest.fail("ran for a client that had left")
+        assert gate.waiting_now == 0
+        await asyncio.wait_for(gate.hold().__aenter__(), 1)
+    asyncio.run(go())
+
+
+def test_disconnected_requests_do_not_block_the_next_visitor_on_a_real_server(monkeypatch):
+    import http.client
+    import socket
+
+    import uvicorn
+    release, calls = threading.Event(), []
+
+    def slow(*_a, **_k):
+        calls.append(1)
+        release.wait(20)
+        return {}
+
+    monkeypatch.setattr(service, "observations", slow)
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off"))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+
+    def wait_for(condition):
+        end = time.monotonic() + 10
+        while not condition() and time.monotonic() < end:
+            time.sleep(0.02)
+        assert condition()
+
+    def post():
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        c.request("POST", f"{BASE}/observations", json.dumps(OBS), {"content-type": "application/json"})
+        return c
+
+    g = fields.SATELLITE
+    try:
+        wait_for(lambda: server.started)
+        clients = [post() for _ in range(g.running + g.waiting)]
+        wait_for(lambda: g.waiting_now == g.waiting and len(calls) == g.running)
+        for c in clients:
+            c.close()
+        wait_for(lambda: g.waiting_now == 0)
+        newcomer = post()
+        wait_for(lambda: g.waiting_now == 1)
+        release.set()
+        assert newcomer.getresponse().status == 200
+        assert len(calls) == g.running + 1
+    finally:
+        release.set()
+        server.should_exit = True
+        thread.join(10)
+
+
+PLAN = {"crop": "maize", "plantingDate": "2026-05-01", "today": "2026-07-01", "weather": [], "areaHa": 1,
+        "layers": [{"topM": 0, "bottomM": 2, "thetaFc": 0.3, "thetaWp": 0.12}]}
+
+
+@pytest.mark.parametrize("path,body,gate", [
+    ("observations", OBS, "SATELLITE"), ("history", OBS, "SATELLITE"),
+    ("weather", {"lat": 42.8, "lon": 74.6}, "LOOKUPS"), ("soil", {"lat": 42.8, "lon": 74.6}, "LOOKUPS"),
+    ("water-balance", PLAN, "BALANCES"),
+])
+def test_each_route_uses_its_own_gate(client, monkeypatch, path, body, gate):
+    monkeypatch.setattr(fields, gate, limits.Gate("full", running=0, waiting=0))
+    r = client.post(f"{BASE}/{path}", json=body)
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "busy"
+
+
+def test_a_long_list_of_input_errors_is_answered_briefly(client):
+    for body in ({"boundary": {"type": "Polygon", "coordinates": [[["x"]] * 20_000]}, "from": "a", "to": "b"},
+                 {**OBS, **{f"k{i}": 1 for i in range(5_000)}}):
+        r = client.post(f"{BASE}/observations", json=body)
+        assert r.status_code == 422 and len(r.json()["detail"]) <= 20 and len(r.content) < 10_000

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
 
 from starlette.responses import JSONResponse
 
@@ -72,8 +74,12 @@ class Busy(Exception):
     """No place to run or wait for this job; the caller should answer "try again shortly"."""
 
 
+class Left(Exception):
+    """The client went away while its job was waiting, so the job must not run."""
+
+
 class Gate:
-    """``async with gate:`` runs the block in one of ``running`` places. When all are taken, up to
+    """``async with gate.hold():`` runs the block in one of ``running`` places. When all are taken, up to
     ``waiting`` callers wait at most ``wait_s`` seconds; others get :class:`Busy` immediately."""
 
     def __init__(self, name: str, *, running: int, waiting: int, wait_s: float = 20.0):
@@ -88,21 +94,37 @@ class Gate:
             self._loop, self._places, self.waiting_now = loop, asyncio.Semaphore(self.running), 0
         return self._places
 
-    async def __aenter__(self) -> "Gate":
+    @asynccontextmanager
+    async def hold(self, left: Callable[[], Awaitable[object]] | None = None):
+        """``left`` returns once the client has gone. It is watched only while waiting: a job that has
+        started keeps its place until it ends, because its thread cannot be stopped."""
         places = self._semaphore()
-        if not places.locked():
+        if places.locked():
+            await self._wait(places, left)
+        else:
             await places.acquire()  # a place is free: returns without waiting
-            return self
+        try:
+            yield
+        finally:
+            places.release()
+
+    async def _wait(self, places: asyncio.Semaphore, left) -> None:
         if self.waiting_now >= self.waiting:
             raise Busy(self.name)
         self.waiting_now += 1
+        place = asyncio.ensure_future(places.acquire())
+        gone = asyncio.ensure_future(left()) if left else None
+        kept = False
         try:
-            await asyncio.wait_for(places.acquire(), self.wait_s)
-        except TimeoutError:
-            raise Busy(self.name) from None
+            await asyncio.wait({place, gone} - {None}, timeout=self.wait_s, return_when=asyncio.FIRST_COMPLETED)
+            if gone is not None and gone.done():
+                raise Left(self.name)
+            if not place.done():
+                raise Busy(self.name)
+            kept = True
         finally:
             self.waiting_now -= 1
-        return self
-
-    async def __aexit__(self, *_exc) -> None:
-        self._places.release()
+            if gone is not None:
+                gone.cancel()
+            if not kept and not place.cancel():  # the place arrived at the same moment: give it back
+                places.release()

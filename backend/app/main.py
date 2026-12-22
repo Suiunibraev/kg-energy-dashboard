@@ -57,10 +57,13 @@ for module in (overview, water, electricity, meta, fields, land):
     app.include_router(module.router, prefix=settings.api_prefix)
 
 
+MAX_REPORTED_ERRORS = 20
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_error(_request, exc: RequestValidationError):
     # Never echo request values (boundaries, coordinates) back in validation errors.
-    errors = [{"loc": list(e.get("loc", [])), "type": e.get("type"), "msg": e.get("msg")} for e in exc.errors()]
+    errors = [{"loc": list(e.get("loc", [])), "type": e.get("type"), "msg": e.get("msg")} for e in exc.errors()[:MAX_REPORTED_ERRORS]]
     return JSONResponse(status_code=422, content={"detail": errors}, headers={"Cache-Control": "no-store"})
 
 

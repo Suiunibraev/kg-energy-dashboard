@@ -62,8 +62,8 @@ and labelled as such.
 - **Changed:** request bodies are counted while they arrive and refused above 256 KB on every route (`too_large`,
   413). Account routes accept 5 MB, only while account sync is switched on.
 - **Added:** each kind of analysis request has a fixed number of running and waiting places; when both are full the
-  answer is `busy` (503) with `Retry-After`. A water balance takes at most 400 rain readings, 400 waterings and 60
-  events per schedule; more are refused, never cut.
+  answer is `busy` (503) with `Retry-After`. A request whose visitor leaves while it waits is dropped. A water balance
+  takes at most 4,000 rain readings, 4,000 waterings and 60 events per schedule; more are refused, never cut.
 - **Changed:** `/health` no longer depends on the worker threads that other requests use.
 - No change to calculations, response schemas or the page. Details: REVIEW_HANDOFF Entry R1, DECISIONS D-API-01.
 
