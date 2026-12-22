@@ -338,3 +338,32 @@ def test_a_long_list_of_input_errors_is_answered_briefly(client):
                  {**OBS, **{f"k{i}": 1 for i in range(5_000)}}):
         r = client.post(f"{BASE}/observations", json=body)
         assert r.status_code == 422 and len(r.json()["detail"]) <= 20 and len(r.content) < 10_000
+
+
+def test_a_newcomer_is_not_refused_while_a_freed_place_is_being_handed_over():
+    async def go():
+        gate = limits.Gate("t", running=2, waiting=2, wait_s=5)
+        running = [gate.hold(), gate.hold()]
+        for h in running:
+            await h.__aenter__()
+
+        async def job():
+            async with gate.hold(asyncio.Event().wait):
+                pass
+
+        waiters = [asyncio.create_task(job()) for _ in range(2)]
+        await asyncio.sleep(0.01)
+        for h in running:
+            await h.__aexit__(None, None, None)
+        await asyncio.wait_for(asyncio.gather(job(), *waiters), 1)
+        await asyncio.sleep(0)
+        assert gate.inside == gate.waiting_now == 0
+        assert asyncio.all_tasks() == {asyncio.current_task()}  # nothing goes on watching for a disconnect
+    asyncio.run(go())
+
+
+def test_an_unreadable_boundary_stops_at_its_first_bad_point():
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError) as e:
+        fields.Polygon(type="Polygon", coordinates=[[["x", "y"]] * 1000])
+    assert e.value.error_count() <= 2  # the first point only
