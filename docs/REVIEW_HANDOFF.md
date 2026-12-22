@@ -70,6 +70,24 @@ per season and says so: is that enough? (4) The new Russian and Kyrgyz sentences
 
 **Not checked:** production (`/soil` timing above all, LT-02), a real phone, a real screen reader, Safari.
 
+## Entry K1 — 2026-12-22, My Land: K-05, K-07, K-08, K-09, K-21, K-22 and two data losses (draft, not merged)
+
+- **Branch:** `claude/project-thread-kczoc7`, stacked on `claude/project-thread-yl8qtc` (Entry L1). Merge that one
+  first with "Create a merge commit", then retarget this to `main`. Frontend only; no API, schema or engine change.
+- **Request:** the owner asked for ten long tasks to run unattended; this one is the open My Land issues. The
+  coordinating thread added the two data losses (K-29, K-30), reported by another thread.
+- **Acceptance checks:** browser checks 21–28 in `frontend/e2e/my-land.e2e.mjs`
+  (`ONLY=21,22,23,24,25,26,27,28`). On the unfixed build (code of `6ab4429`) all eight failed; check 24 then showed no
+  message, check 28 showed the stored good result overwritten, and check 27 first failed on a wrong button name in the
+  check itself, which was corrected before the fix was tested.
+- **Look hardest at:** `AnalysisPanel.tsx` (what is stored, and when, including a run that finishes after more typing);
+  `addCornerAtCentre` in `LandMap.tsx`, which sends synthetic pointer events to Terra Draw; `useLand.ts` keeping the
+  old object for a field whose `updatedAt` did not change.
+- **Anything reading a stored analysis record** must compare `result.inputsHash` with the hash of the stored inputs:
+  the two can now differ.
+- **Limits:** K-07 (corner editing), K-09 (concave refusal), K-30 (partly failed runs), K-31. Keyboard drawing was not
+  tried with a screen reader or on a physical device. Test fields are synthetic and map tiles are stubs.
+
 ## Entry W2 (follow-up to PR #29) — 2026-12-20, past-years comparison from ERA5
 
 **Branch** cut from PR #29's head `05964f8` (a linear chain: it contains #29 and merges after it).

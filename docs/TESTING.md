@@ -28,6 +28,13 @@ record of one piece of work and keeps the branch names and counts of its day.
 - Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet) and 9 (wrong values), `stage.e2e.mjs` check 9 (short windows, map
   labels, Water page), `a11y.e2e.mjs` one more state (a marked wrong value).
 
+## My Land open issues, Entry K1 (2026-12-22)
+
+`my-land.e2e.mjs` gained checks 21–28, one context each, so `ONLY=21,…,28` runs them alone: keyboard drawing and focus
+outline, contrast, camera under reduced motion (with a full-motion control), refused point, two tabs, unsaved edits
+(desktop and phone), a typed watering after reload, and an offline run. Not covered: screen readers, physical phones.
+Unit tests: `lib/land/changes.test.ts`, `lib/land/analysis/__tests__/keep-saved.test.ts`.
+
 ## ECMWF weather, PR #29 (2026-12-20)
 
 - `backend/tests/test_fa_ecmwf.py`: windows, hand-calculated daily values at leads 6, 126 and 150 h, packing

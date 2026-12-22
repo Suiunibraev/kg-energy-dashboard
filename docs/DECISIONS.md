@@ -473,6 +473,15 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   reachable from Render. Adds about 20 s to CI and one second to the image build.
 - **Migration:** if the image moves to a GDAL base image or another host, keep the build-time check.
 
+## My Land decisions (2026-12-22, draft PR)
+
+### D-LAND-01. Keyboard drawing places corners at a crosshair — Proposed
+Arrows move the map in 20 px steps and Space places a corner; Enter still finishes. The corner is sent to Terra Draw as
+pointer events, so it passes the same checks as a click. A separate keyboard drawing engine was rejected.
+
+### D-LAND-02. A run that fetches nothing does not replace a saved result — Proposed
+Results from different runs are never mixed section by section. Only a run with no successful section keeps the old one.
+
 ## Weather source decisions (2026-12-20)
 
 ### D-WX-02. ERA5 past-years baseline built in GitHub Actions from the Climate Data Store — Accepted (owner chose ERA5 directly, 2026-12-20)

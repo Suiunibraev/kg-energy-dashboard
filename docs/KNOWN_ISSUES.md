@@ -58,7 +58,7 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 - **Description:** Motion animations follow the site's reduced-motion setting (`MotionConfig`), but MapLibre camera calls pass `essential: true`, so fly-to and fit animations still run.
 - **Files:** `frontend/features/my-land/map/LandMap.tsx` (`flyTo`, `fitGeometry`/`fitBbox`, `resetView`).
 - **Proposed solution:** pass a reduced-motion prop and use `jumpTo` or `duration: 0`.
-- **Status:** Deferred.
+- **Status:** Fixed. The camera calls no longer set `essential`, so MapLibre follows the system setting, and the site setting turns camera animation off. MapLibre's own wheel and keyboard easing follows the system setting only. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-06 · Low now, Medium at scale · Nominatim limit is enforced per browser, not per application
 
@@ -72,12 +72,12 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 - **Description:** `.land-map .maplibregl-canvas:focus-visible { outline: none }`, so a focused canvas is not visible (WCAG 2.4.7). Drawing needs a pointer; GeoJSON import and coordinate search are partial alternatives. There is no keyboard way to move between vertices when editing.
 - **Files:** `frontend/features/my-land/map/map.css`, `LandMap.tsx`.
 - **Proposed solution:** visible canvas outline; "add corner at map centre" with a crosshair and Enter.
-- **Status:** Deferred.
+- **Status:** Partly fixed. The focused map has a 2 px outline, and a field can be drawn with arrows (20 px steps), +/−, Space at a crosshair (or the toolbar button on wide screens) and Enter. **Still open:** moving or deleting one corner of an existing boundary still needs a pointer. Not tried with a screen reader. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-08 · Low (a11y) · Faint text contrast 3.7–4.0:1
 
 - **Description:** `text-faint` (#64748b) on the land panels is below 4.5:1; used for the privacy notice, hints, the info strip and the Nominatim attribution.
-- **Status:** Deferred.
+- **Status:** Fixed for My Land: `--color-faint` is `#8796ab` while the page is open, 4.7:1 on the palest a panel can be (92 % panel over white). Other pages are unchanged. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-09 · Low (UX) · Crossing points are refused without a per-click message; some valid concave points are refused
 
@@ -85,7 +85,7 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 - **Repro:** draw A→B→C, then click D so that C→D crosses A→B (QA check 11, screenshot `11-validation-error.png`).
 - **Files:** `LandMap.tsx` (`setupDraw`, `ValidateNotSelfIntersecting`).
 - **Workaround:** click a different point, or finish and then edit the boundary.
-- **Status:** Open.
+- **Status:** Partly fixed. A refused click now shows a message. **Still open:** some valid concave points are refused, because the closing edge is checked too. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-10 · Low · Import reloads the lists once per field
 
@@ -156,13 +156,13 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 ### K-21 · Low · Two open tabs do not see each other's changes
 
 - **Description:** no `BroadcastChannel` or storage event; lists go stale until reload. Errors are handled (`not_found`).
-- **Status:** Open.
+- **Status:** Fixed for farms and fields through `BroadcastChannel`; a field deleted elsewhere closes its panel with a message. When two tabs edit the same field or analysis inputs, the last save wins. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-22 · Low (UX) · Selecting a field on the map while editing details drops unsaved form edits
 
 - **Description:** `onSelect` is blocked while drawing, registering or editing a boundary, but not during `edit-details` or an in-flight `saveDetails`.
 - **Files:** `MyLandWorkspace.tsx` (`onSelect`).
-- **Status:** Open.
+- **Status:** Fixed. While details are being edited the list is locked and a map click on another field says why. On phones, closing the sheet keeps the half-filled form. A page reload still loses it. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-23 · Low (UX) · Mobile users can see a brief desktop layout after hydration
 
@@ -199,6 +199,19 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 
 - **Description:** MapLibre's own dynamic `new URL` references make the bundler emit dev and non-worker builds as static media. Deploy size only; users do not download them.
 - **Status:** By design (accepted).
+
+### K-29 · Medium (data loss) · A watering typed in the analysis panel was lost on closing it
+- **Description:** inputs were stored only when an analysis finished.
+- **Status:** Fixed: inputs are saved as they are typed, and "Clear stored analysis" removes them. IMPLEMENTED and TESTED in a draft PR (2026-12-22); not LIVE VERIFIED.
+
+### K-30 · Medium (data loss) · A run with no connection replaced the last saved result with errors
+- **Description:** every finished run was stored, even when no section succeeded.
+- **Status:** Fixed for a run in which nothing succeeds. **Still open:** a partly failed run (for example weather unavailable, satellite fine) still replaces the whole saved result, including an earlier water balance. IMPLEMENTED and TESTED in a draft PR (2026-12-22).
+
+### K-31 · Low · Saved analysis inputs keep an older crop or planting date after the field is edited
+- **Description:** stored panel inputs take priority over the field record. This happened before after an analysis; since K-29 it also happens after only typing in the panel. The old result is hidden as out of date, but the panel's boxes show the old values.
+- **Proposed solution:** store which field values the inputs were started from, and take the field's value when it has changed since.
+- **Status:** Open.
 
 ## 2. Resolved in this session
 
