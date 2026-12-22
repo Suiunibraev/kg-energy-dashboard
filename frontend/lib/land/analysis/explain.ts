@@ -48,18 +48,26 @@ export function describeObservation(o: ObservationV2, L: Lang = EN): string {
   return L.t.explain.pass(date, o.platform, o.sceneId, Math.round(o.quality.cloudFraction * 100));
 }
 
+/** Past years may be shown only when the backend marked them comparable (KNOWN_ISSUES WX-12). */
+export function pastYearsComparable(w: WeatherResponse): boolean {
+  return w.baseline.status === "ok" && w.baseline.comparable === true;
+}
+
 export function describeWeather(w: WeatherResponse, L: Lang = EN): string[] {
   const out: string[] = [];
   const i = w.indicators;
   const n0 = (x: number) => formatNumber(L.locale, x, 0);
   if (i.p30Mm !== null) out.push(L.t.explain.rain30(i.windowEnd ?? "—", n0(i.p30Mm)));
   else out.push(L.t.explain.rain30Unknown);
-  if (w.baseline.status === "ok" && w.baseline.p30Percentile != null) {
+  const comparable = pastYearsComparable(w);
+  if (w.baseline.status !== "unavailable" && !comparable) {
+    out.push(L.t.explain.pastYearsNotComparable);
+  } else if (comparable && w.baseline.p30Percentile != null) {
     out.push(L.t.explain.percentile(n0(w.baseline.p30Percentile), String(w.baseline.years), w.baseline.n ?? 0));
   } else {
     out.push(L.t.explain.noBaseline);
   }
-  if (w.baseline.status === "ok") {
+  if (comparable) {
     // Review of 92523a1, m3: the water-balance rank and a baseline fallback are shown, not only sent.
     const b = w.baseline, t = L.t.explain;
     const mm = b.cwb30CompareMm ?? (b.cwb30Percentile != null ? i.cwb30Mm : null);
@@ -70,7 +78,7 @@ export function describeWeather(w: WeatherResponse, L: Lang = EN): string[] {
     }
     if (b.fallbackFrom) out.push(t.baselineFallback(t.fallbackReasons[b.fallbackFrom.reason] ?? t.fallbackReasons.other));
   }
-  if (w.notice) out.push(w.notice.text);
+  if (w.notice && comparable) out.push(w.notice.text);
   if (w.flags.includes("snowfall_in_window")) out.push(L.t.explain.snow);
   return out;
 }

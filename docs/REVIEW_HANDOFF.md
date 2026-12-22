@@ -220,6 +220,110 @@ pre-check of `b0aa3bb` found no blocking defect and four low points, corrected i
 also covers the default engine, the empty text waits until storage was read, and DEPLOYMENT and this entry were
 completed. `docs/HANDOFF.md` and the status tables are left to PR #33, which edits them.
 
+## Entry WW1 — 2026-12-22, winter wheat growth stages (FA-02, experimental, off by default)
+
+**Branch** `claude/project-thread-ms0pmw`, cut from `main` `bb48d7e`; no dependency on another open pull request. The ids
+D-FA-16 and mistake 20 leave D-FA-15, 18 and 19 to other open pull requests.
+**Owner's request:** ten heavy tasks to run unattended; this one is winter wheat (FA-02), designed from sourced methods, checked by an
+independent route, one draft PR, off by default, saying where published parameters may not suit Kyrgyz varieties.
+
+### What changed
+- `winter_wheat.py` (new, pure functions); `planner.py` (stage source, season limits, `phenology`, no single prescription);
+  `api/fields.py` (`winterWheat`, server flag, status field). No frontend file. Formulas, sources, limits: MATHEMATICS §15.7a.
+- Response version and engine version unchanged. Old page + new backend: the page never sends `winterWheat`, and results
+  for the three existing crops are unchanged. An old backend refuses the new field (422), and no page sends it.
+- Deployment: nothing to set. Rollback: unset the flag, or revert.
+
+### Reproduce
+```bash
+cd backend && python -m pytest -q tests/test_fa_winter_wheat.py
+python -m venv /tmp/pcse && /tmp/pcse/bin/pip install pcse==6.1.1
+/tmp/pcse/bin/python scripts/fieldanalysis/independent/pcse_phenology.py   # rewrites the reference file; git diff must be empty
+```
+
+### Evidence
+- Backend 821 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 127 are new; shared analytics 29 passed; frontend unit
+  322 passed, 3 skipped; type check, lint and build clean; browser suites `field-analysis` 8/8 (rerun after the fixes) and
+  `stress` (Chromium, fixture backend). `my-land`, `i18n` and `a11y` not rerun: no frontend file changed; the frontend unit tests, type
+  check, lint and build ran on `bbbffa4` for the same reason.
+- PCSE 6.1.1 comparison: 21 runs, every date within one day (MATHEMATICS §15.7a). Same-model check of the existing crops: 300
+  seeded SYNTHETIC requests give identical output on `main` and on this branch (278 valid plans; the optimiser's run time excluded).
+- 33 deliberate faults (among them the reviewer's eight; parameters, six-day rule, DVS limit, event list, forecast leakage, return to winter, winter refusal, single prescription) each fail a test.
+- Data: Open-Meteo's default model mix at three public places and ERA5 at two (model values, not observations); soil, ET₀ and rain in the tests are SYNTHETIC.
+- Not checked: any real flowering date, production, a run with the flag on outside the tests.
+
+### Pre-checks of `bbbffa4` (same model, started by this thread; not the fresh-thread review)
+`dala-reviewer` and `dala-math`. Formulas confirmed against a second implementation written from §15.7a before reading the code
+(1207 series × 3 sets, no difference in dates); 120 random seasons in the reviewer's own balance; the PCSE file reproduced byte
+for byte. The defects below were reproduced; 11 new tests failed on `bbbffa4` and pass now.
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| A | today's temperature missing: roots fell back to 0.15 m, so depletion was 15 mm instead of 102 mm | start of the day = end of the last known day |
+| B | events vanished in the winter-rest and after-maturity answers | `eventsNotUsed` with date, amount and reason |
+| C | six mild days ended the winter for good; Osh 2021 ran through −6.1 °C | a later cold run returns the crop to its winter rest (narrowed by P3 and P4 below); shorter freezes are flagged |
+| D | a January "flowering" date switched off the winter refusal | refused before 1 April or without spring growth |
+| E | one date written two ways passed the duplicate check | checked after parsing |
+| F | year 9999 gave HTTP 500, also for maize on `main` | years outside 1900–2200 are refused for every crop |
+| G, H, I | wrong reason texts (flowering, missing temperature, unsupported crop) | own codes and texts |
+| M-F2 | a full subsoil made the wet, intermediate and dry starts meet within 1 mm | the scenario also applies below the roots |
+| M-F3 | unstated conventions; "heading (flowering)" is in FAO-56 chapter 5, not 6 | §15.7a corrected |
+| M-F4 | Kc jumped from 0.4 to 1.15 when a mild series flowers before spring | refused (`winter_wheat_no_winter`) |
+| M-F5 | the stage sensitivity can skip one side when the soil is almost empty | not changed: it is listed as skipped |
+
+### Second pre-checks, of `d6d27db` (same two roles)
+Own implementations again: about 5,000 random SYNTHETIC seasons for the stages and about 270,000 day rows through the planner agree to
+2e-13 mm; an own day-by-day tracker agrees on 4,000 series of warm and cold runs; 398 of 400 requests with the flag off equal `main`
+(the other two are the reworded refusal). 14 new tests fail on `d6d27db` (one of them because it calls a changed function) and pass now.
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| P1 | with a gap in history or forecast, or after the horizon or maturity, events still vanished | every unused event is listed with its own reason |
+| P2 | a soil-water observation vanished when no balance is given | listed as `observation` |
+| P3 | the return to winter (fix C) refused the rest of the season, and an observed flowering date too, after a cold week in May (Chuy) | no return to winter from DVS 0.5 on; an observed flowering date needs only that spring growth had once begun |
+| P4 | six cold days in May set Kc from about 0.9 back to 0.4 and threw away the water history | same limit; Kc counts from the first spring growth |
+| P5 | the frost flag was lost when dates were written `YYYYMMDD` | normalised dates |
+| P6 | one watering date written two ways dropped one amount, for every crop and on `main` | refused (`duplicate_date`) |
+| P7 | gaps and one wrong sentence in §15.7a | corrected |
+| P8 | frost broken every few days by a day of 5 °C is never a winter rest; a crop that would flower in autumn gets one day of Kc 1.15 before it is refused | not changed: contrived or flagged, stated in Limits (frost) and here |
+
+### Third and last pre-check, of `b05035e` (`dala-reviewer`)
+Own tracker: 19,876 mornings, no difference in state. 6,622 requests: every irrigation, rain and schedule event used or listed once. Balance recomputed
+for 503,843 day rows. The code fixes below were not pre-checked again (limit of three rounds), only tested.
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| Q1 | **Open.** In Naryn DVS 0.5 comes at the end of May, so a cold week in early May still returns the crop to winter and refuses the older observation | statements corrected, limit documented and fixed in a test; a better criterion needs observed stages |
+| Q2 | an observation on a day without weather was not listed | listed |
+| Q3 | an observation dated in the future was echoed in the winter rest | refused |
+| Q4 | **Open, also on `main`.** `areaHa` 5e-324 gives HTTP 500 for every crop | not changed here: needs a realistic minimum area |
+
+### Fresh-thread review of `f6356aa` (separate thread; not external validation)
+[Review](https://github.com/Suiunibraev/kg-energy-dashboard/pull/36#pullrequestreview-6455030544): formulas, balance, off switch and the
+existing crops confirmed with separate code; not ready because of R1 and R2. All reproduced. 6 new tests fail on `f6356aa`; the tests for
+R5 and the new-value checks pass there, as they close gaps in the tests, not in the code.
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| R1 | medium: a crop that never ripens got a balance through a second winter (Sary-Tash, Kc 1.08) | `did_not_ripen` from 1 August on; 24 sowings at Sary-Tash and Naryn with ERA5 give no balance after ten freezing days |
+| R2 | medium: temperatures called ERA5 were Open-Meteo's default mix (ERA5-Land, then ECMWF IFS) | confirmed day by day; labels corrected, date table made again with ERA5 and ERA5-Land named, the size of the difference added |
+| R3 | a winter without a cold run lost its history in January (Batken 2023/24) | the balance can start at sowing |
+| R4 | frost in the forecast not flagged; sowing into frozen ground | flag `freezing_days_in_projection`; the second is stated in Limits |
+| R5 | eight deliberate faults passed the tests, among them the server flag accepting any value | each now fails a test |
+| R6 | `replay_start` in the pilot evaluation used another start | uses the planner's season |
+| R7 | **Open.** PR #37's forecast-file check does not check dates inside `winterWheat` | for whichever merges second (KNOWN_ISSUES FA-02) |
+| Q4 | autumn Kc 0.4 too low on unfrozen soil | flag `autumn_kc_assumes_frozen_soil` |
+
+Pre-check of `ba69cf3` (`dala-reviewer`): 16,496 requests against its own tracker and the date table recomputed, no high or medium defect. Five
+low ones fixed: a crop reported mature could later be called unripe; the autumn flag stopped before emergence; the source effect was
+understated; two texts were out of date.
+
+### For the reviewer
+1. Is the balance right to refuse the winter, and is DVS 0.5 a sensible limit for returning to it? It has no source.
+2. Roots follow DVS, so they are shallow when spring growth starts (about 0.3–0.5 m). Is that acceptable against Annex 8?
+3. Does the page-to-text reading of [R], [A], [B] and [V] match the originals? A person or a session with access should check.
+4. `kc_ini` 0.4 is used in autumn as well; Table 12 gives 0.7 for non-frozen soils.
+
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 
 **Branch** `claude/project-thread-kmxnt0`, base `main` `26ec3a9`; the branch also carries the documents-only
@@ -290,6 +394,53 @@ lapse-rate correction against stations (WX-05).
 3. Check that the store reader cannot be pointed at another host and that tile names cannot traverse.
 4. Check the workflow: permissions, that it cannot push to a branch, and the asset pruning.
 5. Question: is withholding the CWB30 percentile (rather than showing it with a caveat) the right call?
+
+## Entry R1 — 2026-12-22, request limits on the API
+
+**Branch** `claude/project-thread-luopvh`, cut from `main` `bb48d7e`; no other pull request is needed first.
+**Owner's request:** make the API's limits hold, in one draft pull request.
+
+**What changed**
+- `backend/app/core/limits.py`: `BodyLimit` (reads and counts the body before anything parses it, then hands it on) and
+  `Gate` (fixed running and waiting places; waiting holds no worker thread).
+- `backend/app/api/fields.py`: three gates. Satellite 2 running and 8 waiting, weather and soil 12 and 24, water balance
+  4 and 24. Satellite waits at most 60 s, because the page stops after 90 s; the others 20 s. A waiting request whose
+  visitor leaves is dropped. Record counts capped. The middleware replaces the size check in each route.
+- `backend/app/main.py`: the middleware, inside CORS; `/health` answers from the event loop; at most 20 input errors
+  are listed. `pydantic` is now at least 2.8, for `fail_fast` on boundary points.
+
+**No change** to calculations, `ENGINE_VERSION`, response schemas or the frontend. The page already shows `busy` in
+three languages. A request with more than 4,000 rain readings or waterings gets a general input error.
+
+**To check:** the limits at, just below and just above each boundary; a refused request leaves no place taken; a body
+in several parts reaches the app whole; streamed CSV and PDF downloads still work.
+`cd backend && python -m pytest -q tests/test_request_limits.py` (synthetic input, no network).
+
+**Limits of this change:** the numbers are for one process. The satellite places were compared with other settings
+in a local run held to the present server size (synthetic scenes, one run each); the 60 s wait and the other places are
+a judgement. A cloud copy whose batch of 100 fields
+exceeds 5 MB is refused; accounts are not deployed.
+
+**Evidence (2026-12-22, local, stand-in providers)**
+
+| Check | Result |
+| --- | --- |
+| Backend suite, final code | 748 passed, 5 skipped (optional weather-ingest packages and database tests; the account tests passed in a separate run before the last changes) |
+| Shared analytics; frontend unit tests, type check, lint, build | 29 passed; 322 passed, 3 skipped; clean. Run before the pre-check fixes, which change no frontend file |
+| Browser: field analysis in Chromium and Playwright WebKit; cancel and restart suite in Chromium | passed on the final code |
+| Browser: three languages, Chromium | 12 of 12, before the pre-check fixes |
+| Merged after draft PR #36 (winter wheat) | no conflict |
+
+**Pre-check by two roles started from this thread, at `2a78391` (not the fresh-thread review).** Fixed, each with a test
+that failed first unless noted: a waiting request whose visitor had left kept its place; long error lists; the record
+caps were raised from 400 to 4,000 dates so that no plausible log is refused. Added: one test per route for its gate
+(these passed at once). A second pre-check, of `eb1495c`, found that a newcomer could be told "busy" in the instant a
+freed place was handed over: fixed with a failing test. Wording corrected in API_REFERENCE and this entry.
+
+**Fresh-thread review of `626eaee`:** no defect in the limits. Tests added for a job that fails, for a schedule at
+exactly 60 events and for the chosen numbers; the first fails when the place is not returned after an error. The
+`pydantic` version in ARCHITECTURE is corrected. Accepted and recorded in D-API-01: a visitor who has already left
+still gets a place when one is free.
 
 ## Entry F1 (PR #24) — 2026-12-20, first field analysis on production; satellite reads fixed in the image
 
@@ -391,6 +542,50 @@ that `rasterReady` cannot be true while `rasterio` fails to import, and that the
 short burst limit into a hard failure. After merge and deploy, someone must run step 3 of
 `docs/DEPLOYMENT.md` on production and record real timings (FA-06); until then the satellite path on
 production is not LIVE VERIFIED.
+
+## Entry W4 — 2026-12-22, rain is not ranked against past years from another weather model (WX-12)
+
+**Branch** `claude/project-thread-26rhvw`, base `main` `bb48d7e`; no dependency on another open pull request.
+**Request:** hide the rainfall rank and dry-period notice whenever the current rain and the past years come from sources
+that are not comparable, with a plain explanation in their place; include WX-07 if it fits. **WX-07** was already
+fixed on every path by PR #32 (checked in `service._summarize` and `_era5_comparison`); no change needed.
+**Changed:** `drought.py` (`precip_comparable`, empty `COMPARABLE_PRECIP`), `service._summarize` (`baseline.status`
+`withheld`; no baseline request), `explain.ts` and `AnalysisPanel.tsx` (rank, notice and baseline credit only with
+`baseline.comparable`), `types.ts`, section title and one sentence in en/ru/ky, tests, documents.
+**Mathematics:** the condition for ranking (MATHEMATICS §15.6). No weather, ET₀ or water-balance value changes, so
+`ENGINE_VERSION` stays; saved results are covered by the missing `comparable` mark.
+**Reproduce:** `cd backend && python -m pytest -q tests/test_fa_rank_withheld.py` (5 of the first 6 fail on `bb48d7e`);
+`cd frontend && npx vitest run lib/land/analysis/__tests__/baseline-display.test.ts` (10 fail without the change).
+**Evidence for the decision:** NOAA GHCN hourly station reports (observations), ECMWF open data (6–30 h forecasts), ERA5
+through Open-Meteo (reanalysis). The analysis scripts are in the project's shared files, not in the repository, and
+have not been independently reviewed. The tests here use SYNTHETIC values and recorded fixtures.
+**Compatibility:** `origin/main`'s `describeWeather` given the new response prints the 30-day rain and "No long-term
+comparison is available right now."; the new page given an older response with a rank shows the explanation.
+**Results on `c5882fb`** (container, code of that commit): backend 700 passed, 6 skipped; shared analytics 29;
+`verify.py --quick` 278 checks, 0 failed; frontend unit 334 passed, 3 skipped; type check, lint and build clean;
+`field-analysis` 8/8 in Chromium and in Playwright WebKit, `i18n` 12/12 and `a11y` pass in Chromium, on fixtures.
+**Pre-check of `c5882fb`** (`dala-reviewer` role, not the independent review): no rank or notice shown wrongly.
+F1 (medium, latent): one name covered DALA's ERA5 tiles and Open-Meteo's archive, so listing one would have allowed
+the other; now separate, with two tests (on `c5882fb` they fail because the separate names do not exist there;
+the second pre-check reproduced the wrong rank and notice on that commit). F2 (medium): documents said the notice "gave false dry
+periods" and included Open-Meteo, which was not measured; reworded. F3 (medium): DEPLOYMENT, MATHEMATICS, KNOWN_ISSUES
+WX-02, ROADMAP and `/status` still described the archive as in use; corrected. F4 (low): duplicate number in `CLAUDE.md`;
+now 19 (#36 uses 18). F5 (low): a code comment claimed too much; narrowed. F6 (low), **left open:** when the 30-day total is
+unknown the page keeps its older "right now" wording.
+**After the fixes:** backend 702 passed, 6 skipped; no frontend file changed since `c5882fb`, so its suites were not rerun locally.
+**Second pre-check, of `bd74b88`:** no code finding; 384 combinations of listed pairs, provider states and years
+matched a separate calculation, and only `baseline` and `notice` differ from `bb48d7e`. Four document points (R1–R4:
+old wording in ARCHITECTURE, WX-08, HANDOFF and DEPLOYMENT, the F1 test wording, the PR's test numbers) corrected.
+**Separate review of `d77bfc2`** (fresh thread, pull request review 6454785516; not external validation): the rain change is
+correct (256 combinations against a separately written rule, no difference). 1 (medium): the T-09 wait let a text that
+appears and hides again pass; reproduced with its change to `Story.tsx`, fixed (T-09). 2 (low): three of nine stations
+were left out of the table without saying so; recomputed from the study's daily table and added. 3 (low, optional): the page
+sentence named only a false dry period; it now also says that a real one could be missed (en, ru/ky drafts).
+**Browser suite:** the WebKit job failed once on `b5b3c5f` (documents only) in the home page's story check. `stage.e2e.mjs`
+now waits for the text instead of sleeping 2.5 s; measurements and the deliberate failures are in KNOWN_ISSUES T-09.
+**Not checked:** production; the ru/ky wording by native speakers; Open-Meteo's forecast against the gauges.
+**Questions for the reviewer:** is any other place left that shows or stores the rank? Is withholding right also where
+the two models happen to be close (Jalal-Abad)?
 
 ## Entry P3 — 2026-12-20, what a frozen forecast knew about irrigation comes from its request (P7-13)
 
@@ -572,6 +767,58 @@ have n < 10: §2, §4 and §5 now freeze one forecast per field daily, and §4 s
 reading are not independent. (2) Irrigation depth carries the area's uncertainty: added to §2. (3) Prices and
 the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
 them. (4) P7-11 is handled in #26. No test applies (documents only).
+
+## Entry C1 — 2026-12-22, lower backend memory and reused dashboard answers (KNOWN_ISSUES PROD-04)
+
+**Branch** `claude/project-thread-4f0v1i`, cut from PR #38's branch and containing it. **Merge order: #38, then this one**,
+each with "Create a merge commit". **Owner's request:** the recommended free capacity fixes in one draft pull request.
+
+**What changed**
+- `backend/Dockerfile`: `ENV MALLOC_ARENA_MAX=2` (D-PERF-01).
+- `backend/app/fieldanalysis/zonal.py`: `overlap_weights` intersects only the pixels that the outline crosses (D-PERF-02,
+  MATHEMATICS §15.2).
+- `backend/app/core/response_cache.py` and one line in `backend/app/main.py`: finished answers of 12 public GET
+  endpoints are kept for up to 10 minutes (D-PERF-03).
+
+**No change** to results, response schemas, `ENGINE_VERSION` or the frontend.
+
+**Evidence** (all inputs synthetic or recorded fixtures; nothing was run against production)
+- The regression tests for each of the three parts fail on the previous code and pass now.
+- Old `overlap_weights` against new: identical weights in 4,556 random and grid-aligned cases (reviewer role), and
+  identical statistics and quality gates on 5,376 small fields (maths role), both on `7818106`. After the fix below, on
+  `179d9bf`: identical weights in 2,438 cases, and in 592 more by the reviewer role (189 with holes).
+- Peak memory in one fixed local workload was about 40% lower, one run each, real GDAL reads of synthetic files. The
+  workload and its scripts are with the owner, so this figure is not reproducible from this repository.
+- Home page data: the main cost was the repeated calculation, which a kept answer skips. The first measurement gave
+  about 75 ms of processor time per visit before and 4 ms now; the reviewer role measured 120 and 38 ms on eight
+  endpoints, test client included.
+
+**Pre-check** by the `dala-reviewer` and `dala-math` roles on `7818106` (not independent review). No wrong result found: the
+maths role compared 4.4 million pixels with its own exact rational-arithmetic reference, worst difference 1e-9 of a
+pixel. Fixed after it:
+1. `overlap_weights` called from several threads with the same polygon could abort the process (GEOS point queries on a
+   shared prepared polygon). No current caller shares one. It now queries a private copy;
+   `test_the_callers_polygon_is_not_prepared` fails on `7818106`.
+2. The test for replayed encoding missed a change that would let gzip alter a kept answer; it now asks for gzip twice.
+3. Wording and sources of some statements in the documents.
+
+A second pre-check, of the fixes only (`179d9bf`), found no code or test defect and four low documentation points, fixed.
+
+**Fresh-thread review** (`4821bdc..642c382`): no wrong result and nothing that blocks merging after #38. Two low points, fixed
+with tests that fail without the fix: the 10-minute limit used by the app was not tested (the test passed its own), and
+`overlap_weights` no longer accepted a field in several parts (`MultiPolygon`; no current caller sends one).
+
+The entry stays in this position on purpose, so that the open pull requests do not conflict.
+
+**To check**
+1. `cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_response_cache.py`
+2. `overlap_weights` against your own reference: outlines on grid lines, through pixel corners, thinner than a pixel,
+   partly outside the grid, and at the limit of 2,000 vertices.
+3. The kept answers: nothing from a field, an account or one visitor's origin or encoding can be replayed to another.
+4. The image sets the variable: `docker run --rm <image> env`. The image was not built here (no Docker daemon); CI builds it.
+
+**Limits of this change:** the memory figures are local; the effect on production is not known. Days of continuous use were not tested, and
+the terrain-height read was replaced by a delay in the local runs.
 
 ## Entry M1 — 2026-12-20, independent verification of the mathematics
 

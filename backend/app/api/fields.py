@@ -12,25 +12,35 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.fieldanalysis import ENGINE_VERSION, planner, selfcheck, service
+from app.fieldanalysis import ENGINE_VERSION, planner, selfcheck, service, winter_wheat
 from app.fieldanalysis.fao56 import InputError
 from app.fieldanalysis.providers.http import ProviderError
 from app.fieldanalysis.ranges import SoilMapLayer, ranges_or_reason
 from app.fieldanalysis.waterbalance import SoilLayer
+from app.core.limits import MAX_BODY_BYTES, Busy, Gate, Left
 
 router = APIRouter(prefix="/fields/analysis", tags=["field-analysis"])
 log = logging.getLogger("kg-api.fields")
-MAX_BODY_BYTES = 256 * 1024
+MAX_DAILY_RECORDS = 4000  # rain readings or waterings in one request, one entry per date (over ten years)
+MAX_SCHEDULE_EVENTS = 60
 NO_STORE = {"Cache-Control": "no-store"}
+
+# Work admitted at the same time, per kind, so slow providers leave worker threads for other pages. SATELLITE.running equals the service's own limit on heavy analyses.
+SATELLITE = Gate("satellite", running=2, waiting=8, wait_s=60)  # the page gives up after 90 s
+LOOKUPS = Gate("lookups", running=12, waiting=24)
+BALANCES = Gate("balances", running=4, waiting=24)
+GATES = (SATELLITE, LOOKUPS, BALANCES)
+RETRY_AFTER_S = 15
 
 
 class Polygon(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["Polygon"]
-    coordinates: list[list[list[float]]] = Field(max_length=1)
+    # fail_fast: one unreadable point refuses the boundary, without an error for each of the others.
+    coordinates: list[Annotated[list[list[float]], Field(fail_fast=True)]] = Field(max_length=1)
 
 
 class ObservationsRequest(BaseModel):
@@ -105,6 +115,21 @@ class DayIn(BaseModel):
     rhMin: float | None = Field(None, ge=0, le=100)
 
 
+class TemperatureIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    date: str
+    tMean: float | None = Field(ge=winter_wheat.T_RANGE_C[0], le=winter_wheat.T_RANGE_C[1])
+
+
+class WinterWheatIn(BaseModel):
+    """Experimental. Latitude only (day length); one decimal is enough, so no field position is needed."""
+    model_config = ConfigDict(extra="forbid")
+    latitude: float = Field(ge=36, le=46)
+    temperature: list[TemperatureIn] = Field(max_length=winter_wheat.MAX_DAYS + 1)
+    floweringDate: str | None = None
+    sowingDepthMm: float = Field(winter_wheat.DEFAULT_SOWING_DEPTH_MM, ge=10, le=120)
+
+
 class WaterBalanceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     crop: str
@@ -125,9 +150,9 @@ class WaterBalanceRequest(BaseModel):
     rootDepthMaxM: float | None = Field(None, gt=0.05, le=3)
     stageOverride: Literal["initial", "development", "mid", "late"] | None = None
     kcClimateAdjust: bool = True
-    userRain: dict[str, float] = Field(default_factory=dict)
-    irrigationLog: dict[str, float] = Field(default_factory=dict)
-    schedules: dict[str, dict[str, float]] = Field(default_factory=dict, max_length=5)
+    userRain: dict[str, float] = Field(default_factory=dict, max_length=MAX_DAILY_RECORDS)
+    irrigationLog: dict[str, float] = Field(default_factory=dict, max_length=MAX_DAILY_RECORDS)
+    schedules: dict[str, Annotated[dict[str, float], Field(max_length=MAX_SCHEDULE_EVENTS)]] = Field(default_factory=dict, max_length=5)
     refillTargetFractionOfRaw: float | None = Field(0.0, ge=0, le=1)
     maxNetPerEventMm: float | None = Field(None, gt=0, le=300)
     rotationDates: list[str] = Field(default_factory=list, max_length=60)
@@ -135,17 +160,30 @@ class WaterBalanceRequest(BaseModel):
     ranges: RangesIn | None = None
     experimentalOptimizer: bool = False
     optimizerStepMm: float = Field(5.0, ge=1, le=50)
+    winterWheat: WinterWheatIn | None = None
 
 
 def _err(status: int, code: str, message: str, **extra) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": {"code": code, "message": message, **extra}}, headers=NO_STORE)
 
 
-async def _run(fn):
-    """Run blocking work (provider I/O, raster reads, planning) in the thread pool so one slow
-    request cannot stall the event loop for every other request."""
+async def _client_left(request: Request) -> None:
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
+
+
+async def _run(request: Request, gate: Gate, fn):
+    """Run blocking work (provider I/O, raster reads, planning) in the thread pool, so a slow request cannot
+    stall the event loop, and behind ``gate``, so many of them cannot take every thread."""
     try:
-        data = await run_in_threadpool(fn)
+        async with gate.hold(lambda: _client_left(request)):
+            data = await run_in_threadpool(fn)
+    except Left:
+        return Response(status_code=499)  # nobody receives this
+    except Busy:
+        r = _err(503, "busy", "analysis capacity is busy; retry shortly", provider="dala")
+        r.headers["Retry-After"] = str(RETRY_AFTER_S)
+        return r
     except InputError as e:
         return _err(422, e.code, str(e))
     except ProviderError as e:
@@ -154,39 +192,24 @@ async def _run(fn):
     return JSONResponse(content=data, headers=NO_STORE)
 
 
-async def _guard(request: Request) -> JSONResponse | None:
-    length = request.headers.get("content-length")
-    if length is not None and int(length) > MAX_BODY_BYTES:
-        return _err(413, "too_large", "request body too large")
-    return None
-
-
 @router.post("/observations")
 async def observations(body: ObservationsRequest, request: Request):
-    if (g := await _guard(request)) is not None:
-        return g
-    return await _run(lambda: service.observations(body.boundary.model_dump(), body.from_, body.to, body.maxScenes, with_layers=body.layers))
+    return await _run(request, SATELLITE, lambda: service.observations(body.boundary.model_dump(), body.from_, body.to, body.maxScenes, with_layers=body.layers))
 
 
 @router.post("/history")
 async def history(body: HistoryRequest, request: Request):
-    if (g := await _guard(request)) is not None:
-        return g
-    return await _run(lambda: service.field_history(body.boundary.model_dump(), body.from_, body.to, body.yearsBack, body.scenesPerSeason))
+    return await _run(request, SATELLITE, lambda: service.field_history(body.boundary.model_dump(), body.from_, body.to, body.yearsBack, body.scenesPerSeason))
 
 
 @router.post("/weather")
 async def weather(body: PointRequest, request: Request):
-    if (g := await _guard(request)) is not None:
-        return g
-    return await _run(lambda: service.weather_summary(body.lat, body.lon, body.pastDays, body.forecastDays, field_elevation_m=body.fieldElevationM))
+    return await _run(request, LOOKUPS, lambda: service.weather_summary(body.lat, body.lon, body.pastDays, body.forecastDays, field_elevation_m=body.fieldElevationM))
 
 
 @router.post("/soil")
 async def soil(body: SoilRequest, request: Request):
-    if (g := await _guard(request)) is not None:
-        return g
-    return await _run(lambda: service.soil_prior(body.lat, body.lon))
+    return await _run(request, LOOKUPS, lambda: service.soil_prior(body.lat, body.lon))
 
 
 def to_plan_request(b: WaterBalanceRequest) -> planner.PlanRequest:
@@ -201,7 +224,25 @@ def to_plan_request(b: WaterBalanceRequest) -> planner.PlanRequest:
         irrigation_log=b.irrigationLog, schedules=b.schedules, refill_target_fraction_of_raw=b.refillTargetFractionOfRaw,
         max_net_per_event_mm=b.maxNetPerEventMm, rotation_dates=b.rotationDates,
         experimental_optimizer=b.experimentalOptimizer, optimizer_step_mm=b.optimizerStepMm,
+        winter_wheat=_winter_wheat_input(b.winterWheat),
     )
+
+
+def _winter_wheat_input(b: WinterWheatIn | None) -> winter_wheat.WinterWheatInput | None:
+    if b is None:
+        return None
+    temperature: dict[str, float | None] = {}
+    for row in b.temperature:
+        if row.date in temperature:
+            raise InputError("duplicate_date", f"temperature has two rows for {row.date}")
+        temperature[row.date] = row.tMean
+    return winter_wheat.WinterWheatInput(b.latitude, temperature, b.floweringDate, b.sowingDepthMm)
+
+
+def winter_wheat_enabled() -> bool:
+    """Winter wheat stages are not validated on any field: the server operator must switch them on
+    (DALA_EXPERIMENTAL_WINTER_WHEAT=1). Off in every deployment by default."""
+    return os.environ.get("DALA_EXPERIMENTAL_WINTER_WHEAT", "") == "1"
 
 
 def optimizer_enabled() -> bool:
@@ -212,10 +253,10 @@ def optimizer_enabled() -> bool:
 
 @router.post("/water-balance")
 async def water_balance(body: WaterBalanceRequest, request: Request):
-    if (g := await _guard(request)) is not None:
-        return g
     if body.experimentalOptimizer and not optimizer_enabled():
         return _err(422, "feature_disabled", "the experimental scheduler is not enabled on this server")
+    if body.winterWheat is not None and not winter_wheat_enabled():
+        return _err(422, "feature_disabled", "experimental winter wheat stages are not enabled on this server")
 
     def go():
         req = to_plan_request(body)
@@ -235,7 +276,7 @@ async def water_balance(body: WaterBalanceRequest, request: Request):
         out["engineVersion"] = ENGINE_VERSION
         return out
 
-    return await _run(go)
+    return await _run(request, BALANCES, go)
 
 
 def _weather_source() -> str:
@@ -263,18 +304,20 @@ def status():
             "providers": [
                 {"id": "ecmwf-open-data", "use": "weather (daily tiles built by the weather-ingest workflow, read from GitHub)",
                  "account": False, "terms": "CC BY 4.0, commercial use allowed"},
-                {"id": "era5-baseline", "use": "past-years comparison (ERA5 tiles built by the weather-baseline workflow "
-                 "from the Copernicus Climate Data Store, read from GitHub)", "account": False,
+                {"id": "era5-baseline", "use": "past-years comparison, withheld and not requested today (ERA5 tiles "
+                 "built by the weather-baseline workflow from the Copernicus Climate Data Store, read from GitHub)", "account": False,
                  "terms": "CC BY 4.0 (Copernicus), commercial use allowed"},
                 {"id": "copernicus-dem", "use": "field height for the weather height adjustment (GLO-90, AWS open data)",
                  "account": False, "terms": "free licence for any use, with attribution"},
                 {"id": "earth-search", "use": "Sentinel-2 L2A scenes (STAC API, S3 inventory fallback)", "account": False},
-                {"id": "open-meteo", "use": "weather fallback, past-years comparison fallback (ERA5 archive)", "account": False, "terms": "non-commercial free tier"},
+                {"id": "open-meteo", "use": "weather fallback; past-years comparison (ERA5 archive), withheld and not requested today",
+                 "account": False, "terms": "non-commercial free tier"},
                 {"id": "soilgrids", "use": "soil water retention prior", "account": False, "terms": "beta REST API, may be paused"},
             ],
             "limits": {"maxAreaHa": 500, "maxScenes": service.MAX_SCENES, "maxDateRangeDays": service.MAX_DATE_RANGE_DAYS,
                        "maxHistoryYears": service.MAX_HISTORY_YEARS, "maxBodyBytes": MAX_BODY_BYTES},
             "experimentalOptimizer": optimizer_enabled(),
+            "experimentalWinterWheat": winter_wheat_enabled(),
             "privacy": "Boundaries are processed in memory for one request and not stored or logged.",
         },
         headers=NO_STORE,

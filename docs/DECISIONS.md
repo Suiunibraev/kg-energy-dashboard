@@ -305,6 +305,12 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-FA-08. Fixture backend for browser tests — Accepted
 - `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.
 
+### D-FA-16. Winter wheat stages come from temperature, experimental and off — Proposed (2026-12-22)
+- **Choice:** WOFOST-type development stage with the published responses of Rezaei et al. 2018, three parameter sets for the published range, and FAO-56 Kc, p and roots driven by that stage (MATHEMATICS §15.7a). Server flag `DALA_EXPERIMENTAL_WINTER_WHEAT=1` plus `winterWheat` in the request; never a single prescription.
+- **Alternatives:** the fixed Table 11 calendar (FAO-56 itself says it changes with winter length); APSIM's stage model (its cultivar sums could not be read from the available document); CropSyst values for Kyrgyz varieties (Sommer et al. 2013; table not reliably readable, other equations).
+- **The balance does not cross the winter:** a snow and frozen-soil model would add parameters with no local evidence. A new observation in spring is simpler and safer. A six-day cold run that begins before DVS 0.5 returns the crop to its winter rest (stricter than the source, so a mild spell in Osh cannot start the balance too early); a later one does not. The limit 0.5 is a judgement without a source; in Naryn it falls at the end of May, so a cold week in early May there still asks the grower for a new observation. A six-day cold run from 1 August of the harvest year ends an unripe crop (`did_not_ripen`), also a judgement.
+- **Engine version unchanged:** 300 seeded requests for the three existing crops give the same results as `main`, so saved results stay valid. Change it if the feature is ever offered on the page and its numbers change.
+
 ## Phase 8 decisions (pilot capture, 2026-12-18)
 
 ### D-P8-01 Append-only records with corrections — Accepted
@@ -403,6 +409,31 @@ Any view of the past (baselines, training data) is rebuilt from what was recorde
 available from `corrected_at`, which must be its recording time; backdating is refused. Withdrawal is its own
 record; deleting data is a separate, explicit step.
 
+## Performance decisions (2026-12-22)
+
+### D-PERF-01. Two allocator pools, set in the image — Accepted
+- **Problem:** glibc gives threads separate memory pools, up to 8 per core, which is more than this service needs.
+- **Alternatives:** restart the process on a schedule (interrupts analyses); another allocator such as jemalloc (one more
+  library in the image); one long-lived thread pool (a larger change to the service, and other libraries start threads too).
+- **Choice:** `ENV MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, so it travels with the code and not with a hosting setting.
+- **Trade-off:** threads share pools and may wait for each other. The same local workload took about 4% longer (one run each).
+
+### D-PERF-02. Shapes only for outline pixels — Accepted
+- **Problem:** the exact overlap of every pixel with the field was computed as a shape, ten or more times per scene.
+- **Choice:** a pixel the outline does not cross is wholly inside or outside, which its centre decides; only the others are
+  intersected. The areas stay exact, so results and `ENGINE_VERSION` do not change. The point query uses a private copy
+  of the polygon, because the first queries on one prepared polygon from several threads can abort the process.
+- **Alternatives:** process rows in batches (less memory, same time); a rasterised mask (faster, but not exact at edges).
+
+### D-PERF-03. Keep finished dashboard answers in the process for 10 minutes — Accepted
+- **Problem:** the same public answers were recalculated for every visit, although their data reloads every 1 to 6 hours.
+- **Choice:** an ASGI middleware with a fixed list of public GET paths; an answer is dropped after 10 minutes or when a
+  dataset reloads. Field analysis and account routes never pass through it. At most 64 answers of 256 KB.
+- **Trade-off:** data can be up to 10 minutes older than before, and `generated_at` in `/status` is the time the kept
+  answer was made. `retrieved_at` still states when the data was loaded.
+- **Alternative:** `Cache-Control` for Vercel's edge cache. It would also save the request itself, but Vercel's behaviour
+  for a proxied backend was not checked.
+
 ## Phase 6 decisions (interface languages, 2026-12-18)
 
 ### D-P6-01. Own typed catalogues instead of an i18n library — Accepted
@@ -475,6 +506,20 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   reachable from Render. Adds about 20 s to CI and one second to the image build.
 - **Migration:** if the image moves to a GDAL base image or another host, keep the build-time check.
 
+## API limits (2026-12-22)
+
+### D-API-01. Bound each kind of work, and wait on the event loop — Accepted
+
+- **Goal:** the size limit and the limit on analyses apply before any work starts, and quick pages stay quick.
+- **Alternatives:** more worker threads (more memory); a separate job queue (another service to run
+  and pay for); refuse without waiting (a third grower at the same moment would always be refused).
+- **Choice:** count the body before parsing; give satellite, lookup and water-balance requests separate places to run
+  and to wait, and drop a waiting request when its visitor leaves. A started one keeps its place until it ends,
+  and a free place is given without first asking whether the visitor is still there.
+- **Trade-off:** in a rush some growers see "busy, try again in a minute" instead of a long wait.
+- **Limits:** counted per process. With more than one process each has its own places. Not
+  per visitor: many phones share one address.
+
 ## Weather source decisions (2026-12-20)
 
 ### D-WX-02. ERA5 past-years baseline built in GitHub Actions from the Climate Data Store — Accepted (owner chose ERA5 directly, 2026-12-20)
@@ -519,6 +564,20 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   the manifest, because the conventions are the same for every tile and run. A mismatch always stops the run.
   Trade-off: if Open-Meteo's free quota is always spent on the runner's shared address, nothing is published
   and the page keeps the visible Open-Meteo fallback; publishing unchecked tiles was judged worse.
+
+### D-WX-03. Rain is ranked against past years only when both come from comparable sources — Accepted (implemented on the coordinator's request; the owner can reverse it by not merging)
+- **Problem:** ECMWF and ERA5 rain differ by a factor that changes from place to place, so ranking one against the
+  other can show a difference between models as a dry period: at Talas the notice would have appeared on 59 % of dates,
+  against 23 % like for like (KNOWN_ISSUES WX-12, MATHEMATICS §15.6).
+- **Alternatives:** keep the rank with a caveat (a farmer reads the notice, not the caveat); one national factor (the
+  ratio runs from 0.38 to 1.37); a factor per cell and season (possible, needs its own validation); hide only the
+  notice (the rank misleads in the same way).
+- **Choice:** the backend withholds both ranks and the notice unless the pair is in `drought.COMPARABLE_PRECIP`
+  (empty), and does not request a baseline it cannot use. The page shows a rank only with `baseline.comparable`, so older
+  backends and saved results are covered too. The ERA5 tiles and Open-Meteo's ERA5 archive are listed separately; a
+  fallback to an unlisted one gives `unavailable`, not a rank. The ranking code and its tests are kept.
+- **Trade-off:** farmers lose the dry-period information until a comparable baseline exists, also in places such as
+  Jalal-Abad where the two models are close.
 
 ### D-WX-01. ECMWF open data, aggregated once a day in GitHub Actions and published as release assets — Accepted (owner chose ECMWF)
 - **Problem:** Open-Meteo's free quota is per IP address, and Render's shared addresses use it up, so
