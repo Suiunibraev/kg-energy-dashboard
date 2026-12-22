@@ -2080,6 +2080,68 @@ await check(41, "A run started before another tab's change does not replace that
   await context.close();
 });
 
+await check(42, "An offline run while storage is slow does not let the next watering wipe the saved result", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  const dlg = await openAnalysis(p);
+  await startRun(p, dlg);
+  await runDone(dlg);
+  await sleep(500);
+  const before = okSections((await storedRecord(p)).result);
+  await context.route("**/api/v1/fields/analysis/**", (r) => r.abort("internetdisconnected"));
+  await holdStore(p);
+  await startRun(p, dlg, "Analyze again");
+  await sleep(500);
+  await runDone(dlg);
+  await releaseStore(p);
+  await sleep(800);
+  await addWatering(dlg, "44");
+  await sleep(800);
+  const after = await storedRecord(p);
+  t.ok(before.length > 0 && okSections(after.result) === before, `saved sections before "${before}", after "${okSections(after.result)}"`);
+  t.ok((await depths(p)) === "44", "the watering is stored: " + (await depths(p)));
+  await context.close();
+});
+
+await check(43, "The water section itself says when its figures are older than the inputs", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  const dlg = await openAnalysis(p);
+  await startRun(p, dlg);
+  await runDone(dlg);
+  await sleep(500);
+  const water = dlg.locator('section[aria-label^="Root-zone"]');
+  const note = water.getByText("Older than your last changes", { exact: false });
+  t.ok((await water.count()) === 1 && (await note.count()) === 0, "no mark on a current result");
+  await context.route("**/api/v1/fields/analysis/**", (r) => r.abort("internetdisconnected"));
+  await addWatering(dlg, "44");
+  t.ok((await note.count()) === 1, "marked inside the water section");
+  await context.close();
+});
+
+await check(44, "An import cannot be made before the field database has opened", async (t) => {
+  const context = await browser.newContext({ ...DESKTOP, deviceScaleFactor: 1 });
+  await installStubs(context);
+  await context.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (...args) {
+      const real = open.apply(this, args);
+      const add = real.addEventListener.bind(real);
+      real.addEventListener = (type, fn, o) => add(type, type === "success" ? (e) => setTimeout(() => fn.call(real, e), 4000) : fn, o);
+      return real;
+    };
+  });
+  const p = await context.newPage();
+  await p.goto(BASE + "/my-land", { waitUntil: "domcontentloaded" });
+  await chooseFile(p, IMPORT_FILE);
+  const dialog = p.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Import/ }).click();
+  const closed = await dialog.waitFor({ state: "detached", timeout: 15000 }).then(() => true, () => false);
+  t.ok(closed, "one press imports and closes the dialog");
+  t.ok((await leftPanel(p).getByRole("button", { name: /South orchard/ }).count()) === 1, "the field is listed");
+  await context.close();
+});
+
 await browser.close();
 
 /* ───────────────────────── summary ───────────────────────── */

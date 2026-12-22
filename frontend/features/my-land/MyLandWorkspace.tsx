@@ -907,7 +907,8 @@ export function MyLandWorkspace() {
             }}
           />
         )}
-        {importState && <ImportDialog state={importState} fields={fields} farms={farms} busy={busy} onClose={() => setImportState(null)} onImport={runImport} />}
+        {/* not before the stored farms and fields are read: the dialog picks the farm and finds duplicates from them */}
+        {importState && land.status !== "loading" && <ImportDialog state={importState} fields={fields} farms={farms} busy={busy} onClose={() => setImportState(null)} onImport={runImport} />}
       </div>
     </MotionConfig>
   );

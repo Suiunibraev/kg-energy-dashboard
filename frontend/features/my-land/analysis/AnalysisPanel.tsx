@@ -293,6 +293,9 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
         const look = store.get(field.id).then((r) => { onDevice = r?.result; });
         known = await answersInTime(look).catch(() => false);
         if (!session.current.isCurrent(token, field.id) || gen !== clearGen.current) return;
+        // Storage did not answer: what this panel last saw there counts. Otherwise the next typed value would
+        // write this run over the saved result.
+        if (!known) onDevice = latest.current.rec.result;
       }
       // another tab may have finished a newer run for the inputs as they are now
       const theirs = latest.current.rec.result;
@@ -374,7 +377,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
           {running && <p className="text-[12px] text-muted" role="status" aria-live="polite">{t.analysis.working} {SECTION_ORDER.map((n) => t.analysis.status(t.analysis.sectionName[n], live[n] ? (live[n]!.status === "ok" ? t.analysis.sectionDone : live[n]!.status === "skipped" ? t.analysis.sectionSkipped : t.analysis.sectionFailed) : t.analysis.sectionWaiting)).join(" · ")}</p>}
           {running && Object.keys(live).length > 0 && <Results r={provisional(field.id, hash, live, t.analysis.stillWorking)} inputs={inputs} partial />}
 
-          {!running && result && (!stale || result.inputs) && <Results r={result} inputs={result.inputs ?? inputs} />}
+          {!running && result && (!stale || result.inputs) && <Results r={result} inputs={result.inputs ?? inputs} stale={stale} />}
           {rec && !result && !running && <p role={outdated ? "status" : undefined} className="text-[12.5px] text-muted">{outdated ? t.analysis.savedOutdated : t.analysis.nothingYet}</p>}
         </div>
       </div>
@@ -577,7 +580,7 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
   );
 }
 
-function Results({ r, inputs, partial }: { r: AnalysisResult; inputs: AnalysisInputs; partial?: boolean }) {
+function Results({ r, inputs, partial, stale }: { r: AnalysisResult; inputs: AnalysisInputs; partial?: boolean; stale?: boolean }) {
   const { t, locale } = useI18n();
   return (
     <div className="grid gap-3" aria-busy={partial || undefined}>
@@ -586,7 +589,7 @@ function Results({ r, inputs, partial }: { r: AnalysisResult; inputs: AnalysisIn
       <HistoryBlock r={r} />
       <WeatherBlock r={r} />
       <SoilBlock r={r} inputs={inputs} />
-      <BalanceBlock r={r} inputs={inputs} />
+      <BalanceBlock r={r} inputs={inputs} stale={stale} />
     </div>
   );
 }
@@ -713,22 +716,24 @@ function SoilBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs })
 
 const BRANCH_COLOR: Record<string, string> = { no_additional_irrigation: "#e07a5f", refill_at_raw: "#a3c98b", refill_at_raw_rain_aware: "#6fb38a", your_plan: "#7fb3d5", refill_on_rotation_days: "#c8d48a" };
 
-function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs }) {
+function BalanceBlock({ r, inputs, stale }: { r: AnalysisResult; inputs: AnalysisInputs; stale?: boolean }) {
   const L = useI18n();
   const { t } = L;
   const BALANCE_TITLE = t.results.balanceTitle;
   const branchLabel = (k: string) => (t.results.branch as Record<string, string>)[k] ?? k;
   const s = r.balance;
-  if (s.status !== "ok") return <Block title={BALANCE_TITLE} kind="estimate"><SectionError s={s} /></Block>;
+  // the banner at the top is a screen away on a phone, so the water figures carry their own mark
+  const note = stale ? <p className="text-[12px] text-warn" data-testid="stale-water">{t.results.staleWater}</p> : null;
+  if (s.status !== "ok") return <Block title={BALANCE_TITLE} kind="estimate">{note}<SectionError s={s} /></Block>;
   const b = s.data;
-  if (b.status === "out_of_season" || !b.initialStates) return <Block title={BALANCE_TITLE} kind="estimate"><p className="text-[12.5px]">{b.reason}</p></Block>;
+  if (b.status === "out_of_season" || !b.initialStates) return <Block title={BALANCE_TITLE} kind="estimate">{note}<p className="text-[12.5px]">{b.reason}</p></Block>;
   const states = b.initialStates;
   const keyState = states.recorded ?? states.intermediate ?? Object.values(states)[0];
   const today = b.window?.today ?? (r.weather.status === "ok" ? r.weather.data.today : undefined);
   const q = b.quality;
   if (b.status === "incomplete_history" || !keyState?.branches?.no_additional_irrigation) {
     return (
-      <Block title={BALANCE_TITLE} kind="estimate">
+      <Block title={BALANCE_TITLE} kind="estimate">{note}
         {describeBalance(b, L).map((line, k) => <p key={k} role={k === 0 ? "status" : undefined} className={`text-[12.5px] ${k === 0 ? "text-warn" : ""}`}>{line}</p>)}
         {q && q.missingHistoryDates.length > 0 && <p className="text-[11px] text-muted">{t.results.missingDays(q.missingHistoryDates.slice(0, 10).join(", "), q.missingHistoryCount - 10)}</p>}
       </Block>
@@ -747,6 +752,7 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
   return (
     <Block title={BALANCE_TITLE} kind="estimate"
       source={<>FAO-56 single crop coefficient model (ETa ≈ Ks·Kc·ET₀), {b.crop?.label}, Kc mid {fmt(b.crop?.kcMid)} ({b.crop?.sources.join(", ")}; global values, provisional for Kyrgyzstan). Days are Bishkek local days; today&apos;s soil water is the start of today, and today itself is a projected (partial) day. Rain and irrigation count early in the day; snow is not counted as water. Runoff {inputs.runoffFraction * 100}% and capillary rise 0 assumed. Refill rows are benchmark rules, not recommendations.</>}>
+      {note}
       {describeBalance(b, L).map((line, k) => <p key={k} className={`text-[12.5px] ${b.status === "partial_projection" && k === 0 ? "text-warn" : ""}`} role={b.status === "partial_projection" && k === 0 ? "status" : undefined}>{line}</p>)}
       <LineChart xs={xs} lines={lines} threshold={raw} thresholdLabel={t.results.stressLine} todayX={today} yLabel={t.results.depletionAxis}
         summary={t.results.chartSummary(xs[0], xs[xs.length - 1], fmtN(Math.max(...lines.flatMap((l) => l.points.map((p) => p.y))), 0), ranges ? undefined : keyState.branches.no_additional_irrigation.firstRawCrossing ?? null)} />

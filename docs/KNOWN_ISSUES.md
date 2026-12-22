@@ -216,9 +216,13 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 - **Description:** with the form open in two tabs, saving notes in one puts back the name the other had just changed. Older than the two-tab fixes; found by the separate review of 2026-12-22.
 - **Status:** Open. The fix is to save only the values that were changed.
 
-### T-12 · Low (process) · The import dialog once stayed open for 60 s in the CI Chromium job
-- **Seen:** 2026-12-22 on `6327a35`, check 8 of `field-analysis.e2e.mjs`; 14 of 15 passed. Not reproduced locally (full suite, also on two cores). The same job passed on the two commits before, and the import code did not change.
-- **Cause:** not established. The suite now prints the dialog's text and button states when this happens.
+### T-12 · Low (process) · The import dialog stayed open for 60 s in the CI Chromium job
+- **Seen:** 2026-12-22, twice: `677b3b5` (check 12 of `field-analysis.e2e.mjs`) and `6327a35` (check 8); 14 of 15 passed each time. `2bb7aef` passed,
+  and so did six Chromium jobs run on `52b65f8` (same app code) to sample it. Not reproduced locally: full suite, also on two cores, and 60 imports on one core.
+- **Possible cause, not shown to be the CI one:** Import pressed before the field database had opened threw "Storage is still opening", the message
+  faded and the dialog stayed (found by the separate review of `2bb7aef`; also on `main`). **Fixed:** the dialog opens only after the stored farms and
+  fields are read, which also lets it pick the right farm and find duplicates (`my-land.e2e.mjs` check 44 failed before).
+- **If it recurs:** the suite prints the dialog's text, button states and the page messages.
 
 ## 2. Resolved in this session
 

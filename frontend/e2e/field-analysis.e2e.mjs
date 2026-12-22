@@ -137,6 +137,7 @@ async function importFields(page) {
     // T-12: say what the dialog held, so that a stuck import can be told from a lost click
     const seen = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].map((d) => ({ text: d.innerText.slice(0, 200), disabled: [...d.querySelectorAll("button")].map((b) => b.disabled) })));
     console.log(`[import] dialog still open: ${JSON.stringify(seen)}`);
+    console.log(`[import] messages: ${JSON.stringify(await page.locator('[aria-live="polite"]').allInnerTexts())}`);
     throw e;
   });
 }
