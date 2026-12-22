@@ -18,6 +18,7 @@
   "snapshots": 234,
   "moisture_observations": 306,
   "irrigation_observations": 0,
+  "irrigation_log_dates_without_record": 0,
   "uncalibrated_moisture": 0,
   "corrected_moisture": 0,
   "pairs": 522,

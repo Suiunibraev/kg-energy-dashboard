@@ -70,6 +70,7 @@ new kind of mistake is found, add it here in the same pull request as its fix, w
 | 11 | **A check accepted input it could not verify** and exited 0 (an expected commit for a pull request that was not being checked) | A check refuses what it cannot verify. Test the refusal as well as the pass | Entry T2 |
 | 12 | **Instructions cleaned up unsafely**: `git checkout`, `git clean`, or stopping processes by name | Write test output to a temporary directory and stop only the processes the run started | Entry T2 |
 | 13 | **Work was pushed to a branch whose pull request had just merged**, so the new commit was in no pull request and its documents named the wrong state | Before every push, read the pull request's state from GitHub. If it merged, restart the branch from `main` and open a new pull request | Entry D2 |
+| 14 | **"Known at issue" was decided from when a record was stored, not from what the frozen forecast was given**, so water missing from the request was scored as forecast error | Decide what a prediction knew from its own frozen inputs; use storage times only when the inputs do not say | Entry P3; `docs/evaluation/METHOD.md` §3 rule 10 |
 
 A standing rule that is not tied to one incident: never state more than the evidence shows. Use the status
 words in `docs/SKILLS.md`, name the commit, the command and the kind of input, and say what was not checked

@@ -57,7 +57,24 @@ a later reading with the same day's. Uncalibrated readings are excluded unless `
     instantaneous at its start. Water applied before `issued_at` that the forecast could not have known (no
     version of the record available by `issued_at`, or the version then available had a different start) is
     skipped as `irrigation_unknown_at_issue`, with no time limit, because unseen water changes the state the
-    forecast started from. The audit reports `irrigation_observations`. Irrigation rows count in the
+    forecast started from. **Since 2026-12-20 (P7-13)** "could have known" is read from the forecast's own
+    request when it carries `irrigationLog`: an event before `issued_at`, on a local date inside the simulated
+    period with no positive log entry on that date is skipped as `irrigation_not_in_forecast_inputs`. The
+    simulated period follows the planner: for a recorded state it starts at the start of `initialDate` (or of
+    `today` when no date was given); otherwise at the earlier of the first weather day and `today`, not before
+    `plantingDate` unless a stage override shifts the season; with no weather days listed, no lower bound.
+    Log dates are parsed as the planner parses them. **Since the review of #31:** depths are compared too. On
+    each logged local date inside the simulated period, the store's net depth (current versions, summed; a
+    gross record times the request's `efficiency`) must lie within max(5 mm, 20 % of the logged value) of the
+    log's, or the reading is skipped as `irrigation_depth_differs_from_forecast_inputs`; a gross record with no
+    `efficiency` in the request cannot be compared and is skipped as `irrigation_depth_unverifiable`. A request
+    with **no** `irrigationLog` says nothing about what the forecast knew: a reading after any recorded water
+    (inside the simulated period) is skipped as `irrigation_log_missing_from_inputs`, and the store-time rule
+    `irrigation_unknown_at_issue` above is no longer used (CLAUDE.md known mistake 14). An event whose depth changed after issue by more than max(5 mm, 20 % of the depth known at
+    issue) is skipped as `irrigation_corrected_after_issue` (a judgement, D-P7-08); this includes a change to
+    0 mm or a retraction, and, with a log, a record first written after issue compared with its first version. The audit reports
+    `irrigation_observations` and `irrigation_log_dates_without_record` (logged water with no store record,
+    counted, not skipped). Irrigation rows count in the
     synthetic/real check, so a synthetic event cannot remove a real pair.
     The same rule removes the pair for every model, so persistence and climatology are compared on the same
     dry-down pairs. Pairs after irrigation are lost, not rescored; a hindcast replay with the recorded

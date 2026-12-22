@@ -47,6 +47,24 @@ root `python -m pytest -q tests` 29 passed. `ruff check backend/app/evaluation b
 reports the same 14 findings before and after (none new; ruff is not part of CI). Frontend suites not run (no
 frontend change).
 
+## Fresh-thread review of #31 at `4211255` (P7-13, 2026-12-20)
+
+`cd backend && python -m pytest -q tests/test_evaluation.py -k review31` → 5 passed; with `dataset.py` from
+`4211255`, 4 fail (the reviewer's three cases, extended with the tolerance boundary and the gross conversion; the
+same-day sum test passes on both). Six earlier tests were updated because the rule they described changed
+(store-time fallback replaced, depths now compared); whole file on `4211255`'s `dataset.py`: 8 failed, 34 passed.
+Full backend 457 passed, 1 skipped; root 29 passed; `check_docs.py` 0 broken links; `validate_skills.py` 0
+problems; synthetic benchmark identical to the committed file; ruff count unchanged. Frontend not run (no
+frontend change).
+
+## Second fresh-thread review, of `a973889` (P7-13, 2026-12-20)
+
+`cd backend && python -m pytest -q tests/test_evaluation.py -k review` → 8 passed; with `dataset.py` from
+`d0a0484`, 6 fail (5 new tests and the changed M1 test). After the pre-check review of `e6339dc`:
+`-k precheck` → 5 passed; all 5 fail with `dataset.py` from `e6339dc`. Full backend 431 passed, 1 skipped (psycopg not
+installed); root 29 passed; `check_docs.py` 0 broken links in 64 files; ruff findings unchanged at 14.
+Synthetic benchmark values unchanged (one audit key added). Frontend not run (no frontend change).
+
 ## Fresh-thread review of `eb1dff1` (P7-11, 2026-12-20)
 
 `cd backend && python -m pytest -q tests/test_evaluation.py -k review` → 3 passed; all 3 fail on `eb1dff1`

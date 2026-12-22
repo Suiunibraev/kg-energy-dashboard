@@ -22,7 +22,11 @@ Leakage rules enforced here:
   a positive depth that ends after issued_at and starts by the reading time) is not an outcome of it and
   is skipped as "irrigation_after_issue" (KNOWN_ISSUES P7-11). Irrigation before the issue time that the
   forecast could not have known (recorded, or re-dated, after issued_at) is skipped as
-  "irrigation_unknown_at_issue". The latest effective version of the irrigation record decides whether
+  "irrigation_not_in_forecast_inputs" when the snapshot's own irrigationLog lacks it; a store depth that
+  differs from the log's by more than max(5 mm, 20 %) is skipped as
+  "irrigation_depth_differs_from_forecast_inputs"; a request with no irrigationLog skips readings after
+  any recorded water as "irrigation_log_missing_from_inputs"; a depth changed after issue beyond
+  max(5 mm, 20 %) is skipped as "irrigation_corrected_after_issue". The latest effective version of the irrigation record decides whether
   and when water was applied; a re-dated event keeps its duration;
 - `kind` is "forecast" for snapshots from the pilot store (frozen before outcomes, enforced by the
   store) and "hindcast" for anything replayed after the fact. They are never pooled.
@@ -159,23 +163,150 @@ def irrigation_events(observations: list[dict]) -> dict[str, list[IrrigationEven
     return out
 
 
-def irrigation_skip_reason(events: list[IrrigationEvent], issued: datetime, outcome_at: datetime) -> str | None:
+DEPTH_CORRECTION_TOLERANCE_MM = 5.0
+DEPTH_CORRECTION_TOLERANCE_FRACTION = 0.2
+
+
+def _local_date(t: datetime) -> date:
+    return t.astimezone(TZ).date()
+
+
+def replay_start(inputs: dict) -> date | None:
+    """First day the frozen forecast's water balance simulated, following the planner
+    (``planner.py``, start of the replay). A recorded state (depletion or theta) is the state at the START
+    of ``initialDate``, or of ``today`` when no date was given. Otherwise the replay begins at the earlier of
+    the first weather day and ``today``, but not before ``plantingDate`` (only applied when no stage override
+    shifts the season). None when the request does not say (no lower bound is applied)."""
+    today = date.fromisoformat(inputs["today"]) if inputs.get("today") else None
+    if inputs.get("initialKind") in ("depletion", "theta"):
+        return date.fromisoformat(inputs["initialDate"]) if inputs.get("initialDate") else today
+    days = [date.fromisoformat(w["date"]) for w in inputs.get("weather") or [] if isinstance(w, dict) and w.get("date")]
+    if not days:
+        return None  # the request does not say which days were simulated
+    start = min(days + ([today] if today else []))
+    if inputs.get("plantingDate") and not inputs.get("stageOverride"):
+        start = max(start, date.fromisoformat(inputs["plantingDate"]))
+    return start
+
+
+def _log_dates(log: dict) -> dict[date, float]:
+    """The request's irrigation log keyed by date; keys are parsed as the planner parses them."""
+    out: dict[date, float] = {}
+    for k, v in log.items():
+        try:
+            d = date.fromisoformat(str(k))
+        except ValueError:
+            continue
+        out[d] = out.get(d, 0.0) + float(v or 0)
+    return out
+
+
+def _too_different(was: float, now: float) -> bool:
+    return abs(now - was) > max(DEPTH_CORRECTION_TOLERANCE_MM, DEPTH_CORRECTION_TOLERANCE_FRACTION * was)
+
+
+def _net_mm(row: dict, inputs: dict) -> float | None:
+    """Net depth (mm reaching the root zone) of a record's current version, as the planner's
+    ``irrigationLog`` holds it. Gross depths are converted with the request's ``efficiency``; a gross record
+    without one, or a record with no ``depth_basis``, cannot be compared and gives None."""
+    cur = _known(row, None)
+    if cur is None or cur.get("value") is None:
+        return 0.0
+    basis = cur.get("depth_basis", row.get("depth_basis"))
+    v = float(cur["value"])
+    if basis == "net":
+        return v
+    eff = inputs.get("efficiency")
+    if basis == "gross" and isinstance(eff, (int, float)) and 0 < eff <= 1:
+        return v * float(eff)
+    return None
+
+
+def irrigation_skip_reason(events: list[IrrigationEvent], issued: datetime, outcome_at: datetime, inputs: dict | None = None,
+                           rows: list[dict] | None = None) -> str | None:
     """Why a reading at ``outcome_at`` cannot be scored against a forecast issued at ``issued``, or None.
 
     - ``irrigation_after_issue``: water applied after the issue time and by the reading. The frozen
       forecast is the no-additional-irrigation branch, so this is outside its scenario (P7-11).
-    - ``irrigation_unknown_at_issue``: water applied before the issue time that the forecast could not
-      have known, because the record (or its current date) was written down after the issue time
-      (review finding M1). Any such water changes the state the forecast started from."""
+    - ``irrigation_not_in_forecast_inputs``: water applied before the issue time, inside the forecast's
+      simulated period (``replay_start``), on a local date with no positive entry in the forecast's own
+      request (``inputs.irrigationLog``) (second review of a973889, finding M1).
+    - ``irrigation_depth_differs_from_forecast_inputs``: the store's net depth on a logged date (current
+      versions, summed) differs from the request's ``irrigationLog`` entry by more than max(5 mm, 20 %) of
+      the logged value, so the forecast ran with different water (fresh-thread review of #31, M1).
+      ``irrigation_depth_unverifiable``: a gross record on such a date and no ``efficiency`` in the request.
+    - ``irrigation_log_missing_from_inputs``: the frozen request carries no ``irrigationLog``, so what
+      the forecast knew is unknown; any recorded water before the reading (inside the simulated period when
+      it can be told) excludes it. Replaces the store-time rule ``irrigation_unknown_at_issue`` of #26
+      (fresh-thread review of #31, L1; CLAUDE.md known mistake 14).
+    - ``irrigation_corrected_after_issue``: the depth of a record changed after issue by more than
+      max(5 mm, 20 %) of the depth it had at issue, including a change to 0 mm or a retraction. With a
+      log, a record first written after issue is compared with its first version. ``rows`` are all
+      irrigation rows of the field, retracted ones included. The tolerance is a judgement, not a measured
+      value (D-P7-08)."""
+    # Without an irrigationLog in the frozen request, what the forecast knew about water is unknown, so a
+    # reading after recorded water is not scored (fresh-thread review of #31, L1). Storage times are not
+    # used to guess it (CLAUDE.md known mistake 14).
+    log = inputs.get("irrigationLog") if isinstance(inputs, dict) else None
+    has_log = isinstance(log, dict)
+    logged = _log_dates(log) if has_log else {}
+    lower = replay_start(inputs) if isinstance(inputs, dict) else None
     reason = None
+    store_net: dict[date, float | None] = {}
     for ev in events:
         if ev.end > issued and ev.start <= outcome_at:
             return "irrigation_after_issue"
-        if ev.start <= outcome_at:
-            known = _known(ev.row, issued)
-            if known is None or _dt(known["observed_at"]) != ev.start:
-                reason = "irrigation_unknown_at_issue"
-    return reason
+        if ev.start > outcome_at:
+            continue
+        d = _local_date(ev.start)
+        if lower is not None and d < lower:
+            continue
+        if not has_log:
+            reason = "irrigation_log_missing_from_inputs"
+        else:
+            if logged.get(d, 0.0) <= 0:
+                reason = "irrigation_not_in_forecast_inputs"
+            elif d in store_net and store_net[d] is None:
+                pass
+            else:
+                net = _net_mm(ev.row, inputs)
+                store_net[d] = None if net is None else store_net.get(d, 0.0) + net
+    if reason:
+        return reason
+    for d, net in store_net.items():
+        if net is None:
+            return "irrigation_depth_unverifiable"
+        if _too_different(logged[d], net):
+            return "irrigation_depth_differs_from_forecast_inputs"
+    for row in rows or []:
+        ref = _known(row, issued)
+        if ref is None and has_log:
+            first = _versions(row)[0]
+            ref = None if first.get("retracted") else first
+        if ref is None or ref.get("value") is None:
+            continue
+        ref_start = _dt(ref["observed_at"])
+        if ref_start > outcome_at or (has_log and lower is not None and _local_date(ref_start) < lower):
+            continue
+        cur = _known(row, None)
+        now = 0.0 if cur is None or cur.get("value") is None else float(cur["value"])
+        if _too_different(float(ref["value"]), now):
+            return "irrigation_corrected_after_issue"
+    return None
+
+
+def logged_dates_without_record(snapshots: list, observations: list[dict]) -> int:
+    """(snapshot, date) pairs where the forecast's request logged water but the store has no effective
+    irrigation starting on that local date for the field. Counted for the audit, not skipped."""
+    by_field: dict[str, set[date]] = {}
+    for fid, evs in irrigation_events(observations).items():
+        by_field[fid] = {_local_date(e.start) for e in evs}
+    n = 0
+    for s in snapshots:
+        log = _log_dates((_snap_get(s, "inputs") or {}).get("irrigationLog") or {})
+        have = by_field.get(_snap_get(s, "field_id"), set())
+        n += sum(1 for d, v in log.items() if v > 0 and d not in have)
+    return n
 
 
 def evidence_kind(snapshots: list, observations: list[dict]) -> str:
@@ -203,6 +334,10 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
     for o in moist:
         by_field.setdefault(o["field_id"], []).append(o)
     irrigations = irrigation_events(observations)
+    irrigation_rows: dict[str, list[dict]] = {}
+    for o in observations:
+        if o.get("obs_kind") == "irrigation":
+            irrigation_rows.setdefault(o["field_id"], []).append(o)
     pairs: list[Pair] = []
     for s in snapshots:
         fid = _snap_get(s, "field_id")
@@ -250,7 +385,7 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
                 continue
             if cd not in pred or cd not in taw:
                 skip("no_prediction_for_date"); continue
-            why = irrigation_skip_reason(irrigations.get(fid, []), issued, oat)
+            why = irrigation_skip_reason(irrigations.get(fid, []), issued, oat, _snap_get(s, "inputs") or {}, irrigation_rows.get(fid, []))
             if why:
                 skip(why); continue
             try:
@@ -311,6 +446,7 @@ def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], 
         "snapshots": len(snapshots),
         "moisture_observations": len(moist),
         "irrigation_observations": sum(len(v) for v in irrigation_events(observations).values()),
+        "irrigation_log_dates_without_record": logged_dates_without_record(snapshots, observations),
         "uncalibrated_moisture": sum((o.get("calibration") or {}).get("method") == "none" for o in moist),
         "corrected_moisture": sum(bool(o.get("corrected")) or len(o.get("versions") or []) > 1 for o in moist),
         "pairs": len(pairs),
