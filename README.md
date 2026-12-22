@@ -30,7 +30,7 @@ Field analysis in `/my-land` (all values are estimates with stated limits):
 
 - Sentinel-2 L2A vegetation and moisture indices for the drawn field, with cloud masking and quality gates.
 - The same calendar window in earlier years.
-- Weather, FAO-56 reference evapotranspiration and a dry-period percentile against ERA5.
+- Weather, FAO-56 reference evapotranspiration and 30-day rain. The comparison with past years is withheld (KNOWN_ISSUES WX-12).
 - A SoilGrids soil prior and a root-zone water balance with irrigation scenarios.
 
 Field boundaries stay in the browser. One is sent to the API only when the user agrees to an analysis, and

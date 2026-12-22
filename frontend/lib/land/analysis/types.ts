@@ -147,7 +147,10 @@ export interface WeatherResponse {
   days: WeatherDay[];
   et0Comparison: { n: number; meanDifferenceMm?: number; meanAbsDifferenceMm?: number; maxAbsDifferenceMm?: number; note?: string };
   indicators: { p7Mm: number | null; p30Mm: number | null; cwb30Mm: number | null; windowEnd: string | null; missingDays30: number; cwbEt0?: "provider" | "dala" };
-  baseline: { status: "ok" | "unavailable"; reason?: string; years?: string; n?: number; p30Percentile?: number | null; cwb30Percentile?: number | null; cwb30PercentileReason?: string; note?: string;
+  baseline: { status: "ok" | "unavailable" | "withheld"; reason?: string;
+    /** True only when the current rain and the past years come from comparable sources. Nothing is ranked without it (older
+        backends and saved results do not send it). "withheld" names both sources. */
+    comparable?: boolean; currentSource?: string; baselineSource?: string; years?: string; n?: number; p30Percentile?: number | null; cwb30Percentile?: number | null; cwb30PercentileReason?: string; note?: string;
     /** ERA5 baseline (ECMWF weather): P - ET0 over the window at the grid cell's height, the value ranked by cwb30Percentile. */
     cwb30CompareMm?: number | null; percentileReason?: string; source?: string; attribution?: string; fallbackFrom?: { source: "era5"; reason: string };
     /** Licence of the baseline data, a link to it and (ERA5) the dataset citation. */

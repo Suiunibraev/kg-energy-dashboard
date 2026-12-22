@@ -7,6 +7,9 @@ Definitions (Asia/Bishkek local days, liquid + solid precipitation as reported, 
                baseline; mixing the provider's and DALA's own ET0 would bias the percentile)
   percentile   100 * (number of baseline years with value <= current) / n_baseline, one
                comparable sample per year (same calendar window), n reported
+Comparability: the current and the baseline precipitation must come from the same source, or from a pair listed
+in COMPARABLE_PRECIP. Otherwise no percentile and no notice are given (docs/MATHEMATICS.md 15.6): the sources'
+wetness differs by a factor that changes from place to place, and the rank would show that difference.
 A window with any missing day is unknown (no partial sums). This is a climate anomaly of the
 weather grid cell, not a measure of water stress in a particular field, and it is not an
 official drought category.
@@ -18,6 +21,19 @@ from dataclasses import dataclass
 
 DRY_PERCENTILE = 20.0  # notice threshold (provisional); "drier than 4 of 5 comparable years"
 MIN_BASELINE_YEARS = 20
+
+# Precipitation sources, as named in the weather response's baseline section.
+ECMWF_IFS, OPEN_METEO_FORECAST = "ecmwf-ifs", "open-meteo-forecast"
+# Two ERA5 baselines, listed separately: DALA's tiles take the nearest cell, Open-Meteo's archive picks a cell by
+# height, so their rain can differ and a check of one says nothing about the other.
+ERA5_TILES, ERA5_ARCHIVE = "era5-tiles", "era5-open-meteo-archive"
+# (current, baseline) pairs from different sources that were shown to be comparable, e.g. after a tested bias
+# adjustment. Empty: none has been (KNOWN_ISSUES WX-12).
+COMPARABLE_PRECIP: frozenset[tuple[str, str]] = frozenset()
+
+
+def precip_comparable(current: str, baseline: str) -> bool:
+    return current == baseline or (current, baseline) in COMPARABLE_PRECIP
 
 
 @dataclass

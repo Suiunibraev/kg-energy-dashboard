@@ -666,7 +666,8 @@ def weather_summary(lat: float, lon: float, past_days: int = 45, forecast_days: 
             fallback = {"source": "ecmwf", "reason": e.code}
             log.warning("weather: ECMWF tiles not used (%s); falling back to Open-Meteo", e.code)
         else:
-            # The dry-period percentile compares like with like: ECMWF days at the grid cell's height against the
+            # For the water-balance percentile, grid height and ET0 method are alike on both sides (the rain is not:
+            # KNOWN_ISSUES WX-12, so today the percentile is withheld): ECMWF days at the grid cell's height against the
             # ERA5 baseline at its grid cell's height, both with DALA's FAO-56 ET0 (dew point first). Computed
             # before the field-height adjustment below, on copies.
             # Same latitude (the grid point's) and the same humidity method (dew point only) as the baseline
@@ -763,8 +764,16 @@ def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, 
                   "missingDays30": p30.missing, "cwbEt0": cwb_et0}
     baseline = {"status": "unavailable"}
     notice = None
-    if p30.value is not None and era5 is not None:
-        baseline, notice = _era5_comparison(p30, past, indicators["windowEnd"], clat, clon, fetch_archive, *era5)
+    current_source = drought.ECMWF_IFS if era5 is not None else drought.OPEN_METEO_FORECAST
+    # The ERA5 tiles are only ever used with ECMWF weather.
+    usable = [b for b in ((drought.ERA5_TILES, drought.ERA5_ARCHIVE) if era5 is not None else (drought.ERA5_ARCHIVE,))
+              if drought.precip_comparable(current_source, b)]
+    if p30.value is not None and not usable:
+        # Not requested either: it could not be used, and it costs provider quota.
+        baseline = {"status": "withheld", "reason": "precipitation_sources_differ", "comparable": False,
+                    "currentSource": current_source, "baselineSource": "era5"}
+    elif p30.value is not None and era5 is not None:
+        baseline, notice = _era5_comparison(p30, past, indicators["windowEnd"], clat, clon, fetch_archive, *era5, usable)
     elif p30.value is not None:
         try:
             base = _baseline(clat, clon, dt.date.fromisoformat(indicators["windowEnd"]), fetch_archive)
@@ -792,6 +801,8 @@ def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, 
             notice = drought.dry_notice(pp, base["n"], "30-day precipitation")
         except ProviderError as e:
             baseline = {"status": "unavailable", "reason": e.code}
+    if baseline["status"] == "ok":
+        baseline["comparable"] = True  # the page shows a rank only with this mark
     if any((d.snow_we_mm or 0) > 0 for d in days):
         flags.append("snowfall_in_window")
     if any(d.tmin is not None and d.tmin < 0 for d in days):
@@ -816,23 +827,31 @@ def _licence(base: dict) -> dict:
 
 
 def _era5_comparison(p30, past, window_end: str, clat: float, clon: float, fetch_archive, fetch_baseline,
-                     grid_cwb: dict | None) -> tuple[dict, dict | None]:
+                     grid_cwb: dict | None, usable: list[str]) -> tuple[dict, dict | None]:
     """Baseline section for the ECMWF path: ERA5 baseline with both percentiles; if the ERA5 tiles are not
-    available, the Open-Meteo ERA5 archive with the precipitation percentile only (``fallbackFrom``)."""
+    available, the Open-Meteo ERA5 archive with the precipitation percentile only (``fallbackFrom``).
+    Only the baselines in ``usable`` (listed as comparable with ECMWF) are requested."""
     ref = dt.date.fromisoformat(window_end)
-    try:
-        base = _baseline_era5(clat, clon, ref, fetch_baseline)
-    except ProviderError as e:
-        log.warning("weather: ERA5 baseline not used (%s); falling back to the Open-Meteo archive", e.code)
-        fallback = {"source": "era5", "reason": e.code}
+    base, fallback = None, None
+    if drought.ERA5_TILES in usable:
+        try:
+            base = _baseline_era5(clat, clon, ref, fetch_baseline)
+        except ProviderError as e:
+            if drought.ERA5_ARCHIVE not in usable:
+                log.warning("weather: ERA5 baseline not used (%s); no other comparable baseline", e.code)
+                return {"status": "unavailable", "reason": e.code}, None
+            log.warning("weather: ERA5 baseline not used (%s); falling back to the Open-Meteo archive", e.code)
+            fallback = {"source": "era5", "reason": e.code}
+    if base is None:
+        came_from = {"fallbackFrom": fallback} if fallback else {}
         try:
             base = _baseline(clat, clon, ref, fetch_archive)
         except ProviderError as e2:
-            return {"status": "unavailable", "reason": e2.code, "fallbackFrom": fallback}, None
+            return {"status": "unavailable", "reason": e2.code, **came_from}, None
         pp = drought.empirical_percentile(p30.value, base["p30"]) if base["n"] >= drought.MIN_BASELINE_YEARS else None
         return {"status": "ok", "years": base["years"], "n": base["n"], "p30Percentile": pp, "cwb30Percentile": None,
                 "cwb30PercentileReason": "baseline_et0_definition_differs", "source": base["source"],
-                **_licence(base), "fallbackFrom": fallback,
+                **_licence(base), **came_from,
                 **({} if pp is not None else {"percentileReason": "insufficient_baseline_years"}),
                 "note": "Current window uses ECMWF IFS short-range forecasts; the baseline uses ERA5. Both come from "
                         "models, at different grids. The water-balance percentile is withheld because the baseline's "

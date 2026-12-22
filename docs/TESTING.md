@@ -49,6 +49,13 @@ Unit tests: `lib/land/changes.test.ts`, `lib/land/analysis/__tests__/keep-saved.
   `storage.googleapis.com`). Results in REVIEW_HANDOFF Entry W1.
 - Browser suites still use recorded Open-Meteo responses (KNOWN_ISSUES WX-04).
 
+## Request limits (2026-12-22)
+
+`backend/tests/test_request_limits.py`: body size with and without a declared length, at and around the limit, on several
+routes; record caps at the limit and one above; the gates (running, waiting, refused, timed out, cancelled, new event
+loop); `/health` and a page that uses worker threads answer while the satellite and lookup gates are full. Synthetic
+input, no network. Not covered: the hosting provider's own proxy, and a load test on the deployed server.
+
 ## Production check and image fix, PR #24 (2026-12-20)
 
 On `cd58552` (local container; the page is identical to `main` `b40ddbb`): backend 422 passed, 1 skipped
@@ -58,6 +65,14 @@ field-analysis 7/7, a11y all pass, stress pass, my-land 22/22 (`QA_NO_SHIM=1`), 
 11/12 on the first run (check 6b, T-06) and 12/12 on a rerun of the same build. CI on `350499c` and `cd58552`:
 all jobs green (field-analysis on Chromium and Playwright WebKit among them), including the new `backend-image` (red on `ee89aae`, before the fix, as intended). Production
 requests and the page run are in REVIEW_HANDOFF Entry F1.
+
+## Backend memory and repeated work (2026-12-22)
+
+`cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_response_cache.py` (synthetic shapes and a
+stub application, no network). The first compares every pixel weight with an all-pixels reference written in the test, on
+random, thin, holed, grid-aligned and partly outside shapes. The second covers the time limit at its boundary, a
+dataset reload, errors, size limits and the routes that are never kept. The effect of the allocator setting on memory
+is not a unit test: only its presence in `backend/Dockerfile` is.
 
 ## Independent mathematics verification (2026-12-20)
 
@@ -71,6 +86,18 @@ suites on the PR head are in REVIEW_HANDOFF Entry M1.
 `cd backend && python -m pytest -q tests/test_evaluation_review4.py` → 20 passed (16 failed on `5377419`). Evaluation
 and pilot suites together 96 passed; full backend 359. Synthetic benchmark regenerated: values unchanged, keys
 added. Frontend suites not rerun (no frontend change). Report: `docs/reports/pr16-review-2026-12-19/REPORT.md`.
+
+## Winter wheat stages (2026-12-22)
+
+- `backend/tests/test_fa_winter_wheat.py`: each response at and beside its limits, a hand-calculated season (SYNTHETIC
+  constant temperature), dates against PCSE's for 7 place-seasons and 3 sets, the six-day rule, Kc by hand from PCSE's DVS,
+  no balance across the winter, forecast temperatures cannot change the current state, missing days, flag off by default,
+  and the pre-check findings and the fresh-thread review (of its 127 tests, 11 failed on `bbbffa4`, 14 on `d6d27db`, 2 on `b05035e` and 6 on `f6356aa`;
+  REVIEW_HANDOFF WW1).
+- Fixtures: `winter_wheat_temperature.json` (Open-Meteo's default model mix at three public places, not ERA5), `winter_wheat_extremes.json`
+  (ERA5 at Sary-Tash and Batken) and `winter_wheat_pcse.json` (written by
+  `scripts/fieldanalysis/independent/pcse_phenology.py`, which needs `pip install pcse==6.1.1` in its own environment).
+- Not covered: any real flowering date, the page (it does not offer winter wheat).
 
 ## Irrigation after a forecast (P7-11, 2026-12-20)
 
@@ -104,6 +131,15 @@ Synthetic benchmark values unchanged (one audit key added). Frontend not run (no
 `cd backend && python -m pytest -q tests/test_evaluation.py -k review` → 3 passed; all 3 fail on `eb1dff1`
 (M1 late-entered irrigation, M2 re-dated duration, Low 1 synthetic irrigation). Evaluation and pilot suites
 together 104 passed. Full backend and root results are in REVIEW_HANDOFF Entry P2.
+
+## Past-years comparison withheld, WX-12 (2026-12-22)
+
+- `backend/tests/test_fa_rank_withheld.py` (SYNTHETIC): no rank, notice or baseline request for ECMWF or Open-Meteo rain
+  against ERA5; an incomplete window keeps its own state; a listed pair is ranked and marked; listing the ERA5
+  tiles does not allow the Open-Meteo archive, nor the reverse. `test_fa_era5.py` declares
+  the pairs comparable so the ranking code stays tested.
+- `frontend/lib/land/analysis/__tests__/baseline-display.test.ts`: reason shown and rank and notice hidden for the new
+  response, an older backend's and a saved result, in en/ru/ky. `field-analysis.e2e.mjs` check 2 checks the page.
 
 ## Session setup and readiness report (2026-12-20)
 
