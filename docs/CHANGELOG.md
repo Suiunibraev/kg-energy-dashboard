@@ -31,7 +31,7 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
 - **Not fixed, soil (LT-02):** SoilGrids is slow at the provider; asking for less was tried and not shown to help.
 - **Fixed, form (LT-12):** the analysis form is locked until the inputs saved on the device are read, so they no longer replace a value typed
   just after opening it. If the browser's storage does not answer within 5 s, the form unlocks and says so; saved
-  entries that were not read are never overwritten.
+  entries that were not read are never overwritten. Deleting the field also removes an analysis that was still being saved.
 - **Fixed, form (LT-03, LT-08):** a value outside the backend's limits is named under its box and nothing is sent; empty boxes
   are no longer read out as "Not a number".
 - **Fixed, electricity (LT-04, LT-07):** the scenario text no longer says that the wet year improves an index that is the same in
@@ -228,6 +228,16 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
 
 ---
 
+## 2026-12-22 · Ranges for the watering date and amount (draft)
+
+- **Status:** IMPLEMENTED and TESTED (fixtures, fictional fields). Not calibrated, not field-validated.
+- **Added:** My Land shows when the crop could start running short as a range of dates with a best estimate, and the water
+  to refill as a range, or "DALA cannot tell yet" with the measurement that would help. English; Russian and Kyrgyz are drafts.
+- **Added (API):** optional `ranges` in `/water-balance`; nothing else in the answer changes. Engine and response version unchanged.
+- Details: REVIEW_HANDOFF Entry U1, MATHEMATICS §15.13, DECISIONS D-FA-20, KNOWN_ISSUES FA-24.
+
+---
+
 ## 2026-12-20 · Independent verification of the mathematics (draft PR, branch `claude/project-thread-d8e9rg`)
 
 - **Status:** TESTED (numerical correctness). Not field-validated.
@@ -248,7 +258,16 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
 
 ---
 
-## 2026-12-22 · Backend memory and repeated work (draft)
+## 2026-12-22 · Pixel overlap summed along the outline (PR #45, merged)
+
+- **Changed:** `overlap_weights` adds up the covered area of each pixel along the field's outline instead of using shape
+  operations. Less processor time for fields with detailed outlines; areas agree with the earlier ones to 10⁻⁹ of a pixel in random cases (D-PERF-04).
+- **Added:** satellite observations and earlier seasons are refused for a field more than 10 km across, or whose box on the
+  satellite grid is over about 16 km² (`too_spread_out`), with a message in English,
+  Russian and Kyrgyz (Russian and Kyrgyz are machine-made drafts).
+- No change to response schemas or `ENGINE_VERSION`. Details: REVIEW_HANDOFF Entry C2, DECISIONS D-PERF-04 and D-PERF-05.
+
+## 2026-12-22 · Backend memory and repeated work (PR #42, merged)
 
 - **Changed:** the backend image limits the C library to two memory pools (`MALLOC_ARENA_MAX=2`). Together with
   the next item, peak memory in one local run of a fixed workload was about 40% lower (not reproducible from this repository).
@@ -267,6 +286,14 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
 - **Added:** `run-smoke.mjs` passes `DEBUG` (for example `pw:api`) to the suite.
 - **Found, not changed:** My Land loads the 3D scene invisibly (KNOWN_ISSUES T-05).
 - No product code and no assertion changed. Details: REVIEW_HANDOFF Entry T3.
+
+---
+
+## 2026-12-22 · Toktogul volumes are no longer called "not public" (PR #46, merged)
+
+- **Fixed:** the site, the API note, the Streamlit app and the README said that regular Toktogul volumes stopped being
+  public in May 2025. Bulletins of the regional water commission (ICWC) still print them, so the text now says that the
+  figures shown come from the press and are not a full record (KNOWN_ISSUES HY-02). No number changed.
 
 ---
 

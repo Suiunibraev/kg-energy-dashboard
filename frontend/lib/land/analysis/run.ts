@@ -12,6 +12,7 @@
 import type { Field, FieldMeasurement } from "../types";
 import { AnalysisError, postJson, type Fetcher } from "./client";
 import { BALANCE_SCHEMA, coarsePoint, inputsHash, manualLayers, observationRequest, PayloadError, waterBalanceRequest } from "./payload";
+import { postBalance, rangesOption } from "./ranges";
 import type { AnalysisInputs, AnalysisResult, HistoryResponse, ObservationsResponse, Section, SoilLayerIn, SoilResponse, WaterBalanceResponse, WeatherResponse } from "./types";
 
 export interface RunDeps {
@@ -188,8 +189,9 @@ export async function runAnalysis(field: Field, m: FieldMeasurement, inputs: Ana
       const wd = weather.data;
       balance = await sec("balance", async () => {
         const request = waterBalanceRequest(inputs, wd, layers, m.areaHa);
-        const data = checkBalance(await postJson("/water-balance", request, opts));
-        balanceSent = { issuedAt: (deps.now?.() ?? new Date()).toISOString(), request };
+        const answer = await postBalance(request, rangesOption(inputs, soil.status === "ok" ? soil.data : null), opts);
+        const data = checkBalance(answer.data);
+        balanceSent = { issuedAt: (deps.now?.() ?? new Date()).toISOString(), request: answer.sent };
         return data;
       });
     }

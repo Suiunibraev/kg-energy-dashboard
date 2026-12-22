@@ -5,6 +5,7 @@
 import type { Branch, IndexResult, ObservationsResponse, ObservationV2, SeasonEntry, WaterBalanceResponse, WeatherResponse } from "./types";
 import { formatDate, formatNumber, type Locale } from "@/lib/i18n/core";
 import en, { type Messages } from "@/lib/i18n/en";
+import { describeRanges, usableRanges } from "./ranges";
 
 /**
  * Every function takes the message catalogue and locale (default English), so the same code
@@ -146,9 +147,13 @@ export function describeBalance(b: WaterBalanceResponse, L: Lang = EN): string[]
     if (st.currentDepletionMm != null && st.currentTawMm != null) {
       out.push(t.depletionNow(n0(st.currentDepletionMm), n0(st.currentTawMm)));
     }
-    if (nb) {
+    const ranges = usableRanges(b);
+    if (ranges && nb?.rows.length) {
+      out.push(...describeRanges(ranges, { today, end: nb.rows[nb.rows.length - 1].date, seasonEnd: b.window?.seasonEnd, rainFed: b.rainFed }, L));
+    } else if (nb) {
       const days = q?.projectionDaysCovered ?? 8;
       out.push(nb.firstRawCrossing ? (nb.firstRawCrossing === today ? t.shortToday : t.shortOn(nb.firstRawCrossing)) : t.noShortage(days));
+      if (b.status === "ok") out.push(t.rangeUnavailable); // refused, not asked for (no low and high map values), or saved before ranges
     }
   } else {
     out.push(t.unknownStart);
@@ -161,7 +166,8 @@ export function describeBalance(b: WaterBalanceResponse, L: Lang = EN): string[]
     }
   }
   const sens = b.sensitivity;
-  if (sens && sens.status !== "unavailable" && sens.ranked.length) out.push(t.bestMeasurement(sens.ranked[0].measurement));
+  // "Cannot tell yet" already names the measurement that helps.
+  if (sens && sens.status !== "unavailable" && sens.ranked.length && usableRanges(b)?.shortage.verdict !== "cannot_tell") out.push(t.bestMeasurement(sens.ranked[0].measurement));
   return out;
 }
 

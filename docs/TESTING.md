@@ -28,7 +28,7 @@ record of one piece of work and keeps the branch names and counts of its day.
   limit, and values outside it, to `/water-balance`. `test_reporting.py` covers the scenario text, `test_api.py` and `tests/test_app_monthly.py` (runs the Streamlit page) the 12-month peaks.
 - `frontend/lib/land/analysis/__tests__/live-findings.test.ts` and `frontend/lib/declutter.test.ts`: messages in three languages, input
   limits, label choice.
-- Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet), 9 (wrong values, slow storage) 10 (storage that never answers) and 11 and 12 (slow storage), `stage.e2e.mjs` check 9 (short windows, map
+- Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet), 9 (wrong values, slow storage) 10 (storage that never answers) and 11, 12, 14 and 15 (slow storage), `stage.e2e.mjs` check 9 (short windows, map
   labels, Water page), `a11y.e2e.mjs` one more state (a marked wrong value).
 
 ## My Land open issues, Entry K1 (2026-12-22)
@@ -107,6 +107,13 @@ because without the fix nothing is excluded). Full backend 414 passed, 1 skipped
 root `python -m pytest -q tests` 29 passed. `ruff check backend/app/evaluation backend/tests/test_evaluation.py`
 reports the same 14 findings before and after (none new; ruff is not part of CI). Frontend suites not run (no
 frontend change).
+
+## Ranges for the watering date and amount (2026-12-22)
+
+`cd backend && python -m pytest -q tests/test_fa_ranges.py` (engine, verdict limits, API) and
+`cd frontend && npx vitest run lib/land/analysis/__tests__/ranges.test.ts` (request, fallback, wording in three languages).
+Browser: check 13 of `field-analysis.e2e.mjs` compares the page with the backend's own answer and plays an old backend.
+`scripts/fieldanalysis/forecast_misses.py` rebuilds the rain table (downloads about 0.5 GB). Results: REVIEW_HANDOFF Entry U1.
 
 ## Fresh-thread review of #31 at `4211255` (P7-13, 2026-12-20)
 

@@ -26,6 +26,9 @@ export interface AnalysisStore {
    * a removed result or an older watering. `shown` is used only when nothing is stored yet.
    */
   saveTyped(fieldId: string, patch: Partial<AnalysisInputs>, shown: AnalysisInputs, basis: InputsBasis): Promise<void>;
+  /** Saves unless the field has a record that ``form`` did not write, in one step: a removal asked for later always comes
+   * after it. False if another record was there and is kept. Sets ``form.saved``, so that the same form may save again. */
+  putFirst(rec: FieldAnalysisRecord, form: { saved: boolean }): Promise<boolean>;
   remove(fieldId: string): Promise<void>;
   clear(): Promise<void>;
 }
@@ -42,6 +45,12 @@ export function memoryAnalysisStore(): AnalysisStore {
     async get(id) { const v = m.get(id); return v ? structuredClone(v) : undefined; },
     async put(rec) { m.set(rec.fieldId, structuredClone(rec)); },
     async saveTyped(id, patch, shown, basis) { m.set(id, structuredClone(withTyped(m.get(id), id, patch, shown, basis))); },
+    async putFirst(rec, form) {
+      if (m.has(rec.fieldId) && !form.saved) return false;
+      form.saved = true;
+      m.set(rec.fieldId, structuredClone(rec));
+      return true;
+    },
     async remove(id) { m.delete(id); },
     async clear() { m.clear(); },
   };
@@ -67,6 +76,16 @@ export function indexedDbAnalysisStore(dbName = ANALYSIS_DB): AnalysisStore {
       const tx = (await db()).transaction(STORE, "readwrite");
       await tx.store.put(withTyped(await tx.store.get(id), id, patch, shown, basis));
       await tx.done;
+    },
+    async putFirst(rec, form) {
+      const tx = (await db()).transaction(STORE, "readwrite");
+      const free = (await tx.store.getKey(rec.fieldId)) === undefined || form.saved;
+      if (free) {
+        form.saved = true;
+        await tx.store.put(rec);
+      }
+      await tx.done;
+      return free;
     },
     async remove(id) { await (await db()).delete(STORE, id); },
     async clear() { await (await db()).clear(STORE); },

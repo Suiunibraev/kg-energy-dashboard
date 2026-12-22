@@ -69,7 +69,7 @@ ECMWF tiles) describes the design and stays; HANDOFF says no tiles exist yet.
 
 | | |
 | --- | --- |
-| Branch and base | `claude/project-thread-yl8qtc`, cut from `main` `6c8cd30`, with `main` `bb48d7e` (#35) merged in. No dependency on another pull request |
+| Branch and base | `claude/project-thread-yl8qtc`, cut from `main` `6c8cd30`, refreshed with `main` several times. Since the last refresh it contains #43 (`b237457`), so merge #43 first |
 | Request | The owner asked to test the live site ("test everything and verify it all works"); this pull request fixes what that found. The problems are KNOWN_ISSUES LT-01 to LT-09 |
 | Backend | `fieldanalysis/service.py` (which passes are read, statuses, counts), `satellite.py` (`read_mask_fractions`), `api/electricity.py` (peaks), `energy_dashboard/policy.py` (scenario text), `app.py` |
 | Frontend | `AnalysisPanel.tsx`, `payload.ts` (`INPUT_LIMITS`), `explain.ts`, three languages, `scene/Markers.tsx` with `lib/declutter.ts`, Overview, Water page, phone sheet |
@@ -153,6 +153,18 @@ without conflicts. Results on the combined tree: backend 1073 passed, 6 skipped;
 `field-analysis` 12/12 on Chromium and Playwright WebKit, `stage` 9/9, `i18n` 12/12, `a11y` passed. `my-land` 22/22 and `stress` passed with the storage
 fix, before #37 and #44 were merged in.
 
+**Re-check of `ccfb7a1`: passed, nothing blocks merging.** R4 (low): an analysis still waiting for slow storage was written after its field had been
+deleted, because the save read and wrote in two steps. Now `putFirst` does both in one database transaction, so a delete or clear asked for later always comes
+after it. Check 14 fails on the page of `ccfb7a1` (one analysis left). A first version of this fix kept the older of two analyses run while storage
+was busy; found while rereading it, check 15 fails on that version. **This fix (`store.ts`, `save` in `AnalysisPanel.tsx`) came after the re-check.** The
+reviewer's note on the My Land suite is LT-13.
+
+**Merged with #43 at `b237457`**, which contains `main` `4635cb5` (#45, #46). Conflicts only in the state lines of DEVELOPMENT_STATUS, HANDOFF and ROADMAP. Both
+branches had added a check 9 to `field-analysis.e2e.mjs`; the ranges check is now **13** (the entry of #43 still calls it check 9). The typing problem noted under FA-24 is the
+one the form lock fixes. Results on the combined tree: backend 1199 passed, 6 skipped; analytics 39; frontend unit 419 passed, 3 skipped; type check, lint,
+build clean; `field-analysis` 15/15 on Chromium and Playwright WebKit; `stage` 9/9, `i18n` 12/12, `my-land` 22/22, `a11y` and
+`stress` passed (Chromium).
+
 **For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are the masks of 24 older passes and 4 further
 analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` still opens only 2 or 3 images
 per season and says so: is that enough? (4) The new Russian and Kyrgyz sentences are unreviewed drafts.
@@ -185,7 +197,7 @@ per season and says so: is that enough? (4) The new Russian and Kyrgyz sentences
   accessibility, stress, stage 9/9; Playwright WebKit field analysis 9/9 and My Land checks 21–31. Fixture backend,
   synthetic satellite values, stubbed map tiles.
 - **Also changed:** `i18n.e2e.mjs` check 6b read the wrong box (T-06, cause found). The stress suite failed once
-  and its cause is not established (T-10).
+  and its cause is not established (T-11).
 - **Limits:** K-07 (corner editing), K-09 (concave refusal), K-30 (partly failed runs). Keyboard drawing was not
   tried with a screen reader or on a physical device. Test fields are synthetic and map tiles are stubs.
 
@@ -1020,6 +1032,45 @@ reading are not independent. (2) Irrigation depth carries the area's uncertainty
 the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
 them. (4) P7-11 is handled in #26. No test applies (documents only).
 
+## Entry C2 — 2026-12-22, pixel overlap summed along the outline; fields that fit one satellite read
+
+**Branch** `claude/project-thread-4f0v1i`, cut from `main` `5004c8b` after PRs #38 and #42 merged; no other pull request is
+needed first. **Request:** a follow-up to the review of PR #42, so that the time of an analysis depends less on the field's outline.
+
+**What changed**
+- `overlap_weights` in `backend/app/fieldanalysis/zonal.py` (method: MATHEMATICS §15.2, reasons: DECISIONS D-PERF-04).
+- `parse_boundary` in `geometry.py`: code `too_spread_out` (D-PERF-05), and its message in `frontend/lib/i18n/{en,ru,ky}.ts`.
+- Status lines of PRs #38 and #42 in the documents. **No change** to response schemas or `ENGINE_VERSION`.
+
+**Evidence** (synthetic shapes and values, local; the comparison scripts are not in the repository, so repeat them with your own)
+- Old against new, 12,816 random cases, most of them snapped to a grid or rectangular: largest weight difference 8·10⁻¹⁰ of a
+  pixel, the same pixels counted, the same quality gates, eight ties (D-PERF-04).
+- The `dala-math` role, on `d75c328`, against its own exact rational reference: 3,027 shapes, largest error 10⁻⁹ of a pixel (dropped slivers apart); 5,766 fields with the
+  same counts and gates as before, four ties.
+- `test_no_shape_operation_per_pixel` and the refusals in `test_how_far_a_field_may_stretch` fail on the earlier code.
+  (`test_edges_added_in_groups_give_the_same_areas` also fails there, only because the constant did not exist.)
+
+**Pre-checks** (`dala-reviewer`, `dala-math`; not independent review). The first commit (`b41cb2b`) limited the length of the outline instead;
+that did not bound the work and was removed. On `d75c328`: areas correct; the extent of a field had no limit; four statements in the documents corrected. On `f181a2f` (third
+and last round): areas and time as intended; fields under the new 10 km limit could still be too large for a satellite read, and the page then gave a false reason.
+Fixed after that round and tested, but not pre-checked again: `_fits_one_read`, `test_every_accepted_field_fits_in_one_satellite_read` (fails on `f181a2f`).
+
+**To check**
+1. `cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_fa_service.py`
+2. `overlap_weights` against your own reference: outlines on and beside grid lines, holes and parts in both drawing directions, fields
+   partly outside the grid on each side, 2,000 vertices.
+3. Whether leaving `ENGINE_VERSION` unchanged is justified, and whether the limits could refuse a real field.
+4. The page with a refused field: satellite and earlier seasons explain it, weather, soil and water balance go on.
+
+**Also here:** `frontend/e2e/stage.e2e.mjs` waits for the 3D scene to be removed instead of a fixed time (KNOWN_ISSUES T-10); it failed on `main` too.
+
+**Separate review** (fresh thread, at `8f778e6`): nothing blocks merging; weights, holes, parts, grid edges, ties, zone edges and ten
+deliberate breaks checked. Two small points fixed after it: the refusal message could be confused with the 500 ha limit, so it now says
+"too long or too spread out for one satellite image"; `docs/DEPLOYMENT.md` now says to release the frontend first, because `main`'s page shows Russian and
+Kyrgyz readers only the bare code. One further speed idea (reuse work between images on the same grid) is left for a later change.
+
+**Limits of this change:** a person has not read the Russian and Kyrgyz messages. The drawing tool does not warn before the analysis.
+
 ## Entry C1 — 2026-12-22, lower backend memory and reused dashboard answers (KNOWN_ISSUES PROD-04)
 
 **Branch** `claude/project-thread-4f0v1i`, cut from PR #38's branch and containing it. **Merge order: #38, then this one**,
@@ -1178,6 +1229,181 @@ section was moved up, before "Phases 2–4 decisions", to keep the two from coll
 CI on `b517ade`: the Chromium browser job failed once (checks 1 to 4) and passed when re-run once; the cause is a
 test race on `main`, not this branch (KNOWN_ISSUES T-08 in the pull request from `claude/project-thread-93x9ja`).
 
+## Entry U1 — 2026-12-22, ranges for the watering date and amount
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-d5zguv`, base `main` `4635cb5`. No dependency on other open work |
+| Owner's request | "Show farmers a range instead of one watering date and amount?" answered "Show ranges": farmers see for example "9 to 14 July, best estimate 12 July", or "cannot tell yet" when the range is too wide |
+| Changed | `backend/app/fieldanalysis/ranges.py` and `data/forecast_rain_misses.json` (new), `backend/app/api/fields.py` (optional `ranges`), `frontend/lib/land/analysis/ranges.ts` (new), `explain.ts`, `run.ts`, `types.ts`, `AnalysisPanel.tsx`, texts in three languages, `scripts/fieldanalysis/forecast_misses.py` (new) |
+| Mathematics | New: MATHEMATICS §15.13. Unchanged: the planner, its results, `ENGINE_VERSION`, `PLAN_SCHEMA` |
+| Status | IMPLEMENTED, TESTED. Not calibrated, not field-validated, not deployed |
+
+### Reproduce
+
+```bash
+cd backend && python -m pytest -q tests/test_fa_ranges.py
+cd frontend && npx vitest run lib/land/analysis && npm run build && npm run test:e2e:smoke   # BROWSER=webkit as well
+```
+
+### Results before the pre-check
+
+Backend 767 passed, 6 skipped (one more test was added afterwards; `test_fa_ranges.py` 74 passed); root suite 796 passed, 6 skipped; `independent/verify.py --quick`
+278 checks, 0 failed; Vitest 339 passed, 3 skipped; type check, lint and build clean. Browser, fixtures: field-analysis 9/9 in
+Chromium and in WebKit (twice); i18n 12/12; accessibility 27 states, 0 serious or critical; stress PASS. My first WebKit run failed
+check 9: the test chose an input before saved inputs were read, and the choice was lost (KNOWN_ISSUES FA-24); the
+test now waits as check 1 does. Old page with new backend 8/8 and new page with old backend 9/9 (wrong, see the correction under the separate review), real builds of `bb48d7e`,
+run before `ranges.ts` was split out of `explain.ts` and `payload.ts` (code moved, not changed).
+
+### Pre-check of `4ba7104` (three separate-context agents: review, mathematics, data handling)
+
+All reproduced; each fix has a test unless stated.
+
+| Finding | Outcome |
+| --- | --- |
+| Many ranges at once used too much memory | limited to one at a time to protect memory; the others wait briefly, then `busy` |
+| An infinite value failed after the guard and removed the base result | the block is checked inside the guard |
+| With a flow or per-watering limit the amount looked like one day's delivery | `moreThanOneDay` and a sentence saying so |
+| "Cannot tell yet" still gave one date in the chart's description, and hid water already applied and events not counted | removed; both now stay outside the closed table (browser check; the not-counted line shares the code and has no check of its own) |
+| Texts untrue in some states: a "range above" that was not there, "or later" after the season end, "full watering" for a rain-fed field, "as early as" | reworded per state, three languages |
+| Page did not say that some calculations fall outside, or that most fell before the best estimate | two sentences; `lean` in the answer |
+| Potato: first-stage Kc drawn mostly below its own value, stage lengths taken from maize rows | per crop |
+| Every forecast of 5 mm or more was treated alike | new class from 10 mm, as a share of the forecast |
+| Net water applied could exceed what was pumped; `runs` counted repeats | capped; distinct draws |
+| No range because the map had no low and high values was silent | called a rough estimate, like every result without a range |
+| Specification not reproducible; rain bias of the cited source not mentioned | MATHEMATICS §15.13 completed |
+| Table script: fixed period, accepted NaN, 12 parallel downloads | fixed; 8 downloads as in the daily ingest (no test for the number) |
+
+Left as they are, documented: rain bias not corrected; Kc,mid spread partly double-counted; verdict can change with the seed at a limit.
+
+**After the fixes:** backend 779 passed, 6 skipped; root suite 808 passed, 6 skipped; `verify.py --quick` 278 checks, 0 failed; Vitest 340 passed,
+3 skipped; type check, lint, build clean; field-analysis 9/9 in Chromium and WebKit; i18n and accessibility suites pass. Afterwards the
+guard moved from `fields.py` into `ranges_or_reason` to avoid a conflict with #38 and #42; `test_fa_ranges.py`, `test_fa_service.py` and
+`test_schema_contract.py` 113 passed. The mixed page and backend versions were run on `4ba7104` and not again.
+
+### Second check, of `0d341a4` (separate-context agent)
+
+The fixes held; its own loop agreed with `ranges.py` in 8 cases (shares within 0.005). Fixed after it, with tests:
+
+- "Not projected to run short" could stand beside "refilling today would take …" when rain was forecast for today. No amount then.
+- With 1 to 3 projected days left before the season end, "cannot tell yet" hid a near-certain shortage. It now needs at least 4 days.
+- The Russian "not at all this season" could be read as "no moisture"; reworded (still a draft).
+- The pump sentence now also covers a high end that does not fit, and names only the flow, the one limit the page can enter.
+- "From 27 July on, or not by 27 July" has its own sentence; at most 8 requests wait; the `lean` test covers "exactly on the best day".
+
+**After these fixes:** backend 787 passed, 6 skipped; root `tests/` 29 passed; `verify.py --quick` 278 checks, 0 failed; Vitest 340
+passed, 3 skipped; type check, lint and build clean; browser, fixtures: field-analysis in Chromium and WebKit, i18n, accessibility
+(27 states, 0 serious or critical) and stress pass. The mixed page and backend versions were not run again.
+
+### Third check, of `271b06f` (separate-context agent, newest commit only)
+
+Fixed after it, with tests. No fourth check was run (three is the limit in CLAUDE.md), so the separate review should read these first:
+
+- The amount vanished when today was covered by rain or a recorded watering although a later day was still short. It now belongs
+  to the first projected day that starts and ends short without added water and has no recorded water (MATHEMATICS §15.13).
+- An amount was given for a later day whose forecast rain alone ends the shortage. Same rule, same fix.
+- With 2 or 3 projected days left, "cannot tell yet" is back when "no shortage" is also possible. With 1 day left the page says
+  "on that day, or not in these days at all".
+- `moreThanOneDay` is now `yes`, `maybe` or `no`; the page says "takes" or "can take". The per-watering limit has a test.
+- Kyrgyz last-day sentence softened (still a draft).
+
+**On the final code:** backend 796 passed, 6 skipped; Vitest 340 passed, 3 skipped; type check, lint and build clean; browser,
+fixtures: field-analysis in Chromium and WebKit, i18n, accessibility and stress pass. Not
+run again: `verify.py` (engine unchanged), the mixed versions, and the test runs of merged pairs.
+
+### Separate fresh-thread review, of `be6c637` (same model, another thread; not external validation)
+
+Verdict: nothing blocks merging. Its own model from §15.13 gave the same dates in 12 of 12 cases (shares within 0.008), and 300
+requests without `ranges` got the same bytes as from `main`. Its four points, all handled in the commit after `be6c637`:
+
+| Finding | Outcome |
+| --- | --- |
+| An amount dated days after the first shortage read like advice to wait | `refill.afterRecovery`; the page says the amount is for the next shortage and not to wait for that day |
+| "Cannot tell yet" could hide that most runs are short today | `shortage.likelyToday` (more than half of the runs); the page says "check the field now", for every wide range |
+| "New page with old backend 9/9" above is wrong | **Correction:** 8 of 9. Check 9 needs a backend that knows ranges and fails by design on the old one; the page itself works (checks 1 to 8, and check 9's own played old backend on the new one) |
+| DEPLOYMENT gave the time on a full core only | Said so then; it gives no time any more |
+
+**At `18c482a`:** backend 798 passed, 6 skipped; Vitest 342 passed, 3 skipped; type check, lint, build clean; browser, fixtures:
+field-analysis 9/9 in Chromium and WebKit, i18n, accessibility, stress pass. Mixed versions with real builds against `bb48d7e`, Chromium:
+old page with new backend 8/8; new page with old backend 8 of 9 as explained above.
+
+### Re-check of `18c482a`, and `main` at `5004c8b` merged in (#36, #38, #39, #42)
+
+- **Fixed:** the amount could be dated two or more days after the first short day without a note, because RAW moves from day to day
+  and a day that follows a short one need not start above its own RAW. The amount now belongs to the day after the first short
+  day, unless the shortage ends or water is recorded (MATHEMATICS §15.13; 150 synthetic cases in the test, which fails without the fix).
+- **Wording:** "short of water by the end of today" in all three languages, which is what is counted.
+- **Found while merging, fixed:** with the request limits of #38, ranges computed inside a balance's place could use up its queue, so balances
+  were refused (503). Ranges now use their own `Gate`
+  (one running, 24 waiting, 5 s) after the balance's place is free. A slow range no longer costs a balance.
+  The two semaphores in `ranges.py` are gone. This part is new since the re-check: please read `water_balance` in `fields.py`.
+- **Renumbered** after the merge, because #36 uses the same numbers: DECISIONS D-FA-20 and KNOWN_ISSUES FA-24 are the ranges.
+- HANDOFF, ROADMAP and KNOWN_ISSUES no longer call #36, #38, #39 and #42 drafts.
+
+**On the merged code:** backend 1011 passed, 6 skipped; root `tests/` 29 passed; `verify.py --quick` 278 checks, 0 failed; Vitest 354 passed,
+3 skipped; type check, lint, build clean; browser, fixtures: field-analysis 9/9 in Chromium and WebKit, i18n, accessibility, stress pass.
+Mixed versions with real builds against `5004c8b`, Chromium: old page with new backend 8/8; new page with old backend 8 of 9 (check 9
+needs a backend that knows ranges).
+
+### Third check by the review thread, of `9a7d218`
+
+Nothing blocks merging and no code defect found. In 130 synthetic answers with an amount, 128 are dated on the first short day or the
+day after; the other two come after a real recovery and say so. Every queue was empty again after a run with visitors leaving and
+ranges forced to fail. 300 requests without `ranges` got the same bytes as from `main`. Changed after it: comments and documents only.
+
+### Refresh on `main` `d89fe6c` (#37 and #44 merged)
+
+- **`run.ts`, resolved by hand:** `postBalance` now returns the answer together with the request that was answered, and `balanceSent`
+  keeps that one: with `ranges` when the backend took the option, without it when an old backend refused it and was asked again.
+- **Found in the merge, fixed:** `pilot.py snapshot --forecast` checks files in strict mode, and there the three map values of `ranges`
+  (typed as tuples) refused the lists a JSON file holds, so no forecast for a mapped soil could be stored. They are lists of exactly three
+  now; the API accepts the same requests. Tests: `test_a_forecast_asked_with_ranges_is_accepted_and_keeps_the_request` (fails with
+  tuples), `test_a_ranges_option_cannot_carry_a_place`, one in `forecast-file.test.ts` for both backends, and check 9.
+- A file saved by the page in check 9 (fictional field, dates moved to today) was stored with the real command `pilot.py snapshot`.
+- **Results:** backend 1136 passed, 6 skipped; root `tests/` 34 passed; Vitest 384 passed, 3 skipped; type check, lint, build clean; browser,
+  fixtures: field-analysis 9/9 in Chromium and WebKit, i18n, accessibility, stress pass. Mixed versions: run by the review thread, next section.
+
+### Fourth check by the review thread, of `e78521a`
+
+Nothing blocks merging and no code finding. Four forecast files from the page's own code, with a new and an old backend and with map soil and
+own soil values, held the request that was answered, and the pilot code stored them. 144 requests with `ranges` gave the same bytes as
+`9a7d218`, 300 without gave the same bytes as `main` `d89fe6c`; malformed map values got 422. Mixed versions with `d89fe6c`, fixtures, Chromium: old page with
+new backend 8/8; new page with old backend 8 of 9 (check 9 needs a ranges answer). Not run on WebKit.
+
+### Refresh on `main` `4635cb5` (#45 and #46 merged)
+
+- **Conflicts:** three places in `HANDOFF` and `KNOWN_ISSUES` that recorded #38 and #42 as merged in different words; #45's text is kept
+  because it says more. No code conflict.
+- **Before #46 was included** (this branch with #45's head `9684821`): field-analysis 9/9 in WebKit, stress and stage 8/8 in Chromium,
+  `verify.py --quick` 278 checks, 0 failed. Not run again with #46, which changes only texts and
+  tests on the energy and water pages.
+- **With `4635cb5`:** backend 1154 passed, 6 skipped; root `tests/` 34 passed; Vitest 385 passed, 3 skipped; type check, lint, build
+  clean; browser, fixtures, Chromium: field-analysis 9/9, i18n 12/12, accessibility (27 states, 0 serious). Mixed versions not run again.
+
+### Open questions for the reviewer
+
+1. Are the input ranges marked J in §15.13 reasonable, above all "refilled may be 0–25 % short of full", which can only move
+   dates earlier?
+2. Is the wording honest for a farmer: does "could start running short between … and …" read as a promise?
+3. Is a limit of 24 waiting requests, and 4 days for "cannot tell yet", reasonable? Both are judgements.
+
+### Merge order with the other open pull requests
+
+Heads on 2026-12-22, 07:00 UTC, simulated on `bb48d7e`: #36, #38, #39 and #40 merge with this branch in one stack without
+conflicts (backend 922 passed, 6 skipped; Vitest 355 passed); one order was run, and each also merges cleanly with
+this branch alone.
+
+- **#42** (backend memory, opened later): merges cleanly with this branch alone; tests of the pair not run.
+- **#37** (pilot gaps): merged first; see "Refresh on `main` `d89fe6c`" above for the `run.ts` conflict.
+- Branch `claude/project-thread-kczoc7` (My Land fixes, no pull request yet, built on #41), `1ef9524`: merges cleanly; the pair was not tested.
+- **#41** (live-test fixes), head `e997975`: now keeps the low and high soil values the ranges need. Merges cleanly with this
+  branch alone; the pair passes backend 829, Vitest 369 and the type check; browser suites of the pair not run.
+
+### Not checked
+
+Accuracy on any field; a physical phone; live SoilGrids answers (the service took over 38 s from the container); the Russian
+and Kyrgyz wording (drafts, no human reviewer).
+
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
 | | |
@@ -1319,6 +1545,25 @@ none conflicts after another merges. KNOWN_ISSUES: `main` already had T-06 for t
 change in the refresh. On the merge result: backend 436 passed, 1 skipped (psycopg absent); root 29 passed;
 frontend unit 293 passed, 3 skipped; lint, type check and production build clean. Browser suites were run on the
 combined rehearsal of all open pull requests, not on this branch alone.
+
+---
+
+## Entry H2 — 2026-12-22, Toktogul volumes are still public (KNOWN_ISSUES HY-02)
+
+- **Branch:** `claude/project-thread-o123ec`, restarted from `main` `d89fe6c` after #44 merged. Draft, not deployed.
+- **Why:** finding 1 of the fresh-thread review of #44. Checked again here: ICWC bulletin no. 113 prints 11,374 million m³
+  and no. 121 prints 11,400 for the end of September 2025 and 2026.
+- **Changed:** wording only, in `analyses.tsx`, `Story.tsx`, `MapOverlay.tsx`, `app.py`, `backend/app/api/water.py`,
+  `README.md` and one note in `data/toktogul_volume_reports.csv`. No field, number or chart changed, so page and API work
+  in either order. Until both are deployed, one of them still shows the old sentence.
+- **Tests:** three checks added to the HY-01 test files; they fail on `d89fe6c`.
+- **Pre-check** (`dala-reviewer` role at `4ec1eb0`): no blocker; no number or field changed. It found the old claim in
+  `docs/DEVELOPMENT_STATUS.md`, #44 still called a draft in HANDOFF, HY-02 in the present tense and an unsupported note
+  in the CSV. All fixed (documents and that note only).
+- **Fresh-thread review** at `daf4889`: nothing blocks merging. One low finding: "officials gave" the figures is not true
+  of all four (two were published by Electric Stations JSC itself and repeated by the press). Every place that said so now
+  says "quoted in the press"; a check in `frontend/lib/flow.test.ts` and one in `backend/tests/test_flow_claims.py` cover it.
+- **Not done:** the bulletin volumes are not shown, because their reuse terms were not checked.
 
 ---
 

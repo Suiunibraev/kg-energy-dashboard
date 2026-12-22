@@ -141,10 +141,13 @@ def reservoirs() -> Reservoirs:
             units={"volume": "billion m³"},
             reporting_period=f"Scattered reports {r['date'].min():%b %Y} – {r['date'].max():%b %Y}",
             retrieved_at=iso(wb.loaded_at),
-            method="Only volumes quoted by officials in published sources. No interpolation between reports.",
+            method="Only volumes quoted in published press sources. No interpolation between reports.",
             kind="reported",
             availability="packaged",
-            notes=["Regular reservoir figures have been restricted to official use since May 2025."],
+            notes=[
+                "Not a full record. The press reported in May 2025 that regular figures were restricted, but the bulletins "
+                "of the regional water commission (ICWC) still print the volume. They are not used here yet."
+            ],
         ),
         data=ReservoirData(
             name="Toktogul Reservoir",

@@ -15,7 +15,7 @@ const KIND: Record<DataKind, { text: string; color: string; title: string }> = {
   modelled: { text: "Modelled", color: "var(--color-water)", title: "Output of a physical model (Copernicus GloFAS), not a gauge reading" },
   derived: { text: "Derived", color: "var(--color-hydro)", title: "Calculated on this site from published figures" },
   estimated: { text: "Estimated", color: "var(--color-muted)", title: "Estimated from coarser data" },
-  reported: { text: "Reported", color: "var(--color-agri)", title: "Figure quoted by officials in a published source" },
+  reported: { text: "Reported", color: "var(--color-agri)", title: "Figure quoted in a published source" },
   forecast: { text: "Forecast", color: "var(--color-warn)", title: "Model projection, not an observation" },
   mixed: { text: "Mixed", color: "var(--color-muted)", title: "Combines several kinds of data" },
   illustrative: { text: "Illustrative", color: "var(--color-faint)", title: "Visual explanation, not a measurement" },
