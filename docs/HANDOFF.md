@@ -155,12 +155,13 @@ thread has no project packages and WebKit cannot launch until that runs. Vercel 
 production backend until the owner restricts `BACKEND_URL` to Production (KNOWN_ISSUES ENV-01). See
 REVIEW_HANDOFF Entry E1.
 
-## River flow without dry and wet labels (2026-12-22, branch `claude/project-thread-o123ec`, draft, not merged)
+## River flow without dry and wet labels (2026-12-22, PR #44, merged 2026-12-22)
 
 The site called growing seasons dry or wet from modelled flow, and the check against official inflow showed that this
 was often wrong. The labels, their colours and the "in a row" count are gone; the modelled numbers stay with a warning.
 Next steps, in order: remove the deprecated API fields once the new page is live, then check whether official inflow
-may be shown. KNOWN_ISSUES HY-01, REVIEW_HANDOFF Entry H1.
+may be shown. KNOWN_ISSUES HY-01, REVIEW_HANDOFF Entry H1. A follow-up pull request corrects the claim that Toktogul
+volumes are no longer public (HY-02, Entry H2).
 
 ## Browser suites and hydration (2026-12-20, branch `claude/project-thread-93x9ja`, draft)
 

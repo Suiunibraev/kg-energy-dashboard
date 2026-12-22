@@ -529,8 +529,8 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   differences is still likely too low for recent years; the page warns but does not correct it. (3) Monthly differences
   use the same model and were not checked against official values. (4) Showing official inflow waits for its reuse terms.
 
-### HY-02 · Medium (accuracy) · The site says that regular Toktogul volumes are not public, but they are (found 2026-12-22)
-- **Issue:** the pages say that only a few public volume figures exist and that regular figures have been restricted
+### HY-02 · Medium (accuracy) · The site said that regular Toktogul volumes are not public, but they are (found 2026-12-22)
+- **Issue:** the pages said that only a few public volume figures exist and that regular figures had been restricted
   since May 2025. The bulletins named in HY-01 go on printing the volume: no. 113 gives 11,374 million m³ for 1 October
   2025 and no. 121 gives 11,400 for 1 October 2026. The claim is older than PR #44, which does not change it.
 - **Where:** `frontend/features/analyses.tsx` (reservoir reading), `features/explore/Story.tsx`,

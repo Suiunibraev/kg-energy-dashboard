@@ -1196,6 +1196,9 @@ combined rehearsal of all open pull requests, not on this branch alone.
   `README.md` and one note in `data/toktogul_volume_reports.csv`. No field, number or chart changed, so page and API work
   in either order. Until both are deployed, one of them still shows the old sentence.
 - **Tests:** three checks added to the HY-01 test files; they fail on `d89fe6c`.
+- **Pre-check** (`dala-reviewer` role at `4ec1eb0`): no blocker; no number or field changed. It found the old claim in
+  `docs/DEVELOPMENT_STATUS.md`, #44 still called a draft in HANDOFF, HY-02 in the present tense and an unsupported note
+  in the CSV. All fixed (documents and that note only).
 - **Not done:** the bulletin volumes are not shown, because their reuse terms were not checked.
 
 ---
