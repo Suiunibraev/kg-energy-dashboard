@@ -44,6 +44,16 @@ and labelled as such.
   clearing a stored analysis or cancelling a run, so the empty state now says only that data is sent after consent.
 - **Status:** TESTED. No calculation changed.
 
+## 2026-12-22 · Winter wheat growth stages, experimental and off by default (FA-02, draft)
+
+- **Added:** `backend/app/fieldanalysis/winter_wheat.py`: stages from daily temperature, day length and vernalisation, winter
+  rest and spring growth, crop coefficient and root depth (MATHEMATICS §15.7a). The water-balance request takes
+  `winterWheat`; the server accepts it only with `DALA_EXPERIMENTAL_WINTER_WHEAT=1`. `/status` reports `experimentalWinterWheat`.
+- **Behaviour:** no water balance in the winter rest; no single prescription for winter wheat; missing temperatures are refused.
+- **Unchanged:** maize, potato and spring wheat results, the response version and the engine version. The page does not
+  offer winter wheat.
+- **Status:** IMPLEMENTED, TESTED. No parameter comes from a Kyrgyz variety, and nothing is field-validated.
+
 ## 2026-12-20 · Past-years weather comparison from ERA5 (PR #32, stacked on #29)
 
 - **Added:** `scripts/weather/era5_baseline.py` and the resumable `weather-baseline` workflow, which turn ERA5

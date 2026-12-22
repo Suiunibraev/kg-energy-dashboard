@@ -633,8 +633,88 @@ Kc_mid and Kc_end (if ≥ 0.45) climate-adjusted with eq. 62:
 Kc = Kc_tab + [0.04 (u₂ − 2) − 0.004 (RHmin − 45)] (h/3)^0.3, with window means of u₂ and RHmin clamped
 to 1–6 m/s and 20–80 %. Root depth grows linearly from 0.15 m at planting to Zr_max at the end of
 development (simplification of Annex 8), capped at the soil profile bottom (flag). Depletion fraction
-p = p_tab + 0.04 (5 − ETc), clamped 0.1–0.8 (Table 22 footnote). Winter wheat, rice, alfalfa, orchards,
-pasture and greenhouse crops are refused with a reason (`unsupported_crop`).
+p = p_tab + 0.04 (5 − ETc), clamped 0.1–0.8 (Table 22 footnote). Rice, alfalfa, orchards, pasture and greenhouse crops are refused with a reason
+(`unsupported_crop`); so is winter wheat unless the experimental model of §15.7a is switched on.
+
+### 15.7a Winter wheat stages (`winter_wheat.py`, added 2026-12-22, EXPERIMENTAL, off by default)
+
+Status: IMPLEMENTED, TESTED. Not FIELD VALIDATED. **No parameter comes from a Kyrgyz variety or field.**
+
+**Why not days after planting.** FAO-56 Table 11 (footnote 2) says winter wheat stage lengths grow with the days of
+zero growth and dormancy, so a fixed calendar does not transfer between a valley and a mountain basin.
+
+**Development stage** DVS (–): −0.1 at sowing, 0 at emergence, 1 at flowering, 2 at maturity. T = daily mean air
+temperature (°C), one step per day *d*:
+
+| Phase | Daily change of DVS | Response |
+| --- | --- | --- |
+| sowing → emergence | 0.1 · g(T) / S_E | S_E = 1 + 40 + 1.5 · z °C d, z = sowing depth in mm [A]; g = T for 0–26 °C, falling to 0 at 34 °C [A] |
+| emergence → flowering | h(T) · f_P · f_V / S_1 | h = T − 1 for 1–32 °C, falling to 0 at 40 °C [R] |
+| flowering → maturity | min(max(T, 0), 30) / S_2 | [B] |
+
+- Day-length factor f_P = clamp((L − 7) / 10, 0, 1), L = day length in hours [R]:
+  L = (24/π) acos[(sin a − sin φ sin δ) / (cos φ cos δ)], φ = latitude, δ = FAO-56 eq. 24, a = sun elevation at which
+  the day starts. a = −6° is civil twilight [A]; a = −0.833° is sunrise to sunset.
+- Vernalisation days V (d) add v(T) each day from emergence: v = 0 at −4 °C, 1 from 4 to 10 °C, 0 at 17 °C, linear
+  between [R]. f_V = clamp((V − V_b) / (V_s − V_b), 0, 1), with V at the start of the day.
+- Heat beyond the end of a phase is not carried over (WOFOST convention, at most one day).
+
+| Set | S_1 (°C d) | S_2 (°C d) | V_b, V_s (d) | a |
+| --- | --- | --- | --- | --- |
+| central | 661, the middle of 554–768 [R] | 1000 [B] | 0, 30 [R] | −6° |
+| early | 554 [R] | 950 [B] | 0, 30 [R] | −6° |
+| late | 768 [R] | 1000 [B] | 14, 70 [V] | −0.833° |
+
+"Early" and "late" are the ends of published ranges, not a probability interval. [R] does not say which day length it
+used, so both definitions are inside the range.
+
+**Winter rest and spring growth** [E]. Dormancy starts with the first run of six days with T < 5 °C after sowing; spring
+growth starts with the first run of six days with T > 5 °C from 1 January. Only complete past days count, so a
+forecast cannot start spring. The balance never crosses the winter: FAO-56 chapter 11 calls ET₀ "of limited value" under
+snow and frozen soil, and snow storage and melt are not modelled. In dormancy the answer is `out_of_season` with
+`reasonCode: "winter_dormancy"`; a soil-water observation from before spring growth is refused
+(`initial_before_spring_growth`).
+
+**Crop coefficient** (FAO-56 Table 12, winter wheat with frozen soils): 0.4 from sowing to spring growth; then
+Kc = 0.4 + (Kc_mid − 0.4)(DVS − DVS_g) / (1 − DVS_g) to flowering, where DVS_g is DVS when spring growth starts (chapter 6
+ends the development stage at "heading (flowering)" for cereals); Kc_mid = 1.15 until DVS 1.75; then linear to Kc_end =
+0.25 at DVS 2. The 0.75 is mid/(mid + late) of the Idaho row of Table 11 (75 and 25 days), a share of days used as a share
+of heat. Eq. 62 applies to Kc_mid as for the other crops. **Roots:** Zr = 0.15 + (Zr_max − 0.15) · clamp(DVS, 0, 1), the
+Annex 8 eq. 8-3 form with DVS in place of days; Zr_max = 1.65 m (midpoint of 1.5–1.8 m, Table 22); p = 0.55.
+
+**Inputs.** Every daily mean temperature from sowing to yesterday is required; a missing day is refused
+(`temperature_history_incomplete`), never read as zero heat. If the grower gives an observed flowering date, DVS = 1 there
+and only later temperatures are needed. Winter wheat never gets a single prescription (`experimental_crop_model`).
+
+**Sources.** [R] Rezaei et al. 2018, Sci. Rep. 8:4891 (German varieties, two seasons). [A] APSIM-Wheat 7.5 R3008.
+[B] Boons-Prins et al. 1993, edepot.wur.nl/308997. [V] van Bussel et al. 2015 (upper requirement 70 days, base one
+fifth). [E] ETCCDI growing season length. FAO-56 chapters 6, 8, 11 and Annex 8 were read directly; the others through a
+page-to-text tool on 2026-12-22, and the table in [B] came out partly garbled. The 50 mm default sowing depth is an
+assumption.
+
+**Independent check.** Wageningen's own code (PCSE 6.1.1, `DVS_Phenology` with `Vernalisation`) was run with the same
+parameters on ERA5 temperatures for 7 place-seasons (Chuy, Osh, Naryn) and 3 sets
+(`scripts/fieldanalysis/independent/pcse_phenology.py`): every emergence, vernalisation, flowering and maturity date agrees
+within one day, and DVS before flowering within 0.01. The remaining difference is the declination formula. PCSE has no
+separate temperature response after flowering, so the script supplies that rate itself; Kc and roots are checked by hand
+calculation from PCSE's DVS in `backend/tests/test_fa_winter_wheat.py`.
+
+**Plausibility, not validation.** Sown 1 October, ERA5 temperatures, ten seasons (harvests 2015–2024):
+
+| Place | Spring growth starts | Flowering, central (early … late) | Maturity, central |
+| --- | --- | --- | --- |
+| Chuy valley | 24 Feb – 4 Apr | 15–26 May (8 May … 10 June) | 2–12 July |
+| Osh | 7 Feb – 18 Mar | 7–24 May (30 Apr … 9 June) | 21 June – 10 July |
+| Naryn | 29 Mar – 21 Apr | 13–29 June (5 June … 6 Aug) | 8–25 Aug |
+
+FAO GIEWS gives the national harvest as June to August, which does not contradict this and is far too coarse to confirm it.
+
+**Limits.** Early and late flowering are 21–28 days apart in Chuy, 26–49 in Naryn; with the central set, sunrise-to-sunset
+day length alone moves Chuy flowering 5–9 days later, V_s = 70 d 2–5 days, sowing depth 30–80 mm at most 1 day. Air
+temperature stands in for crown temperature under snow. Winterkill, drought effects on development and wet or dry
+seedbeds are not modelled. Sommer et al. 2013 (Agric. Ecosyst. Environ. 178) calibrated another model, CropSyst, for wheat
+at four Kyrgyz sites (Adyr, Asyl, Intensivnaya, Kyal). Its parameter table could not be read reliably here and belongs to
+different equations, so no value was used; its observed flowering dates would be the first real test of this model.
 
 ### 15.8 Root-zone water balance (`waterbalance.py`, `planner.py`)
 

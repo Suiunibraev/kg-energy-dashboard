@@ -220,6 +220,42 @@ pre-check of `b0aa3bb` found no blocking defect and four low points, corrected i
 also covers the default engine, the empty text waits until storage was read, and DEPLOYMENT and this entry were
 completed. `docs/HANDOFF.md` and the status tables are left to PR #33, which edits them.
 
+## Entry WW1 — 2026-12-22, winter wheat growth stages (FA-02, experimental, off by default)
+
+**Branch** `claude/project-thread-ms0pmw`, cut from `main` `bb48d7e`; no dependency on another open pull request.
+**Owner's request:** ten heavy tasks to run unattended; this one is winter wheat (FA-02), designed from sourced methods, checked by an
+independent route, one draft PR, off by default, saying where published parameters may not suit Kyrgyz varieties.
+
+### What changed
+- `winter_wheat.py` (new, pure functions); `planner.py` (stage source, season limits, `phenology`, no single prescription);
+  `api/fields.py` (`winterWheat`, server flag, status field). No frontend file. Formulas, sources, limits: MATHEMATICS §15.7a.
+- Response version and engine version unchanged. Old page + new backend: the page never sends `winterWheat`, and results
+  for the three existing crops are unchanged. An old backend refuses the new field (422), and no page sends it.
+- Deployment: nothing to set. Rollback: unset the flag, or revert.
+
+### Reproduce
+```bash
+cd backend && python -m pytest -q tests/test_fa_winter_wheat.py
+python -m venv /tmp/pcse && /tmp/pcse/bin/pip install pcse==6.1.1
+/tmp/pcse/bin/python scripts/fieldanalysis/independent/pcse_phenology.py   # rewrites the reference file; git diff must be empty
+```
+
+### Evidence
+- Backend 774 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 80 are new; shared analytics 29 passed; frontend unit
+  322 passed, 3 skipped; type check, lint and build clean; browser suites `field-analysis` 8/8 and `stress` (Chromium,
+  fixture backend). `my-land`, `i18n` and `a11y` not rerun: no frontend file changed.
+- PCSE 6.1.1 comparison: 21 runs, every date within one day (MATHEMATICS §15.7a). Same-model check of the existing crops: 300
+  seeded SYNTHETIC requests give identical output on `main` and on this branch (278 valid plans; the optimiser's run time excluded).
+- 14 deliberate faults (parameters, six-day rule, forecast leakage, winter refusal, single prescription) each fail a test.
+- Data: ERA5 daily means at three public places (reanalysis, not observations); soil, ET₀ and rain in the tests are SYNTHETIC.
+- Not checked: any real flowering date, production, a run with the flag on outside the tests.
+
+### For the reviewer
+1. Is the balance right to refuse the winter, and to start at the first six days above 5 °C, which in Osh can be early February?
+2. Roots follow DVS, so they are shallow when spring growth starts (about 0.3–0.5 m). Is that acceptable against Annex 8?
+3. Does the page-to-text reading of [R], [A], [B] and [V] match the originals? A person or a session with access should check.
+4. `kc_ini` 0.4 is used in autumn as well; Table 12 gives 0.7 for non-frozen soils.
+
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 
 **Branch** `claude/project-thread-kmxnt0`, base `main` `26ec3a9`; the branch also carries the documents-only

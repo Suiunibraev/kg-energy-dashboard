@@ -20,6 +20,15 @@ record of one piece of work and keeps the branch names and counts of its day.
   (rank, reasons and fallback lines in en/ru/ky, English ordinals); `frontend/e2e/field-analysis.e2e.mjs`
   check 8 (a SYNTHETIC ERA5 baseline patched into the fixture backend's answer shows the rank and a licence link).
 
+## Winter wheat stages (2026-12-22)
+
+- `backend/tests/test_fa_winter_wheat.py`: each response at and beside its limits, a hand-calculated season (SYNTHETIC
+  constant temperature), dates against PCSE's for 7 place-seasons and 3 sets, the six-day rule, Kc by hand from PCSE's DVS,
+  no balance across the winter, forecast temperatures cannot change the current state, missing days, flag off by default.
+- Fixtures: `winter_wheat_temperature.json` (ERA5 daily means at three public places) and `winter_wheat_pcse.json` (written by
+  `scripts/fieldanalysis/independent/pcse_phenology.py`, which needs `pip install pcse==6.1.1` in its own environment).
+- Not covered: any real flowering date, the page (it does not offer winter wheat).
+
 ## ECMWF weather, PR #29 (2026-12-20)
 
 - `backend/tests/test_fa_ecmwf.py`: windows, hand-calculated daily values at leads 6, 126 and 150 h, packing

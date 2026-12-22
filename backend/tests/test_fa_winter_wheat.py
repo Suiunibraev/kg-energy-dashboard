@@ -1,0 +1,347 @@
+"""Winter wheat stages (experimental, docs/MATHEMATICS.md section 15.7a).
+
+Temperatures: ERA5 reanalysis at three public places, or SYNTHETIC constant series where stated. Reference
+dates: Wageningen's PCSE code (scripts/fieldanalysis/independent/pcse_phenology.py), not DALA. Soil, ET0 and
+rain are SYNTHETIC. These tests show correct arithmetic, not correct dates in a real field.
+"""
+
+import copy
+import datetime as dt
+import json
+import math
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.fieldanalysis import planner
+from app.fieldanalysis import winter_wheat as ww
+from app.fieldanalysis.fao56 import InputError
+from app.fieldanalysis.waterbalance import SoilLayer
+
+FIX = Path(__file__).parent / "fixtures" / "fieldanalysis"
+TEMPERATURE = json.loads((FIX / "winter_wheat_temperature.json").read_text())["cases"]
+PCSE = json.loads((FIX / "winter_wheat_pcse.json").read_text())["cases"]
+D = dt.date
+DAY = dt.timedelta(days=1)
+
+
+def series(case: dict) -> dict[str, float]:
+    s = D.fromisoformat(case["sowing"])
+    return {(s + i * DAY).isoformat(): t for i, t in enumerate(case["tMean"])}
+
+
+def case(place: str, sowing: str) -> tuple[dict, dict]:
+    i = next(i for i, c in enumerate(TEMPERATURE) if c["place"].startswith(place) and c["sowing"] == sowing)
+    return TEMPERATURE[i], PCSE[i]
+
+
+def constant(t: float, sowing: D, last: D) -> dict[str, float]:  # SYNTHETIC
+    return {(sowing + i * DAY).isoformat(): t for i in range((last - sowing).days + 1)}
+
+
+# ----------------------------------------------------------------- response functions, at and beside each limit
+
+@pytest.mark.parametrize("t,expected", [(-5, 0), (1, 0), (1.5, 0.5), (32, 31), (36, 15.5), (40, 0), (41, 0)])
+def test_heat_before_flowering(t, expected):
+    assert ww.effective_temperature(t) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("t,expected", [(-1, 0), (0, 0), (13, 13), (26, 26), (30, 13), (34, 0), (35, 0)])
+def test_heat_before_emergence(t, expected):
+    assert ww.emergence_temperature(t) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("t,expected", [(-3, 0), (0, 0), (18, 18), (30, 30), (35, 30)])
+def test_heat_after_flowering(t, expected):
+    assert ww.ripening_temperature(t) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("t,expected", [(-4.1, 0), (-4, 0), (0, 0.5), (3.9, 0.9875), (4, 1), (10, 1), (13.5, 0.5), (17, 0), (18, 0)])
+def test_vernalisation_rate(t, expected):
+    assert ww.vernalisation_rate(t) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("h,expected", [(6, 0), (7, 0), (12, 0.5), (17, 1), (18, 1)])
+def test_photoperiod_factor(h, expected):
+    assert ww.photoperiod_factor(h) == pytest.approx(expected)
+
+
+def test_vernalisation_factor_limits():
+    late = ww.PARAMETER_SETS["late"]
+    assert [ww.vernalisation_factor(v, late) for v in (0, 14, 42, 70, 80)] == pytest.approx([0, 0, 0.5, 1, 1])
+
+
+def test_day_length_against_spherical_astronomy():
+    # At an equinox (declination 0) the sun is up 12 h at every latitude, and cos(H) = sin(a) / cos(latitude).
+    day = D(2025, 3, 21)  # FAO-56 eq. 24 gives a declination within 0.5 deg of 0 on this date
+    assert ww.day_length_h(42.9, day, 0.0) == pytest.approx(12.0, abs=0.07)
+    expected = 24 / math.pi * math.acos(math.sin(math.radians(-6)) / math.cos(math.radians(42.9)))
+    assert ww.day_length_h(42.9, day, -6.0) == pytest.approx(expected, abs=0.07)
+
+
+# ----------------------------------------------------------------- hand-calculated season
+
+def test_hand_calculated_emergence_and_vernalisation():
+    """SYNTHETIC constant 10 C. Emergence needs 1 + 40 + 1.5 x 50 = 116 degC d: 12 days, 1..12 October.
+    Vernalisation then gains 1 day per day: 30 days end on 11 November. On 13 October the vernalisation
+    factor is still 0; on 14 October it is 1/30."""
+    s = D(2024, 10, 1)
+    w = ww.WinterWheatInput(42.9, constant(10.0, s, D(2025, 9, 1)))
+    dev = ww.develop(s, D(2025, 9, 1), w, ww.PARAMETER_SETS["central"], None)
+    assert dev.emergence == D(2024, 10, 12)
+    assert dev.vernalised == D(2024, 11, 11)
+    assert dev.days[D(2024, 10, 13)].dvs_end == 0.0
+    h = ww.day_length_h(42.9, D(2024, 10, 14), -6.0)
+    assert dev.days[D(2024, 10, 14)].dvs_end == pytest.approx(9.0 * (h - 7) / 10 / 30 / 661)
+    assert (dev.maturity - dev.flowering).days == 100  # 1000 degC d at 10 degC d per day
+
+
+def test_no_flowering_without_vernalisation():  # SYNTHETIC constant 20 C: too warm to vernalise
+    s = D(2024, 10, 1)
+    dev = ww.develop(s, D(2025, 9, 1), ww.WinterWheatInput(42.9, constant(20.0, s, D(2025, 9, 1))), ww.PARAMETER_SETS["central"], None)
+    assert dev.emergence is not None and dev.flowering is None and dev.days[D(2025, 9, 1)].dvs_end == 0.0
+
+
+# ----------------------------------------------------------------- independent implementation
+
+@pytest.mark.parametrize("i", range(len(TEMPERATURE)))
+@pytest.mark.parametrize("name", list(ww.PARAMETER_SETS))
+def test_dates_match_wageningen_pcse(i, name):
+    """Tolerance: one day. PCSE uses another declination formula, which moves day length by minutes."""
+    c, ref = TEMPERATURE[i], PCSE[i]["sets"][name]
+    s = D.fromisoformat(c["sowing"])
+    dev = ww.develop(s, s + 400 * DAY, ww.WinterWheatInput(c["latitude"], series(c)), ww.PARAMETER_SETS[name], None)
+    for event in ("emergence", "vernalised", "flowering", "maturity"):
+        got, want = getattr(dev, event), ref[event]
+        assert (got is None) == (want is None), event
+        if want:
+            assert abs((got - D.fromisoformat(want)).days) <= 1, event
+    before = [(x.dvs_end, y) for x, y in zip(dev.days.values(), ref["dvs"]) if x.dvs_end < 1 and y < 1]
+    assert len(before) > 150
+    assert max(abs(a - b) for a, b in before) < 0.01
+
+
+# ----------------------------------------------------------------- winter rest and spring growth
+
+def test_span_needs_six_days_strictly_beyond_five_degrees():
+    s = D(2025, 1, 1)
+    def t(vals):
+        return {(s + i * DAY).isoformat(): v for i, v in enumerate(vals)}
+    end = s + 20 * DAY
+    assert ww.first_span(t([0, 6, 6, 6, 6, 6]), s, end, above=True) is None  # five days
+    assert ww.first_span(t([0, 6, 6, 6, 6, 6, 6]), s, end, above=True) == s + DAY  # six
+    assert ww.first_span(t([6, 6, 6, 5, 6, 6, 6]), s, end, above=True) is None  # exactly 5 breaks the span
+    assert ww.first_span(t([6, 6, 6, None, 6, 6, 6]), s, end, above=True) is None  # a gap does too
+    assert ww.first_span(t([4, 4, 4, 4, 4, 4]), s, end, above=False) == s
+    assert ww.first_span(t([0, 6, 6, 6, 6, 6, 6]), s, s + 5 * DAY, above=True) is None  # not finished yet
+
+
+def test_forecast_cannot_start_spring_growth():
+    c, _ = case("Chuy", "2022-10-01")
+    s, today = D(2022, 10, 1), D(2023, 2, 20)
+    temps = {k: v for k, v in series(c).items() if k < today.isoformat()}
+    for i in range(8):
+        temps[(today + i * DAY).isoformat()] = 15.0  # SYNTHETIC warm forecast
+    season = ww.build_season(ww.WinterWheatInput(42.87, temps), s, today, today + 7 * DAY)
+    assert season.is_dormant and season.regrowth is None
+
+
+# ----------------------------------------------------------------- planner
+
+LAYERS = [SoilLayer(0.0, 0.3, 0.30, 0.15), SoilLayer(0.3, 2.0, 0.28, 0.14)]
+
+
+def request(today: str, *, first="2023-02-01", place="Chuy", sowing="2022-10-01", **kw) -> planner.PlanRequest:
+    c, _ = case(place, sowing)
+    t, horizon = D.fromisoformat(today), D.fromisoformat(today) + 7 * DAY
+    temps = {k: v for k, v in series(c).items() if k <= horizon.isoformat()}
+    a = D.fromisoformat(first)
+    weather = [planner.WeatherInput((a + i * DAY).isoformat(), "model_past" if a + i * DAY < t else "forecast", 4.0, 0.0, 0.0, 2.0, 45.0)
+               for i in range((horizon - a).days + 1)]
+    w = ww.WinterWheatInput(c["latitude"], temps, **kw.pop("wheat", {}))
+    base = dict(crop="winter_wheat", planting_date=sowing, today=today, weather=weather, layers=LAYERS, area_ha=2.0,
+                initial_kind="depletion", initial_date="2023-04-20", initial_depletion_mm=10.0, efficiency=0.75, flow_l_s=15.0, winter_wheat=w)
+    base.update(kw)
+    return planner.PlanRequest(**base)
+
+
+def rows(out, branch="no_additional_irrigation", state="recorded"):
+    return out["initialStates"][state]["branches"][branch]["rows"]
+
+
+def test_kc_follows_reference_development():
+    """Kc between spring growth and flowering, by hand from PCSE's DVS: 0.4 + 0.75 (x - x0) / (1 - x0).
+    With u2 = 2 m/s and RHmin = 45 % the climate adjustment is zero."""
+    _, ref = case("Chuy", "2022-10-01")
+    dvs, s = ref["sets"]["central"]["dvs"], D(2022, 10, 1)
+    out = planner.plan(request("2023-05-05"))
+    assert out["phenology"]["regrowthStart"] == "2023-03-02"
+    x0 = dvs[(D(2023, 3, 1) - s).days]
+    for r in rows(out):
+        x = dvs[(D.fromisoformat(r["date"]) - s).days]
+        assert r["kc"] == pytest.approx(0.4 + 0.75 * (x - x0) / (1 - x0), abs=0.005)
+        assert abs(r["residual"]) < 1e-6 and 0 <= r["d_end"] <= r["taw"]
+
+
+def test_kc_late_season_and_season_end():
+    _, ref = case("Chuy", "2022-10-01")
+    r = ref["sets"]["central"]
+    out = planner.plan(request("2023-06-30", initial_date="2023-06-20"))
+    assert out["window"]["seasonEnd"] == r["maturity"] == "2023-07-04"
+    last = rows(out)[-1]
+    assert last["date"] == "2023-07-04" and last["kc"] == pytest.approx(0.25)
+    x = r["dvs"][(D(2023, 6, 30) - D(2022, 10, 1)).days] - 1
+    assert rows(out)[0]["kc"] == pytest.approx(1.15 - 0.9 * (x - 0.75) / 0.25, abs=0.01)
+    assert "season_ends_within_projection" in out["flags"]
+    done = planner.plan(request("2023-07-20", initial_date="2023-06-20"))
+    assert (done["status"], done["reasonCode"]) == ("out_of_season", "after_maturity")
+
+
+def test_never_a_single_prescription_and_marked_experimental():
+    out = planner.plan(request("2023-05-05", experimental_optimizer=True))
+    assert out["status"] == "ok" and out["singlePrescriptionAllowed"] is False
+    assert out["quality"]["recommendationWithheld"] is True and "experimental_crop_model" in out["quality"]["reasons"]
+    assert "experimental_crop_model" in out["flags"] and out["phenology"]["experimental"] is True
+    assert out["window"]["seasonEnd"] is None  # maturity lies beyond the last temperature
+    assert out["initialStates"]["recorded"]["optimizer"] == {"status": "not_run", "reason": "experimental_crop_model"}
+    sets = out["phenology"]["sets"]
+    assert sets["early"]["kcTableToday"] > sets["central"]["kcTableToday"] > sets["late"]["kcTableToday"]
+    json.dumps(out, allow_nan=False)
+
+
+def test_winter_gives_no_water_balance():
+    out = planner.plan(request("2023-01-15", first="2022-12-01", initial_kind="unknown", initial_date=None, initial_depletion_mm=None))
+    assert (out["status"], out["reasonCode"]) == ("out_of_season", "winter_dormancy")
+    assert "initialStates" not in out
+
+
+def test_balance_does_not_cross_the_winter():
+    with pytest.raises(InputError) as e:
+        planner.plan(request("2023-05-05", initial_date="2023-03-01"))
+    assert e.value.code == "initial_before_spring_growth"
+    assert planner.plan(request("2023-05-05", initial_date="2023-03-02"))["status"] == "ok"
+    out = planner.plan(request("2023-05-05", initial_kind="unknown", initial_date=None, initial_depletion_mm=None,
+                               irrigation_log={"2023-02-10": 30.0}))
+    assert out["window"]["start"] == "2023-03-02"
+    assert {"history_before_spring_growth_ignored", "irrigation_before_start_ignored"} <= set(out["flags"])
+
+
+def test_autumn_after_sowing_uses_the_initial_stage():
+    out = planner.plan(request("2022-10-20", first="2022-10-01", initial_date="2022-10-05"))
+    assert out["status"] == "ok" and {r["kc"] for r in rows(out)} == {0.4}
+    assert out["phenology"]["dormancyStart"] is None
+
+
+def test_missing_temperature_is_refused_not_read_as_zero():
+    r = request("2023-05-05")
+    r.winter_wheat.temperature["2022-12-11"] = None
+    with pytest.raises(InputError) as e:
+        planner.plan(r)
+    assert e.value.code == "temperature_history_incomplete" and "2022-12-11" in str(e.value)
+    r = request("2023-05-05")
+    del r.winter_wheat.temperature["2023-05-08"]  # a forecast day
+    out = planner.plan(r)
+    assert out["status"] == "partial_projection" and rows(out)[-1]["date"] == "2023-05-07"
+
+
+def test_forecast_temperature_does_not_change_the_current_state():
+    a, b = request("2023-05-05"), request("2023-05-05")
+    for k in b.winter_wheat.temperature:
+        if k >= "2023-05-05":
+            b.winter_wheat.temperature[k] = 28.0
+    oa, ob = planner.plan(a), planner.plan(b)
+    assert oa["initialStates"]["recorded"]["replay"] == ob["initialStates"]["recorded"]["replay"]
+    assert oa["initialStates"]["recorded"]["currentDepletionMm"] == ob["initialStates"]["recorded"]["currentDepletionMm"]
+    assert rows(oa)[-1]["kc"] < rows(ob)[-1]["kc"]
+
+
+def test_observed_flowering_replaces_the_prediction():
+    out = planner.plan(request("2023-06-05", initial_date="2023-05-30", wheat={"flowering_date": "2023-05-28"}))
+    assert out["phenology"]["observedFlowering"] == "2023-05-28"
+    assert {s["flowering"] for s in out["phenology"]["sets"].values()} == {"2023-05-28"}
+    assert rows(out)[0]["kc"] == pytest.approx(1.15)
+    # only temperatures since flowering are needed
+    r = request("2023-06-05", initial_date="2023-05-30", wheat={"flowering_date": "2023-05-28"})
+    r.winter_wheat.temperature = {k: v for k, v in r.winter_wheat.temperature.items() if k > "2023-05-28"}
+    assert planner.plan(r)["initialStates"] == out["initialStates"]
+    for bad in ("2023-06-06", "2022-12-31", "x"):
+        with pytest.raises(InputError):
+            planner.plan(request("2023-06-05", initial_date="2023-05-30", wheat={"flowering_date": bad}))
+
+
+def test_roots_never_shrink_and_stop_at_flowering():
+    out = planner.plan(request("2023-05-18", initial_date="2023-03-02"))
+    st = out["initialStates"]["recorded"]
+    taw = [r["taw"] for r in st["replay"] + rows(out)]
+    assert taw == sorted(taw)
+    assert taw[-1] == pytest.approx(1000 * (0.15 * 0.3 + 0.14 * (1.65 - 0.3)))  # Zr_max 1.65 m, midpoint of Table 22
+
+
+@pytest.mark.parametrize("change,code", [
+    ({"planting_date": "2023-04-01"}, "winter_wheat_sowing_date"),
+    ({"planting_date": "2021-10-01"}, "winter_wheat_sowing_date"),
+    ({"stage_override": "mid"}, "stage_override_unsupported"),
+    ({"crop": "maize"}, "winter_wheat_inputs"),
+    ({"winter_wheat": None}, "unsupported_crop"),
+    ({"wheat": {"parameter_set": "best"}}, "parameter_set"),
+    ({"wheat": {"sowing_depth_mm": 5.0}}, "sowing_depth"),
+])
+def test_refusals(change, code):
+    with pytest.raises(InputError) as e:
+        planner.plan(request("2023-05-05", **change))
+    assert e.value.code == code
+
+
+def test_not_sown_yet():
+    out = planner.plan(request("2022-10-01", first="2022-10-01", planting_date="2022-10-03", initial_kind="unknown"))
+    assert (out["status"], out["reasonCode"]) == ("out_of_season", "not_sown_yet")
+
+
+def test_sensitivity_includes_the_published_stage_range():
+    r = request("2023-05-05")
+    before = copy.deepcopy(r)
+    s = planner.sensitivity(r, 10.0, "2023-04-20")
+    assert s["status"] == "ok" and r == before
+    stage = next(t for t in s["ranked"] if t["input"].startswith("growth stage"))
+    # The metric is depletion / RAW. The early set uses more water by the same date, but its roots are also
+    # deeper (roots follow DVS), so RAW grows more than depletion and the ratio is lower.
+    e, late = (rows(planner.plan(request("2023-05-05", wheat={"parameter_set": k})))[-1] for k in ("early", "late"))
+    assert e["d_end"] > late["d_end"] and e["raw"] / late["raw"] > e["d_end"] / late["d_end"]
+    assert stage["lowRatio"] == pytest.approx(e["d_end"] / e["raw"]) and stage["highRatio"] == pytest.approx(late["d_end"] / late["raw"])
+    assert stage["lowRatio"] < stage["highRatio"]
+
+
+# ----------------------------------------------------------------- API
+
+def body(**kw) -> dict:
+    r = request("2023-05-05")
+    out = {
+        "crop": "winter_wheat", "plantingDate": r.planting_date, "today": r.today, "areaHa": 2.0,
+        "weather": [{"date": w.date, "kind": w.kind, "et0": w.et0, "rain": w.rain, "u2": w.u2, "rhMin": w.rh_min} for w in r.weather],
+        "layers": [{"topM": x.top_m, "bottomM": x.bottom_m, "thetaFc": x.theta_fc, "thetaWp": x.theta_wp} for x in LAYERS],
+        "initialKind": "depletion", "initialDate": "2023-04-20", "initialDepletionMm": 10,
+        "winterWheat": {"latitude": 42.9, "temperature": [{"date": k, "tMean": v} for k, v in r.winter_wheat.temperature.items()]},
+    }
+    out.update(kw)
+    return out
+
+
+def test_api_is_off_by_default(monkeypatch):
+    from app.main import app
+    c, url = TestClient(app), "/api/v1/fields/analysis"
+    monkeypatch.delenv("DALA_EXPERIMENTAL_WINTER_WHEAT", raising=False)
+    assert c.get(f"{url}/status").json()["experimentalWinterWheat"] is False
+    r = c.post(f"{url}/water-balance", json=body())
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "feature_disabled"
+    r = c.post(f"{url}/water-balance", json=body(winterWheat=None))
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "unsupported_crop"
+    monkeypatch.setenv("DALA_EXPERIMENTAL_WINTER_WHEAT", "1")
+    assert c.get(f"{url}/status").json()["experimentalWinterWheat"] is True
+    r = c.post(f"{url}/water-balance", json=body())
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["singlePrescriptionAllowed"] is False and j["sensitivity"]["status"] == "ok" and j["crop"]["stages"] is None
+    b = body()
+    b["winterWheat"]["temperature"].append(dict(b["winterWheat"]["temperature"][0]))
+    assert c.post(f"{url}/water-balance", json=b).json()["detail"]["code"] == "duplicate_date"
