@@ -1529,6 +1529,10 @@ await check(22, "K-08: faint text on the land panels has at least 4.5:1 contrast
   await measure("field row detail", leftPanel(p).getByRole("button", { name: /South orchard/ }).locator(".text-faint").first());
   await measure("info strip", p.locator('span[aria-live="off"]').first().locator("xpath=.."), STRIP);
   await leftPanel(p).getByRole("button", { name: /South orchard/ }).click();
+  // the selected row is tinted, which makes the surface paler still
+  const TINTED = PALEST_PANEL.map((v, i) => Math.round(v * 0.91 + [163, 201, 139][i] * 0.09));
+  await measure("selected row detail", leftPanel(p).getByRole("button", { name: /South orchard/ }).locator("span span").nth(1), TINTED);
+  await measure("farm summary", leftPanel(p).locator("li span.t-num").first(), PALEST_PANEL.map((v) => Math.round(v * 0.98 + 255 * 0.02)));
   await measure("field detail term", p.locator('dt:text-is("Land type")').first());
   await context.close();
 });
@@ -1737,6 +1741,70 @@ await check(28, "An analysis run with no connection does not replace the last sa
   await closeAnalysis(p);
   dlg = await openAnalysis(p);
   t.ok((await dlg.getByText("The analysis service could not be reached", { exact: false }).count()) === 0, "no error sections after reopening");
+  await context.close();
+});
+
+await check(29, "Typing in one tab does not undo what another tab saved for the same field", async (t) => {
+  const { context, open, page: a } = await fresh();
+  await importTwo(a);
+  const b = await open();
+  const da = await openAnalysis(a);
+  const db = await openAnalysis(b);
+  await db.getByRole("button", { name: "+ Add a watering" }).click();
+  await db.getByLabel("Net depth").first().fill("44");
+  await sleep(800);
+  await da.getByLabel("Data saver").or(da.getByRole("checkbox").first()).first().check();
+  await sleep(800);
+  await a.reload();
+  await waitMapReady(a);
+  const again = await openAnalysis(a);
+  const depth = again.getByLabel("Net depth");
+  t.ok((await depth.count()) === 1 && (await depth.first().inputValue()) === "44", "the other tab's watering is still saved");
+  await context.close();
+});
+
+await check(30, "A field renamed in another tab during a run does not leave the panel stuck", async (t) => {
+  const { context, open, page: a } = await fresh();
+  await importTwo(a);
+  const dlg = await openAnalysis(a);
+  let release;
+  const held = new Promise((r) => (release = r));
+  await context.route("**/api/v1/fields/analysis/**", async (route) => { await held; await route.abort().catch(() => {}); });
+  await dlg.getByRole("button", { name: "Analyze field", exact: true }).click();
+  const consent = a.getByRole("alertdialog");
+  await consent.getByRole("checkbox").check();
+  await consent.getByRole("button").last().click();
+  const b = await open();
+  await leftPanel(b).getByRole("button", { name: /South orchard/ }).click();
+  await b.getByRole("button", { name: "Edit details" }).click();
+  await b.getByLabel("Field name").fill("South orchard renamed");
+  await b.getByRole("button", { name: "Save changes" }).click();
+  await sleep(1500);
+  const button = a.getByRole("dialog").getByRole("button", { name: /^Analyze/ }).first();
+  t.ok(await button.isEnabled(), "Analyze can be pressed again");
+  t.ok((await a.getByText("changed while it was being analyzed", { exact: false }).count()) === 1, "and the panel says why the run stopped");
+  release();
+  await context.close();
+});
+
+await check(31, "On a phone, adjusting a new boundary keeps the typed name", async (t) => {
+  const { context, page: p } = await fresh({ viewport: { width: 390, height: 844 } });
+  await p.getByRole("button", { name: "Add field" }).first().click();
+  await p.getByRole("toolbar", { name: "Drawing tools" }).waitFor();
+  await sleep(800);
+  for (const [x, y] of [[120, 300], [260, 300], [200, 440]]) {
+    await p.mouse.click(x, y);
+    await sleep(400);
+  }
+  await p.getByRole("button", { name: "Finish" }).click();
+  const sheet = p.getByRole("region", { name: "My Land panel" });
+  await sheet.getByLabel("Field name").fill("Typed before adjusting");
+  await sheet.getByRole("button", { name: "Adjust boundary" }).click();
+  await p.getByRole("toolbar", { name: "Boundary editing tools" }).getByRole("button", { name: "Done" }).click();
+  await sleep(800);
+  if (!(await sheet.getByLabel("Field name").isVisible())) await sheet.getByRole("button", { name: "Expand panel" }).click();
+  const kept = await sheet.getByLabel("Field name").inputValue();
+  t.ok(kept === "Typed before adjusting", `the form holds: ${kept}`);
   await context.close();
 });
 

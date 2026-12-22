@@ -826,7 +826,9 @@ export function MyLandWorkspace() {
           {toolbar}
 
           {/* mobile: bottom sheet */}
-          {!desktop && mode === "idle" && panel.kind !== "edit-boundary" && (
+          {!desktop && (mode === "idle" || panel.kind === "register") && panel.kind !== "edit-boundary" && (
+            // hidden, not removed, while a new boundary is adjusted: the form below keeps what was typed
+            <div hidden={mode !== "idle"}>
             <MobileSheet
               open={sheetOpen}
               keepMounted={formOpen}
@@ -855,6 +857,7 @@ export function MyLandWorkspace() {
                 </div>
               )}
             </MobileSheet>
+            </div>
           )}
 
           <div className="pointer-events-none absolute bottom-12 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
@@ -1019,7 +1022,7 @@ function FarmGroup({ farm, fields, measurements, selectedId, disabled, onOpen, o
           <>
             <div className="min-w-0 flex-1">
               <span className="block truncate text-[13px]">{farm.name}</span>
-              <span className="t-num block text-[10.5px] text-faint">{t.myLand.fieldCount(fields.length)} · {formatAreaAuto(area)}</span>
+              <span className="t-num block text-[10.5px] text-muted">{t.myLand.fieldCount(fields.length)} · {formatAreaAuto(area)}</span>
             </div>
             <IconButton label={t.myLand.renameFarm(farm.name)} onClick={() => { setName(farm.name); setRenaming(true); }} disabled={disabled}><Pencil size={13} /></IconButton>
             <IconButton label={t.myLand.deleteFarmLabel(farm.name)} onClick={() => onDelete(farm)} disabled={disabled}><Trash2 size={13} /></IconButton>
@@ -1039,7 +1042,7 @@ function FarmGroup({ farm, fields, measurements, selectedId, disabled, onOpen, o
                   <span className={`h-2 w-2 shrink-0 rotate-45 ${sel ? "bg-agri" : "border border-agri/70"}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] text-fg">{f.name}</span>
-                    <span className="block truncate text-[11px] text-faint">{t.labels.crop[f.crop]} · {t.labels.landClass[f.landClass]}</span>
+                    <span className="block truncate text-[11px] text-muted">{t.labels.crop[f.crop]} · {t.labels.landClass[f.landClass]}</span>
                   </span>
                   <span className="t-num shrink-0 text-[12px] text-muted">{m ? formatAreaAuto(m.areaM2) : "—"}</span>
                 </button>

@@ -253,6 +253,7 @@ const en = {
     savedOutdated: "The saved results for this field are out of date, so they are hidden. Analyze the field again to see current results.",
     fixInputs: "This analysis was not started: correct the marked values in the form first.",
     tooLarge: (ha: string, max: number) => `This field is ${ha} ha. Water use is modelled only for fields up to ${max} ha; split it into smaller fields for a water estimate.`,
+    interrupted: "The field changed while it was being analyzed, so that run was stopped. Analyze again.",
     keptSaved: "Nothing could be fetched this time. Your last saved result has not been replaced.",
     inputsNotSaved: "What you typed could not be saved on this device and will be gone after you close the panel.",
     storageRead: "Stored analyses could not be read on this device (browser storage unavailable). New results are shown but may not be kept.",

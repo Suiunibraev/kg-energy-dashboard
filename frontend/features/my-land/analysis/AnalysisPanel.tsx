@@ -6,13 +6,14 @@ import { createPortal } from "react-dom";
 import { Label } from "@/components/ui";
 import { AnalysisSession } from "@/lib/land/analysis/client";
 import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, et0ComparisonText, floor1, knownText, newerUnreadText, noClearImageText, reasonText, seasonStatusText } from "@/lib/land/analysis/explain";
-import { defaultInputs, INPUT_LIMITS, inputLimitProblem, inputsHash, type InputLimit, MAX_ANALYSIS_AREA_HA, modelCropFor, overwateredDates } from "@/lib/land/analysis/payload";
+import { defaultInputs, INPUT_LIMITS, inputLimitProblem, inputsBasis, inputsHash, savedInputs, type InputLimit, MAX_ANALYSIS_AREA_HA, modelCropFor, overwateredDates } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
 import { freshResult, getAnalysisStore, hasAnyData, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
 import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
 import type { Field, FieldMeasurement } from "@/lib/land/types";
 import { ActionButton } from "../parts";
 import { Bars, Legend, LineChart } from "./charts";
+import { openLandChanges } from "@/lib/land/changes";
 import { formatDate, inputText, parseLocaleNumber, useI18n } from "@/lib/i18n";
 import { fmt as fmtN } from "@/lib/land/format";
 import { LanguageSwitcher } from "../LanguageSwitcher";
@@ -67,15 +68,19 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   // the latest of both, for saves made from callbacks that began before the last change
   const latest = useRef<{ inputs: AnalysisInputs; rec: FieldAnalysisRecord }>({ inputs, rec: { fieldId: field.id } });
   const clearGen = useRef(0);
-  const loaded = useRef(false);
+  /** Nothing is written over a record that has not been read: it may hold a result and waterings. */
+  const loaded = useRef<boolean | "failed">(false);
+  const runningNow = useRef(false);
+  const [interrupted, setInterrupted] = useState(false);
+  const changes = useRef<ReturnType<typeof openLandChanges> | null>(null);
 
   useEffect(() => {
     let alive = true;
     const s = session.current;
-    store.get(field.id).then(
+    const read = () => store.get(field.id).then(
       (r) => {
         if (!alive) return;
-        const base = r?.inputs ?? defaultInputs(field);
+        const base = savedInputs(field, r);
         loaded.current = true;
         latest.current = { inputs: base, rec: r ?? { fieldId: field.id } };
         setRec(latest.current.rec);
@@ -84,12 +89,27 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
       },
       () => {
         if (!alive) return;
-        loaded.current = true;
+        loaded.current = "failed";
         setRec({ fieldId: field.id });
         setStorageNote("storageRead");
       },
     );
-    return () => { alive = false; s.cancel(); };
+    void read();
+    // another tab saved, ran or cleared an analysis: show what is stored now
+    const channel = openLandChanges("dala-analysis-changes");
+    changes.current = channel;
+    channel.subscribe(() => void read());
+    return () => {
+      alive = false;
+      channel.close();
+      changes.current = null;
+      s.cancel();
+      // the field was edited in another tab while it was being analyzed: that run is for the old field
+      if (runningNow.current) setInterrupted(true);
+      runningNow.current = false;
+      setRunning(false);
+      setLive({});
+    };
   }, [field, store]);
 
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -117,12 +137,21 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   const update = (patch: Partial<AnalysisInputs>) => {
     setBlocked(false);
     const next = { ...latest.current.inputs, ...patch };
-    const record = { ...latest.current.rec, inputs: next };
+    const basis = inputsBasis(field);
+    const record = { ...latest.current.rec, inputs: next, basis };
     latest.current = { inputs: next, rec: record };
     setInputs(next);
     setRec(record);
-    // not before the stored record has been read, or a saved result would be written over with nothing
-    if (loaded.current) store.put(record).catch(() => setStorageNote("inputsNotSaved"));
+    if (loaded.current === "failed") setStorageNote("inputsNotSaved");
+    else if (loaded.current) {
+      store.saveTyped(field.id, patch, next, basis).then(
+        () => {
+          setStorageNote((n) => (n === "inputsNotSaved" ? null : n));
+          changes.current?.announce();
+        },
+        () => setStorageNote("inputsNotSaved"),
+      );
+    }
   };
 
   const body = useRef<HTMLDivElement>(null);
@@ -141,6 +170,8 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     const { token, signal } = session.current.begin(field.id);
     const gen = clearGen.current;
     setRunning(true);
+    runningNow.current = true;
+    setInterrupted(false);
     setLive({});
     setStorageNote(null);
     setKeptSaved(null);
@@ -150,11 +181,13 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
         onSection: (name, s) => { if (session.current.isCurrent(token, field.id)) setLive((p) => ({ ...p, [name]: s })); },
       });
       if (!session.current.isCurrent(token, field.id) || gen !== clearGen.current) return; // field switched, edited, cleared or deleted meanwhile
-      const saved = latest.current.rec.result;
+      // what is on the device now, not what this panel remembers: an earlier write may have failed
+      const saved = (await store.get(field.id).catch(() => undefined))?.result;
+      if (!session.current.isCurrent(token, field.id) || gen !== clearGen.current) return;
       // A run that brought nothing back must not replace a saved result that has something in it.
       const keep = !hasAnyData(res) && !!saved && hasAnyData(saved);
       // the inputs may have changed while the run was going: save what is in the boxes now
-      const next = { fieldId: field.id, inputs: latest.current.inputs, consentAt, result: keep ? saved : res };
+      const next = { fieldId: field.id, inputs: latest.current.inputs, consentAt, result: keep ? saved : res, basis: inputsBasis(field) };
       latest.current = { inputs: next.inputs, rec: next };
       setRec(next);
       const still = keep ? freshResult(next, res.inputsHash) : undefined;
@@ -164,16 +197,21 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
         setKeptSaved(failed?.status === "error" ? failed.code : "unknown");
       }
       try {
-        await store.put(next);
+        // after a failed read, a run that brought nothing back must not be written over the unread record
+        if (loaded.current !== "failed" || hasAnyData(res)) await store.put(next);
         // A clear that started while the write was in flight wins: remove what was just written.
         if (gen !== clearGen.current) await store.remove(field.id);
+        changes.current?.announce();
       } catch {
         setStorageNote("storageWrite");
       }
     } catch {
       /* cancelled: nothing to show */
     } finally {
-      if (session.current.isCurrent(token, field.id)) setRunning(false);
+      if (session.current.isCurrent(token, field.id)) {
+        runningNow.current = false;
+        setRunning(false);
+      }
       setLive({});
     }
   }, [field, m, inputs, store]);
@@ -181,6 +219,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   const clear = async () => {
     clearGen.current += 1;
     session.current.cancel();
+    runningNow.current = false;
     latest.current = { inputs: latest.current.inputs, rec: { fieldId: field.id } };
     setRec(latest.current.rec);
     setKeptSaved(null);
@@ -190,6 +229,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     try {
       await store.remove(field.id);
       setStorageNote(null);
+      changes.current?.announce();
     } catch {
       setStorageNote("storageRemove");
     }
@@ -222,12 +262,13 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
             <ActionButton tone="primary" onClick={askConsent} disabled={running}>
               {running ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}{result || outdated ? t.analysis.analyzeAgain : t.analysis.analyze}
             </ActionButton>
-            {running && <ActionButton tone="ghost" onClick={() => { session.current.cancel(); setRunning(false); setLive({}); }}>{t.analysis.cancel}</ActionButton>}
+            {running && <ActionButton tone="ghost" onClick={() => { session.current.cancel(); runningNow.current = false; setRunning(false); setLive({}); }}>{t.analysis.cancel}</ActionButton>}
             {(result || rec?.consentAt || rec?.inputs) && <ActionButton tone="ghost" onClick={clear}><Trash2 size={13} />{t.analysis.clear}</ActionButton>}
             {stale && <span className="chip" role="status">{t.analysis.stale}</span>}
           </div>
           {blocked && <p role="alert" className="text-[12px] text-warn">{t.analysis.fixInputs}</p>}
           {m.areaHa > MAX_ANALYSIS_AREA_HA && <p role="status" className="text-[12px] text-warn">{t.analysis.tooLarge(fmtN(m.areaHa, 0), MAX_ANALYSIS_AREA_HA)}</p>}
+          {interrupted && !running && <p role="status" className="text-[12px] text-warn">{t.analysis.interrupted}</p>}
           {keptSaved && <p role="status" className="text-[12px] text-warn">{t.analysis.keptSaved} {reasonText(keptSaved, { t, locale })}</p>}
           {storageNote && <p role="status" className="text-[12px] text-warn">{t.analysis[storageNote]}</p>}
           {running && <p className="text-[12px] text-muted" role="status" aria-live="polite">{t.analysis.working} {SECTION_ORDER.map((n) => t.analysis.status(t.analysis.sectionName[n], live[n] ? (live[n]!.status === "ok" ? t.analysis.sectionDone : live[n]!.status === "skipped" ? t.analysis.sectionSkipped : t.analysis.sectionFailed) : t.analysis.sectionWaiting)).join(" · ")}</p>}

@@ -67,6 +67,29 @@ export function defaultInputs(field: Pick<Field, "crop" | "plantingDate" | "irri
   };
 }
 
+/** The field's own values that saved inputs were started from. */
+export type InputsBasis = Pick<Field, "crop" | "plantingDate" | "irrigation">;
+export function inputsBasis({ crop, plantingDate, irrigation }: InputsBasis): InputsBasis {
+  return { crop, plantingDate, irrigation };
+}
+
+/**
+ * The inputs to show for a field: what was saved, except that a crop, planting date or irrigation method edited
+ * on the field since then wins over the older value saved with them.
+ */
+export function savedInputs(field: InputsBasis, rec: { inputs?: AnalysisInputs; basis?: InputsBasis } | undefined): AnalysisInputs {
+  const now = defaultInputs(field);
+  if (!rec?.inputs) return now;
+  const was = rec.basis;
+  if (!was) return rec.inputs;
+  return {
+    ...rec.inputs,
+    ...(was.crop !== field.crop ? { modelCrop: now.modelCrop } : {}),
+    ...(was.plantingDate !== field.plantingDate ? { plantingDate: now.plantingDate } : {}),
+    ...(was.irrigation !== field.irrigation ? { rainFed: now.rainFed } : {}),
+  };
+}
+
 export function isModelCrop(x: unknown): x is ModelCrop {
   return typeof x === "string" && (MODEL_CROPS as readonly string[]).includes(x);
 }

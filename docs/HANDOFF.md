@@ -74,7 +74,7 @@ merges, check `rasterReady: true` and run one analysis (`docs/DEPLOYMENT.md`). R
 
 ## My Land open issues and data losses (2026-12-22, branch `claude/project-thread-kczoc7`, draft PR, not merged)
 
-Fixes K-05, K-08, K-21, K-22, K-29 and most of K-07, K-09 and K-30 (`docs/KNOWN_ISSUES.md`). Stacked on the live-test
+Fixes K-05, K-08, K-21, K-22, K-29, K-31 and most of K-07, K-09 and K-30 (`docs/KNOWN_ISSUES.md`). Stacked on the live-test
 fixes (Entry L1): merge those first. REVIEW_HANDOFF Entry K1.
 
 ## What a forecast knew about irrigation (2026-12-20, branch `claude/irrigation-known-from-inputs-1797787000`, draft PR #31, not merged)

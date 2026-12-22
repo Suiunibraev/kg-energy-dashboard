@@ -208,10 +208,9 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 - **Description:** every finished run was stored, even when no section succeeded.
 - **Status:** Fixed for a run in which nothing succeeds. **Still open:** a partly failed run (for example weather unavailable, satellite fine) still replaces the whole saved result, including an earlier water balance. IMPLEMENTED and TESTED in a draft PR (2026-12-22).
 
-### K-31 · Low · Saved analysis inputs keep an older crop or planting date after the field is edited
-- **Description:** stored panel inputs take priority over the field record. This happened before after an analysis; since K-29 it also happens after only typing in the panel. The old result is hidden as out of date, but the panel's boxes show the old values.
-- **Proposed solution:** store which field values the inputs were started from, and take the field's value when it has changed since.
-- **Status:** Open.
+### K-31 · Low · Saved analysis inputs kept an older crop or planting date after the field was edited
+- **Description:** stored panel inputs took priority over the field record, and since K-29 they are stored without a run.
+- **Status:** Fixed: the field values the inputs were started from are stored, and a later edit of the field wins. Records written before this have no such note and keep their old behaviour. IMPLEMENTED and TESTED in a draft PR (2026-12-22).
 
 ## 2. Resolved in this session
 

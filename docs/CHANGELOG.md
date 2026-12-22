@@ -35,6 +35,7 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
 - The camera respects reduced motion (K-05); faint text reaches 4.5:1 (K-08); a refused point says why (K-09).
 - Tabs follow each other's changes (K-21); half-filled forms survive a map click and a closed phone sheet (K-22).
 - Analysis inputs are saved as typed (K-29); a run that fetches nothing keeps the last saved result (K-30).
+- A crop or planting date edited on the field wins over older saved analysis inputs (K-31).
 - New Russian and Kyrgyz strings are unreviewed drafts.
 
 ## 2026-12-20 · Fixes from the fresh-thread review of PR #32 (at 92523a1)

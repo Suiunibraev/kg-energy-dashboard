@@ -4,7 +4,7 @@
  * is sent anywhere.
  */
 import { openDB, type IDBPDatabase } from "idb";
-import { ANALYSIS_MODEL_VERSION, BALANCE_SCHEMA } from "./payload";
+import { ANALYSIS_MODEL_VERSION, BALANCE_SCHEMA, savedInputs, type InputsBasis } from "./payload";
 import type { AnalysisInputs, AnalysisResult } from "./types";
 
 export const ANALYSIS_DB = "dala-analysis";
@@ -15,13 +15,25 @@ export interface FieldAnalysisRecord {
   inputs?: AnalysisInputs;
   consentAt?: string;
   result?: AnalysisResult;
+  basis?: InputsBasis;
 }
 
 export interface AnalysisStore {
   get(fieldId: string): Promise<FieldAnalysisRecord | undefined>;
   put(rec: FieldAnalysisRecord): Promise<void>;
+  /**
+   * Save one typed change on top of what is stored now, in one step, so that a panel opened earlier never puts back
+   * a removed result or an older watering. `shown` is used only when nothing is stored yet.
+   */
+  saveTyped(fieldId: string, patch: Partial<AnalysisInputs>, shown: AnalysisInputs, basis: InputsBasis): Promise<void>;
   remove(fieldId: string): Promise<void>;
   clear(): Promise<void>;
+}
+
+function withTyped(rec: FieldAnalysisRecord | undefined, fieldId: string, patch: Partial<AnalysisInputs>, shown: AnalysisInputs, basis: InputsBasis): FieldAnalysisRecord {
+  // on top of what is stored, so another tab's waterings stay; `shown` only when nothing is stored yet
+  const under = rec?.inputs ? savedInputs(basis, rec) : shown;
+  return { ...rec, fieldId, inputs: { ...under, ...patch }, basis };
 }
 
 export function memoryAnalysisStore(): AnalysisStore {
@@ -29,6 +41,7 @@ export function memoryAnalysisStore(): AnalysisStore {
   return {
     async get(id) { const v = m.get(id); return v ? structuredClone(v) : undefined; },
     async put(rec) { m.set(rec.fieldId, structuredClone(rec)); },
+    async saveTyped(id, patch, shown, basis) { m.set(id, structuredClone(withTyped(m.get(id), id, patch, shown, basis))); },
     async remove(id) { m.delete(id); },
     async clear() { m.clear(); },
   };
@@ -40,6 +53,11 @@ export function indexedDbAnalysisStore(dbName = ANALYSIS_DB): AnalysisStore {
   return {
     async get(id) { return (await db()).get(STORE, id); },
     async put(rec) { await (await db()).put(STORE, rec); },
+    async saveTyped(id, patch, shown, basis) {
+      const tx = (await db()).transaction(STORE, "readwrite");
+      await tx.store.put(withTyped(await tx.store.get(id), id, patch, shown, basis));
+      await tx.done;
+    },
     async remove(id) { await (await db()).delete(STORE, id); },
     async clear() { await (await db()).clear(STORE); },
   };

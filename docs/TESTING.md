@@ -30,10 +30,10 @@ record of one piece of work and keeps the branch names and counts of its day.
 
 ## My Land open issues, Entry K1 (2026-12-22)
 
-`my-land.e2e.mjs` gained checks 21–28, one context each, so `ONLY=21,…,28` runs them alone: keyboard drawing and focus
+`my-land.e2e.mjs` gained checks 21–31, one context each, so `ONLY=21,…,31` runs them alone: keyboard drawing and focus
 outline, contrast, camera under reduced motion (with a full-motion control), refused point, two tabs, unsaved edits
 (desktop and phone), a typed watering after reload, and an offline run. Not covered: screen readers, physical phones.
-Unit tests: `lib/land/changes.test.ts`, `lib/land/analysis/__tests__/keep-saved.test.ts`.
+Unit tests: `lib/land/changes.test.ts`, `lib/land/analysis/__tests__/keep-saved.test.ts` and `saved-inputs.test.ts`.
 
 ## ECMWF weather, PR #29 (2026-12-20)
 
