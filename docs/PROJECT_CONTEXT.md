@@ -31,7 +31,7 @@ of the name is not recorded in the repository.
 | Electricity | National balance, demand forecast with scenarios, Energy Security Index, regional supply, PDF briefing | Ministry staff, analysts (from `docs/MINISTRY_ONE_PAGER.md` and README) |
 | Water & Agriculture | Modelled Naryn river flow anomalies, April–September growing seasons, Toktogul reports, carry-over to hydropower | Analysts, agricultural audiences |
 | My Land | A farmer draws or imports field boundaries on satellite imagery and gets geodesic areas; data stays on their device | Farmers and agronomists |
-| Field analysis | For a saved field, on request: Sentinel-2 vegetation and moisture indices, earlier seasons, weather and reference evapotranspiration, a dry-period indicator, a soil prior and a root-zone water balance with irrigation scenarios. Estimates, not field-validated | Farmers and agronomists |
+| Field analysis | For a saved field, on request: Sentinel-2 vegetation and moisture indices, earlier seasons, weather and reference evapotranspiration, 30-day rain (its comparison with past years is withheld, KNOWN_ISSUES WX-12), a soil prior and a root-zone water balance with irrigation scenarios. Estimates, not field-validated | Farmers and agronomists |
 | Pilot and evaluation tools (offline) | Capture pilot records with consent and pseudonyms; score forecasts against measurements. No pilot has been run | The field team and engineers |
 
 The site is a transparent planning prototype, not an official methodology or a dispatch system
@@ -74,7 +74,7 @@ from the repository root. Test counts and commands are in `docs/TESTING.md`; per
 | 1 | Interactive agricultural mapping (My Land) | IMPLEMENTED, TESTED, deployed |
 | 2 | Satellite imagery and vegetation analysis | IMPLEMENTED, TESTED, deployed. Not field-validated |
 | 3 | Historical environmental intelligence | IMPLEMENTED, TESTED (same-window history and trend). Not field-validated |
-| 4 | Weather and drought monitoring | IMPLEMENTED, TESTED (weather, ET₀, dry-period percentile, water balance). Not field-validated |
+| 4 | Weather and drought monitoring | IMPLEMENTED, TESTED (weather, ET₀, water balance; dry-period percentile withheld, KNOWN_ISSUES WX-12). Not field-validated |
 | 5 | Database and user accounts | IMPLEMENTED behind a development flag, off by default. Not deployable: no provider, database or privacy policy chosen |
 | 6 | Multilingual accessibility and distribution | IMPLEMENTED for My Land and field analysis. Russian and Kyrgyz are unreviewed drafts |
 | 7 | Machine learning and forecasting | Evaluation pipeline IMPLEMENTED. No ground truth, no trained model, no accuracy result |

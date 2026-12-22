@@ -319,7 +319,7 @@ const en = {
   results: {
     satelliteTitle: "Latest clear satellite pass",
     historyTitle: "Same window in earlier seasons",
-    weatherTitle: "Weather and dry-period check",
+    weatherTitle: "Weather and the last 30 days of rain",
     soilTitle: "Soil assumptions",
     balanceTitle: "Root-zone water, today and the next 7 days",
     season: "Season",
@@ -422,6 +422,7 @@ const en = {
     rain30Unknown: "The 30-day total is unknown because some days are missing.",
     percentile: (pct: string, years: string, n: number) => `That is at the ${ord(pct)} percentile of the same 30 days in ${years} (n = ${n}).`,
     noBaseline: "No long-term comparison is available right now.",
+    pastYearsNotComparable: "DALA does not compare this total with past years. The current rain and the past years come from different weather models, so a comparison could show a dry period that did not happen, or miss one that did.",
     balancePercentile: (mm: string, pct: string, years: string, n: number) => `Rain minus reference evapotranspiration (P − ET₀) over those 30 days was ${mm} mm, at the ${ord(pct)} percentile of the same days in ${years} (n = ${n}).`,
     balanceNoRank: (why: string) => `Rain minus evapotranspiration (P − ET₀) is not compared with past years: ${why}.`,
     balanceReasons: {

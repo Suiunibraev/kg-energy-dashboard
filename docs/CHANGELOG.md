@@ -19,6 +19,17 @@ and labelled as such.
 - **Changed:** status documents only. No code. **Open:** the first run of `weather-ingest` and of `weather-baseline`.
   Details: REVIEW_HANDOFF Entry T5.
 
+## 2026-12-22 · 30-day rain is no longer ranked against past years from another model (draft)
+
+- **Fixed (KNOWN_ISSUES WX-12):** the rainfall rank, the water-balance rank and the dry-period notice compared ECMWF or
+  Open-Meteo rain with ERA5. For ECMWF at Talas the notice would have appeared too often; Open-Meteo's forecast was not
+  measured and is withheld as a precaution. They are withheld, with a plain explanation in English,
+  Russian and Kyrgyz (ru/ky drafts), until both sides are comparable. The section title no longer promises a
+  dry-period check. The backend no longer requests the 35-year archive for it, which also saves Open-Meteo quota.
+- **Tests (KNOWN_ISSUES T-09):** the stage suite waits for a chapter's text to appear instead of sleeping 2.5 s.
+- **Recorded:** station check of the temperature correction (WX-05). No calculation of weather, ET₀ or the water
+  balance changed.
+
 ## 2026-12-20 · Fixes from the fresh-thread review of PR #32 (at 92523a1)
 
 - **Fixed (M1):** an ERA5 series with impossible radiation or precipitation (wrong units or accumulation) is
@@ -44,6 +55,21 @@ and labelled as such.
   clearing a stored analysis or cancelling a run, so the empty state now says only that data is sent after consent.
 - **Status:** TESTED. No calculation changed.
 
+## 2026-12-22 · Winter wheat growth stages, experimental and off by default (FA-02, draft)
+
+- **Added:** `backend/app/fieldanalysis/winter_wheat.py`: stages from daily temperature, day length and vernalisation, winter
+  rest and spring growth, crop coefficient and root depth (MATHEMATICS §15.7a). The water-balance request takes
+  `winterWheat`; the server accepts it only with `DALA_EXPERIMENTAL_WINTER_WHEAT=1`. `/status` reports `experimentalWinterWheat`.
+- **Behaviour:** no water balance in the winter rest; no single prescription for winter wheat; missing temperatures are refused.
+  Events that no balance used are listed in `eventsNotUsed`. A crop that does not ripen before the next winter gets no balance.
+- **Pilot evaluation:** the start of a winter wheat forecast is the planner's own, so earlier watering no longer excludes a reading.
+- **Fixed for every crop:** a planting, event or observation date outside 1900–2200 (such as year 9999) is refused with
+  `invalid_date`; it gave HTTP 500. One irrigation, rain or schedule date written in two formats is refused (`duplicate_date`); one of the two
+  amounts was dropped silently.
+- **Unchanged:** maize, potato and spring wheat results, the response version and the engine version. The page does not
+  offer winter wheat.
+- **Status:** IMPLEMENTED, TESTED. No parameter comes from a Kyrgyz variety, and nothing is field-validated.
+
 ## 2026-12-20 · Past-years weather comparison from ERA5 (PR #32, stacked on #29)
 
 - **Added:** `scripts/weather/era5_baseline.py` and the resumable `weather-baseline` workflow, which turn ERA5
@@ -56,6 +82,16 @@ and labelled as such.
   source line credits the baseline that was actually used.
 - **Status:** IMPLEMENTED and TESTED (unit tests, offline build from SYNTHETIC hourly files). BLOCKED for the
   real build until the owner adds the `CDS_API_KEY` secret. Details: REVIEW_HANDOFF Entry W2.
+
+## 2026-12-22 · Request limits on the API
+
+- **Changed:** request bodies are counted while they arrive and refused above 256 KB on every route (`too_large`,
+  413). Account routes accept 5 MB, only while account sync is switched on.
+- **Added:** each kind of analysis request has a fixed number of running and waiting places; when both are full the
+  answer is `busy` (503) with `Retry-After`. A request whose visitor leaves while it waits is dropped. A water balance
+  takes at most 4,000 rain readings, 4,000 waterings and 60 events per schedule; more are refused, never cut.
+- **Changed:** `/health` no longer depends on the worker threads that other requests use.
+- No change to calculations, response schemas or the page. Details: REVIEW_HANDOFF Entry R1, DECISIONS D-API-01.
 
 ## 2026-12-20 · Weather from ECMWF open data instead of Open-Meteo (draft, PR #29)
 
@@ -179,6 +215,16 @@ and labelled as such.
 - Details: REVIEW_HANDOFF Entry M1.
 
 ---
+
+## 2026-12-22 · Backend memory and repeated work (draft)
+
+- **Changed:** the backend image limits the C library to two memory pools (`MALLOC_ARENA_MAX=2`). Together with
+  the next item, peak memory in one local run of a fixed workload was about 40% lower (not reproducible from this repository).
+- **Changed:** `overlap_weights` builds shapes only for the pixels on a field's outline. The weights are the same;
+  large fields need less time and memory.
+- **Added:** finished answers of the public dashboard endpoints are kept for up to 10 minutes, or until the data
+  behind them reloads (`backend/app/core/response_cache.py`).
+- No change to results, response schemas, `ENGINE_VERSION` or the page. Details: REVIEW_HANDOFF Entry C1, DECISIONS D-PERF-01 to 03.
 
 ## 2026-12-20 · Browser test in CI: cause of the intermittent Chromium failure fixed (draft, PR #19)
 

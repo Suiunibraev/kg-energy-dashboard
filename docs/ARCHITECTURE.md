@@ -89,7 +89,7 @@ Node runtime: v22.23.5 in the container; `node:22-alpine` in `frontend/Dockerfil
 | --- | --- | --- |
 | fastapi | 0.168.3 | `>=0.115,<1` |
 | uvicorn[standard] | 0.54.0 | `>=0.30,<1` |
-| pydantic | 2.13.5 | `>=2.7,<3` |
+| pydantic | 2.13.5 | `>=2.8,<3` |
 | pandas | 3.0.5 | `>=2.2,<4` |
 | numpy | 2.5.3 | `>=2.1,<3` |
 | statsmodels | 0.15.0 | `>=0.14,<1` |
@@ -127,7 +127,8 @@ My Land additions are marked `[My Land]`; additions after Phase 1 are marked `[+
 │   ├── app/models/schemas.py     Pydantic response models (meta envelope)
 │   ├── app/services/datasets.py  bundles, TTL cache, memoised forecasts
 │   ├── app/calculations/         re-exports energy_dashboard functions
-│   ├── app/core/                 config.py (Settings from env), cache.py (TTLCache)
+│   ├── app/core/                 config.py (Settings from env), cache.py (TTLCache),
+│   │                             response_cache.py (finished dashboard answers)
 │   ├── tests/                    conftest.py (offline fixture), test_api.py, test_fa_*.py, test_land_sync.py,
 │   │                             test_pilot*.py, test_evaluation*.py, test_schema_contract.py, test_dala_*.py,
 │   │                             fixtures/ (recorded and synthetic inputs)
@@ -455,6 +456,7 @@ dynamic `new URL` references). They increase deploy size only; users do not down
 | `WARM_CACHE_ON_STARTUP` | Background warm-up | same | no |
 | `PORT` | Container port | `backend/Dockerfile`, `frontend/Dockerfile` | set by host |
 | `DALA_EXPERIMENTAL_OPTIMIZER` | `1` enables the experimental constrained irrigation scheduler | `backend/app/api/fields.py` | no (leave unset: off) |
+| `DALA_EXPERIMENTAL_WINTER_WHEAT` | `1` accepts winter wheat with stages from temperature (experimental) | `backend/app/api/fields.py` | no (leave unset: off) |
 | `DALA_LAND_SYNC` | `1` enables the account store routes | `backend/app/api/land.py` | no (leave unset: off) |
 | `DALA_LAND_DATABASE_URL` | PostgreSQL URL of the least-privilege application login role | `backend/app/api/land.py` | only with sync |
 | `DALA_LAND_MIGRATION_URL` | PostgreSQL URL of the owner role, used by `python -m app.land.migrate` only | `backend/app/land/migrate.py` | only to migrate |
@@ -713,14 +715,14 @@ flowchart LR
 | Numerical modules | `backend/app/fieldanalysis/{indices,zonal,stats,history,weather,ecmwf_daily,era5_daily,downscale,fao56,drought,soil,crops,waterbalance,planner,scheduler,geometry,png}.py` | Pure and deterministic: numbers in, numbers out. No network, no clock, no logging of inputs. Each is tested on its own |
 | Providers | `backend/app/fieldanalysis/providers/` | Bounded (timeouts, item and byte limits), allow-listed hosts, no logging of bodies, geometry or coordinates |
 | Orchestration | `backend/app/fieldanalysis/service.py` | Limits: 8 scenes, 120-day range, 6 history years, 500 ha, 2 concurrent heavy analyses per process. Caches hold only public data keyed by tile, month or a coarse point |
-| API | `backend/app/api/fields.py` | POST bodies ≤ 256 KB, unknown fields rejected, errors never echo input, `Cache-Control: no-store` |
+| API | `backend/app/api/fields.py`, `backend/app/core/limits.py` | Bodies ≤ 256 KB, counted before parsing; separate running and waiting places for satellite, lookup and water-balance requests (DECISIONS D-API-01); unknown fields rejected, errors never echo input, `Cache-Control: no-store` |
 | Browser | `frontend/lib/land/analysis/`, `frontend/features/my-land/analysis/` | Explicit consent per field before the first request; sections fail independently; results kept only in the browser |
 
 Privacy: the boundary is used in memory for one request. Weather and soil are queried for a point rounded
 to 0.01° (about 1 km); scene discovery uses a coarse bounding box. Since 2026-12-20 weather is normally read
 from a 1° ECMWF tile published by the `weather-ingest` workflow, so only the tile name leaves the server
-(DECISIONS D-WX-01); the past-years comparison likewise reads a 1° ERA5 tile from the `weather-baseline`
-release (D-WX-02).
+(DECISIONS D-WX-01); the past-years comparison is built to read a 1° ERA5 tile from the `weather-baseline`
+release (D-WX-02), but requests nothing while it is withheld (KNOWN_ISSUES WX-12).
 
 Versions: engine `ENGINE_VERSION` (`backend/app/fieldanalysis/__init__.py`, currently `dala-fa-0.2.1` after PR #27; `dala-fa-0.2.0` before);
 observation schema `dala.observation.v2`; water-balance schema `PLAN_SCHEMA` in `planner.py`, which must
@@ -730,6 +732,10 @@ any other water-balance version instead of rendering it.
 
 The constrained irrigation scheduler (`scheduler.py`) is experimental and runs only when the server sets
 `DALA_EXPERIMENTAL_OPTIMIZER=1`. The status route reports `experimentalOptimizer`.
+
+Winter wheat stages (`winter_wheat.py`, pure functions) are experimental and run only when the server sets
+`DALA_EXPERIMENTAL_WINTER_WHEAT=1` and the request has `winterWheat`. `planner.py` then takes Kc, root depth and the season
+limits from that module instead of days after planting. The status route reports `experimentalWinterWheat`.
 
 Browser tests do not reach providers: `scripts/fieldanalysis/fixture_backend.py` runs the real API with
 synthetic Sentinel-2 scenes and recorded weather and soil for a fictional point.

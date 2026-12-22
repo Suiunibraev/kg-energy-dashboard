@@ -13,7 +13,8 @@ test run or recorded check is cited.
 
 ## Summary (2026-12-22)
 
-Nothing is FIELD VALIDATED. All phases below are on `main`.
+Nothing is FIELD VALIDATED. All phases below are on `main`. The dry-period percentile of phase 4 is
+withheld since the 2026-12-22 station check (KNOWN_ISSUES WX-12).
 
 | Phase | What exists | Status | Evidence | Main gaps |
 | --- | --- | --- | --- | --- |
@@ -31,6 +32,9 @@ Nothing is FIELD VALIDATED. All phases below are on `main`.
 Suite sizes on `main` `18f664f` (the same tree, `d72d1df`, was tested on 2026-12-20 before the merges): backend 655
 passed and 5 skipped; shared analytics 29 passed; frontend unit tests 320 passed and 3 skipped. Details:
 REVIEW_HANDOFF Entry T5. Earlier sizes, kept as a record:
+
+Winter wheat stages (FA-02, 2026-12-22) exist in the backend as an experiment: off by default, not on the page, not field
+validated. IMPLEMENTED, TESTED (REVIEW_HANDOFF Entry WW1).
 
 Suite sizes on `89292ad` (pull request #18's head, since merged), run 2026-12-20:
 backend 409 passed and 1 skipped; shared analytics 29 passed; frontend unit tests 288 passed and

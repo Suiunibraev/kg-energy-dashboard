@@ -176,10 +176,13 @@ await check(2, "Accepted run: all sections render with sources and units; only f
   await consent.getByRole("button", { name: "Send and analyze" }).click();
   await panel.getByText(/^Analysed /).waitFor({ timeout: 60000 });
   const txt = await panel.evaluate((el) => el.textContent);
-  for (const s of ["Latest clear satellite pass", "Same window in earlier seasons", "Weather and dry-period check", "Soil assumptions", "Root-zone water, today and the next 7 days"]) t.ok(txt.includes(s), `section "${s}"`);
+  for (const s of ["Latest clear satellite pass", "Same window in earlier seasons", "Weather and the last 30 days of rain", "Soil assumptions", "Root-zone water, today and the next 7 days"]) t.ok(txt.includes(s), `section "${s}"`);
   t.ok(/NDVI mean/.test(txt) && /NDMI mean/.test(txt), "NDVI and NDMI values shown separately");
   t.ok(/Copernicus Sentinel-2/.test(txt) && /Open-Meteo/.test(txt) && /SoilGrids/.test(txt), "sources named");
   t.ok(/mm/.test(txt), "units shown");
+  // KNOWN_ISSUES WX-12: rain is not ranked against past years from another weather model.
+  t.ok(/Rain and snow in the 30 days to /.test(txt) && /DALA does not compare this total with past years/.test(txt), "30-day rain shown with the reason it is not compared");
+  t.ok(!/percentile|drier than/i.test(txt), "no rank and no dry-period notice");
   t.ok(await panel.locator('img[alt*="NDVI pixels"]').count() === 1, "NDVI pixel layer image");
   const sent = apiLog.map((r) => r.body).join("\n");
   t.ok(!/Demo maize plot|Neighbour plot|SECRET-NOTE-123/.test(sent), "no names or notes in any request");
@@ -366,7 +369,7 @@ await check(8, "ERA5 baseline: water-balance rank and licence link shown", async
   await ectx.route("**/api/v1/fields/analysis/weather", async (r) => {
     const res = await r.fetch();
     const body = await res.json();
-    body.baseline = { status: "ok", years: "1991-2025", n: 35, p30Percentile: 40, cwb30Percentile: 23, cwb30CompareMm: -95.4,
+    body.baseline = { status: "ok", comparable: true, years: "1991-2025", n: 35, p30Percentile: 40, cwb30Percentile: 23, cwb30CompareMm: -95.4,
       source: "SYNTHETIC ERA5 baseline", attribution: "SYNTHETIC attribution, modified by DALA", licence: "CC BY 4.0",
       licenceUrl: "https://creativecommons.org/licenses/by/4.0/", citation: "SYNTHETIC citation" };
     await r.fulfill({ response: res, json: body });
