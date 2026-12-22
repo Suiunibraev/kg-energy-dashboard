@@ -2,9 +2,10 @@
  * Plain-language text built only from returned values. No value is invented: when a number is
  * missing, the sentence says it is missing and why.
  */
-import type { Branch, IndexResult, ObservationV2, WaterBalanceResponse, WeatherResponse } from "./types";
+import type { Branch, IndexResult, ObservationsResponse, ObservationV2, SeasonEntry, WaterBalanceResponse, WeatherResponse } from "./types";
 import { formatDate, formatNumber, type Locale } from "@/lib/i18n/core";
 import en, { type Messages } from "@/lib/i18n/en";
+import { describeRanges, usableRanges } from "./ranges";
 
 /**
  * Every function takes the message catalogue and locale (default English), so the same code
@@ -32,6 +33,44 @@ export function knownText(text: string, L: Lang = EN): string {
 
 export const reasonText = (code: string, L: Lang = EN) => (L.t.reasons as Record<string, string>)[code] ?? code.replaceAll("_", " ");
 
+const HARMLESS_NOTES = ["same_pass_other_tile_less_coverage", "outside_tile"]; // as in the service
+
+/**
+ * Why there is no clear image. "None was clear" and "no image exists" are said only when every pass was checked.
+ * Services before 2026-12-22 (and results saved from them) gave no counts and could say both after checking only the
+ * newest passes or failing to read them, so without counts the answer is compared with what else it reports.
+ */
+export function noClearImageText(d: Pick<ObservationsResponse, "status" | "search">, L: Lang = EN): string {
+  const s = d.search;
+  if (s.allPassesChecked === undefined) {
+    const unread = !!s.rejected?.length || !!s.notes?.some((n) => !HARMLESS_NOTES.includes(n.reason));
+    const partial = unread || s.found > s.passesAnalysed;
+    if (d.status === "no_scene" && s.found > 0) {
+      if (unread) return reasonText("scenes_unreadable", L);
+      return reasonText(partial || !s.notes?.length ? "no_clear_scene_in_checked_passes" : "no_scene", L);
+    }
+    return reasonText(d.status === "no_clear_scene" && partial ? "no_clear_scene_in_checked_passes" : d.status, L);
+  }
+  const text = reasonText(d.status, L);
+  // When the search was cut off, the number of passes is not known and no total is shown.
+  const partial = ["no_clear_scene_in_checked_passes", "clear_scene_not_measurable"].includes(d.status) && !s.truncated && s.passesChecked! < s.passesFound!;
+  return partial ? `${text} ${L.t.results.passesChecked(s.passesChecked!, s.passesFound!)}` : text;
+}
+
+/** Shown beside the latest clear image when an image that is newer, or does not say when it was taken, could not be read. */
+export function newerUnreadText(d: Pick<ObservationsResponse, "search">, L: Lang = EN): string {
+  return (d.search.newerPassesUnread ?? 0) > 0 ? L.t.results.newerUnread : "";
+}
+
+/** The same rule for an earlier season, where only the least cloudy passes are read. */
+export function seasonStatusText(x: Pick<SeasonEntry, "status" | "passes">, L: Lang = EN): string {
+  return reasonText(x.status === "no_clear_scene" && !x.passes?.allPassesChecked ? "no_clear_scene_in_checked_passes" : x.status, L);
+}
+
+/** Empty when no day has two ET₀ values: the ECMWF tiles carry no second one. */
+export function et0ComparisonText(c: WeatherResponse["et0Comparison"], L: Lang = EN): string {
+  return c.n > 0 && c.meanDifferenceMm != null ? L.t.results.et0Compared(c.n, formatNumber(L.locale, c.meanDifferenceMm, 2, 2)) : "";
+}
 
 
 export function describeIndex(i: IndexResult, L: Lang = EN): string {
@@ -108,9 +147,13 @@ export function describeBalance(b: WaterBalanceResponse, L: Lang = EN): string[]
     if (st.currentDepletionMm != null && st.currentTawMm != null) {
       out.push(t.depletionNow(n0(st.currentDepletionMm), n0(st.currentTawMm)));
     }
-    if (nb) {
+    const ranges = usableRanges(b);
+    if (ranges && nb?.rows.length) {
+      out.push(...describeRanges(ranges, { today, end: nb.rows[nb.rows.length - 1].date, seasonEnd: b.window?.seasonEnd, rainFed: b.rainFed }, L));
+    } else if (nb) {
       const days = q?.projectionDaysCovered ?? 8;
       out.push(nb.firstRawCrossing ? (nb.firstRawCrossing === today ? t.shortToday : t.shortOn(nb.firstRawCrossing)) : t.noShortage(days));
+      if (b.status === "ok") out.push(t.rangeUnavailable); // refused, not asked for (no low and high map values), or saved before ranges
     }
   } else {
     out.push(t.unknownStart);
@@ -123,7 +166,8 @@ export function describeBalance(b: WaterBalanceResponse, L: Lang = EN): string[]
     }
   }
   const sens = b.sensitivity;
-  if (sens && sens.status !== "unavailable" && sens.ranked.length) out.push(t.bestMeasurement(sens.ranked[0].measurement));
+  // "Cannot tell yet" already names the measurement that helps.
+  if (sens && sens.status !== "unavailable" && sens.ranked.length && usableRanges(b)?.shortage.verdict !== "cannot_tell") out.push(t.bestMeasurement(sens.ranked[0].measurement));
   return out;
 }
 

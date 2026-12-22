@@ -20,6 +20,24 @@ record of one piece of work and keeps the branch names and counts of its day.
   (rank, reasons and fallback lines in en/ru/ky, English ordinals); `frontend/e2e/field-analysis.e2e.mjs`
   check 8 (a SYNTHETIC ERA5 baseline patched into the fixture backend's answer shows the rank and a licence link).
 
+## Live-test fixes, Entry L1 (2026-12-22)
+
+- `backend/tests/test_fa_pass_search.py`: synthetic passes with chosen cloud, tile and read failures: the older clear image is found,
+  "none" only when all were judged, limits at and beyond their boundary, an outage, the time limit, overlapping tiles, history counts. No network.
+- `test_schema_contract.py::test_form_limits_match_the_api` reads `INPUT_LIMITS` from the page's source and posts each
+  limit, and values outside it, to `/water-balance`. `test_reporting.py` covers the scenario text, `test_api.py` and `tests/test_app_monthly.py` (runs the Streamlit page) the 12-month peaks.
+- `frontend/lib/land/analysis/__tests__/live-findings.test.ts` and `frontend/lib/declutter.test.ts`: messages in three languages, input
+  limits, label choice.
+- Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet), 9 (wrong values, slow storage) 10 (storage that never answers) and 11, 12, 14 and 15 (slow storage), `stage.e2e.mjs` check 9 (short windows, map
+  labels, Water page), `a11y.e2e.mjs` one more state (a marked wrong value).
+
+## My Land open issues, Entry K1 (2026-12-22)
+
+`my-land.e2e.mjs` gained checks 21–31, one context each, so `ONLY=21,…,31` runs them alone: keyboard drawing and focus
+outline, contrast, camera under reduced motion (with a full-motion control), refused point, two tabs, unsaved edits
+(desktop and phone), a typed watering after reload, and an offline run. Not covered: screen readers, physical phones.
+Unit tests: `lib/land/changes.test.ts`, `lib/land/analysis/__tests__/keep-saved.test.ts` and `saved-inputs.test.ts`.
+
 ## ECMWF weather, PR #29 (2026-12-20)
 
 - `backend/tests/test_fa_ecmwf.py`: windows, hand-calculated daily values at leads 6, 126 and 150 h, packing
@@ -89,6 +107,13 @@ because without the fix nothing is excluded). Full backend 414 passed, 1 skipped
 root `python -m pytest -q tests` 29 passed. `ruff check backend/app/evaluation backend/tests/test_evaluation.py`
 reports the same 14 findings before and after (none new; ruff is not part of CI). Frontend suites not run (no
 frontend change).
+
+## Ranges for the watering date and amount (2026-12-22)
+
+`cd backend && python -m pytest -q tests/test_fa_ranges.py` (engine, verdict limits, API) and
+`cd frontend && npx vitest run lib/land/analysis/__tests__/ranges.test.ts` (request, fallback, wording in three languages).
+Browser: check 13 of `field-analysis.e2e.mjs` compares the page with the backend's own answer and plays an old backend.
+`scripts/fieldanalysis/forecast_misses.py` rebuilds the rain table (downloads about 0.5 GB). Results: REVIEW_HANDOFF Entry U1.
 
 ## Fresh-thread review of #31 at `4211255` (P7-13, 2026-12-20)
 

@@ -19,6 +19,39 @@ and labelled as such.
 - **Changed:** status documents only. No code. **Open:** the first run of `weather-ingest` and of `weather-baseline`.
   Details: REVIEW_HANDOFF Entry T5.
 
+## 2026-12-22 · Nine problems found by the live test, eight fixed (draft PR #41, not merged)
+
+Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1.
+
+- **Fixed, satellite (LT-01):** when none of the newest 6 passes is clear, `/observations` now looks further back (cloud mask
+  only, up to 24 older passes, 45 s) and analyses the clear ones. "No clear image" is said only when every pass was checked;
+  otherwise the page says how many were. `/history` gives the same counts per season.
+- **Changed, past seasons:** a pass whose first tile misses the field, or part of it, is read from its next tile. At such places the season medians,
+  the change and the trend can differ from before (MATHEMATICS §15.4).
+- **Not fixed, soil (LT-02):** SoilGrids is slow at the provider; asking for less was tried and not shown to help.
+- **Fixed, form (LT-12):** the analysis form is locked until the inputs saved on the device are read, so they no longer replace a value typed
+  just after opening it. If the browser's storage does not answer within 5 s, the form unlocks and says so; saved
+  entries that were not read are never overwritten. Deleting the field also removes an analysis that was still being saved.
+- **Fixed, form (LT-03, LT-08):** a value outside the backend's limits is named under its box and nothing is sent; empty boxes
+  are no longer read out as "Not a number".
+- **Fixed, electricity (LT-04, LT-07):** the scenario text no longer says that the wet year improves an index that is the same in
+  all cases; the busiest months come from the same 12 months as the total beside them (web and Streamlit).
+- **Fixed, pages (LT-05, LT-06, LT-09):** Water page sentence, indicators on short windows, overlapping map labels, map credits
+  behind the phone sheet, and the "0 days" ET₀ comparison.
+- **Recorded:** PRs #33 and #34 are merged. No calculation, schema name or engine version changed.
+
+## 2026-12-22 · My Land: six open issues and two data losses (draft PR, not merged)
+
+- Keyboard drawing with a crosshair, and a visible focus outline on the map (K-07).
+- The camera respects reduced motion (K-05); faint text reaches 4.5:1 (K-08); a refused point says why (K-09).
+- Tabs follow each other's changes (K-21); half-filled forms survive a map click and a closed phone sheet (K-22).
+- Analysis inputs are saved as typed (K-29); a run that fetches nothing keeps the last saved result (K-30).
+- A crop or planting date edited on the field wins over older saved analysis inputs (K-31).
+- After the second review: an offline run on slow storage keeps the saved result; the water section says when it is older than the inputs; the import dialog opens only once saved fields are read.
+- A partly failed run keeps the fuller saved result. An older result stays visible after an input changes, marked with its date.
+- A watering row counts only once a depth is entered. A tab that is behind another saves nothing and says so.
+- New Russian and Kyrgyz strings are unreviewed drafts.
+
 ## 2026-12-22 · 30-day rain is no longer ranked against past years from another model (draft)
 
 - **Fixed (KNOWN_ISSUES WX-12):** the rainfall rank, the water-balance rank and the dry-period notice compared ECMWF or
@@ -198,6 +231,16 @@ and labelled as such.
 
 ---
 
+## 2026-12-22 · Ranges for the watering date and amount (draft)
+
+- **Status:** IMPLEMENTED and TESTED (fixtures, fictional fields). Not calibrated, not field-validated.
+- **Added:** My Land shows when the crop could start running short as a range of dates with a best estimate, and the water
+  to refill as a range, or "DALA cannot tell yet" with the measurement that would help. English; Russian and Kyrgyz are drafts.
+- **Added (API):** optional `ranges` in `/water-balance`; nothing else in the answer changes. Engine and response version unchanged.
+- Details: REVIEW_HANDOFF Entry U1, MATHEMATICS §15.13, DECISIONS D-FA-20, KNOWN_ISSUES FA-24.
+
+---
+
 ## 2026-12-20 · Independent verification of the mathematics (draft PR, branch `claude/project-thread-d8e9rg`)
 
 - **Status:** TESTED (numerical correctness). Not field-validated.
@@ -218,7 +261,7 @@ and labelled as such.
 
 ---
 
-## 2026-12-22 · Pixel overlap summed along the outline (draft)
+## 2026-12-22 · Pixel overlap summed along the outline (PR #45, merged)
 
 - **Changed:** `overlap_weights` adds up the covered area of each pixel along the field's outline instead of using shape
   operations. Less processor time for fields with detailed outlines; areas agree with the earlier ones to 10⁻⁹ of a pixel in random cases (D-PERF-04).
@@ -249,7 +292,7 @@ and labelled as such.
 
 ---
 
-## 2026-12-22 · Toktogul volumes are no longer called "not public" (draft)
+## 2026-12-22 · Toktogul volumes are no longer called "not public" (PR #46, merged)
 
 - **Fixed:** the site, the API note, the Streamlit app and the README said that regular Toktogul volumes stopped being
   public in May 2025. Bulletins of the regional water commission (ICWC) still print them, so the text now says that the

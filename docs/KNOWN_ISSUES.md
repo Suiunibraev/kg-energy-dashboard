@@ -58,7 +58,7 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 - **Description:** Motion animations follow the site's reduced-motion setting (`MotionConfig`), but MapLibre camera calls pass `essential: true`, so fly-to and fit animations still run.
 - **Files:** `frontend/features/my-land/map/LandMap.tsx` (`flyTo`, `fitGeometry`/`fitBbox`, `resetView`).
 - **Proposed solution:** pass a reduced-motion prop and use `jumpTo` or `duration: 0`.
-- **Status:** Deferred.
+- **Status:** Fixed. The camera calls no longer set `essential`, so MapLibre follows the system setting, and the site setting turns camera animation off. MapLibre's own wheel and keyboard easing follows the system setting only. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-06 · Low now, Medium at scale · Nominatim limit is enforced per browser, not per application
 
@@ -72,12 +72,12 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 - **Description:** `.land-map .maplibregl-canvas:focus-visible { outline: none }`, so a focused canvas is not visible (WCAG 2.4.7). Drawing needs a pointer; GeoJSON import and coordinate search are partial alternatives. There is no keyboard way to move between vertices when editing.
 - **Files:** `frontend/features/my-land/map/map.css`, `LandMap.tsx`.
 - **Proposed solution:** visible canvas outline; "add corner at map centre" with a crosshair and Enter.
-- **Status:** Deferred.
+- **Status:** Partly fixed. The focused map has a 2 px outline, and a field can be drawn with arrows (20 px steps), +/−, Space at a crosshair (or the toolbar button on wide screens) and Enter. **Still open:** moving or deleting one corner of an existing boundary still needs a pointer. Not tried with a screen reader. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-08 · Low (a11y) · Faint text contrast 3.7–4.0:1
 
 - **Description:** `text-faint` (#64748b) on the land panels is below 4.5:1; used for the privacy notice, hints, the info strip and the Nominatim attribution.
-- **Status:** Deferred.
+- **Status:** Fixed for My Land: `--color-faint` is `#8796ab` while the page is open, 4.7:1 on the palest a panel can be (92 % panel over white). Other pages are unchanged. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-09 · Low (UX) · Crossing points are refused without a per-click message; some valid concave points are refused
 
@@ -85,7 +85,7 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 - **Repro:** draw A→B→C, then click D so that C→D crosses A→B (QA check 11, screenshot `11-validation-error.png`).
 - **Files:** `LandMap.tsx` (`setupDraw`, `ValidateNotSelfIntersecting`).
 - **Workaround:** click a different point, or finish and then edit the boundary.
-- **Status:** Open.
+- **Status:** Partly fixed. A refused click now shows a message. **Still open:** some valid concave points are refused, because the closing edge is checked too. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-10 · Low · Import reloads the lists once per field
 
@@ -156,13 +156,13 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 ### K-21 · Low · Two open tabs do not see each other's changes
 
 - **Description:** no `BroadcastChannel` or storage event; lists go stale until reload. Errors are handled (`not_found`).
-- **Status:** Open.
+- **Status:** Fixed for farms and fields through `BroadcastChannel`; a field deleted elsewhere closes its panel with a message. When two tabs edit the same field or analysis inputs, the last save wins. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-22 · Low (UX) · Selecting a field on the map while editing details drops unsaved form edits
 
 - **Description:** `onSelect` is blocked while drawing, registering or editing a boundary, but not during `edit-details` or an in-flight `saveDetails`.
 - **Files:** `MyLandWorkspace.tsx` (`onSelect`).
-- **Status:** Open.
+- **Status:** Fixed. While details are being edited the list is locked and a map click on another field says why. On phones, closing the sheet keeps the half-filled form. A page reload still loses it. IMPLEMENTED and TESTED in a draft PR (2026-12-22, REVIEW_HANDOFF Entry K1); not LIVE VERIFIED.
 
 ### K-23 · Low (UX) · Mobile users can see a brief desktop layout after hydration
 
@@ -199,6 +199,30 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 
 - **Description:** MapLibre's own dynamic `new URL` references make the bundler emit dev and non-worker builds as static media. Deploy size only; users do not download them.
 - **Status:** By design (accepted).
+
+### K-29 · Medium (data loss) · A watering typed in the analysis panel was lost on closing it
+- **Description:** inputs were stored only when an analysis finished.
+- **Status:** Fixed: inputs are saved as they are typed, and "Clear stored analysis" removes them. IMPLEMENTED and TESTED in a draft PR (2026-12-22); not LIVE VERIFIED.
+
+### K-30 · Medium (data loss) · A run with no connection replaced the last saved result with errors
+- **Description:** every finished run was stored, even when no section succeeded.
+- **Status:** Fixed: a run that brought nothing, or in which some part failed and a part the saved result has would be lost, is not saved over it (`keepsSaved`, check 36). Results are never mixed section by section, so a service that keeps failing keeps the saved result old. IMPLEMENTED and TESTED in a draft PR (2026-12-22).
+
+### K-31 · Low · Saved analysis inputs kept an older crop or planting date after the field was edited
+- **Description:** stored panel inputs took priority over the field record, and since K-29 they are stored without a run.
+- **Status:** Fixed: the field values the inputs were started from are stored, and a later edit of the field wins. Records written before this have no such note and keep their old behaviour. IMPLEMENTED and TESTED in a draft PR (2026-12-22).
+
+### K-32 · Low (data loss) · An open details form saves every value, so it can undo another tab's change
+- **Description:** with the form open in two tabs, saving notes in one puts back the name the other had just changed. Older than the two-tab fixes; found by the separate review of 2026-12-22.
+- **Status:** Open. The fix is to save only the values that were changed.
+
+### T-12 · Low (process) · The import dialog stayed open for 60 s in the CI Chromium job
+- **Seen:** 2026-12-22, twice: `677b3b5` (check 12 of `field-analysis.e2e.mjs`) and `6327a35` (check 8); 14 of 15 passed each time. `2bb7aef` passed,
+  and so did six Chromium jobs run on `52b65f8` (same app code) to sample it. Not reproduced locally: full suite, also on two cores, and 60 imports on one core.
+- **Possible cause, not shown to be the CI one:** Import pressed before the field database had opened threw "Storage is still opening", the message
+  faded and the dialog stayed (found by the separate review of `2bb7aef`; also on `main`). **Fixed:** the dialog opens only after the stored farms and
+  fields are read, which also lets it pick the right farm and find duplicates (`my-land.e2e.mjs` check 44 failed before).
+- **If it recurs:** the suite prints the dialog's text, button states and the page messages.
 
 ## 2. Resolved in this session
 
@@ -474,6 +498,109 @@ REVIEW_HANDOFF Entry F1.
 ### DOC-05 · Note · Documents written on 2026-12-18 use an older set of status words
 - **Description:** `VERIFIED` in those documents means "an automated test or recorded check is cited", never field validation. The words now in use are in `docs/SKILLS.md`. Old entries are kept as written; `docs/README.md` explains the difference. **Status:** By design.
 
+## Live test of the deployed site (added 2026-12-22)
+
+Found by using https://kg-energy-dashboard.vercel.app on `main` `64a6f23` with one fictional field. All fixes below are in one
+draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE VERIFIED**.
+
+### LT-01 · High · "No clear image" was said when one existed
+- **Description:** `/observations` read only the newest 6 passes and then answered `no_clear_scene`. For 7 Nov to 22 Dec 2026 it
+  said that no pass was clear, while the earlier-seasons table used a clear image of 8 Nov from the same window: 6 of 11 passes
+  had been checked. Reproduced from the container against live Earth Search. **Cause:** the pass limit was applied before looking
+  at the clouds, and the answer did not say that passes were left out. `/history` had the same fault: it reads 1 to 3 images per
+  season, chosen by the cloud cover of the whole tile, and said `no_clear_scene` if they failed.
+- **Fix:** if none of the newest passes is usable, older ones are looked at in batches of four, newest first: the 20 m cloud mask
+  of each, then the full analysis of those that are clear enough, until one gives a usable image. `no_clear_scene` needs
+  every pass found to be read, a search that was not cut off and no unreadable image. Otherwise the status is
+  `no_clear_scene_in_checked_passes`, or `scenes_unreadable` when images failed to read and none showed the field. An image that shows the whole field clearly but is refused by the other
+  quality gates gives `clear_scene_not_measurable` (it was called "none clear" before); a field too small or narrow for the pixels starts
+  no look-back. `search` and each season carry the counts. If a pass newer than the image shown could not be read, the page says so (`newerPassesUnread`).
+  `/history` opens a further tile of a pass only when the first misses part of the field, and says how many of how many it checked.
+  It opens at most twice the images asked for per season and stops after four failed reads in a row or 80 s. Seasons not
+  reached are `unavailable`, also when only the current season's images fail to read: the price of not pressing a provider that
+  does not answer.
+- **Cost:** nothing more when a newest pass is clear. Otherwise at most one more search, the masks of 24 older passes (one read per
+  overlapping tile until one covers the field) and 4 full analyses of five reads per tile. No search or batch starts after 45 s, a batch in which
+  nothing could be read ends the look-back, and there is none when the newest passes already failed to read. One live run from the
+  container: 6.2 s against 4.7 s before (measured before the batches were added).
+- **On a busy server:** a request may first wait up to 60 s for a place (#38), and the 45 s above count from when the work starts. Waiting and
+  look-back together can pass the page's 90 s, and the page then says that the data service took too long to answer. Not measured under load.
+- **Remaining limits, all stated in the answer:** at most about 30 passes are judged (the page asks for 45 days; a 120-day window can
+  hold about 59); a cut-off S3 fallback is not searched again. A field half outside the satellite's swath is still told that no image was
+  clear enough. A read that has already started is not interrupted, so a stalled
+  provider can still hold one of the two analysis slots after the page has given up (90 s). Memory on Render was not measured.
+
+### LT-02 · Medium · Soil data is slow and sometimes fails
+- **Description:** on the live site `/soil` failed twice after about 42 s and answered once after 33 s; without soil there is no
+  water balance unless the grower types soil values. **Measured from the container (2026-12-22):** two points, 4.4 and 7.4 s for the
+  mean, Q0.05 and Q0.95, then 1.6 and 2.1 s for the mean alone (run second, so provider caching may have helped). Later the same
+  day another thread got no answer in 45 s at one point, neither for the mean alone nor for the full request.
+- **Status:** **Open, no fix.** Asking for the mean alone was tried in PR #41 and taken back: it was not shown to end the time-outs, and
+  the planned ranges for watering dates need Q0.05 and Q0.95. Next step: time `/soil` on production. A stored copy of SoilGrids for
+  Kyrgyzstan would remove the dependency (larger work, owner decision).
+
+### LT-03 · Medium · A value out of range failed the whole water balance without naming the field
+- **Description:** an irrigation efficiency of 7 was sent and came back as "invalid request". **Fix:** `INPUT_LIMITS`
+  (`frontend/lib/land/analysis/payload.ts`) marks the box, says the allowed range and stops the analysis before consent. This
+  covers waterings of more than 300 mm, also when two on one day add up to more, and a planned watering of 0.
+  `test_schema_contract.py` posts each limit, and values outside it, to `/water-balance`. Some lower ends are stricter than the
+  service's (efficiency, flow, soil depth, field capacity). The largest depletion depends on the soil, so the service still
+  checks that one and its message names it.
+
+### LT-04 · Medium · The briefing said that the wet year improves an index that does not change
+- **Description:** "The wet-year case improves the index to 39.0/100", the same as the dry year. The numbers are right: the reserve
+  margin is below -20 % in all three cases (-26.5, -23.6 and -22.0 %), where that part of the index gives 0 of 25 points. **Fix:**
+  the wording only (`scenario_impact_analysis`): equal indexes are called equal, with the reason and the three balances.
+  **Limit:** the index still cannot tell the cases apart below that margin; changing it is a product decision.
+
+### LT-05 · Medium · The Water page said that field analysis was not available
+- **Fix:** the sentence now points to My Land.
+
+### LT-06 · Low · Indicators were hidden in a scroll box on short windows
+- **Description:** at 1024 × 768 only 198 of 368 px of the indicator list was visible, without a hint. **Fix:** the page grows instead.
+
+### LT-07 · Low · The busiest month lay outside the 12 months named beside it
+- **Description:** "Demand over the next 12 months" named December 2027, from the 18-month chart. **Fix:** the peaks come from the first
+  12 forecast months, in `/electricity/forecast` and in the Streamlit app.
+
+### LT-08 · Low (accessibility) · Every empty number box was announced as "Not a number"
+- **Fix:** the message exists only while the value is wrong and is linked with `aria-describedby`. Checked through the accessible
+  names in Chromium; not with a real screen reader.
+
+### LT-09 · Low · Display faults: ET₀ comparison "over 0 days", overlapping map labels, credits behind the phone sheet
+- **Fix:** the comparison and its line appear only when Open-Meteo's own ET₀ exists; a label that would cover a more important one
+  is hidden (`frontend/lib/declutter.ts`); the credits sit above the sheet, which is now opaque. **Limit:** on a phone some
+  plant names are hidden until the map is zoomed or turned; the charts and tables still list them.
+
+### LT-10 · Low (UX) · Seen in the same test, not changed
+- Navigation labels wrap to two lines at 1024 px, the phone sheet repeats "My Land" and "Add field", and the Methodology source
+  table does not list the field-analysis sources. **Status:** Open.
+
+### LT-11 · Low (testing) · The My Land suite read the map while it was still moving, once
+- **Description:** on 2026-12-22 `my-land.e2e.mjs` check 8 failed once ("map focused: … zoom 10.6", expected above 13) while two other test
+  suites were running on the same four cores; the next run on its own passed 22/22 (zoom 16.2). `settle()` treats a map that did not
+  change for 0.8 s as still, so a stalled frame loop can end the wait early. That is the likely cause from the code, not reproduced on
+  purpose. This suite does not run in CI. **Proposed solution:** wait for MapLibre's own `isMoving()` to be false. **Status:** Open.
+
+### LT-13 · Low (testing) · A click in the My Land suite passes its 15 s limit on a busy computer
+- **Description:** `my-land.e2e.mjs` check 2, the click on "Analytics", failed at its limit while the stage suite ran beside it; `main` `d89fe6c` failed the
+  same way in 2 of 2 such runs. Measured by the reviewer of PR #41: 2.6 to 6.2 s on a quiet computer on both versions; with 3 of 4 cores busy 8.5 s on
+  average on `main` and 9.3 s at `ccfb7a1`, 6 clicks each, too few to call a difference. The cause of the slow click is not known. **Until then:** run this
+  suite on its own; do not raise the limit without measurements. This suite does not run in CI. **Status:** Open.
+
+### LT-12 · Medium · A value typed right after opening the analysis form could be replaced
+- **Description:** the form could be used before the inputs saved on the device were read; when they arrived they replaced what had been
+  typed, without a word. Older than PR #41; found because check 9 of `field-analysis.e2e.mjs` failed in CI, on Chromium at `238646b` and on
+  both engines at `fba432d`. **Fix:** the form and its button stay locked until the saved inputs are read. **Status:** TESTED: with the store held busy
+  for 2 s the typed value was lost on the old form and is kept now (Chromium, WebKit). The lock made a silent browser store worse: the form stayed
+  locked for good (separate review, F2). After 5 s (`STORAGE_WAIT_MS`) the form now unlocks with its default values and says that saved analyses
+  could not be read (check 10). The first version of that limit (`83de9d8`) lost data: when storage was only slow, the next analysis replaced the saved
+  record, recorded waterings included (re-check, R1). **Rule now:** nothing is written over a saved record that the form has not read. A late record fills an
+  untouched form; if the form is in use, the record is kept, the new analysis is not saved, and the page says so. A save that succeeds late takes its
+  message back (R2). A first save that still waits for
+  storage is one step in the database, so deleting the field or clearing removes it too (R4, check 14; at `ccfb7a1` one analysis stayed on the device), and
+  a second analysis in the same form replaces the first (check 15). TESTED with slow storage (checks 11, 12, 14 and 15, Chromium and WebKit). Two tabs open on the same field still overwrite each other, as before.
+
 ## 3. Pre-existing issues (water and electricity analytics, backend, process)
 
 These predate My Land and are unchanged. IDs follow the existing-system audit of 2026-12-18.
@@ -568,7 +695,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 ### FA-02 · High (product) · Winter wheat is not supported
 - **Description:** winter wheat needs vernalisation and degree-day staging; the planner refuses it (`unsupported_crop`), as well as rice, alfalfa, orchards, pasture and greenhouse crops. **Status:** Open.
-- **Update 2026-12-22 (draft PR):** an experimental stage model exists in the backend, off by default (MATHEMATICS §15.7a, DECISIONS D-FA-16). IMPLEMENTED, TESTED, not FIELD VALIDATED. Growers still cannot use it. Open before it could be offered:
+- **Update 2026-12-22 (PR #36, merged):** an experimental stage model exists in the backend, off by default (MATHEMATICS §15.7a, DECISIONS D-FA-16). IMPLEMENTED, TESTED, not FIELD VALIDATED. Growers still cannot use it. Open before it could be offered:
   1. **Parameters:** none is from a Kyrgyz variety. Published ranges put flowering 3 to 4 weeks apart in Chuy and more in Naryn. Needs observed heading or flowering dates for local varieties (for example from Sommer et al. 2013 or the pilot).
   2. **Temperatures since sowing:** the weather endpoint gives at most 92 past days, less than an autumn sowing needs in spring. The caller must supply the series, or an observed flowering date.
   3. **Page:** no input for winter wheat, no texts for its reasons, no en/ru/ky strings.
@@ -632,6 +759,15 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 ### FA-20 · High (deployment) · New page could not read the old backend's water balance (found 2026-12-19, fixed)
 - **Description:** a v2 frontend with the v1 backend on main showed "incomplete result". **Fix:** version checked first, explained as `service_version`; v1 is never rendered; `/status` reports `waterBalanceSchema`; contract test. **Status:** Resolved (pending review). Rollout steps in `docs/DEPLOYMENT.md`.
+
+### FA-24 · Medium · Limits of the ranges for the watering date and amount (2026-12-22, open)
+- **Not calibrated:** nothing shows how often the real date falls inside a range. Needs pilot readings (MATHEMATICS §15.13).
+- **Shared rain bias is left out:** ECMWF rain was 1.3–1.8 times the gauges at valley stations, so real shortages may come earlier than the range says (MATHEMATICS §15.13, Limits). Applying a correction needs an owner decision.
+- **Depends on `/soil` requesting SoilGrids Q0.05 and Q0.95.** Without them the page shows no range for a mapped soil. `test_soil_request_asks_for_the_low_and_high_map_values` fails if they are dropped.
+- **The late end can move by up to about 3 days** between seeds when few runs reach it; the seed is fixed, so a user does not see it move for equal inputs.
+- **Saved results** from before the change, answers from an older backend and maps without low and high values show the single date, called a rough estimate.
+- **Very small efficiency values** (below about 1e-305) make the answer infinite: without ranges some still end in HTTP 500, as on `main`.
+- **Entries typed while saved inputs are still loading are lost** (a moment after the panel opens; seen by an automated test in WebKit). Fixed by the form lock of PR #41 (LT-12). **Status:** Open for the other points.
 
 ### FA-21 · Medium · Overcast days raised ET₀ through a negative net longwave term (found 2026-12-20, fixed)
 - **Description:** FAO-56 eq. 39 was applied with Rs/Rso limited above only. Below 0.26 the cloud factor is negative and Rnl < 0, which adds energy and raises ET₀ (0.15–0.30 mm/d on synthetic overcast days; MATHEMATICS §19.2, M1-03). **Fix:** Rs/Rso limited to 0.3–1.0 (ASCE-EWRI 2005 eq. 18), flag `rs_rso_below_0.3_limited`, regression tests in `backend/tests/test_fa_math_verification.py`, engine `dala-fa-0.2.1`. **Status:** Resolved (pending review).
@@ -818,6 +954,18 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   repeated runs; if it is timing, wait for the expected value (`expect.poll`) and check that the page never
   shows a wrong value. **Status:** Open.
 - **Also seen, recorded by PR #25 (2026-12-20; one entry kept for the two reports of the same check):** the fresh-thread review of PR #25 ran `frontend/e2e/i18n.e2e.mjs` and saw check 6b fail on unchanged `main` `b40ddbb` and on the combined tree, on a different assertion each run ("English shows 0.8 / 12.5" on `main`, "Russian shows 12,5" on the combined tree). Both are in the part of 6b that runs after a language switch. On 2026-12-20 the same suite passed 12/12 once on the PR #25 branch after `main` (with #22 and #23) was merged into it, so that run did not reproduce it. CI does not run this suite (T-01). Cause unknown; per `CLAUDE.md` "Known recurring mistakes" item 7, a longer time limit or a retry is not a fix. **Proposed solution:** run 6b repeatedly with `DEBUG=pw:api`, print the failing step, and find whether the panel is read before the new language's values are rendered. **Status:** Open.
+- **Cause found, 2026-12-22:** a failing run read `""`. `getByLabel` matches the words anywhere in a label, so
+  "Planned net depth in mm" also matched; that box exists before the saved inputs are read, and `.first()` then read
+  it instead of the watering. **Fix:** the check asks for the exact label, which waits for the watering row.
+  **Status:** Fixed in a draft PR (Entry K1).
+
+### T-11 · Low (process) · Stress suite once reported three requests still running
+- **Description:** on 2026-12-22 one run (seed 7) ended with observations, weather and soil requests counted as in
+  flight after everything was closed; its last step was a reload. It passed in the run before and in the next six.
+  Shown separately: Playwright goes on counting an intercepted request that was in flight at a page reload, though the
+  reload ended it. Not shown: that this is what happened in the failing run, or why the request had not been cancelled.
+- **Proposed solution:** log each request's step when it fails again. The check was left unchanged.
+- **Status:** Open.
 
 ### T-05 · Low (product, performance) · My Land loads the 3D terrain scene invisibly and animates every frame
 - **Description:** `components/stage/StageHost.tsx` is mounted on every page. On `/my-land` (no stage slot) it still mounts the full-screen 3D scene with opacity 0 and runs a `requestAnimationFrame` loop forever (60 requests per second; about 23 % of one core for an idle page under software rendering; the hidden scene added roughly 10 to 25 % to page-load CPU in a one-core measurement). Found while diagnosing T-04. Not measured on a real GPU or phone. **Status:** Open; product change, needs the owner's go-ahead.

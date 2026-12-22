@@ -378,6 +378,7 @@ def scenario_impact_analysis(
     )
     net_trade = float(latest.get("imports_twh", 0)) - float(latest.get("exports_twh", 0))
     rows = []
+    reserve_scores = []
 
     for scenario_name in ["Dry year", "Normal year", "Wet year"]:
         forecast = scenario_forecasts[scenario_name]
@@ -394,6 +395,7 @@ def scenario_impact_analysis(
         ) * period_fraction
         net_balance = estimated_supply + net_trade * period_fraction - forecast_demand
         security = calculate_security_index(national, forecast)
+        reserve_scores.append(_security_components(national, forecast)["reserve_score"])
 
         if hydro_index < 1:
             key_concern = "Reduced hydropower availability"
@@ -418,13 +420,28 @@ def scenario_impact_analysis(
     comparison = pd.DataFrame(rows)
     dry = comparison.loc[comparison["Scenario"].eq("Dry year")].iloc[0]
     wet = comparison.loc[comparison["Scenario"].eq("Wet year")].iloc[0]
-    summary = (
-        f"The dry-year case is the most constrained, with a {dry['Security Index']} Security Index "
-        f"and an estimated net balance of {dry['Net balance estimate']}. "
-        f"The wet-year case improves the index to {wet['Security Index']} and the estimated balance to "
-        f"{wet['Net balance estimate']}. Scenario-adjusted hydropower affects the balance estimate, but not "
-        "the Security Index production input; index differences come from the scenario demand multipliers."
-    )
+    supply_note = "Scenario-adjusted hydropower affects the balance estimate, but not the Security Index production input"
+    if comparison["Security Index"].nunique() == 1:
+        reason = ""
+        if max(reserve_scores) == 0:
+            reason = (
+                " because the forecast reserve margin is below -20% in every case, "
+                "where that part of the index gives 0 of 25 points"
+            )
+        balances = ", ".join(
+            f"{row['Net balance estimate']} in the {row['Scenario'].lower()}" for row in comparison.to_dict("records")
+        )
+        summary = (
+            f"The Security Index is the same in all three cases ({dry['Security Index']}){reason}. "
+            f"The cases differ in the estimated net balance: {balances}. {supply_note}."
+        )
+    else:
+        summary = (
+            f"The dry-year case is the most constrained, with a {dry['Security Index']} Security Index "
+            f"and an estimated net balance of {dry['Net balance estimate']}. "
+            f"The wet-year case improves the index to {wet['Security Index']} and the estimated balance to "
+            f"{wet['Net balance estimate']}. {supply_note}; index differences come from the scenario demand multipliers."
+        )
     return comparison, summary
 
 

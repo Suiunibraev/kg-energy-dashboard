@@ -67,8 +67,10 @@ class SceneRef:
 
 def parse_item(item: dict) -> SceneRef:
     """STAC item -> SceneRef, validating band metadata (raises MetadataError on ambiguity)."""
-    props = item.get("properties", {})
+    props = item.get("properties") or {}
     baseline = props.get("s2:processing_baseline")
+    if not item.get("id") or not isinstance(props.get("datetime"), str):
+        raise MetadataError("ambiguous_metadata", "missing id or acquisition time")
     epsg = props.get("proj:epsg")
     if epsg is None:
         code = props.get("proj:code")  # newer STAC projection extension
@@ -79,7 +81,7 @@ def parse_item(item: dict) -> SceneRef:
     assets: dict[str, AssetRef] = {}
     for key in ASSETS:
         a = item.get("assets", {}).get(key)
-        if not a:
+        if not a or not a.get("href"):
             raise MetadataError("missing_asset", f"asset {key} missing")
         bands = a.get("raster:bands") or [{}]
         meta = None if key == "scl" else check_band_meta(bands[0], baseline)

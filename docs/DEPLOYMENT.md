@@ -1,9 +1,17 @@
 # Deployment
 
-*Updated 2026-12-22 against `main` at `18f664f`.* Nothing here touches the Streamlit deployment; `app.py`
+*Updated 2026-12-22 against `main` at `d89fe6c`.* Nothing here touches the Streamlit deployment; `app.py`
 keeps working as before. Nothing is deployed without the owner's authorization. Vercel builds production
 from `main` automatically (observed below), so **a merge to `main` is a production release** of the
 frontend. Render is understood to do the same for the API; its deployed commit was not read.
+
+## Live-test fixes (Entry L1, draft, not merged)
+
+**Page first is better; either order is safe.** (A merge starts both, and which finishes first was not measured.) No schema name or engine version changes, only added fields and status values.
+An old page shows a new status as plain English words ("no clear scene in checked passes"), also in Russian and Kyrgyz; a new page that gets an old answer without
+counts says that there may be images that were not checked. The tested pairs are in REVIEW_HANDOFF Entry L1. After the merge, on
+production with a fictional field: run one analysis and read `search.passesFound`, `passesChecked` and `allPassesChecked`, and time
+`/soil` three times (KNOWN_ISSUES LT-02). Rollback: revert the merge; nothing is stored on the server.
 
 ## After PRs #25 to #32 merged (2026-12-22)
 
@@ -146,6 +154,22 @@ The Render build of the new backend dependencies (rasterio, shapely, pyproj) has
 (KNOWN_ISSUES FA-06). Vercel PR previews call the production backend, so until it is v2 they show the
 version message in the water-balance section; that is expected.
 
+## Ranges for the watering date and amount (2026-12-22, draft)
+
+No new environment variable, dependency or stored data. `PLAN_SCHEMA` and `ENGINE_VERSION` are unchanged. **Preferred order:
+backend first, then the page.** Both mixed states were run with real builds of both sides again after the separate review (REVIEW_HANDOFF Entry U1):
+
+- Old page, new backend: the page does not ask, the answer is as before.
+- New page, old backend: the option is refused with 422 and the page asks again without it, so each analysis costs one more
+  request until the backend is updated, and the page shows the single date with a line calling it a rough estimate.
+
+Check after release: one analysis with a stated soil water at the start shows a date range or "cannot tell yet".
+A result saved on a device before the release keeps its single date until the field is analysed again.
+Rollback: revert the merge; either side can be rolled back alone. Load: each range takes more
+processor time and memory, so ranges are limited to one at a time to protect memory. In a rush some water balances go out without
+a range (`busy`). Ranges have their own place and
+queue (`RANGES` in `fields.py`), so they do not use up the places for water balances (DECISIONS D-API-01).
+
 ## Engine 0.2.1, longwave limit (PR #27, merged 2026-12-22)
 
 Backend only. The response shape and `dala.waterbalance.v2` are unchanged, so either deployment order works:
@@ -221,7 +245,7 @@ with the image, so nothing is set in Render. After the deploy, check `/health`, 
 analysis of a fictional field, and compare the memory graph in Render with the days before. To roll back, redeploy the
 previous backend commit.
 
-**Fields that stretch too far (draft follow-up).** Deploy the frontend first. An older page has no text for the new refusal: Russian and
+**Fields that stretch too far (PR #45, merged 2026-12-22).** Deploy the frontend first. An older page has no text for the new refusal: Russian and
 Kyrgyz readers see only the English words "too spread out", without an explanation (English also shows the server's sentence). A newer page with an
 older backend never receives the code. A merge starts both deploys, so an old page can meet the new backend for a short time and
 in tabs left open; a reload fixes it and nothing is lost.

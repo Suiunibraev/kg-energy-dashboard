@@ -256,7 +256,7 @@ await check("6b", "Number entry: malformed values refused, typed and pasted valu
   t.ok(await flow.getAttribute("aria-invalid") === "true", "\"1 2,3 4\" refused");
   await flow.fill("10");
   await panel.getByRole("button", { name: "+ Сугат кошуу" }).click();
-  const net = panel.getByLabel("Таза норма, мм").first();
+  const net = panel.getByLabel("Таза норма, мм", { exact: true }).first();
   await net.fill("12,5");
   t.ok(await net.getAttribute("aria-invalid") === null, "irrigation \"12,5\" accepted");
   await panel.getByLabel("Пландалган сугаттын күнү").fill("2025-08-16");
@@ -284,13 +284,15 @@ await check("6b", "Number entry: malformed values refused, typed and pasted valu
   await tbl.scrollIntoViewIfNeeded();
   await panel.locator('section[aria-label^="Тамыр катмарындагы ным"]').screenshot({ path: path.join(SHOTS, "ky-delivery-table.png") });
   // reload: stored inputs come back unchanged
+  // exact: true below, because "planned net depth" contains the same words and is on screen before the saved
+  // inputs are read, so .first() could read that empty box instead of the watering (KNOWN_ISSUES T-06)
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: new RegExp(NAME_A) }).first().click();
   await det.waitFor();
   await det.getByRole("button", { name: "Талааны талдоо" }).click();
   await panel.waitFor();
   t.ok(await panel.getByLabel(/Сугаттын натыйжалуулугу/).inputValue() === "0,8", "efficiency shown as 0,8 after reload");
-  t.ok(await panel.getByLabel("Таза норма, мм").first().inputValue() === "12,5", "irrigation shown as 12,5 after reload");
+  t.ok(await panel.getByLabel("Таза норма, мм", { exact: true }).first().inputValue() === "12,5", "irrigation shown as 12,5 after reload");
   t.ok(await panel.getByTestId("applied-today").count() === 1, "stored result shown after reload");
   // language switches show the same numbers
   await panel.getByRole("button", { name: "Талдоону жабуу" }).click();
@@ -300,7 +302,7 @@ await check("6b", "Number entry: malformed values refused, typed and pasted valu
   const pEn = page.getByRole("dialog", { name: `Analysis of ${NAME_A}` });
   await pEn.waitFor();
   t.ok(await pEn.getByLabel(/Irrigation efficiency/i).inputValue() === "0.8", "English shows 0.8");
-  t.ok(await pEn.getByLabel("Net depth in mm").first().inputValue() === "12.5", "English shows 12.5");
+  t.ok(await pEn.getByLabel("Net depth in mm", { exact: true }).first().inputValue() === "12.5", "English shows 12.5");
   t.ok(/Already applied today: 12\.5 mm/.test(await pEn.getByTestId("applied-today").innerText()), "English applied line");
   const delivEn = (await pEn.locator("table", { hasText: "Net to add" }).innerText());
   t.note(`English table: ${delivEn.replace(/\s+/g, " ").slice(0, 200)}`);
@@ -310,7 +312,7 @@ await check("6b", "Number entry: malformed values refused, typed and pasted valu
   await detRu.getByRole("button", { name: "Анализ поля" }).click();
   const pRu = page.getByRole("dialog", { name: `Анализ: ${NAME_A}` });
   await pRu.waitFor();
-  t.ok(await pRu.getByLabel("Нетто-норма в мм").first().inputValue() === "12,5", "Russian shows 12,5");
+  const shown = await pRu.getByLabel("Нетто-норма в мм", { exact: true }).first().inputValue(); t.ok(shown === "12,5", `Russian shows 12,5 (read "${shown}")`);
   t.ok(/Уже полито сегодня: 12,5 мм/.test(await pRu.getByTestId("applied-today").innerText()), "Russian applied line");
   await pRu.getByRole("button", { name: /Закрыть анализ/i }).click();
   await switcher(page).selectOption("ky");

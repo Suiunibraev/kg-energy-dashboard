@@ -16,11 +16,14 @@ const rows = [{ date: "2026-07-20", d_end: 10, taw: 100, raw: 50 }];
 const state = (r: unknown[]) => ({ replay: [], branches: { no_additional_irrigation: { rows: r } } });
 const balance = { schema: "dala.waterbalance.v2", status: "ok", engineVersion: "dala-fa-0.2.1", quality: {}, flags: [], initialStates: { intermediate: state(rows) } };
 
-async function run(bal: unknown = balance, inputs = defaultInputs(field)) {
+async function run(bal: unknown = balance, inputs = defaultInputs(field), oldBackend = false) {
   const sent: Record<string, string> = {};
   const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const key = String(url).split("/").pop()!;
     sent[key] = String(init?.body);
+    if (oldBackend && key === "water-balance" && "ranges" in JSON.parse(sent[key])) {
+      return Response.json({ detail: [{ type: "extra_forbidden", loc: ["body", "ranges"], msg: "" }] }, { status: 422 });
+    }
     const body = { weather, soil, "water-balance": bal }[key];
     return body ? new Response(JSON.stringify(body)) : new Response("{}", { status: 503 });
   });
@@ -44,6 +47,16 @@ describe("forecast file (P8-11)", () => {
     const { res, sent } = await run(balance, inputs);
     expect(forecastFile(res)!.request.irrigationLog).toEqual({ "2026-07-15": 12.5 });
     expect(JSON.stringify(forecastFile(res)!.request)).toBe(sent["water-balance"]);
+  });
+  it("keeps the ranges option when it was answered, and leaves it out when an old backend refused it", async () => {
+    const inputs = { ...defaultInputs(field), soilSource: "manual" as const, manualSoil: { thetaFc: 0.3, thetaWp: 0.14, depthM: 1 } };
+    inputs.initial = { kind: "depletion", date: "2026-07-20", depletionMm: 5 };
+    for (const old of [false, true]) {
+      const { res, sent } = await run(balance, inputs, old);
+      const f = forecastFile(res)!;
+      expect(JSON.stringify(f.request)).toBe(sent["water-balance"]);
+      expect(f.request.ranges).toEqual(old ? undefined : { soilMap: null });
+    }
   });
   it("names and places nothing", async () => {
     const text = JSON.stringify(forecastFile((await run()).res));
