@@ -418,6 +418,8 @@ const en = {
     rangeLater: "In more than half of the calculations the crop ran short later than in the best estimate, or not at all in these days.",
     rangeManyDays: "This is all the water the soil would need. With the flow you entered, it takes more than one day.",
     rangeMaybeDays: "This is all the water the soil would need. With the flow you entered, it can take more than one day.",
+    rangeLikelyToday: "In more than half of the calculations the crop is already short of water today, so check the field now.",
+    rangeAfterRecovery: "In the best estimate the first shortage ends before that day, for example after rain, and this amount is for the next one. If the crop runs short earlier, do not wait for that day.",
     rangeOutside: "Up to one in five of these calculations fell outside a range.",
     unknownStart: "Today's soil water is unknown, so DALA shows wet, middle and dry starting points instead of one answer.",
     ifSoil: (state: string, outcome: string) => `If the soil was ${state}: ${outcome}.`,

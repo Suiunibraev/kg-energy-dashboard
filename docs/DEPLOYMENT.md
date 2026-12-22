@@ -131,7 +131,7 @@ version message in the water-balance section; that is expected.
 ## Ranges for the watering date and amount (2026-12-22, draft)
 
 No new environment variable, dependency or stored data. `PLAN_SCHEMA` and `ENGINE_VERSION` are unchanged. **Preferred order:
-backend first, then the page.** Both mixed states were run with real builds of both sides at `4ba7104`, not repeated for the wording and range changes after it:
+backend first, then the page.** Both mixed states were run with real builds of both sides again after the separate review (REVIEW_HANDOFF Entry U1):
 
 - Old page, new backend: the page does not ask, the answer is as before.
 - New page, old backend: the option is refused with 422 and the page asks again without it, so each analysis costs one more
@@ -142,7 +142,8 @@ A result saved on a device before the release keeps its single date until the fi
 Rollback: revert the merge; either side can be rolled back alone. Load: about 30 ms of processor time more per water
 balance that asks (the existing sensitivity ranking takes about 24 ms), about 0.2 s and 26 MB for a whole season. One range is
 computed at a time: 40 simultaneous whole-season requests peaked at about 350 MB in a local server on one core (919 MB before the
-limit, which a 512 MB server does not survive). Most of such a burst gets its balance without a range (`busy`).
+limit, which a 512 MB server does not survive). These times are for a full processor core; a server with a share of one takes longer, and
+fewer requests get a range. Most of such a burst gets its balance without a range (`busy`).
 
 ## Engine 0.2.1, longwave limit (PR #27, merged 2026-12-22)
 

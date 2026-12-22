@@ -439,7 +439,8 @@ def irrigation_ranges(req: planner.PlanRequest, result: dict, soil_map: list[Soi
     lean = "earlier" if (crossing < best).mean() > 0.5 else "later" if (crossing > best).mean() > 0.5 else None
     return {
         "schema": VERSION, "status": "ok", "runs": len(np.unique(draws.p)),  # draws repeated to fill the array count once
-        "shortage": {"verdict": verdict, "earliest": at(lo), "latest": at(hi), "best": at(best), "days": days, "lean": lean},
+        "shortage": {"verdict": verdict, "earliest": at(lo), "latest": at(hi), "best": at(best), "days": days, "lean": lean,
+                     "likelyToday": bool((crossing == 0).mean() > 0.5)},
         "refill": None if verdict == "cannot_tell" else _refill(req, state, case, draws, out, dates),
         "basis": {"percentiles": [LOW_PCT, HIGH_PCT], "calibrated": False, "soil": "own" if soil_map is None else "map"},
     }
@@ -459,12 +460,14 @@ def _refill(req: planner.PlanRequest, state: dict, case: Case, draws: Draws, out
     row, target = rows[i], req.refill_target_fraction_of_raw
     need = np.maximum(0.0, out["start"][:, case.n_past + i] - target * out["raw"][:, case.n_past + i])
     best = max(0.0, row["d_start"] - target * row["raw"])
+    recovers = any(r["d_end"] <= r["raw"] for r in rows[next(k for k, r in enumerate(rows) if r["d_end"] > r["raw"]):i])
     volume = None
     if req.efficiency is not None:
         efficiency = np.minimum(1.0, req.efficiency * draws.irrigation)
         volume = _spread(need / efficiency * req.area_ha * 10.0, irrigation_amount(best, req.area_ha, req.efficiency, None).volume_m3)
     net = _spread(need, best)
-    return {"date": dates[i], "netMm": net, "volumeM3": volume, "moreThanOneDay": _more_than_one_day(req, net, volume)}
+    return {"date": dates[i], "netMm": net, "volumeM3": volume, "moreThanOneDay": _more_than_one_day(req, net, volume),
+            "afterRecovery": recovers}  # the first shortage ends before this day (rain, recorded water): a later need
 
 
 def _more_than_one_day(req: planner.PlanRequest, net: dict, volume: dict | None) -> str:

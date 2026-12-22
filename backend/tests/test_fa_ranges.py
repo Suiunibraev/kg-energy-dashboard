@@ -544,3 +544,25 @@ def test_a_later_day_whose_rain_is_enough_gets_no_amount():
 def test_more_than_one_day_has_three_answers(extra, answer):
     req = request("potato", "2025-05-15", initial_date=TODAY, initial_depletion_mm=40.0, irrigation_log={}, **extra)
     assert ranges.irrigation_ranges(req, planner.plan(req), SOIL_MAP)["refill"]["moreThanOneDay"] == answer
+
+
+# --------------------------------------------------------------- findings of the separate review, of be6c637
+
+def test_an_amount_for_a_later_shortage_says_so():
+    r, rows = _potato(5.0, {"2025-07-22": 30.0})
+    best = r["shortage"]["best"]
+    between = [x for x in rows if best <= x["date"] < r["refill"]["date"]]
+    assert any(x["d_end"] <= x["raw"] for x in between) and r["refill"]["afterRecovery"] is True
+    plain, _ = _potato(5.0)
+    assert plain["refill"]["afterRecovery"] is False
+
+
+def test_a_likely_shortage_today_is_reported_even_when_the_range_is_wide(monkeypatch):
+    req = request("potato", "2025-05-15", initial_date=TODAY, initial_depletion_mm=20.0, irrigation_log={})
+    res = planner.plan(req)
+    for share, likely in ((0.6, True), (0.5, False), (0.4, False)):
+        n = ranges.RUNS
+        crossing = np.where(np.arange(n) < share * n, 0, 8)
+        monkeypatch.setattr(ranges, "first_crossing", lambda *_: crossing)
+        shortage = ranges.irrigation_ranges(req, res, SOIL_MAP)["shortage"]
+        assert shortage["verdict"] == "cannot_tell" and shortage["likelyToday"] is likely

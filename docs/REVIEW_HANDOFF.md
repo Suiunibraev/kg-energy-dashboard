@@ -702,7 +702,7 @@ Backend 767 passed, 6 skipped (one more test was added afterwards; `test_fa_rang
 278 checks, 0 failed; Vitest 339 passed, 3 skipped; type check, lint and build clean. Browser, fixtures: field-analysis 9/9 in
 Chromium and in WebKit (twice); i18n 12/12; accessibility 27 states, 0 serious or critical; stress PASS. My first WebKit run failed
 check 9: the test chose an input before saved inputs were read, and the choice was lost (KNOWN_ISSUES FA-23); the
-test now waits as check 1 does. Old page with new backend 8/8 and new page with old backend 9/9, real builds of `bb48d7e`,
+test now waits as check 1 does. Old page with new backend 8/8 and new page with old backend 9/9 (wrong, see the correction under the separate review), real builds of `bb48d7e`,
 run before `ranges.ts` was split out of `explain.ts` and `payload.ts` (code moved, not changed).
 
 ### Pre-check of `4ba7104` (three separate-context agents: review, mathematics, data handling)
@@ -761,6 +761,22 @@ Fixed after it, with tests. No fourth check was run (three is the limit in CLAUD
 **On the final code:** backend 796 passed, 6 skipped; Vitest 340 passed, 3 skipped; type check, lint and build clean; browser,
 fixtures: field-analysis in Chromium and WebKit, i18n, accessibility and stress pass; 40 simultaneous requests peak 353 MB. Not
 run again: `verify.py` (engine unchanged), the mixed versions, and the test runs of merged pairs.
+
+### Separate fresh-thread review, of `be6c637` (same model, another thread; not external validation)
+
+Verdict: nothing blocks merging. Its own model from §15.13 gave the same dates in 12 of 12 cases (shares within 0.008), and 300
+requests without `ranges` got the same bytes as from `main`. Its four points, all handled in the commit after `be6c637`:
+
+| Finding | Outcome |
+| --- | --- |
+| An amount dated days after the first shortage read like advice to wait | `refill.afterRecovery`; the page says the amount is for the next shortage and not to wait for that day |
+| "Cannot tell yet" could hide that most runs are short today | `shortage.likelyToday` (more than half of the runs); the page says "check the field now", for every wide range |
+| "New page with old backend 9/9" above is wrong | **Correction:** 8 of 9. Check 9 needs a backend that knows ranges and fails by design on the old one; the page itself works (checks 1 to 8, and check 9's own played old backend on the new one) |
+| DEPLOYMENT gave the time on a full core only | Says so now |
+
+**On this commit's code:** backend 798 passed, 6 skipped; Vitest 342 passed, 3 skipped; type check, lint, build clean; browser, fixtures:
+field-analysis 9/9 in Chromium and WebKit, i18n, accessibility, stress pass. Mixed versions with real builds against `bb48d7e`, Chromium:
+old page with new backend 8/8; new page with old backend 8 of 9 as explained above.
 
 ### Open questions for the reviewer
 

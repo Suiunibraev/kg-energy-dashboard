@@ -304,8 +304,8 @@ export interface IrrigationRanges {
   status: "ok" | "unavailable";
   reason?: string;
   runs?: number;
-  shortage?: { verdict: "none_in_window" | "open_ended" | "between" | "one_day" | "cannot_tell"; earliest: string | null; latest: string | null; best: string | null; days: number; lean: "earlier" | "later" | null };
-  refill?: { date: string; netMm: Spread; volumeM3: Spread | null; moreThanOneDay: "yes" | "maybe" | "no" } | null;
+  shortage?: { verdict: "none_in_window" | "open_ended" | "between" | "one_day" | "cannot_tell"; earliest: string | null; latest: string | null; best: string | null; days: number; lean: "earlier" | "later" | null; likelyToday: boolean };
+  refill?: { date: string; netMm: Spread; volumeM3: Spread | null; moreThanOneDay: "yes" | "maybe" | "no"; afterRecovery: boolean } | null;
   basis?: { percentiles: number[]; calibrated: boolean; soil: "map" | "own" };
 }
 
