@@ -87,7 +87,7 @@ def test_most_vertices_allowed():
 
 
 def test_no_shape_operation_per_pixel(monkeypatch):
-    """The cost of a shape operation depends on the whole field, so none may be made for each pixel."""
+    """The areas come from sums along the outline; shape operations for each pixel would be slower."""
     field = star(np.random.default_rng(3), 400, 30)
     want = reference(field, *grid())
     for name in ("intersection", "box", "contains_xy"):

@@ -198,8 +198,10 @@ and labelled as such.
 ## 2026-12-22 · Pixel overlap summed along the outline (draft)
 
 - **Changed:** `overlap_weights` adds up the covered area of each pixel along the field's outline instead of using shape
-  operations. Less processor time for fields with detailed outlines; areas agree with the earlier ones to 10⁻⁹ of a pixel.
-- No change to response schemas, `ENGINE_VERSION` or the page. Details: REVIEW_HANDOFF Entry C2, DECISIONS D-PERF-04.
+  operations. Less processor time for fields with detailed outlines; areas agree with the earlier ones to 10⁻⁹ of a pixel in random cases (D-PERF-04).
+- **Added:** satellite observations and earlier seasons are refused for a field more than 10 km across (`too_wide`), with a message in English,
+  Russian and Kyrgyz (Russian and Kyrgyz are machine-made drafts).
+- No change to response schemas or `ENGINE_VERSION`. Details: REVIEW_HANDOFF Entry C2, DECISIONS D-PERF-04 and D-PERF-05.
 
 ## 2026-12-22 · Backend memory and repeated work (PR #42, merged)
 

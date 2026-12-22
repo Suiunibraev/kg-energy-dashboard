@@ -430,15 +430,23 @@ record; deleting data is a separate, explicit step.
   for a proxied backend was not checked.
 
 ### D-PERF-04. Pixel overlap summed along the outline — Accepted (draft pull request), replaces D-PERF-02
-- **Problem:** D-PERF-02 still made one shape operation for each pixel on the outline, and its cost depends on the whole field.
+- **Problem:** D-PERF-02 still made one shape operation for each pixel on the outline, which is slow for detailed outlines.
 - **Choice:** sum the covered area of each pixel from the pieces of the outline (Green's theorem, MATHEMATICS §15.2). No shape
-  operations, no point queries, and edges are handled in groups so that memory stays small.
-- **`ENGINE_VERSION` stays 0.2.1:** weights differ from the earlier ones by at most 10⁻⁹ of a pixel, and no quality gate changed in
-  12,816 random cases. In 8 of them, with outlines snapped to a 5 or 10 m grid, a median or P10 moved to the neighbouring value, because
-  exactly half (or a tenth) of the area lay below it and the last digits decided. On snapped outlines the new weights are closer to exact
-  rational areas (error 2·10⁻¹³ m² against 4·10⁻⁹ m²). A field drawn in longitude and latitude does not land on such a grid.
-- **Alternatives:** refuse fields with a long outline (tried first: it refuses users and did not bound the time); cut the
-  field into blocks before the shape operations (faster, but still tied to the shape).
+  operations and no point queries. Edges are handled in groups to use less memory.
+- **`ENGINE_VERSION` stays 0.2.1:** weights differ from the earlier ones by at most 10⁻⁹ of a pixel in 12,816 random cases, and by up to
+  3·10⁻⁸ on very detailed outlines, where the earlier method was the less exact one. A result can change visibly only at an exact tie: when
+  exactly half (or a tenth) of the area lies below a median (or P10), the neighbouring value can be taken (8 of the 12,816 cases, all on outlines
+  snapped to a 5 or 10 m grid), and when exactly 60% of the area is valid, the quality gate can go either way (shown with made-up
+  cases). A field drawn in longitude and latitude practically never lands on such a tie.
+- **Alternatives:** cut the field into blocks before the shape operations (still slower for detailed outlines).
+
+### D-PERF-05. Analyse fields up to 10 km across — Accepted (draft pull request)
+- **Problem:** area and number of points were limited, but not how far a field may stretch, so the size of a request had no full bound.
+- **Choice:** `parse_boundary` refuses a boundary whose bounding box is more than 10 km from corner to corner (`too_wide`). A square
+  500 ha field has 3.2 km; a 500 ha strip 10 km long is 500 m wide.
+- **Trade-off:** satellite observations and earlier seasons are refused for such a field, with a message in three languages. Weather, soil and
+  the water balance do not use the outline and go on working.
+- **Alternative:** a limit on the length of the outline (tried first): it does not bound the work as well, and is harder to explain.
 
 ## Phase 6 decisions (interface languages, 2026-12-18)
 

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from pyproj import Transformer
 
 from app.fieldanalysis import drought, planner, service, soil as soilmod, weather as wx
 from app.fieldanalysis.fao56 import InputError
@@ -99,6 +100,20 @@ def test_boundary_validation_limits():
     with pytest.raises(InputError) as e:
         parse_boundary(utm_square_lonlat(470000, 4740000, 3000, 3000))  # 900 ha
     assert e.value.code == "too_large"
+
+
+@pytest.mark.parametrize("east,north,ok", [(9900, 100, True), (100, 9900, True), (6900, 6900, True), (10100, 100, False), (100, 10100, False), (7200, 7200, False)])
+def test_a_field_is_at_most_10_km_across(east, north, ok):
+    """FICTIONAL strips 20 m wide, straight and diagonal."""
+    pts = [(0, 0), (20, 0), (east, north), (east - 20, north)] if min(east, north) > 100 else [(0, 0), (east, 0), (east, north), (0, north)]
+    to_lonlat = Transformer.from_crs("EPSG:32643", "EPSG:4326", always_xy=True)
+    ring = [list(to_lonlat.transform(470000 + x, 4740000 + y)) for x, y in [*pts, pts[0]]]
+    if ok:
+        parse_boundary({"type": "Polygon", "coordinates": [ring]})
+        return
+    with pytest.raises(InputError) as e:
+        parse_boundary({"type": "Polygon", "coordinates": [ring]})
+    assert e.value.code == "too_wide"
 
 
 def test_dedup_and_same_pass_grouping():

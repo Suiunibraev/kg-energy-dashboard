@@ -22,7 +22,7 @@ from shapely.geometry import MultiPolygon, Polygon, box
 PIXEL_FULL_TOL = 1e-6
 SLIVER_FRACTION = 1e-6  # relative: overlap >= (1 - tol) * pixel area counts as an interior pixel
 ROUNDING = 1e-9  # share of a pixel: noise of the area sums; a pixel this close to full is full
-EDGES_AT_ONCE = 256  # bounds the memory for the pieces of long edges
+EDGES_AT_ONCE = 64  # fewer pieces in memory at a time
 
 
 def _covered_fractions(poly: Polygon | MultiPolygon, a: float, c: float, e: float, f: float, h: int, w: int) -> np.ndarray:
@@ -76,7 +76,7 @@ def overlap_weights(poly: Polygon | MultiPolygon, transform: tuple[float, float,
     ``transform`` = (a, b, c, d, e, f) in rasterio/affine order: x = a*col + b*row + c,
     y = d*col + e*row + f, with b = d = 0 and e < 0 (north-up).
 
-    Time and memory grow with the grid and the length of the outline, whatever the field's shape. The polygon is only read, so threads may share it."""
+    Time grows with the grid and the length of the outline. The polygon is only read, so threads may share it."""
     a, b, c, d, e, f = transform
     if b != 0 or d != 0 or e >= 0 or a <= 0:
         raise ValueError("only north-up, non-rotated grids are supported")

@@ -23,6 +23,7 @@ SUPPORTED_BBOX = (66.0, 36.0, 82.0, 46.0)
 MAX_VERTICES = 2000
 MIN_AREA_M2 = 100.0
 MAX_AREA_HA = 500.0  # bounds pixels per request: 500 ha = 50,000 pixels at 10 m
+MAX_ACROSS_M = 10_000.0  # corner to corner of the bounding box; a square 500 ha field has 3.2 km (DECISIONS D-PERF-05)
 
 _GEOD = Geod(ellps="WGS84")
 
@@ -75,6 +76,9 @@ def parse_boundary(geojson: dict) -> Boundary:
         raise InputError("too_small", f"field smaller than {MIN_AREA_M2:.0f} m2")
     if area > MAX_AREA_HA * 1e4:
         raise InputError("too_large", f"analysis is limited to {MAX_AREA_HA:.0f} ha per field")
+    w, s, e, n = poly.bounds
+    if _GEOD.inv(w, s, e, n)[2] > MAX_ACROSS_M:
+        raise InputError("too_wide", f"Analysis is limited to fields up to {MAX_ACROSS_M / 1000:.0f} km across.")
     c = poly.centroid
     return Boundary(polygon=poly, area_m2=area, centroid=(c.x, c.y), bbox=poly.bounds)
 

@@ -768,28 +768,36 @@ reading are not independent. (2) Irrigation depth carries the area's uncertainty
 the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
 them. (4) P7-11 is handled in #26. No test applies (documents only).
 
-## Entry C2 — 2026-12-22, pixel overlap summed along the outline
+## Entry C2 — 2026-12-22, pixel overlap summed along the outline; fields up to 10 km across
 
 **Branch** `claude/project-thread-4f0v1i`, cut from `main` `5004c8b` after PRs #38 and #42 merged; no other pull request is
 needed first. **Request:** a follow-up to the review of PR #42, so that the time of an analysis depends less on the field's outline.
 
-**What changed:** `overlap_weights` in `backend/app/fieldanalysis/zonal.py` (method: MATHEMATICS §15.2, reasons: DECISIONS D-PERF-04), its
-tests, and the status lines of PRs #38 and #42 in the documents. **No change** to response schemas, `ENGINE_VERSION`, or the frontend.
+**What changed**
+- `overlap_weights` in `backend/app/fieldanalysis/zonal.py` (method: MATHEMATICS §15.2, reasons: DECISIONS D-PERF-04).
+- `parse_boundary` in `geometry.py`: code `too_wide` (D-PERF-05), and its message in `frontend/lib/i18n/{en,ru,ky}.ts`.
+- Status lines of PRs #38 and #42 in the documents. **No change** to response schemas or `ENGINE_VERSION`.
 
-**Evidence** (synthetic shapes and values, local)
-- Old against new, 12,816 random fields and grids, about three quarters of them snapped to a grid or rectangular: largest weight difference 8·10⁻¹⁰ of a pixel, the
-  same pixels counted, the same quality gates. Eight times a median or P10 moved to the neighbouring value, at an exact tie (D-PERF-04).
-- Against exact rational areas on snapped outlines: largest error 2·10⁻¹³ m² (earlier method 4·10⁻⁹ m²).
-- Two of the tests fail on the earlier code.
+**Evidence** (synthetic shapes and values, local; the comparison scripts are not in the repository, so repeat them with your own)
+- Old against new, 12,816 random cases, most of them snapped to a grid or rectangular: largest weight difference 8·10⁻¹⁰ of a
+  pixel, the same pixels counted, the same quality gates, eight ties (D-PERF-04).
+- The `dala-math` role, on `d75c328`, against its own exact rational reference: 3,027 shapes, largest error 10⁻⁹ of a pixel; 5,766 fields with the
+  same counts and gates as before, four ties.
+- `test_no_shape_operation_per_pixel` and the three refusals in `test_a_field_is_at_most_10_km_across` fail on the earlier code.
+  (`test_edges_added_in_groups_give_the_same_areas` also fails there, only because the constant did not exist.)
 
-**History of this pull request:** its first commit (`b41cb2b`) refused long outlines instead. The pre-check (`dala-reviewer`) showed that
-this did not bound the time and that two sentences about it were wrong, so the limit was removed.
+**Pre-checks** (`dala-reviewer`, `dala-math`; not independent review). The first commit (`b41cb2b`) limited the length of the outline instead;
+that did not bound the work and was removed. On `d75c328`: areas correct; the work was not bounded for fields that stretch very far, now D-PERF-05; four
+statements in the documents corrected.
 
 **To check**
-1. `cd backend && python -m pytest -q tests/test_fa_overlap_weights.py`
+1. `cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_fa_service.py`
 2. `overlap_weights` against your own reference: outlines on and beside grid lines, holes and parts in both drawing directions, fields
    partly outside the grid on each side, 2,000 vertices.
-3. Whether leaving `ENGINE_VERSION` unchanged is justified.
+3. Whether leaving `ENGINE_VERSION` unchanged is justified, and whether 10 km could refuse a real field.
+4. The page with a refused field: satellite and earlier seasons explain it, weather, soil and water balance go on.
+
+**Limits of this change:** a person has not read the Russian and Kyrgyz messages. The drawing tool does not warn before the analysis.
 
 ## Entry C1 — 2026-12-22, lower backend memory and reused dashboard answers (KNOWN_ISSUES PROD-04)
 
