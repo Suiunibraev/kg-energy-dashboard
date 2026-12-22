@@ -8,7 +8,6 @@ import { AnalysisSession } from "@/lib/land/analysis/client";
 import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, floor1, knownText, reasonText } from "@/lib/land/analysis/explain";
 import { defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
-import { usableRanges } from "@/lib/land/analysis/ranges";
 import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
 import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
 import type { Field, FieldMeasurement } from "@/lib/land/types";
@@ -17,6 +16,7 @@ import { Bars, Legend, LineChart } from "./charts";
 import { formatDate, inputText, parseLocaleNumber, useI18n } from "@/lib/i18n";
 import { fmt as fmtN } from "@/lib/land/format";
 import { LanguageSwitcher } from "../LanguageSwitcher";
+import { usableRanges } from "@/lib/land/analysis/ranges";
 
 type Kind = "observation" | "forecast" | "estimate" | "input";
 

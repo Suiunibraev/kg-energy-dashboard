@@ -778,6 +778,7 @@ this branch alone.
 - **#42** (backend memory, opened later): merges cleanly with this branch alone; tests of the pair not run.
 - **#37** (pilot gaps): one conflict, in `run.ts`. Keep its block that records `balanceSent` with the plain `request`, and send it
   with `postBalance(request, rangesOption(…), opts)`. With that, type check and Vitest pass.
+- Branch `claude/project-thread-kczoc7` (My Land fixes, no pull request yet, built on #41), `1ef9524`: merges cleanly; the pair was not tested.
 - **#41** (live-test fixes), head `e997975`: now keeps the low and high soil values the ranges need. Merges cleanly with this
   branch alone; the pair passes backend 829, Vitest 369 and the type check; browser suites of the pair not run.
 
