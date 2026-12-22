@@ -7,7 +7,8 @@ import type { Field, LngLat, PolygonGeometry } from "../types";
 import type { AnalysisInputs, ModelCrop, ObservationRequest, SoilLayerIn, WeatherResponse } from "./types";
 import { MODEL_CROPS } from "./types";
 
-export const ANALYSIS_MODEL_VERSION = "dala-fa-0.2.0";
+/** Engine whose saved results this page may show again. Must equal the backend's ENGINE_VERSION (backend/tests/test_schema_contract.py). */
+export const ANALYSIS_MODEL_VERSION = "dala-fa-0.2.1";
 /** The only water-balance response version this page can display (must match backend PLAN_SCHEMA). */
 export const BALANCE_SCHEMA = "dala.waterbalance.v2";
 
@@ -151,8 +152,8 @@ export function manualLayers(inputs: AnalysisInputs): SoilLayerIn[] | null {
 }
 
 /** Stable string hash (FNV-1a, 32-bit) of everything that should invalidate a stored result. */
-export function inputsHash(field: Pick<Field, "boundary" | "crop" | "plantingDate" | "landClass" | "irrigation">, inputs: AnalysisInputs, extra = ""): string {
-  const s = JSON.stringify([ANALYSIS_MODEL_VERSION, field.boundary.geometry.coordinates, field.crop, field.plantingDate, field.landClass, field.irrigation, inputs, extra]);
+export function inputsHash(field: Pick<Field, "boundary" | "crop" | "plantingDate" | "landClass" | "irrigation">, inputs: AnalysisInputs, extra = "", engine = ANALYSIS_MODEL_VERSION): string {
+  const s = JSON.stringify([engine, field.boundary.geometry.coordinates, field.crop, field.plantingDate, field.landClass, field.irrigation, inputs, extra]);
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);

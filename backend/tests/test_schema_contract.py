@@ -7,7 +7,7 @@ bump on one side without the other would hide every water balance. This test cat
 import re
 from pathlib import Path
 
-from app.fieldanalysis import planner
+from app.fieldanalysis import ENGINE_VERSION, planner
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -17,6 +17,15 @@ def test_frontend_expects_the_backend_schema():
     m = re.search(r'export const BALANCE_SCHEMA = "([^"]+)"', src)
     assert m, "BALANCE_SCHEMA not found in payload.ts"
     assert m.group(1) == planner.PLAN_SCHEMA == "dala.waterbalance.v2"
+
+
+def test_saved_results_label_is_the_backend_engine_version():
+    """FA-22: the page keys results saved on the device with ANALYSIS_MODEL_VERSION. When the engine moved to
+    0.2.1 the page stayed on 0.2.0, so results of the old engine were still shown. Bump both together."""
+    src = (ROOT / "frontend" / "lib" / "land" / "analysis" / "payload.ts").read_text()
+    m = re.search(r'export const ANALYSIS_MODEL_VERSION = "([^"]+)"', src)
+    assert m, "ANALYSIS_MODEL_VERSION not found in payload.ts"
+    assert m.group(1) == ENGINE_VERSION
 
 
 def test_frontend_type_matches():

@@ -24,6 +24,19 @@ and labelled as such.
 - **Tests (m2):** the backend refuses to rank the reference year against itself, tested with a tile that covers it.
 - **Open (m5, owner):** ruleset on `main`, actions pinned to SHAs (KNOWN_ISSUES WX-09).
 
+## 2026-12-22 · Results saved by an older engine are no longer shown (FA-22)
+
+- **Fixed:** the page's saved-result key named engine `dala-fa-0.2.0` while the backend is on 0.2.1. Results saved
+  before the update are now hidden until the grower analyzes the field again; fields and inputs are kept.
+- **Added:** a CI check that `ANALYSIS_MODEL_VERSION` equals the backend's `ENGINE_VERSION`, and a page check that
+  refuses a saved result whose satellite, history or water-balance section names another engine version (for
+  example during an update). The weather response carries no engine version, so weather alone is not checked.
+- **Fixed (review of `0a62fec`):** when a saved result was hidden, the page said "Nothing about this field has left
+  your device", although the field had been analyzed. It now says the saved results are out of date and asks to
+  analyze again, in English, Russian and Kyrgyz (the last two are drafts). The same false claim appeared after
+  clearing a stored analysis or cancelling a run, so the empty state now says only that data is sent after consent.
+- **Status:** TESTED. No calculation changed.
+
 ## 2026-12-20 · Past-years weather comparison from ERA5 (PR #32, stacked on #29)
 
 - **Added:** `scripts/weather/era5_baseline.py` and the resumable `weather-baseline` workflow, which turn ERA5

@@ -97,6 +97,7 @@ export interface HistoryResponse {
   seasons: SeasonEntry[];
   changesVsCurrent: ({ against: number; status: string; reason?: string } & Partial<Record<IndexName, { change: number | null; current?: number; previous?: number; commonAreaFraction: number; reason?: string }>>)[];
   trend: Record<IndexName, { slopePerYear: number | null; reason?: string; n?: number }>;
+  engineVersion?: string;
 }
 
 export type DayKind = "reanalysis" | "model_past" | "today_partial" | "forecast";
