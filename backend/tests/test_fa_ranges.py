@@ -566,3 +566,24 @@ def test_a_likely_shortage_today_is_reported_even_when_the_range_is_wide(monkeyp
         monkeypatch.setattr(ranges, "first_crossing", lambda *_: crossing)
         shortage = ranges.irrigation_ranges(req, res, SOIL_MAP)["shortage"]
         assert shortage["verdict"] == "cannot_tell" and shortage["likelyToday"] is likely
+
+
+def test_the_amount_is_never_more_than_a_day_after_the_shortage_unless_it_ended_between():
+    """RAW moves from day to day (ET, root growth), so a day can start below it although the day before ended short."""
+    rng = np.random.default_rng(20261222)
+    moved = 0
+    for _ in range(150):
+        crop, planting = [("potato", "2025-05-15"), ("maize", "2025-06-15")][int(rng.integers(2))]
+        req = request(crop, planting, initial_date=TODAY, initial_depletion_mm=float(rng.uniform(0, 40)), irrigation_log={})
+        req.weather = [dataclasses.replace(w, et0=float(np.clip(5.5 * (1 + 0.3 * rng.normal()), 0.5, 11)), rain=0.0) for w in req.weather]
+        res = planner.plan(req)
+        r = ranges.irrigation_ranges(req, res, SOIL_MAP, runs=300)
+        if r["status"] != "ok" or not r["refill"]:
+            continue
+        rows = {x["date"]: x for x in res["initialStates"]["recorded"]["branches"]["no_additional_irrigation"]["rows"]}
+        dates = list(rows)
+        gap = dates.index(r["refill"]["date"]) - dates.index(r["shortage"]["best"])
+        assert gap <= 1 or r["refill"]["afterRecovery"], (crop, r)
+        day = rows[r["refill"]["date"]]
+        moved += day["d_start"] <= day["raw"]
+    assert moved > 0  # the case the old rule passed over does occur

@@ -447,20 +447,23 @@ def irrigation_ranges(req: planner.PlanRequest, result: dict, soil_map: list[Soi
 
 
 def _refill(req: planner.PlanRequest, state: dict, case: Case, draws: Draws, out: dict, dates: list[str]) -> dict | None:
-    """Water that refills the root zone at the start of the first projected day that starts and ends short in the
-    planner's balance without added water: what the field needs, before any pump or per-watering limit. A day that
+    """Water that refills the root zone at the start of the first projected day that is short from its start to its end
+    in the planner's balance without added water (its own start for today, else the end of the day before, because RAW
+    itself moves from day to day): what the field needs, before any pump or per-watering limit. A day that
     ends without a shortage is passed over because its rain is enough; a day with recorded water is passed over
     because the need after it is not known until the day ends. None when there is no such day."""
     if req.rain_fed or req.refill_target_fraction_of_raw is None:
         return None
     rows = state["branches"]["no_additional_irrigation"]["rows"]
-    i = next((k for k, r in enumerate(rows) if r["d_start"] > r["raw"] and r["d_end"] > r["raw"] and not case.irrigation[case.n_past + k] > 0), None)
+    short = [r["d_end"] > r["raw"] for r in rows]
+    starts_short = [r["d_start"] > r["raw"] or (k > 0 and short[k - 1]) for k, r in enumerate(rows)]
+    i = next((k for k in range(len(rows)) if starts_short[k] and short[k] and not case.irrigation[case.n_past + k] > 0), None)
     if i is None:
         return None
     row, target = rows[i], req.refill_target_fraction_of_raw
     need = np.maximum(0.0, out["start"][:, case.n_past + i] - target * out["raw"][:, case.n_past + i])
     best = max(0.0, row["d_start"] - target * row["raw"])
-    recovers = any(r["d_end"] <= r["raw"] for r in rows[next(k for k, r in enumerate(rows) if r["d_end"] > r["raw"]):i])
+    recovers = not all(short[short.index(True):i])
     volume = None
     if req.efficiency is not None:
         efficiency = np.minimum(1.0, req.efficiency * draws.irrigation)

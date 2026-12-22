@@ -868,8 +868,9 @@ Ks = clip((TAW − D)/(TAW − RAW), 0, 1); D ← D + min(Ks ETc, TAW − D). Al
   "no shortage" is possible too and at least 2 days are left (J), so "today or tomorrow" stays an answer).
 - **Lean:** `earlier` or `later` when more than half of the runs fell before or after the best estimate, else null. `likelyToday`: more
   than half of the runs are short today; the page then says "check the field now", also with `cannot_tell`.
-- **Amount** = max(0, D_start − f RAW) on the first projected day that starts and ends with D > RAW in the planner's balance
-  without added water and has no recorded water, f the requested target; 10th–90th percentile; volume = 10 A · net / efficiency (m³, A in ha). It is the need before any pump or
+- **Amount** = max(0, D_start − f RAW) on the first projected day that is short from start to end in the planner's balance
+  without added water and has no recorded water, f the requested target. "Short at the start" is D_start > RAW, or a short end of
+  the day before (RAW moves with ETc and root growth, so comparing D_start alone could pass over a field that stays short); 10th–90th percentile; volume = 10 A · net / efficiency (m³, A in ha). It is the need before any pump or
   per-watering limit. A day that starts short and does not end short is passed over: its rain is enough. (The rule
   `refill_at_raw` ignores that rain, so the single-estimate table can show an earlier watering.) Withheld for
   `cannot_tell`, rain-fed fields and when there is no such day. `afterRecovery` is true when
