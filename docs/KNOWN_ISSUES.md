@@ -544,7 +544,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   4. **Winter:** snow storage, melt and frozen soil are not modelled, so after a winter rest the balance starts at spring growth from a new observation or named scenarios.
   5. **Cold spring weeks:** the rule for a return to winter rest uses development stage 0.5, which has no source. In Naryn it still ends the balance after a cold week in early May (REVIEW_HANDOFF WW1, Q1).
   6. **Temperature source:** ERA5 and ERA5-Land give central flowering dates 8 to 17 days apart in the same season (MATHEMATICS §15.7a). Choose and check one source before use.
-  7. **Pilot records:** a frozen winter wheat forecast is marked only by its crop name; score it apart from the other crops. The forecast-file check of PR #37 does not yet check the dates inside `winterWheat` (temperature dates, `floweringDate`); whichever of the two pull requests merges second must add that.
+  7. **Pilot records:** a frozen winter wheat forecast is marked only by its crop name; score it apart from the other crops (the evaluation does not separate them yet). The forecast-file check covers the inputs inside `winterWheat` since PR #37: dates, flowering date, and a latitude of at most one decimal. The API itself accepts a finer latitude, so a page that sends it must round first.
 - **Status:** Open; rice, alfalfa, orchards, pasture and greenhouse crops unchanged.
 
 ### FA-23 · Low · A vanishingly small field area gives HTTP 500

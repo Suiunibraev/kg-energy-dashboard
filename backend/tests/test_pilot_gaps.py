@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from app.pilot.records import CoreSample, Correction, FieldRecord, Observation, Participant, Retraction, parse_record
-from app.pilot.snapshot import snapshot_from_export
+from app.pilot.snapshot import snapshot_from_export, snapshot_from_response
 from app.pilot.store import PilotError, PilotStore
 
 BISHKEK = timezone(timedelta(hours=6))
@@ -427,6 +427,74 @@ def test_retraction_rules(tmp_path):
         st.add(retraction(retraction_id="SYN-R-0002"), now=NOW)
     with pytest.raises(ValueError, match="phone"):
         retraction(reason="call +996 555 123 456")
+
+
+@pytest.fixture()
+def winter_export(monkeypatch):
+    """A file as the page would save it once winter wheat is offered: the real planner's answer to a request with
+    the test temperatures of test_fa_winter_wheat.py (soil and rain are synthetic)."""
+    from fastapi.testclient import TestClient
+    from test_fa_winter_wheat import body
+
+    from app.main import app
+
+    monkeypatch.setenv("DALA_EXPERIMENTAL_WINTER_WHEAT", "1")
+
+    def make(**kw):
+        req = body()
+        req["winterWheat"] = {**req["winterWheat"], **kw}
+        r = TestClient(app).post("/api/v1/fields/analysis/water-balance", json=req)
+        assert r.status_code == 200, r.text
+        day = datetime.fromisoformat(req["today"]).replace(hour=9, tzinfo=BISHKEK)
+        return {"schema": "dala.forecast.export.v1", "issuedAt": day.isoformat(), "request": req, "response": r.json()}
+    return make
+
+
+def freeze_winter(tmp_path, ex):
+    now = datetime.fromisoformat(ex["issuedAt"]) + timedelta(hours=1)
+    return freeze(tmp_path, ex, now=now, crop="winter_wheat", dala_area_ha=ex["request"]["areaHa"], planting_date=ex["request"]["plantingDate"])
+
+
+def test_winter_wheat_file_is_accepted(tmp_path, winter_export):
+    ex = winter_export()
+    s, w = freeze_winter(tmp_path, ex)
+    assert w == [] and s.inputs["winterWheat"] == ex["request"]["winterWheat"] and s.predicted_depletion_mm
+
+
+def _winter(ex, **kw):
+    ex["request"]["winterWheat"].update(kw)
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda ex: ex["request"]["winterWheat"]["temperature"][0].update(date="grower Aibek"), "unreadable date"),
+    (lambda ex: ex["request"]["winterWheat"]["temperature"][0].update(date="2022-02-30"), "unreadable date"),
+    (lambda ex: ex["request"]["winterWheat"]["temperature"].append(dict(ex["request"]["winterWheat"]["temperature"][0])), "two temperatures"),
+    (lambda ex: _winter(ex, floweringDate="call me"), "unreadable date"),
+    (lambda ex: _winter(ex, floweringDate=""), "unreadable date"),
+    (lambda ex: _winter(ex, floweringDate=(datetime.fromisoformat(ex["request"]["today"]) + timedelta(days=1)).date().isoformat()), "flowering"),
+    (lambda ex: _winter(ex, floweringDate=ex["request"]["plantingDate"]), "flowering"),
+    (lambda ex: _winter(ex, latitude=42.87), "one decimal"),
+    (lambda ex: _winter(ex, latitude=42.874621), "one decimal"),
+    (lambda ex: ex["request"].update(winterWheat=None), "winter wheat"),
+])
+def test_edited_winter_wheat_inputs_are_refused(tmp_path, winter_export, change, message):
+    ex = winter_export()
+    change(ex)
+    with pytest.raises(ValueError, match=message):
+        freeze_winter(tmp_path, ex)
+
+
+def test_winter_wheat_inputs_with_another_crop_are_refused(tmp_path, winter_export):
+    ex = export()
+    ex["request"]["winterWheat"] = winter_export()["request"]["winterWheat"]
+    with pytest.raises(ValueError, match="winter wheat"):
+        freeze(tmp_path, ex)
+
+
+def test_precise_latitude_is_refused_from_request_and_response_too(winter_export):
+    ex = winter_export(latitude=42.8746)
+    with pytest.raises(ValueError, match="one decimal"):
+        snapshot_from_response(snapshot_id="SYN-S-0001", field_id="SYN-F-TEST", request=ex["request"], response=ex["response"], issued_at=NOW, synthetic=True)
 
 
 def test_same_forecast_cannot_be_stored_twice(tmp_path):

@@ -60,6 +60,9 @@ def snapshot_from_response(*, snapshot_id: str, field_id: str, request: dict, re
     bad = [k for k in _walk_keys(request) if str(k).lower() in _FORBIDDEN]
     if bad:
         raise ValueError(f"request contains fields that must not be stored: {sorted(set(bad))}")
+    lat = (request.get("winterWheat") or {}).get("latitude")
+    if lat is not None and round(lat, 1) != lat:  # day length needs no more (WinterWheatIn), and a finer one helps to find the field
+        raise ValueError("the winter wheat latitude must have at most one decimal")
     states = response.get("initialStates") or {}
     key = "recorded" if "recorded" in states else "intermediate" if "intermediate" in states else None
     if key is None:
@@ -124,6 +127,24 @@ def _check_export_request(request: dict) -> None:
         raise ValueError("the forecast request contains a negative amount of water")
     if any(x.thetaFc <= x.thetaWp or x.bottomM <= x.topM for x in r.layers):
         raise ValueError("the forecast request contains an impossible soil layer")
+    _check_winter_wheat(r)
+
+
+def _check_winter_wheat(r) -> None:
+    """The experimental winter wheat inputs: daily temperatures and, if seen in the field, the flowering date."""
+    from app.fieldanalysis.winter_wheat import CROP_KEY, EARLIEST_FLOWERING
+
+    if (r.crop == CROP_KEY) != (r.winterWheat is not None):
+        raise ValueError("a winter wheat forecast needs its winter wheat inputs, and no other crop has them")
+    if r.winterWheat is None:
+        return
+    days = [_iso(t.date, "the temperatures") for t in r.winterWheat.temperature]
+    if len(set(days)) != len(days):
+        raise ValueError("the forecast request has two temperatures for one day")
+    if r.winterWheat.floweringDate is not None:
+        seen = _iso(r.winterWheat.floweringDate, "floweringDate")
+        if not date(_iso(r.plantingDate, "plantingDate").year + 1, *EARLIEST_FLOWERING) <= seen <= _iso(r.today, "today"):
+            raise ValueError(f"the flowering date {seen} is after the day of the forecast or too early for this sowing")
 
 
 def _check_export_response(request: dict, response: dict) -> None:

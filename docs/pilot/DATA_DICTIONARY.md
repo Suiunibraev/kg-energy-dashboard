@@ -140,7 +140,8 @@ forecast (issue time and inputs) cannot be stored under two ids for one field, a
 field name, id, note, outline or point. `pilot.py snapshot --forecast FILE --field F-… --id S-… --shown` (or `--not-shown`) refuses it when it is
 older than 24 hours, dated in the future, starts on another Bishkek day than its issue time, or is for another crop
 than the field's. If the area is not recorded or differs by more than 5 %, or the planting date differs, nothing is
-stored until the operator checks and adds `--same-field`. The request may hold only the fields of the
+stored until the operator checks and adds `--same-field`. Winter wheat inputs (experimental) need readable, single dates, a flowering date between 1 April after sowing and the
+issue day, and a latitude of at most one decimal (about 11 km). The request may hold only the fields of the
 water-balance API, and the answer must be `dala.waterbalance.v2`, usable (`ok` or `partial_projection`), for the same
 crop, start on the issue day without gaps and be physical. The file is plain text: a careful edit within these limits is
 not detected. A reading taken before `frozen_at` is not scored against the forecast (`measured_before_freeze`), also

@@ -170,6 +170,8 @@ and labelled as such.
   forecast, with no field name, note, outline or point. `pilot.py snapshot --forecast FILE` reads it, with checks on
   age, day, crop and area. The same file cannot be stored twice, also not under another field, and the operator must
   say whether the grower saw it. A doubtful match with the field is refused unless confirmed with `--same-field`.
+- **Added:** a forecast file for winter wheat (experimental, off by default) is checked too: temperature and flowering
+  dates, and a latitude of at most one decimal.
 - **Added:** `pilot.py retract` takes a wrongly stored forecast out of scoring; it stays in the store, and the audit and
   evaluation report count such cases, separately those made after a later moisture reading. One such late retraction keeps a comparison from counting as evidence.
 - **Fixed:** the rule against late snapshots compared calendar days in different time zones, so a forecast issued just

@@ -751,6 +751,15 @@ reproduced before the fix.
 | R2 (medium before real use): retracting the worst forecasts after their readings improved the score and the verdict stayed `eligible` | Fixed: one late retraction makes the comparisons, the final one included, `descriptive_only`, with the reason in `because` and `result` and all ids and reasons listed (METHOD §4.1). The reviewer's suggested second score is not built (D-P8-11). `test_late_retraction_lowers_the_verdict`, `test_evaluate_command_reports_a_late_retraction`. Repeated on the synthetic store with the worst third of the final forecasts: `eligible` became `descriptive_only` |
 | R3 (low): a retraction typed up to an hour early could miss a reading | Fixed: the store writes its own time; case `backdated_not_entered_yet` |
 
+**Refresh on `main` `5004c8b`** (2026-12-22, after #39, #38, #42 and #36 merged; no text conflict). As FA-02 item 7 asked, the
+file reader now checks the inputs inside `winterWheat`: readable dates, one temperature per day, a flowering date that fits
+the sowing and the issue day, and the inputs present for winter wheat only. Found on the way: `winterWheat.latitude` could
+be stored at full precision, although the file promises no point; at most one decimal is accepted now, also with
+`--request/--response`. A real planner answer is accepted (`test_winter_wheat_file_is_accepted`); 12 refusal cases failed
+before the change. Still open: the evaluation pools winter wheat with the other crops.
+On the merged tree: backend 1015 passed, 6 skipped; root tests 29 passed; frontend 340 passed, 3 skipped; type check, lint and
+build clean. Browser suites left to CI.
+
 Merging with #43: both change `frontend/lib/land/analysis/run.ts`. Whichever merges second must keep `balanceSent` equal to
 the request that was really sent, and check that `pilot.py snapshot --forecast` accepts the file. Not tested together.
 
