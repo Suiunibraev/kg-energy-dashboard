@@ -155,7 +155,7 @@ thread has no project packages and WebKit cannot launch until that runs. Vercel 
 production backend until the owner restricts `BACKEND_URL` to Production (KNOWN_ISSUES ENV-01). See
 REVIEW_HANDOFF Entry E1.
 
-## River flow without dry and wet labels (2026-12-22, PR #44, merged 2026-12-22)
+## River flow without dry and wet labels (2026-12-22, PR #44, merged on 2026-12-22)
 
 The site called growing seasons dry or wet from modelled flow, and the check against official inflow showed that this
 was often wrong. The labels, their colours and the "in a row" count are gone; the modelled numbers stay with a warning.
