@@ -101,6 +101,8 @@ for (const [locale, viewport, label] of [["en", { width: 1440, height: 900 }, "d
     await panel.getByLabel(/\((L\/s|л\/с)\)/).fill("10");
     await panel.getByRole("button", { name: /Add a watering|Добавить полив|Сугат кошуу/ }).click();
     await panel.locator("input[type='date']").last().fill("2025-08-16");
+    // a watering counts, and lets the run start, only once its depth is entered
+    await panel.getByLabel(/^(Net depth in mm|Нетто-норма в мм|Таза норма, мм)$/).first().fill("30");
     await panel.getByRole("button", { name: /Analy[sz]e again|Анализировать снова|Повторить анализ|Кайра талдоо/ }).click();
     await page.getByRole("alertdialog").getByRole("checkbox").check();
     await page.getByRole("alertdialog").getByRole("button").last().click();
