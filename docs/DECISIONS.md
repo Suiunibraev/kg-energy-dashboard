@@ -458,3 +458,30 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   reachable from Render. Adds about 20 s to CI and one second to the image build.
 - **Migration:** if the image moves to a GDAL base image or another host, keep the build-time check.
 
+## Weather source decisions (2026-12-20)
+
+### D-WX-01. ECMWF open data, aggregated once a day in GitHub Actions and published as release assets — Accepted (owner chose ECMWF)
+- **Problem:** Open-Meteo's free quota is per IP address, and Render's shared addresses use it up, so
+  production weather fails (KNOWN_ISSUES PROD-02); its free tier is also non-commercial.
+- **Alternatives:** a paid Open-Meteo plan ($29–99 a month, owner declined spending); reading ECMWF GRIB
+  fields per request (a 60-day window needs several thousand byte-range reads of global fields, far too
+  slow for one request); a git data branch (every push starts a Vercel preview build; a push to `main`
+  redeploys Render); a database or object store (needs an account or money).
+- **Choice:** `.github/workflows/weather-ingest.yml` runs `scripts/weather/ecmwf_ingest.py` daily on the
+  12 UTC run, crops to Kyrgyzstan, computes local daily values and uploads sixty 1°×1° JSON tiles and a
+  manifest to the `weather-data` pre-release. The backend downloads one tile (~80 KB) per point, cached for
+  the day, and falls back to Open-Meteo, saying so, when the tiles are unavailable or more than 2 days old.
+- **Elevation (added after the fresh-thread review):** daily values are brought to the field's height with a
+  6.5 K/km lapse rate, hypsometric pressure and constant relative humidity, using the request's height or the
+  Copernicus DEM GLO-90 (D-WX-01 limits: inversions, WX-05). Alternatives were a per-day lapse rate from the
+  model's levels (not in the open-data surface set we read) or no correction (valleys 1-3 K too cold).
+- **Security:** the build job has a read-only token and no stored git credentials; only the publish job can
+  write, and it checks out no code, installs nothing and runs no action, only `gh run download` and
+  `gh release` (a ruleset on `main` would be the only hard guarantee: owner decision); ingest dependencies are pinned by hash; every
+  redirect target of a store download is checked against the allow-list; tile names are checked against
+  their scheme (pre-check review of PR #29).
+- **Limits:** depends on GitHub Actions schedules (WX-03) and release downloads (no SLA); forecasts are one
+  model, at 0.25° (~25 km), with no station observations; the past-years baseline is still open (WX-02).
+- **Migration:** the tile format is versioned (`dala.ecmwf-daily.v1`); moving to another store only changes
+  `DALA_WEATHER_STORE_URL` and the publish step.
+

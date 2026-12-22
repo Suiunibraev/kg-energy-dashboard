@@ -214,6 +214,13 @@ async def water_balance(body: WaterBalanceRequest, request: Request):
     return await _run(go)
 
 
+def _weather_source() -> str:
+    try:
+        return service.weather_source()
+    except ValueError:
+        return "invalid_setting"
+
+
 @router.get("/status")
 def status():
     return JSONResponse(
@@ -224,9 +231,16 @@ def status():
             # False when the raster library cannot load in this deployment: every satellite request
             # would fail. Checked after a deploy (docs/DEPLOYMENT.md); see KNOWN_ISSUES PROD-01.
             "rasterReady": selfcheck.raster_ready(),
+            # Preferred weather source (DALA_WEATHER_SOURCE); "ecmwf" falls back to Open-Meteo per request.
+            "weatherSource": _weather_source(),
+            # What this process's last weather request actually used ({} before the first one): source
+            # ecmwf / openmeteo / none, the model run, and the reason when the tiles were not used.
+            "weatherLast": dict(service.LAST_WEATHER),
             "providers": [
+                {"id": "ecmwf-open-data", "use": "weather (daily tiles built by the weather-ingest workflow, read from GitHub)",
+                 "account": False, "terms": "CC BY 4.0, commercial use allowed"},
                 {"id": "earth-search", "use": "Sentinel-2 L2A scenes (STAC API, S3 inventory fallback)", "account": False},
-                {"id": "open-meteo", "use": "weather, ET0, ERA5 baseline", "account": False, "terms": "non-commercial free tier"},
+                {"id": "open-meteo", "use": "weather fallback, ERA5 baseline", "account": False, "terms": "non-commercial free tier"},
                 {"id": "soilgrids", "use": "soil water retention prior", "account": False, "terms": "beta REST API, may be paused"},
             ],
             "limits": {"maxAreaHa": 500, "maxScenes": service.MAX_SCENES, "maxDateRangeDays": service.MAX_DATE_RANGE_DAYS,

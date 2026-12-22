@@ -99,3 +99,25 @@ def test_nan_retry_after_falls_back_to_backoff(monkeypatch):
     s = FakeSession([FakeResponse(429, {"Retry-After": "nan"}), FakeResponse(200)])
     get_json(URL, provider="p", allowed=ALLOWED, session=s)
     assert slept == [1.0]
+
+
+def test_redirect_to_another_host_is_refused():
+    """Review of PR #29 (F2): requests followed redirects to any host, so ALLOWED_HOSTS held only for the
+    first URL. A 302 from an allowed host to another host must be refused before it is requested."""
+    s = FakeSession([FakeResponse(302, {"Location": "https://evil.example.net/x.json"}), FakeResponse(200, body=b'{"ok": 1}')])
+    with pytest.raises(ProviderError) as e:
+        get_json(URL, provider="p", allowed=ALLOWED, session=s)
+    assert e.value.code == "untrusted_host" and s.calls == 1
+
+
+def test_redirect_within_allowed_hosts_is_followed():
+    allowed = frozenset({"api.example.org", "cdn.example.org"})
+    s = FakeSession([FakeResponse(302, {"Location": "https://cdn.example.org/a.json?sig=1"}), FakeResponse(200, body=b'{"ok": 1}')])
+    assert get_json(URL, provider="p", allowed=allowed, session=s) == {"ok": 1} and s.calls == 2
+
+
+def test_redirect_loop_is_bounded():
+    s = FakeSession([FakeResponse(302, {"Location": "/again"})] * 10)
+    with pytest.raises(ProviderError) as e:
+        get_json(URL, provider="p", allowed=ALLOWED, session=s, retries=0)
+    assert e.value.code == "bad_response" and s.calls == http.MAX_REDIRECTS + 1

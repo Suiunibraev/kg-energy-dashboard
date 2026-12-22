@@ -270,7 +270,9 @@ REVIEW_HANDOFF Entry F1.
   if the libraries cannot load; CI job `backend-image` builds the image and checks `rasterReady` in
   `/api/v1/fields/analysis/status`. **Status:** IMPLEMENTED and TESTED in CI (image job red without the fix
   on `ee89aae`, green with it on `350499c`). Not deployed; LIVE VERIFIED only after the owner merges and
-  `rasterReady` is `true` on production.
+  `rasterReady` is `true` on production. *2026-12-20, after merge:* PR #24 merged as `26ec3a9`; Render
+  deployed it; `rasterReady` is `true`; `/observations` and `/history` answer 200 on production for the
+  fictional field (HANDOFF "Current state"). **Status:** Fixed, LIVE VERIFIED.
 
 ### PROD-02 · High · Weather is unavailable on production when Open-Meteo's free quota is used up
 - **Description:** `/weather` answered 503 `rate_limited` three times between 08:35 and 08:42 UTC and 503
@@ -283,7 +285,60 @@ REVIEW_HANDOFF Entry F1.
   free tier is also non-commercial only (K-01, FA terms). **Partial fix in PR #24:** a 429 with a
   Retry-After over 10 s is no longer retried, which saves two calls and the 3 s of back-off per request (unit-tested with doubles); it does not
   restore weather. **Proposed solution:** owner decision between a paid Open-Meteo plan (needed for
-  commercial use anyway), accepting the outages for now, or self-hosting. **Status:** Open (owner decision).
+  commercial use anyway), accepting the outages for now, or self-hosting. **Status:** Open (owner decision). *2026-12-20, free alternatives tested from the development container
+  (owner asked for free sources):* ECMWF open data (IFS 0.25°, 15 days, CC BY 4.0, commercial use allowed
+  with attribution; on AWS `ecmwf-forecasts`; every variable FAO-56 needs; values read at the test point;
+  S3 slows bursts, so cache) and ERA5 on Google Cloud (`gcp-public-data-arco-era5`, hourly from 1940 to about
+  six days ago; one global field per chunk, so baselines must be precomputed) both work. NOAA GFS files are
+  present (values not read). NOAA GHCN-Daily has about 40 Kyrgyz stations with temperature but little
+  recent rainfall. NASA POWER and MET Norway could not be tested (hosts not reachable from this
+  environment). Recommendation to the owner: ECMWF for forecast and recent days, ERA5 for the baseline.
+  After #24 is live, a quota answer is no longer retried (weather fails in 0.3 s instead of about 3.5 s).
+  *Update 2026-12-20 (this branch, owner chose ECMWF):* weather now comes first from daily ECMWF IFS
+  open-data tiles for Kyrgyzstan, built by the `weather-ingest` workflow and published as assets of the
+  `weather-data` pre-release; the backend downloads one small tile per point and never calls a weather
+  service per request. Open-Meteo remains only as a fallback (reported in `fallbackFrom`) and for the
+  past-years baseline (WX-02). IMPLEMENTED and TESTED (unit tests; a real ingest run in the container,
+  2026-12-20, 70 days, no missing values; that run covered the calculation only: upload, asset names,
+  pruning and the backend reading a real release have not run). Not LIVE VERIFIED: the workflow runs only after the merge, and
+  its first run must be started by hand (docs/DEPLOYMENT.md). **Status:** Fix implemented, not deployed.
+
+### WX-01 · Medium · ECMWF daily precipitation has a packing resolution of about 0.2 mm (up to 1 mm)
+- **Description:** ECMWF open data packs accumulated precipitation in as few as 12 bits, so a field's
+  step can be 2^-12 m = 0.24 mm, and coarser at long leads where totals are larger. A day's amount is the
+  difference of two packed values. On the real run of 2026-12-20 the uncertainty (`precip_resolution_mm`
+  per day) had a median of 0.18 mm and a maximum of 0.98 mm. Before the fix in this branch, a -0.06 mm
+  difference on 2026-12-14 was read as missing and blanked the 7- and 30-day sums (regression test
+  `test_packing_step_sets_the_tolerance`). Small rains near the resolution are uncertain, and a 30-day sum
+  can be off by a few millimetres in the worst case. **Status:** Documented; resolution reported per day.
+
+### WX-02 · Medium · The past-years comparison still calls Open-Meteo, and its water-balance percentile is withheld
+- **Description:** ECMWF open data goes back only to 2023, too short for the 20-year minimum. Until the
+  owner picks a baseline source (Copernicus ERA5 directly, a one-off table from Open-Meteo, or none), the
+  30-day rainfall percentile still uses Open-Meteo's ERA5 archive (one cached call per point and day, which
+  fails when the quota is used up). The water-balance percentile is not shown with ECMWF weather because
+  the baseline's ET0 is Open-Meteo's (hourly) and the current one is DALA's daily FAO-56 value (drought.py
+  requires one definition for both). **Status:** Open (owner decision asked 2026-12-20).
+
+### WX-03 · Low · Scheduled GitHub workflows stop after 60 days without repository activity
+- **Description:** GitHub disables `schedule` triggers in public repositories after 60 days with no
+  commits. The tiles would then go stale; after 2 days the backend falls back to Open-Meteo (`fallbackFrom`
+  reason `stale`, logged as a warning and shown in `/status` `weatherLast.fallbackReason`). **Proposed
+  solution:** re-enable the workflow in the Actions tab if it happens; the weekly review of `main` can read
+  `weatherLast` on production. **Status:** Open (watch).
+
+### WX-05 · Medium · The elevation correction uses a fixed lapse rate, which is wrong under valley inversions
+- **Description:** ECMWF grid cells sit up to ~440 m above Kyrgyz valley towns (Bishkek's cell 1203 m, the
+  town ~770 m), so their raw temperatures read 1-3 K too cold (fresh-thread review of PR #29, F1). DALA now
+  adjusts Tmax/Tmin by 6.5 K/km, pressure hypsometrically and dew point at constant RH to the field's height
+  (MATHEMATICS §15.11). On clear, calm winter nights cold air pools in basins (inversions), and the real valley
+  is colder than the cell, so the correction then makes Tmin too warm. The method is not checked against
+  station observations. **Status:** Open (needs station data; FA-01).
+
+### WX-04 · Low (testing) · Browser suites still exercise the Open-Meteo path
+- **Description:** the fixture backend serves recorded Open-Meteo responses, so the browser suites test
+  the page with Open-Meteo-shaped weather. The ECMWF response has the same fields (plus optional ones), and
+  the service path is covered by unit tests with synthetic tiles. **Status:** Open.
 
 ### PROD-03 · Low (UX) · A server error is shown as "http 500 (Internal Server Error)"
 - **Description:** when the API fails without a coded reason, the section reads "Unavailable: http 500
@@ -370,7 +425,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** `sentinel-2-c1-l2a` has no items for tile 43TDH in 2017 and 2022, few in 2018. History shows `no_scene` for those years. The older `sentinel-2-l2a` collection could fill gaps but has different offsets; not used. **Status:** Open.
 
 ### FA-06 · Medium · Deployed timing untested
-- **Description:** history took about 30 s live in the container. Vercel's proxy to an external backend allows 120 s; a sleeping Render free instance adds a cold start. Not measured on the deployed stack. **Status:** Open. *2026-12-20:* still unmeasured: the production run failed before any scene was read (PROD-01). Locally, against live Earth Search, `/observations` (up to 4 scenes) and `/history` (1 year back, 1 scene per season, smaller than the page's request) each took about 3 s for a 1.4 ha fictional field.
+- **Description:** history took about 30 s live in the container. Vercel's proxy to an external backend allows 120 s; a sleeping Render free instance adds a cold start. Not measured on the deployed stack. **Status:** Open. *2026-12-20:* still unmeasured: the production run failed before any scene was read (PROD-01). *After #24 (production, 2026-12-20):* `/observations` 4.0 s (repeat 3.6 s), `/history` 5 years × 2 scenes 12.0 s, whole page 17 s, on a warm instance; a cold start added about 33 s to the first request of the morning. **Status:** Measured once on production; not under load. Locally, against live Earth Search, `/observations` (up to 4 scenes) and `/history` (1 year back, 1 scene per season, smaller than the page's request) each took about 3 s for a 1.4 ha fictional field.
 
 ### FA-07 · Medium · SoilGrids basis assumption and coarse resolution
 - **Description:** retention values are assumed to refer to fine earth and are reduced by coarse fragments (unverified); 250 m model values; the REST service is labelled beta by ISRIC and may be unavailable. Manual soil values are offered. **Status:** Open.
@@ -379,7 +434,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** recorded ERA5 summer days show light rain on most days, likely reanalysis drizzle bias; P7/P30 can be overstated. A field rain gauge is the suggested measurement. **Status:** Open.
 
 ### FA-09 · Low · Model run time unknown
-- **Description:** Open-Meteo does not return the forecast model run time; the panel shows the retrieval time instead. **Status:** By design.
+- **Description:** Open-Meteo does not return the forecast model run time; the panel shows the retrieval time instead. **Status:** By design for Open-Meteo; ECMWF tiles report the run (`issueTime`), shown in the panel (2026-12-20).
 
 ### FA-10 · Low · WebKit / Safari untested
 - **Description:** the WebKit binary cannot be downloaded in the container; the analysis panel was tested in Chromium (desktop and Pixel 7 emulation) only. **Status:** Open.

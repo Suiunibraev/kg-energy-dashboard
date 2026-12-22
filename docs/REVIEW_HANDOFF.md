@@ -7,6 +7,77 @@ describe the day they were written (all pull requests up to #17 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
+
+**Branch** `claude/project-thread-kmxnt0`, base `main` `26ec3a9`; the branch also carries the documents-only
+commit `05f6765` (production check after #24). **Owner's request:** replace Open-Meteo, whose shared free
+quota fails on production (KNOWN_ISSUES PROD-02), with a free source; the owner chose ECMWF.
+**Head and test results:** see "Tests" below (the commit tested is named there).
+
+### What changed
+- `backend/app/fieldanalysis/ecmwf_daily.py`: pure aggregation of forecast steps to local days (windows,
+  accumulations, extremes, trapezoidal means, RH, packing tolerance) and tile reading. MATHEMATICS §15.11.
+- `scripts/weather/ecmwf_ingest.py` + `.github/workflows/weather-ingest.yml`: daily ingest of the 12 UTC run
+  (Google Cloud mirror, AWS fallback; byte-range GRIB reads; eccodes), 62-day backfill, merge, 60 tiles and a
+  manifest uploaded to the `weather-data` pre-release; never pushes to a branch.
+- `providers/ecmwf_store.py`, `service.weather_summary`: ECMWF first, Open-Meteo fallback with
+  `fallbackFrom`; stale after 2 days; missing past dates kept as missing days; ET₀ dew point first; CWB30 from
+  DALA's ET₀ and its percentile withheld (baseline ET₀ differs). `/status` `weatherSource`.
+- Frontend: types, source line (attribution, model run), privacy text in en/ru/ky (ru/ky are drafts).
+- CI installs `scripts/weather/requirements.txt` so the GRIB tests run.
+
+### Evidence
+- Real ingest in the container, run `2026121912`, 8 forecast days + 62 backfilled days, 60 tiles, 5.0 MB,
+  92 s, 739,200 values, none missing. Precipitation packing resolution per day: median 0.18 mm, max 0.98 mm.
+- Independent recomputation of one point-day (`/tmp` script, eccodes nearest-point lookup, hand-written
+  windows): equal to the stored values within rounding (MATHEMATICS §15.11).
+- Found and fixed during the real run: 2026-12-14 at 42.25 N 74.25 E was missing because tp was packed with a
+  0.244 mm step; test `test_packing_step_sets_the_tolerance` (KNOWN_ISSUES WX-01).
+- Not done: comparison with Open-Meteo's own ECMWF daily values (the container's Open-Meteo quota was spent);
+  no live run of the workflow (runs only from `main`); no browser suite with ECMWF-shaped data (WX-04).
+
+### Pre-check by the `dala-reviewer` role (same model, started by this thread; not the fresh-thread review)
+Run on `5339841`. It reproduced against real run 2026121912, with its own eccodes reads, the grid-point
+choice at four towns, precipitation at leads 6 and 126 h, Tmax across the 144 h step change, the packing
+clamp and the §15.11 point-day. It found nine defects; each now has a test that fails on `5339841`:
+
+| # | Finding | Fix | Test |
+| --- | --- | --- | --- |
+| F1 | `+` in tile names (GitHub renames such assets; prune would then delete fresh tiles) | names `n42e074-<run>.json` | `test_full_offline_run_writes_tiles_and_backfills` (name pattern) |
+| F2 | redirects to any host were followed (`check_host` saw only the first URL) | redirects followed by hand, each hop checked, at most 3 | `test_redirect_to_another_host_is_refused`, `…_loop_is_bounded` |
+| F3 | workflow token in every step, `contents: write` for all, credentials kept by checkout, unpinned packages | read-only build job, no stored credentials, write only in a publish job that runs only `gh`; all packages pinned by hash | `test_workflow_publishes_only_weather_assets` |
+| F4 | non-object JSON raised AttributeError (HTTP 500) instead of falling back | type checks → `bad_response` | `test_store_non_object_json_is_a_provider_error` |
+| F5 | a fallback was invisible | warning log (no coordinates); `/status` `weatherLast`; source line names the fallback | `test_fallback_is_logged_and_shown_in_status` |
+| F6 | past days could keep 30–78 h forecasts after missed runs | re-backfilled; otherwise flagged `past_days_from_longer_leads` | `test_past_days_from_longer_leads_are_backfilled_again`, `test_service_flags_past_days_from_longer_leads` |
+| F7 | an old page names Open-Meteo for ECMWF data | not fixable in the old page; DEPLOYMENT states it | docs only |
+| F8 | tile-name check was a deny-list | full-match allow-list of the scheme | `test_store_tile_names_are_allow_listed` |
+| F9 | a failed download of published tiles let prune delete them; `--force` overwrote tiles | download failure stops the job; the workflow never rebuilds a published run | workflow test |
+
+After the fixes: backend 489 passed, 1 skipped; frontend unit 288 passed, 3 skipped; type check, lint, build
+clean; field-analysis browser suite 7/7; a new real ingest (same run) wrote 61 files with the new names.
+
+### Fresh-thread review of `6554b0e` (2026-12-20, posted on the PR) and outcome
+Independent real-data reference matched exactly (tp, ssrd, Tmax, Tmin, Td, sp, wind, u2, ET₀); 14 of 16
+mutations caught. Findings and outcome:
+
+| # | Finding | Outcome | Test |
+| --- | --- | --- | --- |
+| F1 | grid-cell temperatures not corrected for height (valleys 1-3 K too cold; Open-Meteo corrects) | `downscale.py`: 6.5 K/km, hypsometric pressure, constant RH, to the request height or Copernicus DEM GLO-90; Rso at field height | `test_service_corrects_valley_temperatures_and_et0` (fails on `6554b0e`), `test_downscale_hand_values_…` (eq. 7 cross-check) |
+| F2 | publish job ran `download-artifact` with a write token | publish job runs only `gh run download` and `gh release`; ruleset on `main` left to the owner | workflow test |
+| F3 | staleness boundary untested | tests at 2 days (used) and 3 days (refused) | `test_staleness_limit_is_two_days` |
+| F4 | credit did not say the data were modified | "Based on modified ECMWF IFS open data © ECMWF, CC BY 4.0 …" | `test_service_corrects_valley_temperatures_and_et0` |
+| F5 | fallback sentence English only | not changed: the whole source line is English-only since before this PR | — |
+
+Not done: action SHA pinning (reading other repositories is outside this session's access); validation of the
+lapse-rate correction against stations (WX-05).
+
+### For the reviewer
+1. Check the window arithmetic and the 3 h/6 h step change at 144 h (`required_fields`, `aggregate_window`).
+2. Check that a missing field or date can never become zero rain or shift a 7/30-day window.
+3. Check that the store reader cannot be pointed at another host and that tile names cannot traverse.
+4. Check the workflow: permissions, that it cannot push to a branch, and the asset pruning.
+5. Question: is withholding the CWB30 percentile (rather than showing it with a caveat) the right call?
+
 ## Entry F1 (PR #24) — 2026-12-20, first field analysis on production; satellite reads fixed in the image
 
 | | |

@@ -1,0 +1,31 @@
+# For scripts/weather/ecmwf_ingest.py only (GitHub Actions, Python 3.12, Linux x86_64); the backend does not use these.
+# Every package, including dependencies, is pinned by version and hash for those wheels:
+#   pip install --require-hashes --only-binary=:all: -r scripts/weather/requirements.txt
+# To update: pip download --only-binary=:all: --python-version 3.12 --platform manylinux_2_28_x86_64 \
+#   --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 -d DIR <packages>, then recompute the hashes.
+attrs==26.1.0 \
+    --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309
+certifi==2026.11.20 \
+    --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
+cffi==2.1.1 \
+    --hash=sha256:c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf
+charset-normalizer==3.5.3 \
+    --hash=sha256:e5e4785d8a0adeadfbdf75f4efc357911842674651cbafd7e97f69b11ec3cbc6
+eccodes==2.50.1 \
+    --hash=sha256:2fd6c5f86183ca156778fd9a97425a5e6ff0449d0a11edbe70a96417c3a0cc35
+eccodeslib==2.50.2.38 \
+    --hash=sha256:551d21478dfb45fd411b573119d4fdda7046e96abc8bacf7deba1372fc31a93b
+eckitlib==2.5.1.38 \
+    --hash=sha256:b7620c301bb9febff5b53edbaf7b90de315be245a631ec49df2832efa5a2fd1f
+findlibs==0.1.5 \
+    --hash=sha256:48088b276ea3699422fb3921934db05f9eddfb3cd3fb689c39f5127a97350661
+idna==3.22 \
+    --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
+numpy==2.5.3 \
+    --hash=sha256:b7e18c623bb5c95acb3b3328861272816ba199fb531921c5d6d0b675f1fde9e3
+pycparser==3.12 \
+    --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+requests==2.34.2 \
+    --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
+urllib3==2.8.1 \
+    --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435

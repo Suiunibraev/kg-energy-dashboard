@@ -700,22 +700,25 @@ flowchart LR
   ui["AnalysisPanel.tsx\n(consent, inputs, charts)"] --> run["lib/land/analysis/run.ts\nindependent sections, abortable"]
   run -->|"POST /api/v1/fields/analysis/*"| api["api/fields.py\nsize cap, strict schemas, no-store"]
   api --> svc["fieldanalysis/service.py\nbounded work, coarse provider queries"]
-  svc --> prov["providers/\nsentinel.py, raster.py, openmeteo.py, http.py"]
-  svc --> pure["pure modules\nindices, zonal, history, weather, fao56,\ndrought, soil, waterbalance, planner"]
-  prov --> ext[("Earth Search + AWS COGs\nOpen-Meteo, SoilGrids")]
+  svc --> prov["providers/\nsentinel.py, raster.py, ecmwf_store.py,\nopenmeteo.py, http.py"]
+  svc --> pure["pure modules\nindices, zonal, history, weather, fao56,\necmwf_daily, drought, soil, waterbalance, planner"]
+  prov --> ext[("Earth Search + AWS COGs\nweather-data release (ECMWF tiles)\nOpen-Meteo fallback, SoilGrids")]
+  gha["GitHub Actions weather-ingest\n(daily, scripts/weather/)"] -->|"ECMWF open data\n-> 1° tiles"| ext
   run --> store["lib/land/analysis/store.ts\nIndexedDB dala-analysis (local only)"]
 ```
 
 | Layer | Files | Rule |
 | --- | --- | --- |
-| Numerical modules | `backend/app/fieldanalysis/{indices,zonal,stats,history,weather,fao56,drought,soil,crops,waterbalance,planner,scheduler,geometry,png}.py` | Pure and deterministic: numbers in, numbers out. No network, no clock, no logging of inputs. Each is tested on its own |
+| Numerical modules | `backend/app/fieldanalysis/{indices,zonal,stats,history,weather,ecmwf_daily,fao56,drought,soil,crops,waterbalance,planner,scheduler,geometry,png}.py` | Pure and deterministic: numbers in, numbers out. No network, no clock, no logging of inputs. Each is tested on its own |
 | Providers | `backend/app/fieldanalysis/providers/` | Bounded (timeouts, item and byte limits), allow-listed hosts, no logging of bodies, geometry or coordinates |
 | Orchestration | `backend/app/fieldanalysis/service.py` | Limits: 8 scenes, 120-day range, 6 history years, 500 ha, 2 concurrent heavy analyses per process. Caches hold only public data keyed by tile, month or a coarse point |
 | API | `backend/app/api/fields.py` | POST bodies ≤ 256 KB, unknown fields rejected, errors never echo input, `Cache-Control: no-store` |
 | Browser | `frontend/lib/land/analysis/`, `frontend/features/my-land/analysis/` | Explicit consent per field before the first request; sections fail independently; results kept only in the browser |
 
 Privacy: the boundary is used in memory for one request. Weather and soil are queried for a point rounded
-to 0.01° (about 1 km); scene discovery uses a coarse bounding box.
+to 0.01° (about 1 km); scene discovery uses a coarse bounding box. Since 2026-12-20 weather is normally read
+from a 1° ECMWF tile published by the `weather-ingest` workflow, so only the tile name leaves the server
+(DECISIONS D-WX-01).
 
 Versions: engine `ENGINE_VERSION` (`backend/app/fieldanalysis/__init__.py`, currently `dala-fa-0.2.1` after PR #27; `dala-fa-0.2.0` before);
 observation schema `dala.observation.v2`; water-balance schema `PLAN_SCHEMA` in `planner.py`, which must

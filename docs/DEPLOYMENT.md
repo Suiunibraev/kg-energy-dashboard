@@ -36,6 +36,30 @@ the self-check, the build stops and the previous deploy (with the satellite faul
    `/history` (FA-06). Weather may still be unavailable (PROD-02).
 3. Rollback: redeploy the previous Render deploy. It is no worse than before the fix (satellite already fails).
 
+Done on 2026-12-20: #24 merged as `26ec3a9`, Render deploy `dep-dcjup4tbedkc73bkkp2g` live about 80 s later,
+`"rasterReady":true`, and the analysis ran (HANDOFF "Current state").
+
+### ECMWF weather tiles (2026-12-20, this branch)
+
+Order: the merge deploys the backend (Render) and the frontend (Vercel); the backend works before any tile
+exists, because it falls back to Open-Meteo (`fallbackFrom.reason` `unreachable`). Compatibility: the
+response keeps `dala.weather.v1` and only adds optional fields, so an old page still renders ECMWF weather, but
+its hard-coded source line says "Weather data by Open-Meteo.com" (wrong attribution) until the browser loads the
+new page; Vercel and Render deploy the same merge within minutes, so this affects tabs left open across the
+deploy. The new page reads `source.attribution` and falls back to the old wording when an old backend omits it.
+
+1. After the merge, start the first ingest by hand: GitHub → Actions → **weather-ingest** → **Run workflow**
+   (or wait for 21:40 UTC). The first run backfills about 62 days (about 2 minutes in the container's test).
+   It creates the `weather-data` pre-release; it pushes nothing to any branch, so it deploys nothing.
+2. `curl -s https://kg-energy-dashboard.vercel.app/api/v1/fields/analysis/status` must show
+   `"weatherSource":"ecmwf"` (the setting) and, after one weather request, `"weatherLast"` with
+   `"source":"ecmwf"` and the model run (what that process actually used; a `fallbackReason` says why not).
+3. Run one analysis of a fictional field on `/my-land`. The weather section's source line must name ECMWF,
+   a model run and the field height it was adjusted to (Copernicus DEM read from Render: new outbound host
+   `copernicus-dem-90m.s3.amazonaws.com`); a response with `fallbackFrom` means the tiles were not read (its `reason` says why).
+4. Rollback: set `DALA_WEATHER_SOURCE=openmeteo` on the Render service (an owner action), or revert the
+   merge. Stale tiles need no action: after 2 days the backend falls back on its own.
+
 ## Local
 
 ```bash
@@ -119,6 +143,10 @@ for both (KNOWN_ISSUES ENV-01).
 ## Environment variables
 
 See `.env.example` and `docs/ARCHITECTURE.md` §11. No API keys or paid services are required.
+
+Weather (2026-12-20): `DALA_WEATHER_SOURCE` = `ecmwf` (default; Open-Meteo fallback) or `openmeteo`;
+`DALA_WEATHER_STORE_URL` overrides where the tiles are read (default: the `weather-data` release of this
+repository; https on `github.com` or GitHub's download hosts only). Production can leave both unset.
 
 Production must leave these unset: `DALA_EXPERIMENTAL_OPTIMIZER`, `DALA_LAND_SYNC`,
 `NEXT_PUBLIC_LAND_SYNC`, `DALA_ENV`, `DALA_AUTH_TEST_JWKS`. The first three switch on features that are

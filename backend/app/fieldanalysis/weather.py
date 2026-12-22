@@ -39,6 +39,9 @@ class WeatherDay:
     u2_ms: float | None = None  # wind at 2 m from wind10 (eq. 47), converted once here; unclamped
     et0_flags: list[str] = field(default_factory=list)
     et0_error: str | None = None
+    run: str | None = None  # ECMWF only: model run (YYYYMMDDHH, UTC) the day came from
+    lead_start_h: int | None = None  # ECMWF only: forecast lead (h) at the start of the local day
+    precip_resolution_mm: float | None = None  # ECMWF only: packing uncertainty of the day's precipitation
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -98,7 +101,8 @@ def parse_daily(resp: dict, *, source: str, today: str | None = None) -> tuple[l
     return days, meta
 
 
-def compute_et0(days: list[WeatherDay], lat: float, elevation_m: float) -> None:
+def compute_et0(days: list[WeatherDay], lat: float, elevation_m: float,
+                ea_preference: tuple[str, ...] = ("rh_extremes", "dewpoint", "rh_max")) -> None:
     """Fill ``et0_mm`` with the independent FAO-56 daily computation (in place)."""
     for day in days:
         day.u2_ms = fao56.wind_2m(day.wind10, WIND_HEIGHT_M) if day.wind10 is not None else None
@@ -107,7 +111,7 @@ def compute_et0(days: list[WeatherDay], lat: float, elevation_m: float) -> None:
             tr = fao56.et0_penman_monteith(
                 tmax_c=day.tmax, tmin_c=day.tmin, u_z_ms=day.wind10, z_wind_m=WIND_HEIGHT_M, rs_mj=day.rs_mj,
                 lat_deg=lat, doy=doy, elevation_m=elevation_m, tdew_c=day.tdew, rh_max_pct=day.rh_max,
-                rh_min_pct=day.rh_min, pressure_kpa=day.pressure_kpa,
+                rh_min_pct=day.rh_min, pressure_kpa=day.pressure_kpa, ea_preference=ea_preference,
             )
             day.et0_mm = tr.et0_mm
             day.et0_flags = tr.flags

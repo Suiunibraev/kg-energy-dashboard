@@ -107,7 +107,9 @@ def install():
     real_wx = service.weather_summary
 
     def weather_summary(lat, lon, past_days=45, forecast_days=7, **k):
-        return real_wx(lat, lon, past_days, forecast_days, fetch_forecast=fake_forecast, fetch_archive=fake_archive, today=TODAY, **k)
+        # The recorded weather fixtures are Open-Meteo responses, so the fixture backend serves that source.
+        return real_wx(lat, lon, past_days, forecast_days, fetch_forecast=fake_forecast, fetch_archive=fake_archive, today=TODAY,
+                       source="openmeteo", **k)
 
     service.weather_summary = weather_summary
     real_soil = service.soil_prior

@@ -726,6 +726,56 @@ comparison), wv1500 (WP), cfvo. Mapped values ÷ 1000 → m³/m³ (wv) and cm³/
 (1 − cfvo) assuming retention refers to fine earth (ASSUMPTION, not verified against the product
 definition). Layers 0–5, 5–15, 15–30, 30–60, 60–100, 100–200 cm. The user can replace them with own values.
 
+### 15.11 Daily weather from ECMWF forecast steps (`ecmwf_daily.py`, added 2026-12-20)
+
+Source: ECMWF IFS HRES open data, 0.25° regular grid, one 12 UTC run per day. Variables: `tp`, `sf`
+(m of water, accumulated from the run start), `ssrd` (J m⁻², accumulated), `2t`, `2d` (K, instantaneous),
+`10u`, `10v` (m s⁻¹, instantaneous), `sp` (Pa, instantaneous), `mx2t3`/`mn2t3` (K, extremes over the 3 h
+before each step to 144 h), `mx2t6`/`mn2t6` (over the 6 h before each later step), `z` (m² s⁻², step 0).
+
+- **Window.** Local day L (Asia/Bishkek, UTC+6, no daylight saving) = [L−1 18:00, L 18:00) UTC. For a run
+  at 12:00 UTC on D−1 the window of day D+k starts at lead a = 6 + 24k h. All window ends (6, 30, …, 198)
+  are on the open-data step grid (3 h to 144 h, 6 h after).
+- **Accumulated amounts.** P = 1000 (tp(a+24) − tp(a)) mm; snow water equivalent S = min(1000 (sf(a+24) −
+  sf(a)), P) mm (sf is part of tp; separate packing can put it a fraction of a millimetre above);
+  liquid = P − S; Rs = (ssrd(a+24) − ssrd(a)) / 10⁶ MJ m⁻² day⁻¹.
+- **Temperature extremes.** Tmax = max of mx2t3/mx2t6 over the steps in (a, a+24], Tmin likewise; the
+  3 h and 6 h periods tile the window exactly. −273.15 for °C.
+- **Means.** Tdew, surface pressure (÷1000 → kPa) and wind speed √(u² + v²) are trapezoidal time means of the
+  instants in [a, a+24] (weights Δt/2 at each end of each interval, divided by 24 h). The mean of hourly
+  speeds is not the speed of the mean vector; DALA uses the former, as FAO-56 expects a mean speed.
+- **Humidity.** RH = 100 e°(Td)/e°(T) (FAO-56 eq. 11) at each instant; RHmax/RHmin are the extremes of the
+  3-hourly (6-hourly after 144 h) samples, which understate the true range, so ET₀ for this source uses the
+  mean dew point first (eq. 14), then RH extremes (eq. 17), then RHmax (eq. 18).
+- **Elevation.** Grid height = z / 9.80665 m (model orography). The backend then adjusts each day to the
+  field's height (`downscale.py`; fresh-thread review F1): field height from the request or the Copernicus
+  DEM GLO-90 mean over a 0.01° box; Δz = field − grid; Tmax, Tmin −= 0.0065 Δz (standard-atmosphere lapse
+  rate 6.5 K/km, as in the NLDAS terrain adjustment, Cosgrove et al. 2003); p = p_grid exp(−g Δz /(R_d T̄))
+  with T̄ the mean of the two daily mean temperatures; relative humidity held constant (ea scaled by es_f/es_g,
+  eq. 12, then Td by inverting eq. 11; DALA's choice); wind, Rs and precipitation unchanged. Rso uses the field
+  height. Example (hand-checked in `test_downscale_hand_values_for_a_valley_403_m_below_its_cell`): Δz = −403 m
+  warms Tmax and Tmin by 2.62 K and raises p by about 4.6 %; FAO-56 eq. 7 gives the same pressure ratio within
+  0.3 %. A fixed lapse rate is wrong under valley inversions (KNOWN_ISSUES WX-05); |Δz| > 300 m is flagged
+  `large_elevation_correction`; without a field height the values stay at grid height, flagged
+  `elevation_correction_unavailable`.
+- **Packing.** Accumulated fields are packed with as few as 12 bits; the packing step is q = 2^E · 10^−D
+  (binary and decimal scale factors). A day's amount is uncertain by up to q(a) + q(a+24), stored per day as
+  `resolution` and returned as `precip_resolution_mm` (median 0.18 mm, maximum 0.98 mm on the 2026-12-20 run).
+  A negative difference within that bound is set to 0; a larger negative difference is missing, never zero.
+- **Kinds.** Days before today are `model_past` (6–30 h forecasts, not observations; when a daily run was
+  missed and the ingest could not read the right run later, a longer-lead forecast stays and the response
+  is flagged `past_days_from_longer_leads`), today is
+  `today_partial`, later days `forecast`. A date the store lacks is returned with every value missing, so
+  7- and 30-day windows report it instead of shifting.
+- **Water balance indicator.** CWB30 = Σ(P − ET₀) with DALA's own ET₀ (no provider ET₀ exists); its
+  percentile against the Open-Meteo ERA5 baseline is withheld, because that baseline uses Open-Meteo's ET₀
+  (§15.6; KNOWN_ISSUES WX-02).
+- **Checks.** `backend/tests/test_fa_ecmwf.py` (hand-calculated windows, means, extremes, packing, missing
+  data), `backend/tests/test_weather_ingest.py` (GRIB cropping on a synthetic global field, merge rules, an
+  offline end-to-end run). One real point-day (42.75 N 74.5 E, 2026-12-21, run 2026121912) was recomputed with
+  eccodes' own nearest-point lookup and written-out window arithmetic: P 3.174 mm, Rs 3.736 MJ, Tmax −4.31 °C,
+  Tmin −10.60 °C, p 88.613 kPa, equal to the stored values within their rounding.
+
 ## 17. Pilot unit conversions (Phase 8, `backend/app/pilot/units.py`)
 
 IMPLEMENTED and unit-tested. Applied only on explicit request; unknown units raise.

@@ -1,0 +1,125 @@
+# Daily ECMWF weather tiles for Kyrgyzstan (scripts/weather/ecmwf_ingest.py).
+# Publishes to the assets of the "weather-data" pre-release, never to a branch: a commit to main would
+# redeploy the Render backend, and a branch push would start a Vercel preview build.
+# The backend reads manifest.json and one tile per request (backend/app/fieldanalysis/providers/ecmwf_store.py).
+#
+# Two jobs: "build" downloads and computes with a read-only token and no stored git credentials; "publish"
+# has write access but checks out no code, installs nothing, uses no third-party action and runs only the
+# preinstalled GitHub CLI, and only `gh run download` and `gh release` commands.
+# A published run is never rebuilt, so a tile never changes after upload.
+name: weather-ingest
+
+on:
+  schedule:
+    - cron: "40 21 * * *"  # 03:40 Asia/Bishkek; the 12 UTC run is complete on the open-data mirrors by then
+    - cron: "40 1 * * *"   # second try; does nothing if the run is already published
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: weather-ingest
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120  # the first run backfills about 62 days
+    permissions:
+      contents: read
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: "pip install --require-hashes --only-binary=:all: -r scripts/weather/requirements.txt"
+      - name: Download the published tiles (public; a missing release means a fresh start)
+        env:
+          BASE: https://github.com/${{ github.repository }}/releases/download/weather-data
+        run: |
+          mkdir -p prev
+          code=$(curl -sSL -o prev/manifest.json -w '%{http_code}' "$BASE/manifest.json")
+          if [ "$code" = "404" ]; then rm -f prev/manifest.json; echo "no published tiles yet"; exit 0; fi
+          [ "$code" = "200" ] || { echo "manifest download failed: HTTP $code"; exit 1; }
+          python -I - <<'PY' > prev/files.txt
+          import json, re
+          m = json.load(open("prev/manifest.json"))
+          for f in m["tiles"].values():
+              if not re.fullmatch(r"[ns]\d{2}[ew]\d{3}-\d{10}\.json", f):
+                  raise SystemExit(f"unexpected tile name {f!r}")
+              print(f)
+          PY
+          while read -r f; do curl -fsSL -o "prev/$f" "$BASE/$f"; done < prev/files.txt
+      - name: Build tiles
+        id: build
+        run: |
+          python scripts/weather/ecmwf_ingest.py --out out --previous prev
+          if [ -f out/manifest.json ]; then
+            [ -f prev/manifest.json ] && cp prev/manifest.json out/previous-manifest.json
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.build.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiles
+          path: out/
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The only steps here are the preinstalled GitHub CLI: no checkout, no third-party action and no
+    # package runs with this token. GitHub cannot limit `contents: write` to releases, so a ruleset on
+    # `main` blocking the Actions bot would be the only hard guarantee (an owner decision).
+    permissions:
+      contents: write
+      actions: read  # to download this run's artifact with `gh run download`
+    steps:
+      - name: Download the tiles built by this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run download "${{ github.run_id }}" --name tiles --dir out
+      - name: Make sure the release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view weather-data >/dev/null 2>&1 || gh release create weather-data --prerelease \
+            --title "Weather data (automatic)" \
+            --notes "Daily ECMWF IFS open-data tiles for Kyrgyzstan, written by the weather-ingest workflow. Contains ECMWF open data, licensed under CC BY 4.0. Not a software release."
+      - name: Publish (tiles first, then the manifest that names them)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          tiles=(out/n*.json out/s*.json)
+          [ ${#tiles[@]} -gt 0 ] || { echo "no tiles built"; exit 1; }
+          # --clobber only matters after a failed run: names that no published manifest lists yet
+          gh release upload weather-data "${tiles[@]}" --clobber
+          gh release upload weather-data out/manifest.json --clobber
+      - name: Remove tiles that neither the new nor the previous manifest names
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          keep=$(python3 -I - <<'PY'
+          import json, pathlib
+          names = {"manifest.json"}
+          for m in ("out/manifest.json", "out/previous-manifest.json"):
+              p = pathlib.Path(m)
+              if p.exists():
+                  names |= set(json.loads(p.read_text())["tiles"].values())
+          print("\n".join(sorted(names)))
+          PY
+          )
+          gh release view weather-data --json assets --jq '.assets[].name' | while read -r name; do
+            if ! grep -qxF "$name" <<<"$keep"; then gh release delete-asset weather-data "$name" --yes; fi
+          done

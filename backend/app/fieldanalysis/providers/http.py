@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
@@ -11,6 +11,8 @@ USER_AGENT = "DALA-field-analysis/0.1 (+https://github.com/Suiunibraev/kg-energy
 # A 429 whose Retry-After is longer than this is a quota (Open-Meteo's daily limit answers with hours),
 # not a burst limit, so retrying it only spends more calls and adds latency (KNOWN_ISSUES PROD-02).
 MAX_RETRY_AFTER_S = 10.0
+MAX_REDIRECTS = 3
+REDIRECT_CODES = (301, 302, 303, 307, 308)
 
 
 def _retry_after_s(r) -> float | None:
@@ -34,21 +36,45 @@ def check_host(url: str, allowed: frozenset[str], provider: str) -> None:
         raise ProviderError(provider, "untrusted_host", f"refusing non-allow-listed URL host {u.hostname!r}")
 
 
+def _request_checked(s, method: str, url: str, *, allowed: frozenset[str], provider: str, params, json_body, timeout: float):
+    """One request whose redirects are followed by hand, each target checked against ``allowed``
+    (``requests`` would otherwise follow a redirect to any host)."""
+    r = s.request(method, url, params=params, json=json_body, timeout=(5.0, timeout),
+                  headers={"User-Agent": USER_AGENT, "Accept": "application/json"}, stream=True, allow_redirects=False)
+    for _ in range(MAX_REDIRECTS):
+        if r.status_code not in REDIRECT_CODES:
+            return r
+        loc = r.headers.get("Location")
+        if not loc:
+            raise ProviderError(provider, "bad_response", "redirect without a location")
+        url = urljoin(url, loc)
+        check_host(url, allowed, provider)
+        if r.status_code in (301, 302, 303):
+            method, json_body = "GET", None
+        params = None  # the Location already carries any query
+        r = s.request(method, url, params=params, json=json_body, timeout=(5.0, timeout),
+                      headers={"User-Agent": USER_AGENT, "Accept": "application/json"}, stream=True, allow_redirects=False)
+    if r.status_code in REDIRECT_CODES:
+        raise ProviderError(provider, "bad_response", "too many redirects")
+    return r
+
+
 def get_json(
     url: str, *, provider: str, allowed: frozenset[str], params: dict | None = None, timeout: float = 15.0,
     retries: int = 2, max_bytes: int = 5_000_000, method: str = "GET", json_body: dict | None = None,
     session: requests.Session | None = None,
 ) -> dict:
     """GET/POST JSON with a connect/read timeout, bounded retries with backoff on 429/5xx and
-    network errors, and a response size cap. Exceptions never include the query string."""
+    network errors, and a response size cap. Every redirect target must be on ``allowed`` too.
+    Exceptions never include the query string."""
     check_host(url, allowed, provider)
     s = session or requests
     delay = 1.0
     last: Exception | None = None
     for attempt in range(retries + 1):
         try:
-            r = s.request(method, url, params=params, json=json_body, timeout=(5.0, timeout),
-                          headers={"User-Agent": USER_AGENT, "Accept": "application/json"}, stream=True)
+            r = _request_checked(s, method, url, allowed=allowed, provider=provider, params=params,
+                                 json_body=json_body, timeout=timeout)
             if r.status_code == 429 and (_retry_after_s(r) or 0.0) > MAX_RETRY_AFTER_S:
                 raise ProviderError(provider, "rate_limited", "rate limited")
             if r.status_code in (429, 500, 502, 503, 504) and attempt < retries:
