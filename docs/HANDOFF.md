@@ -73,6 +73,12 @@ issue, by date and depth; a request without a log is treated as unknown. Base is
 then retarget to `main`. Needed before the first real forecast is frozen. See
 REVIEW_HANDOFF Entry P3.
 
+## Farmer app, iPhone test build (2026-12-22, branch `claude/project-thread-45dtp0`, draft, not merged)
+
+My Land packaged with Capacitor (`docs/MOBILE_APP.md`). Next step is on the owner's Mac: compile, install, and
+work through the phone check list. Nothing was compiled or run on a phone here. Keep My Land on the website until
+an Android version exists (D-APP-01). See REVIEW_HANDOFF Entry A1.
+
 ## Irrigation after a forecast (2026-12-20, branch `claude/p7-11-irrigation-windows-1797756000`, draft, not merged)
 
 Readings taken after post-issue irrigation are now skipped in evaluation (P7-11). This branch is cut from the

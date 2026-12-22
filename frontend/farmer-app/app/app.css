@@ -1,0 +1,12 @@
+/* The website's design, with two changes for a phone app: there is no site header, and the screen must keep
+   clear of the iPhone's status bar and home indicator. */
+@import "../../app/globals.css";
+@source "../../features/my-land";
+@source "../../components/ui";
+
+:root {
+  --nav-h: env(safe-area-inset-top, 0px);
+}
+.land-root {
+  bottom: env(safe-area-inset-bottom, 0px);
+}

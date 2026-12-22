@@ -148,6 +148,12 @@ from the old one and is kept (KNOWN_ISSUES FA-22).
 Rolling back only the backend hides saved results in the same way until both are on one version. Until then the
 page calls a recent result out of date, and analyzing again shows it once but does not keep it visible.
 
+## Farmer app (2026-12-22)
+
+The app is not deployed by Vercel or Render. Its analysis needs a backend that accepts `capacitor://localhost`
+(`backend/app/core/config.py`; it does not depend on `CORS_ORIGINS`). Order: deploy the backend, then install the
+app. Build steps: [`MOBILE_APP.md`](MOBILE_APP.md).
+
 ## Previews and staging (2026-12-20)
 
 There is no deployed staging backend (`docs/TARGET_ENVIRONMENT.md` §4). Behaviour is checked by the CI

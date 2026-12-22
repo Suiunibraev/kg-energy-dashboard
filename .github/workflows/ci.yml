@@ -76,6 +76,10 @@ jobs:
       - run: npm run build
         working-directory: frontend
         env: { BACKEND_URL: "http://127.0.0.1:8000" }
+      # The farmer app's packaged files, opened with every other address blocked (docs/MOBILE_APP.md).
+      - run: npm run build:farmer-app && npm run test:e2e:farmer-app
+        working-directory: frontend
+        env: { BROWSER: "${{ matrix.browser }}" }
       - run: npm run test:e2e:smoke
         working-directory: frontend
         env:

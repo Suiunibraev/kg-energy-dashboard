@@ -208,7 +208,7 @@ numerical modules (§15.1). Routes are POST (one GET status route), so coordinat
 **Account store.** `backend/app/api/land.py` → `land/auth.py` (OIDC token verification) → `land/store.py`
 (PostgreSQL with row-level security). Every route answers 503 unless the server is configured (§15.2).
 
-CORS allows GET and POST (`backend/app/main.py`). Details of every route: `docs/API_REFERENCE.md`.
+CORS allows GET and POST (`backend/app/main.py`), and always accepts the iPhone app's origin `capacitor://localhost` ([`MOBILE_APP.md`](MOBILE_APP.md)). Details of every route: `docs/API_REFERENCE.md`.
 
 ## 6. Geo rendering architecture
 

@@ -31,6 +31,21 @@ record of one piece of work and keeps the branch names and counts of its day.
   `storage.googleapis.com`). Results in REVIEW_HANDOFF Entry W1.
 - Browser suites still use recorded Open-Meteo responses (KNOWN_ISSUES WX-04).
 
+## Farmer app (2026-12-22)
+
+`npm run build:farmer-app && npm run test:e2e:farmer-app` in `frontend/` (`BROWSER=webkit` for WebKit). It serves
+`farmer-app/out` on loopback, refuses every other address, imports a fictional field, reopens the page and checks that
+the field is there, no website page is linked and no DALA request was made. It runs in the CI browser job.
+
+| Suite, on this branch | Result |
+| --- | --- |
+| Backend | 699 passed, 6 skipped |
+| Shared analytics | 29 passed |
+| Frontend unit, lint, type check, website build | 323 passed, 3 skipped; clean |
+| Farmer app files | 3/3 on Chromium and on Playwright WebKit |
+
+Not run: anything in Xcode or on a phone; the manual website suites (no website code changed).
+
 ## Production check and image fix, PR #24 (2026-12-20)
 
 On `cd58552` (local container; the page is identical to `main` `b40ddbb`): backend 422 passed, 1 skipped

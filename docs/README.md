@@ -27,6 +27,7 @@ entry first, and treat branch names and merge states in older entries as history
 | [`MATHEMATICS.md`](MATHEMATICS.md) | Every formula, with units, assumptions and how it was checked | |
 | [`DATA_SOURCES.md`](DATA_SOURCES.md) | Every external dataset and service, with licence and limits | Part C is a superseded proposal, kept as history |
 | [`DEPLOYMENT.md`](DEPLOYMENT.md) | How to run locally, deploy, roll out a schema change and roll back | |
+| [`MOBILE_APP.md`](MOBILE_APP.md) | How the iPhone farmer app is built, installed and checked | Test build; never run on a phone |
 | [`TESTING.md`](TESTING.md) | How to run each suite | §1–§3 are reference; the dated sections above and below them are records |
 | [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) | Open defects, limits and risks, by id | Entries are kept after they are resolved, with the resolution added |
 | [`ROADMAP.md`](ROADMAP.md) | Phases 0–8: objectives, status, remaining work | |

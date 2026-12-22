@@ -31,6 +31,15 @@ and labelled as such.
 - **Tests (m2):** the backend refuses to rank the reference year against itself, tested with a tile that covers it.
 - **Open (m5, owner):** ruleset on `main`, actions pinned to SHAs (KNOWN_ISSUES WX-09).
 
+## 2026-12-22 · Farmer app: iPhone test build of My Land
+
+- **Added:** `frontend/farmer-app` (My Land alone, exported as files that open without a server) and `mobile/`
+  (Capacitor 9 with a generated Xcode project). `docs/MOBILE_APP.md` has the steps for a Mac and a phone check list.
+- **Changed:** the API accepts requests from `capacitor://localhost`, the origin of the app's pages.
+- **Tests:** a browser suite that opens the packaged files with every other address blocked, in CI on Chromium and
+  WebKit; an origin test for the API. **Status:** page files TESTED; the Xcode project was never compiled.
+- **Not changed:** the website's pages, calculations and response versions.
+
 ## 2026-12-22 · Results saved by an older engine are no longer shown (FA-22)
 
 - **Fixed:** the page's saved-result key named engine `dala-fa-0.2.0` while the backend is on 0.2.1. Results saved

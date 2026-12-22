@@ -571,6 +571,26 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-12 · Low · Container cannot reach several providers
 - **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.
 
+## Farmer app (test build, added 2026-12-22)
+
+### APP-01 · High · Never compiled or run on an iPhone
+- **Description:** the Xcode project was generated on Linux. Compiling, speed, drawing by finger, location and storage in the app are unknown. **Proposed solution:** `docs/MOBILE_APP.md`, phone check list. **Status:** Open, needs the owner's Mac and iPhone.
+
+### APP-02 · High · Watering typed without an analysis is lost, and an offline analysis replaces the last good result
+- **Description:** also on the website. Inputs in the analysis panel are stored only when an analysis runs. A run in which every section fails is stored over the previous result (`AnalysisPanel.tsx`, `start`). Reproduced 2026-12-22 on `6c8cd30` in Chromium with the network blocked. **Status:** Open; not fixed in this pull request, which changes no shared screen.
+
+### APP-03 · Medium · Export is not expected to work in the app
+- **Description:** export uses a browser download link (`lib/land/geojson.ts`). iPhone apps normally need the system share sheet instead. Not tested. Without export a farmer has no backup. **Proposed solution:** the Capacitor share plugin. **Status:** Open.
+
+### APP-04 · Medium · No map background without a connection
+- **Description:** field outlines appear on an empty background, with "Satellite imagery is not loading". The imagery licence (K-01) does not settle whether pictures may be stored on a phone. **Status:** Open.
+
+### APP-05 · Low · Some text says "this browser"
+- **Description:** privacy and consent texts were written for the website, in three languages. **Status:** Open; change together with the native-speaker review (P6-01).
+
+### APP-06 · Medium · Fields in the phone's web storage may be cleared by iOS
+- **Description:** Capacitor's storage guide says iOS may reclaim IndexedDB when space is low. **Proposed solution:** store fields in a native database before farmers rely on the app. **Status:** Open.
+
 ## 7. Pilot data capture (Phase 8, branch `claude/phase8-pilot-1797620000`, added 2026-12-18)
 
 | ID | Severity | Status | Issue |

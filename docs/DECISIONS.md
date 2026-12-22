@@ -459,6 +459,21 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
 
 ## Production check decisions (2026-12-20, PR #24, open)
 
+### D-APP-01. The farmer app is My Land packaged with Capacitor, iPhone first — Accepted (owner, 2026-12-22)
+- **Problem:** farmers need the field tools as an app that works with no signal. The owner wants iPhone first.
+- **Alternatives:** a web page saved to the Home Screen (no App Store listing, installed through a browser menu);
+  React Native (native maps with offline areas, but the screens are rewritten); SwiftUI (best iPhone feel, rewritten,
+  and nothing carries over to Android).
+- **Choice:** Capacitor, with the page files inside the app and the API unchanged, so the map, drawing, area and
+  language code stays in one place and can become the Android app. React Native is the fallback if the map or
+  drawing is too slow on a real phone.
+- **Seam:** `frontend/farmer-app` is its own Next.js project that imports the website's screens. Exporting the
+  whole website instead would have put the energy pages in the app.
+- **Consequences:** Apple may refuse an app that is only "a repackaged website", so store submission waits for real
+  app functions. Installed apps update slowly: once farmers have the app, a new response version must keep serving the old one
+  or tell them to update. National web traffic in November 2026 was about 75 % Android (StatCounter, not a figure
+  for farmers), so the website keeps My Land until an Android version exists.
+
 ### D-PROD-01. Check native libraries when the image is built, not when a user asks — Accepted
 - **Problem:** `rasterio` is imported lazily, so an image without one of its system libraries started, passed
   `/health` and failed every satellite request (KNOWN_ISSUES PROD-01).
