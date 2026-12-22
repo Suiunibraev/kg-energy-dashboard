@@ -88,7 +88,7 @@ Frontend usage was found by grepping `frontend/` (excluding My Land files). Hook
 ### GET `/api/v1/overview` → `Overview` (`backend/app/api/overview.py::overview`)
 - Purpose: headline indicators for the Home/Overview.
 - Params: none. Uses fixed scenario `"Normal year"` and `ASSESSMENT_WINDOW_MONTHS` (=12) forecast starting the current month.
-- `data: OverviewData`: `metrics: list[Metric]`, `security_label: str`, `dry_season_streak: int|null`, `year_over_year: str`, `latest_year: int`, `data_mode: "live"|"fallback"`.
+- `data: OverviewData`: `metrics: list[Metric]`, `security_label: str`, `dry_season_streak: null` (deprecated, HY-01), `year_over_year: str`, `latest_year: int`, `data_mode: "live"|"fallback"`.
 - `Metric`: `key: str, label: str, value: float|null, unit: str, period: str, kind: DataKind, detail: str`.
 - Metric keys (in order): `season_deviation` (%; only if water seasons available), `latest_month_flow` (%; same condition), `domestic_coverage` (% = production/consumption×100), `net_imports` (TWh), `security_score` (/100).
 - `meta.kind="mixed"`, sources OWID + GloFAS.
@@ -104,8 +104,9 @@ Frontend usage was found by grepping `frontend/` (excluding My Land files). Hook
 - Frontend: `useFlow()` in `features/water/WaterPage.tsx`, `features/analyses.tsx` (flow, heatmap analyses), `features/explore/Story.tsx`, `components/map/MapOverlay.tsx`.
 
 ### GET `/api/v1/water/seasons` → `Seasons` (`water.py::seasons`)
-- Purpose: April–September (growing/irrigation season) mean flow, anomaly, dry/wet class.
-- `data: SeasonsData`: `rows: list[SeasonRow{year:int, flow_m3s: float, anomaly_pct: float, classification: "dry"|"near normal"|"wet"}]`, `baseline_flow_m3s: float`, `dry_season_streak: int`, `months: list[int]` (=`[4..9]`), `threshold_pct: float` (=20.0, `SEASON_THRESHOLD_PCT`).
+- Purpose: April–September (growing/irrigation season) mean modelled flow and its difference from the model's own average. Not evidence that a season was dry or wet (KNOWN_ISSUES HY-01).
+- `data: SeasonsData`: `rows: list[SeasonRow{year:int, flow_m3s: float, anomaly_pct: float, classification}]`, `baseline_flow_m3s: float`, `months: list[int]` (=`[4..9]`), `dry_season_streak`, `threshold_pct`.
+- **Deprecated, do not use:** `classification` ("dry"|"near normal"|"wet", from the model's own numbers), `threshold_pct` (=20.0) and `dry_season_streak` (always null). Sent only for pages from before 2026-12-22; they will be removed (HY-01).
 - Errors: 503 if water unavailable.
 - Frontend: `useSeasons()` in `WaterPage.tsx`, `analyses.tsx`, `Story.tsx`.
 
@@ -197,9 +198,9 @@ Generated offline with `fastapi.testclient.TestClient` after monkeypatching `req
   "units":{"season_deviation":"%","domestic_coverage":"%","net_imports":"TWh","security_score":"points"},
   "reporting_period":"Electricity 2024; river flow to Nov 2026","retrieved_at":"2026-12-18T08:25:45+00:00",
   "method":"Headline indicators from the same functions as the legacy dashboard Home page.","kind":"mixed","availability":"fallback","notes":[]},
- "data":{"metrics":[{"key":"season_deviation","label":"Growing-season river water vs usual","value":-32.42,"unit":"%","period":"Apr–Sep 2026","kind":"modelled","detail":"..."},
-   {"key":"latest_month_flow","label":"Naryn flow vs a usual November","value":-16.73,"unit":"%","period":"November 2026","kind":"modelled","detail":"..."}, "...3 more"],
-  "security_label":"Moderate Risk","dry_season_streak":8,"year_over_year":"The shortfall ... shrank by 0.6 TWh ...","latest_year":2024,"data_mode":"fallback"}}
+ "data":{"metrics":[{"key":"season_deviation","label":"Modelled growing-season river flow vs usual","value":-32.42,"unit":"%","period":"Apr–Sep 2026","kind":"modelled","detail":"..."},
+   {"key":"latest_month_flow","label":"Modelled Naryn flow vs a usual November","value":-16.73,"unit":"%","period":"November 2026","kind":"modelled","detail":"..."}, "...3 more"],
+  "security_label":"Moderate Risk","dry_season_streak":null,"year_over_year":"The shortfall ... shrank by 0.6 TWh ...","latest_year":2024,"data_mode":"fallback"}}
 ```
 
 `GET /api/v1/water/flow`
@@ -210,7 +211,7 @@ Generated offline with `fastapi.testclient.TestClient` after monkeypatching `req
   "baseline_years":[1997,2024],"gauge":{"lat":41.775,"lon":73.025,"label":"GloFAS cell, Naryn arm of Toktogul"}}}
 ```
 
-`GET /api/v1/water/seasons` → `data`: `{"rows":[{"year":1997,"flow_m3s":127.9,"anomaly_pct":-36.48,"classification":"dry"},{"year":1998,"flow_m3s":273.28,"anomaly_pct":35.73,"classification":"wet"},"...28 more"],"baseline_flow_m3s":201.34,"dry_season_streak":8,"months":[4,5,6,7,8,9],"threshold_pct":20.0}`
+`GET /api/v1/water/seasons` → `data`: `{"rows":[{"year":1997,"flow_m3s":127.9,"anomaly_pct":-36.48,"classification":"dry"},{"year":1998,"flow_m3s":273.28,"anomaly_pct":35.73,"classification":"wet"},"...28 more"],"baseline_flow_m3s":201.34,"dry_season_streak":null,"months":[4,5,6,7,8,9],"threshold_pct":20.0}`
 
 `GET /api/v1/water/reservoirs` → `data`: `{"name":"Toktogul Reservoir","lat":41.79,"lon":72.85,"reports":[{"date":"2024-05-15","volume_bcm":8.245,"reported_by":"Electric Stations JSC (via Economist.kg)","source_publication":"Fergana Agency (2025-05-29)","source_url":"https://en.fergana.agency/news/138144/","note":"..."},"...3 more"],"restriction_note":"https://en.fergana.agency/news/138144/"}`
 

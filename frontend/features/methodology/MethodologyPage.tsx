@@ -6,6 +6,7 @@ import { KindBadge, Label } from "@/components/ui";
 import { useRisk } from "@/features/data";
 import { PageHeader, Section } from "@/features/PageHeader";
 import { API_BASE, exportUrl, useApi } from "@/lib/api";
+import { FLOW_CAVEAT } from "@/lib/flow";
 import { loadGeo, type GeoMeta } from "@/lib/geo";
 import type { SourceInfo } from "@/lib/types";
 
@@ -99,7 +100,7 @@ export function MethodologyPage() {
       <Section id="water" n="05" title="River flow and growing seasons">
         <div className="t-body max-w-[820px] space-y-3 text-[14px]">
           <p>River flow is daily discharge from the Copernicus GloFAS hydrological model for one grid cell on the Naryn arm of Toktogul (41.775°N, 73.025°E), served by the Open-Meteo Flood API and averaged by calendar month. The current incomplete month is dropped. GloFAS has no values for this cell before 1997.</p>
-          <p>This is modelled flow, not a gauge measurement, and it runs well below the reservoir&apos;s published inflow. Use it as a signal of wetter or drier than usual. Anomalies compare each month with the same calendar month over 1997–2024. Growing seasons follow the Syr Darya basin convention (April–September); seasons more than 20% below or above average are marked dry or wet.</p>
+          <p>This is modelled flow, not a gauge measurement, and it runs well below the reservoir&apos;s published inflow. {FLOW_CAVEAT} For that reason seasons are not marked dry or wet. Anomalies compare each month with the same calendar month over 1997–2024. Growing seasons follow the Syr Darya basin convention (April–September).</p>
         </div>
       </Section>
 

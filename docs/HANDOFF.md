@@ -126,6 +126,13 @@ thread has no project packages and WebKit cannot launch until that runs. Vercel 
 production backend until the owner restricts `BACKEND_URL` to Production (KNOWN_ISSUES ENV-01). See
 REVIEW_HANDOFF Entry E1.
 
+## River flow without dry and wet labels (2026-12-22, branch `claude/project-thread-o123ec`, draft, not merged)
+
+The site called growing seasons dry or wet from modelled flow, and the check against official inflow showed that this
+was often wrong. The labels, their colours and the "in a row" count are gone; the modelled numbers stay with a warning.
+Next steps, in order: remove the deprecated API fields once the new page is live, then check whether official inflow
+may be shown. KNOWN_ISSUES HY-01, REVIEW_HANDOFF Entry H1.
+
 ## Browser suites and hydration (2026-12-20, branch `claude/project-thread-93x9ja`, draft)
 
 A browser suite must not act on a server-rendered control before the page has hydrated. Choose files with

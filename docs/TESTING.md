@@ -125,6 +125,14 @@ Run on the branch head, bootstrap report 8 ready, 0 missing.
   field-analysis smoke 7/7; `SMOKE_SUITE=i18n.e2e.mjs` 12/12 in one run (check 6b passed; it is intermittent,
   KNOWN_ISSUES T-06). Not run: my-land suite, WebKit locally, any deployed environment.
 
+## No dry or wet labels on modelled flow (HY-01, 2026-12-22)
+
+`backend/tests/test_flow_claims.py` (API text, deprecated fields, downloads), `tests/test_flow_claims.py` (renders three
+Streamlit pages offline and reads their text) and `frontend/lib/flow.test.ts` (chart options with old and new API
+payloads, and a scan of the page source for the old wording). On `main` `bb48d7e` they fail 10 of 13, 4 of 4 and 4 of 5;
+the ones that pass there check what must not change. Page and API versions were also crossed in Chromium
+(`docs/DEPLOYMENT.md`). Results on the head commit: REVIEW_HANDOFF Entry H1.
+
 ## Sequential-merge simulation, #15 then #16 (2026-12-19)
 
 `git checkout -B sim origin/main && git merge --no-ff <#15 head> && git merge --no-ff <#16 head>` (local only):

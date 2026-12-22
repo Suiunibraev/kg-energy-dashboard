@@ -171,6 +171,20 @@ and labelled as such.
 
 ---
 
+## 2026-12-22 · No dry or wet labels on modelled river flow (draft)
+
+- **Removed:** the dry and wet labels, the red and blue colours that carried them and the "in a row" count, from the
+  website, the API text and the Streamlit app. Checked against the official Toktogul inflow, the labels were wrong for
+  8 of 29 growing seasons and the count was 8 where the official record gives 2 (KNOWN_ISSUES HY-01).
+- **Added:** a sentence beside every river-flow chart that says the flow is a model's estimate and can differ from the
+  official inflow; a `flow_basis` column in the river-flow and growing-season downloads.
+- **Unchanged:** the modelled numbers themselves, the PDF briefing (it holds no river-flow claim) and the "Dry year"
+  and "Wet year" electricity scenarios, which are fixed adjustments and not read from the river.
+- **API:** `dry_season_streak` is now null. `classification` and `threshold_pct` are deprecated and still sent, for
+  pages from before this change (`docs/DEPLOYMENT.md`). Details: REVIEW_HANDOFF Entry H1.
+
+---
+
 ## 2026-12-20 · Public name: "by DALA" added to the site, API and legacy titles (draft, branch `claude/project-thread-io66sq`)
 
 - Owner decision (DECISIONS D-BRAND-01): keep "Kyrgyzstan Water & Energy Intelligence" and add "by DALA". Closes

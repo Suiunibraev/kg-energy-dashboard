@@ -4,6 +4,7 @@ import type { BalanceRow, CarryoverData, FlowData, ForecastData, RegionRow, Rese
 import { C, MONO, axis, base } from "./EChart";
 
 type O = EChartsCoreOption;
+const SAND = "#d6b98c";
 /** Label January of every year, or every other year when the window is long. */
 const yearTick = (n: number) => (v: string) => (v.endsWith("-01") && (n <= 180 || Number(v.slice(0, 4)) % 2 === 0) ? v.slice(0, 4) : "");
 const r1 = (v: number | null | undefined, d = 1) => (v === null || v === undefined ? "—" : v.toFixed(d));
@@ -27,7 +28,7 @@ export function flowOption(flow: FlowData, compact = false, range?: [number, num
           formatter: (ps: { dataIndex: number }[]) => {
             const r = rows[ps[0].dataIndex];
             const a = r.anomaly_pct;
-            return `<div style="margin-bottom:4px">${monthLabel(r.month)} · ${r.season}</div>${tipRow(C.water, "Modelled flow", `${r1(r.flow_m3s, 0)} m³/s`)}${tipRow(C.muted, "Usual for month", `${r1(r.normal_m3s, 0)} m³/s`)}${tipRow("rgba(56,189,248,0.3)", "Usual range (p10–p90)", `${r1(r.p10_m3s, 0)}–${r1(r.p90_m3s, 0)}`)}${tipRow(a !== null && a < 0 ? C.crit : C.water, "vs usual", `${a !== null && a > 0 ? "+" : ""}${r1(a, 0)}%`)}`;
+            return `<div style="margin-bottom:4px">${monthLabel(r.month)} · ${r.season}</div>${tipRow(C.water, "Modelled flow", `${r1(r.flow_m3s, 0)} m³/s`)}${tipRow(C.muted, "Usual for month", `${r1(r.normal_m3s, 0)} m³/s`)}${tipRow("rgba(56,189,248,0.3)", "Usual range (p10–p90)", `${r1(r.p10_m3s, 0)}–${r1(r.p90_m3s, 0)}`)}${tipRow(C.muted, "vs usual", `${a !== null && a > 0 ? "+" : ""}${r1(a, 0)}%`)}`;
           },
         },
     dataZoom: compact ? [] : [{ type: "inside", throttle: 30 }, { type: "slider", height: 18, bottom: 0, borderColor: C.line, backgroundColor: "transparent", fillerColor: "rgba(56,189,248,0.08)", dataBackground: { lineStyle: { color: C.lineStrong }, areaStyle: { color: "rgba(148,163,184,0.06)" } }, handleStyle: { color: C.fg, borderColor: C.fg }, textStyle: { color: C.faint, fontFamily: MONO, fontSize: 10 }, moveHandleSize: 0 }],
@@ -68,26 +69,30 @@ export function climatologyOption(flow: FlowData, compact = false): O {
   };
 }
 
+/**
+ * Modelled April–September flow by year. One colour and no threshold lines on purpose: checked against official
+ * inflow, the model puts seasons in the wrong dry/wet class too often to colour them (KNOWN_ISSUES HY-01).
+ */
 export function seasonsOption(s: SeasonsData, compact = false, range?: [number, number] | null): O {
   const rows = s.rows.filter((r) => inRange(r.year, range));
-  const color = (c: string) => (c === "dry" ? C.crit : c === "wet" ? C.water : "rgba(148,163,184,0.45)");
   return {
     ...base(compact),
     xAxis: axis(compact, { type: "category", data: rows.map((r) => r.year), splitLine: { show: false }, axisLabel: { color: C.faint, fontFamily: MONO, fontSize: 10, interval: compact ? 0 : "auto" } }),
     yAxis: axis(compact, { type: "value", name: compact ? "" : "% vs avg", splitNumber: 4 }),
-    tooltip: compact ? { show: false } : { ...(base().tooltip as object), axisPointer: { type: "shadow", shadowStyle: { color: "rgba(148,163,184,0.06)" } }, formatter: (ps: { dataIndex: number }[]) => { const r = rows[ps[0].dataIndex]; return `Apr–Sep ${r.year} · ${r.classification}${tipRow(color(r.classification), "Mean flow", `${r.flow_m3s.toFixed(0)} m³/s`)}${tipRow(color(r.classification), "vs 1997–2024 avg", `${r.anomaly_pct > 0 ? "+" : ""}${r.anomaly_pct.toFixed(0)}%`)}`; } },
+    tooltip: compact ? { show: false } : { ...(base().tooltip as object), axisPointer: { type: "shadow", shadowStyle: { color: "rgba(148,163,184,0.06)" } }, formatter: (ps: { dataIndex: number }[]) => { const r = rows[ps[0].dataIndex]; return `Apr–Sep ${r.year}${tipRow(C.water, "Modelled mean flow", `${r.flow_m3s.toFixed(0)} m³/s`)}${tipRow(C.muted, "vs 1997–2024 avg", `${r.anomaly_pct > 0 ? "+" : ""}${r.anomaly_pct.toFixed(0)}%`)}`; } },
     series: [
       {
         type: "bar",
-        data: rows.map((r) => ({ value: r.anomaly_pct, itemStyle: { color: color(r.classification) } })),
+        data: rows.map((r) => r.anomaly_pct),
+        itemStyle: { color: C.water },
         barWidth: "62%",
-        markLine: compact ? undefined : { symbol: "none", silent: true, lineStyle: { color: C.lineStrong, type: "solid" }, label: { show: false }, data: [{ yAxis: 0 }, { yAxis: -s.threshold_pct, lineStyle: { color: "rgba(248,113,113,0.35)", type: [3, 3] } }, { yAxis: s.threshold_pct, lineStyle: { color: "rgba(56,189,248,0.35)", type: [3, 3] } }] },
+        markLine: compact ? undefined : { symbol: "none", silent: true, lineStyle: { color: C.lineStrong, type: "solid" }, label: { show: false }, data: [{ yAxis: 0 }] },
       },
     ],
   };
 }
 
-/** Year × month anomaly heatmap (seasonal fingerprint). */
+/** Year × month anomaly heatmap (seasonal fingerprint). Sand, not red: below usual in the model is not a drought alarm. */
 export function heatmapOption(flow: FlowData, compact = false, range?: [number, number] | null): O {
   const years = [...new Set(flow.rows.map((r) => Number(r.month.slice(0, 4))))].filter((y) => inRange(y, range));
   const data = flow.rows
@@ -96,10 +101,10 @@ export function heatmapOption(flow: FlowData, compact = false, range?: [number, 
   return {
     ...base(compact),
     grid: compact ? (base(true).grid as object) : { left: 8, right: 70, top: 16, bottom: 24, containLabel: true },
-    tooltip: compact ? { show: false } : { ...(base().tooltip as object), trigger: "item", formatter: (p: { value: number[] }) => `${MONTH_NAMES[p.value[0]]} ${years[p.value[1]]}${tipRow(p.value[2] < 0 ? C.crit : C.water, "vs usual for month", `${p.value[2] > 0 ? "+" : ""}${p.value[2]}%`)}` },
+    tooltip: compact ? { show: false } : { ...(base().tooltip as object), trigger: "item", formatter: (p: { value: number[] }) => `${MONTH_NAMES[p.value[0]]} ${years[p.value[1]]}${tipRow(p.value[2] < 0 ? SAND : C.water, "modelled, vs usual", `${p.value[2] > 0 ? "+" : ""}${p.value[2]}%`)}` },
     xAxis: axis(compact, { type: "category", data: MONTH_NAMES, splitLine: { show: false }, axisLine: { show: false } }),
     yAxis: axis(compact, { type: "category", data: years, inverse: true, splitLine: { show: false }, axisLine: { show: false }, axisLabel: { color: C.faint, fontFamily: MONO, fontSize: 9.5, interval: years.length > 20 ? 1 : 0 } }),
-    visualMap: { show: !compact, min: -60, max: 60, calculable: false, orient: "vertical", right: 0, top: "middle", itemHeight: 140, itemWidth: 8, text: ["wetter", "drier"], textStyle: { color: C.faint, fontFamily: MONO, fontSize: 10 }, inRange: { color: ["#f87171", "#7f3b3b", "#1a242e", "#1b4f6b", "#38bdf8"] } },
+    visualMap: { show: !compact, min: -60, max: 60, calculable: false, orient: "vertical", right: 0, top: "middle", itemHeight: 140, itemWidth: 8, text: ["above", "below"], textStyle: { color: C.faint, fontFamily: MONO, fontSize: 10 }, inRange: { color: [SAND, "#6e5f48", "#1a242e", "#1b4f6b", C.water] } },
     series: [{ type: "heatmap", data, itemStyle: { borderColor: "#06090d", borderWidth: compact ? 0.5 : 1 }, emphasis: { itemStyle: { borderColor: C.fg, borderWidth: 1 } }, progressive: 0 }],
   };
 }

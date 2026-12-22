@@ -9,6 +9,7 @@ import { KindBadge, Label, Num } from "@/components/ui";
 import { useBalance, useFlow, useGeography, useOverview, useReservoirs, useRisk, useSeasons } from "@/features/data";
 import { MetricItem } from "@/features/MetricItem";
 import { BRAND } from "@/lib/brand";
+import { FLOW_CAVEAT } from "@/lib/flow";
 import { fmt, MONTH_NAMES, monthLabel, scoreTone, signed } from "@/lib/format";
 import { loadGeo, type GeoMeta } from "@/lib/geo";
 import { stage, useApp } from "@/lib/store";
@@ -283,7 +284,7 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
             <>
               <div className="flex items-start justify-between">
                 <Label>Modelled monthly flow · last 7 years</Label>
-                <span className="t-num text-[11px]" style={{ color: (lastFlow.anomaly_pct ?? 0) < 0 ? "var(--color-crit)" : "var(--color-water)" }}>{signed(lastFlow.anomaly_pct)}%</span>
+                <span className="t-num text-[11px]">{signed(lastFlow.anomaly_pct)}%</span>
               </div>
               <EChart option={recentFlow} className="mt-2 h-[210px]" ariaLabel="Recent modelled river flow" />
               <p className="mt-2 text-[11.5px] text-faint">Shaded: usual range (10th–90th percentile). Hover to inspect a month.</p>
@@ -292,7 +293,7 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
         }
       >
         <p>The Naryn gathers its tributaries across the central highlands and runs west into the Toktogul Reservoir, then on to the Fergana Valley, where it joins the Kara Darya to form the Syr Darya.</p>
-        {lastFlow && <p className="mt-3">In {monthLabel(lastFlow.month)} the modelled flow was <span className="t-num text-fg">{signed(lastFlow.anomaly_pct)}%</span> against a usual {MONTH_NAMES[Number(lastFlow.month.slice(5)) - 1]}.</p>}
+        {lastFlow && <p className="mt-3">In {monthLabel(lastFlow.month)} the modelled flow was <span className="t-num text-fg">{signed(lastFlow.anomaly_pct)}%</span> against a usual {MONTH_NAMES[Number(lastFlow.month.slice(5)) - 1]}. {FLOW_CAVEAT}</p>}
       </Chapter>
 
       <Chapter
@@ -337,18 +338,17 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
         data={
           seasonsOpt && lastSeason ? (
             <>
-              <Label>April–September flow vs 1997–2024 average</Label>
-              <EChart option={seasonsOpt} className="mt-1 h-[190px]" ariaLabel="Growing season water by year" />
-              <div className="mt-3 grid grid-cols-2 gap-4 border-t border-line pt-3">
-                <Stat value={lastSeason.anomaly_pct} unit="%" signed label={`Apr–Sep ${lastSeason.year}`} color={lastSeason.anomaly_pct < -20 ? "var(--color-crit)" : undefined} />
-                <Stat value={seasons.data!.data.dry_season_streak} unit="seasons" label="below average in a row" />
+              <Label>Modelled April–September flow vs 1997–2024 average</Label>
+              <EChart option={seasonsOpt} className="mt-1 h-[190px]" ariaLabel="Modelled growing-season flow by year" />
+              <div className="mt-3 border-t border-line pt-3">
+                <Stat value={lastSeason.anomaly_pct} unit="%" signed label={`modelled, Apr–Sep ${lastSeason.year}`} />
               </div>
             </>
           ) : <div className="skeleton h-[260px]" />
         }
       >
         <p>Irrigated farmland lines the Fergana, Chuy and Talas valleys{meta ? `: cropland covers about ${fmt(meta.cropland_share_of_country_pct, 1)}% of the country in satellite land cover` : ""}. The April–September flow decides how much water reaches the canals.</p>
-        {lastSeason && <p className="mt-3">The {lastSeason.year} growing season brought <span className="t-num text-fg">{signed(lastSeason.anomaly_pct)}%</span> compared with the 1997–2024 average.</p>}
+        {lastSeason && <p className="mt-3">For the {lastSeason.year} growing season the model gives <span className="t-num text-fg">{signed(lastSeason.anomaly_pct)}%</span> against its own 1997–2024 average. {FLOW_CAVEAT}</p>}
       </Chapter>
 
       <Chapter

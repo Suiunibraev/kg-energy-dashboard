@@ -451,7 +451,7 @@ These predate My Land and are unchanged. IDs follow the existing-system audit of
 | ID | Sev. | Issue | Affected feature | Status |
 | --- | --- | --- | --- | --- |
 | D1 | High | National fallback is a synthetic formula series (2000–2024), not real data; electricity endpoints keep serving it, labelled `availability: "fallback"`; only the PDF is blocked | Balance, forecast, risk, overview | Mitigated (labelled) |
-| D2 | High | River flow is modelled GloFAS for one grid cell, not gauged; only relative anomalies are meaningful | Water page | Documented |
+| D2 | High | River flow is modelled GloFAS for one grid cell, not gauged; relative anomalies can also be wrong in sign and size (HY-01) | Water page | Documented |
 | D4 | High | Monthly electricity history is synthetic (annual totals × fixed weights) | Forecast, Security Index | Documented |
 | D7 | High | Toktogul volumes: only 4 press-quoted values; official figures restricted since May 2025 | Water page | Documented |
 | D3 | Medium | GloFAS baseline limited to 1997–2024 and includes the evaluated years | Flow anomaly | Documented |
@@ -475,6 +475,20 @@ Full descriptions and evidence for D, B, F (site) and T items: see the existing-
 reproduced in `docs/MATHEMATICS.md` (formulas and limitations), `docs/API_REFERENCE.md` (endpoint
 behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
+
+### HY-01 · High (accuracy) · Dry and wet labels on modelled river flow were often wrong (found and fixed 2026-12-22)
+- **Issue:** the site applied "more than 20 % below or above the 1997–2024 average" to GloFAS flow and called the
+  seasons dry or wet. The same rule on the official April–September Toktogul inflow, compiled from the bulletins of the
+  Interstate Commission for Water Coordination (`www.cawater-info.net/library/rus/icwc/`), gives another class in 8 of
+  29 seasons (95 % range 15–46 %): 1998, 2007, 2016, 2020, 2021, 2022, 2025 and 2026. 2003 has no official value.
+  Five of the last eight seasons were wrong, and "8 below-average seasons in a row" is 2 in the official record.
+- **Cause:** not known. GloFAS gives about 32 % of the official inflow in 1997–2018 and about 26 % in 2019–2026.
+- **Fixed on the branch of REVIEW_HANDOFF Entry H1:** labels, colours and count removed; warning added (D-HY-01). This
+  also ends the two definitions of "dry" (D15).
+- **Open:** (1) `classification`, `threshold_pct` and `dry_season_streak` (always null) stay in the API for older pages;
+  remove them, `SEASON_THRESHOLD_PCT` and their two tests after the new page is live. (2) The size of the modelled
+  differences is still likely too low for recent years; the page warns but does not correct it. (3) Monthly differences
+  use the same model and were not checked against official values. (4) Showing official inflow waits for its reuse terms.
 
 ## 5. Phase 5 accounts and sync (development flag, added 2026-12-18)
 

@@ -73,7 +73,7 @@ Not data sources but bundled third-party assets: fonts in `static/fonts/` (IBM P
 | Validation | Fewer than 120 months → exception → snapshot |
 | Snapshot | `data/naryn_glofas_monthly.csv`: 359 rows, `month, mean_discharge_m3s, days_with_data`, Jan 1997 – Nov 2026 (README; matches API `reporting_period`) |
 | Licence | "CC BY 4.0 (Open-Meteo); Copernicus licence" (`meta.py::SOURCES`) |
-| Limitations | **Modelled, not gauged.** "In this cell GloFAS runs well below the reservoir's published average inflow, so the dashboard uses it as a relative signal" (`water.py` module docstring; `FLOW_NOTE` in `backend/app/api/water.py`). Only one cell, no basin aggregation. Live vs snapshot only distinguished by `availability: live/snapshot` |
+| Limitations | **Modelled, not gauged.** In this cell GloFAS runs well below the reservoir's published average inflow, so the site shows it relative to the model's own average (`water.py` module docstring; `FLOW_NOTE` in `backend/app/api/water.py`). Compared with official inflow it misjudged 8 of 29 growing seasons, so no season is called dry or wet (KNOWN_ISSUES HY-01). Only one cell, no basin aggregation. Live vs snapshot only distinguished by `availability: live/snapshot` |
 
 ### 2.4 Settlement Center 2024 regional useful supply
 | Property | Value |
