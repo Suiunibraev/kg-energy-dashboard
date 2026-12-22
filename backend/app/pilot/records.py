@@ -363,7 +363,7 @@ class PredictionSnapshot(_Base):
 
 class Retraction(_Base):
     """Takes a stored snapshot out of scoring, for example one frozen under the wrong field. The snapshot stays in
-    the store, and the audit counts retractions, separately those made after an outcome was known."""
+    the store, and the audit counts retractions, separately those made after a later reading."""
 
     kind: Literal["retraction"] = "retraction"
     retraction_id: str

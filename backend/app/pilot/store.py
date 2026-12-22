@@ -83,10 +83,13 @@ class PilotStore:
         rid = record_id(r)
         prev = idx[r.kind].get(rid)
         if prev is not None:
+            for x in idx["retraction"].values():
+                if isinstance(r, PredictionSnapshot) and x.snapshot_id == rid:
+                    raise PilotError(f"{rid} was retracted by {x.retraction_id} and is not scored; for another field, store the file under a new id")
             same = {**_dump(prev), "frozen_at": None} == {**_dump(r), "frozen_at": None} if isinstance(r, PredictionSnapshot) else _dump(prev) == _dump(r)
             if same:
                 return AddResult("repeat", [f"{rid} already stored with identical content; not added again"])
-            raise PilotError(f"{rid} already exists with different content; record a Correction instead of re-entering")
+            raise PilotError(f"{rid} already exists with different content; " + ("use a new id" if isinstance(r, PredictionSnapshot) else "record a Correction instead of re-entering"))
         warnings = self._check(r, idx, now or datetime.now(timezone.utc))
         with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(_dump(r), ensure_ascii=False, sort_keys=True) + "\n")
@@ -189,8 +192,8 @@ class PilotStore:
             for x in idx["retraction"].values():
                 if x.snapshot_id == r.snapshot_id:
                     raise PilotError(f"{r.snapshot_id} was already retracted by {x.retraction_id}")
-            if self._outcome_known(s, r.retracted_at, idx):
-                w.append(f"{r.snapshot_id}: retracted after an outcome was known; the audit counts this, because dropping a forecast then could hide a bad one")
+            if r.retraction_id in _after_reading([*self.records(), r]):
+                w.append(f"{r.snapshot_id}: retracted after a later reading; the audit counts this, because dropping a forecast then could hide a bad one")
             return w
         if isinstance(r, PredictionSnapshot):
             f, p = self._participant_for_field(r.field_id, idx)
@@ -212,7 +215,11 @@ class PilotStore:
             retracted = {x.snapshot_id for x in idx["retraction"].values()}
             for s in idx["snapshot"].values():
                 if s.snapshot_id in retracted:
-                    continue  # frozen by mistake; the file may be stored again, for the right field
+                    # Frozen by mistake: the file may go to the right field. Back to the same field it would get a
+                    # later freezing time, and a reading taken in between would drop out of the scores.
+                    if (s.field_id, s.issued_at, s.inputs_sha256) == (r.field_id, r.issued_at, r.inputs_sha256):
+                        raise PilotError(f"this forecast was stored as {s.snapshot_id} and retracted for {s.field_id}; run a new analysis instead")
+                    continue
                 # A page file (it alone has frozen_at) comes from one field, so a second field means a mixed-up
                 # file. Forecasts made in a batch may share the issue time and inputs across fields.
                 one_file = r.frozen_at is not None and s.frozen_at is not None
@@ -231,21 +238,15 @@ class PilotStore:
                 raise PilotError(f"participant {p.participant_id} withdrew on {w.withdrawn_at.date()}; record nothing new")
 
     # ── derived views ──
-    @staticmethod
-    def _outcome_known(s: PredictionSnapshot, t: datetime, idx) -> bool:
-        """A soil-moisture reading of the field, taken after the issue day, was already written down at ``t``."""
-        day = _local_day(s.issued_at)
-        return any(o.field_id == s.field_id and o.obs_kind == "soil_moisture" and o.entered_at <= t and _local_day(o.observed_at) > day
-                   for o in idx["observation"].values())
-
     def retraction_counts(self, field_id: str | None = None) -> dict[str, int]:
         """Retracted snapshots (of one field, or of all growers who have not withdrawn), and how many of them were
-        retracted when an outcome was already known."""
+        retracted when a later reading of the field had already been taken or stored."""
         idx = self._index()
+        late = _after_reading(self.records())
         skip = self._excluded_fields(idx, True) if field_id is None else set()
-        rows = [(idx["snapshot"][x.snapshot_id], x.retracted_at) for x in idx["retraction"].values()]
-        rows = [(s, t) for s, t in rows if (s.field_id == field_id if field_id else s.field_id not in skip)]
-        return {"snapshots_retracted": len(rows), "snapshots_retracted_after_outcome": sum(self._outcome_known(s, t, idx) for s, t in rows)}
+        of = {x.retraction_id: idx["snapshot"][x.snapshot_id].field_id for x in idx["retraction"].values()}
+        ids = [i for i, f in of.items() if (f == field_id if field_id else f not in skip)]
+        return {"snapshots_retracted": len(ids), "snapshots_retracted_after_reading": sum(i in late for i in ids)}
 
     def withdrawn_participants(self) -> set[str]:
         idx = self._index()
@@ -396,6 +397,27 @@ class PilotStore:
         with (self.root / "deletions.log").open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
         return entry
+
+
+def _after_reading(records: list[Record]) -> set[str]:
+    """Ids of retractions made when a soil-moisture reading of the field, from after the snapshot's issue day, already
+    stood earlier in the append-only file or had already been taken (a core is entered days later). Typed entry times
+    are not used: they can be wrong. Corrected reading times count as well."""
+    snaps = {r.snapshot_id: r for r in records if isinstance(r, PredictionSnapshot)}
+    moist = {r.observation_id: r.field_id for r in records if isinstance(r, Observation) and r.obs_kind == "soil_moisture"}
+    readings = []  # (position in the file, field, time taken)
+    for i, r in enumerate(records):
+        if isinstance(r, Observation) and r.observation_id in moist:
+            readings.append((i, r.field_id, r.observed_at))
+        elif isinstance(r, Correction) and r.new_observed_at is not None and r.observation_id in moist:
+            readings.append((i, moist[r.observation_id], r.new_observed_at))
+    out = set()
+    for i, r in enumerate(records):
+        if isinstance(r, Retraction):
+            s = snaps[r.snapshot_id]
+            if any(f == s.field_id and _local_day(t) > _local_day(s.issued_at) and (n < i or t <= r.retracted_at) for n, f, t in readings):
+                out.add(r.retraction_id)
+    return out
 
 
 def _flatten(d: dict, prefix: str = "") -> dict:

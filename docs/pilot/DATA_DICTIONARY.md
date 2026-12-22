@@ -151,9 +151,10 @@ when it is entered later, as a soil core always is.
 `retraction_id` (`R-…`), `snapshot_id`, `retracted_at` (the time of recording, like a correction), `reason` (3–300
 chars). `pilot.py retract --snapshot S-… --id R-… --reason TEXT` writes one. Use it only for a mistake, such as a
 forecast frozen under the wrong field. The snapshot stays in the store and in exports but is never scored, and its file
-can be stored again for the right field within the 24 hours. The audit and the evaluation report count
-`snapshots_retracted` and `snapshots_retracted_after_outcome` (a later moisture reading was already written down),
-because dropping a forecast at that point could hide a bad one. A retraction cannot be undone.
+can be stored again for another field within the 24 hours, not for the same one. The audit and the evaluation report count
+`snapshots_retracted` and `snapshots_retracted_after_reading` (a moisture reading from after the issue day already stood
+in the store, or had been taken by `retracted_at` even if entered later), because dropping a forecast at that point could
+hide a bad one. A retraction cannot be undone.
 
 ## Exports
 

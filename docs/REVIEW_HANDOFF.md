@@ -539,6 +539,16 @@ reproduced before the fix.
 | --- | --- |
 | R1 (medium before real use): a file frozen under the wrong field was stored with only a warning, scored, and could not be retracted | Fixed (P8-17, D-P8-11): refused unless `--same-field`; new `retraction` record and `pilot.py retract`; `test_doubt_about_the_field_must_be_confirmed`, `test_retracted_snapshot_is_kept_not_scored_and_frees_the_file`, `test_retraction_after_the_outcome_is_counted_and_warned`, `test_retraction_rules` |
 
+**Third and last pre-check round, on `46252e4`** (`dala-reviewer`, started by this thread).
+
+| Finding | Outcome |
+| --- | --- |
+| M1: the count of retractions made after an outcome used typed entry times and read 0 in four cases (backdated, core not entered yet, future entry time, re-dated reading) | Fixed: file order and reading times decide; renamed `snapshots_retracted_after_reading`; `test_retraction_after_a_reading_is_counted_whatever_the_typed_times_say` |
+| M2: retracting and storing the same file for the same field moved the freezing time past a reading, which then dropped out | Fixed: refused; `test_retracted_file_cannot_return_to_the_same_field` |
+| L1: repeating the command for a retracted id said it was stored and to delete the file | Fixed, same test |
+| L2: `--request/--response` is not compared with the field | **Open**, P8-18 (older than this PR) |
+| L3: older tools refuse a store with a retraction | Documented in D-P8-11 |
+
 Merging with #43: both change `frontend/lib/land/analysis/run.ts`. Whichever merges second must keep `balanceSent` equal to
 the request that was really sent, and check that `pilot.py snapshot --forecast` accepts the file. Not tested together.
 
@@ -547,7 +557,7 @@ touch; #39 fixes it (T-09 there).
 
 After the first four fixes: backend 776 passed, 6 skipped; root tests 29 passed; frontend 328 passed, 3 skipped; type check, lint and
 build clean. No page code changed, so the browser suites were not rerun locally; CI runs them.
-After R1: backend 781 passed, 6 skipped; root tests 29 passed; dry run 28 steps, 13 refused as intended. No frontend file
+After R1 and this round: backend 787 passed, 6 skipped; root tests 29 passed; dry run 28 steps, 13 refused as intended. No frontend file
 changed, so its suites were not rerun.
 
 **Limits.** The issue time comes from the phone's clock and the file can be edited. The 24-hour limit, the 5 % area

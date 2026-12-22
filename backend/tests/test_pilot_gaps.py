@@ -302,7 +302,7 @@ def test_retracted_snapshot_is_kept_not_scored_and_frees_the_file(tmp_path):
     assert [p.observation_id for p in build_pairs(snaps, obs)[0]] == ["SYN-O-RIGHT"]
     assert [r.snapshot_id for r in st.records() if r.kind == "snapshot"] == ["SYN-S-0001", "SYN-S-0002"]  # history stays
     a = {f["field_id"]: f for f in st.audit()["fields"]}
-    assert (a["SYN-F-OTHER"]["snapshots"], a["SYN-F-OTHER"]["snapshots_retracted"], a["SYN-F-OTHER"]["snapshots_retracted_after_outcome"]) == (0, 1, 0)
+    assert (a["SYN-F-OTHER"]["snapshots"], a["SYN-F-OTHER"]["snapshots_retracted"], a["SYN-F-OTHER"]["snapshots_retracted_after_reading"]) == (0, 1, 0)
     assert (a["SYN-F-TEST"]["snapshots"], a["SYN-F-TEST"]["snapshots_retracted"]) == (1, 0)
     st.export(tmp_path / "out", include_synthetic=True)
     assert "wrong field" in (tmp_path / "out" / "retractions.csv").read_text()
@@ -317,13 +317,54 @@ def test_retraction_after_the_outcome_is_counted_and_warned(tmp_path, capsys):
     o = core_obs(observed_at=NOW + timedelta(days=1), entered_at=NOW + timedelta(days=2, hours=3))
     st.add(o, now=o.entered_at)
     w = st.add(retraction(at=o.entered_at), now=o.entered_at).warnings
-    assert "after an outcome was known" in w[0]
-    assert st.retraction_counts() == {"snapshots_retracted": 1, "snapshots_retracted_after_outcome": 1}
+    assert "after a later reading" in w[0]
+    assert st.retraction_counts() == {"snapshots_retracted": 1, "snapshots_retracted_after_reading": 1}
     f = st.audit()["fields"][0]
-    assert (f["snapshots_retracted"], f["snapshots_retracted_after_outcome"]) == (1, 1)
+    assert (f["snapshots_retracted"], f["snapshots_retracted_after_reading"]) == (1, 1)
     assert _cli("evaluation/evaluate.py").main(["audit", "--store", str(tmp_path / "store")]) == 0
     rep = json.loads(capsys.readouterr().out)
-    assert rep["snapshots"] == 0 and rep["retractions"] == {"snapshots_retracted": 1, "snapshots_retracted_after_outcome": 1}
+    assert rep["snapshots"] == 0 and rep["retractions"] == {"snapshots_retracted": 1, "snapshots_retracted_after_reading": 1}
+
+
+@pytest.mark.parametrize("case", ["backdated", "not_entered_yet", "future_entry", "re_dated", "before_any_reading"])
+def test_retraction_after_a_reading_is_counted_whatever_the_typed_times_say(tmp_path, case):
+    """Pre-check of 46252e4, M1: typed entry times decided the count, so it could read 0."""
+    st = two_fields(tmp_path)
+    frozen_as(st, "SYN-S-0001", "SYN-F-TEST")
+    taken = NOW + timedelta(days=1)
+    def reading(at, entered):  # noqa: E306
+        return Observation(observation_id="SYN-O-0001", field_id="SYN-F-TEST", obs_kind="soil_moisture", observed_at=at, entered_at=entered, value=0.25,
+                           unit="m3/m3", depth_cm=20, calibration={"method": "factory"}, synthetic=True)
+    if case == "backdated":
+        st.add(reading(taken, taken), now=taken)
+        st.add(retraction(at=taken - timedelta(minutes=1)), now=taken + timedelta(minutes=30))
+    elif case == "not_entered_yet":
+        st.add(retraction(at=taken + timedelta(hours=1)), now=taken + timedelta(hours=1))
+        st.add(reading(taken, taken + timedelta(days=1)), now=taken + timedelta(days=1))
+    elif case == "future_entry":
+        st.add(reading(taken, taken + timedelta(days=30)), now=taken)
+        st.add(retraction(at=taken), now=taken)
+    elif case == "re_dated":
+        st.add(reading(NOW, NOW), now=NOW)
+        st.add(Correction(correction_id="SYN-C-0001", observation_id="SYN-O-0001", corrected_at=taken, reason="wrong day", new_observed_at=taken, synthetic=True), now=taken)
+        st.add(retraction(at=taken), now=taken)
+    else:
+        st.add(retraction(), now=NOW)
+        st.add(reading(taken, taken), now=taken)
+    n = 0 if case == "before_any_reading" else 1
+    assert st.retraction_counts() == {"snapshots_retracted": 1, "snapshots_retracted_after_reading": n}
+
+
+def test_retracted_file_cannot_return_to_the_same_field(tmp_path):
+    """Pre-check M2: a new freezing time would drop a reading taken in between."""
+    st = two_fields(tmp_path)
+    frozen_as(st, "SYN-S-0001", "SYN-F-TEST")
+    st.add(retraction(), now=NOW)
+    with pytest.raises(PilotError, match="retracted for SYN-F-TEST"):
+        frozen_as(st, "SYN-S-0002", "SYN-F-TEST")
+    with pytest.raises(PilotError, match="retracted by SYN-R-0001"):  # L1: not "repeat, delete the file"
+        frozen_as(st, "SYN-S-0001", "SYN-F-TEST")
+    assert frozen_as(st, "SYN-S-0003", "SYN-F-OTHER").status == "added"
 
 
 def test_retraction_rules(tmp_path):
