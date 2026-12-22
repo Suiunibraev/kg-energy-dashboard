@@ -169,7 +169,9 @@ merge itself changes nothing visible.
    skipped with a warning, the run is marked failed, and the tile is tried again on the next run; finished tiles
    are still published (after a failed build step; behaviour after a job time-out has not been seen yet). Requests
    go to Copernicus one at a time; a rejected one is retried after 1, 5 and 15 minutes. The run stops when two tiles
-   in a row are refused, or at once when the key, licence or request is refused; the build log gives the reason. Do
+   in a row are refused, or at once when the key, licence or request is refused; the build log gives the reason and
+   the time each request took. Finished points of an unfinished tile are kept in the Actions cache for the next run
+   (it drops entries unused for 7 days; they are then requested again). Do
    not start extra runs to go faster (KNOWN_ISSUES WX-11). It creates the
    `weather-baseline` pre-release and pushes nothing to any branch.
 3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's

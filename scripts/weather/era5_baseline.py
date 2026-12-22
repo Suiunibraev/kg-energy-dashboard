@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import io
 import json
 import math
@@ -125,14 +126,17 @@ class Fetcher:
     def __init__(self, from_csv: Path | None = None, key: str | None = None, url: str = CDS_URL):
         self.from_csv = from_csv
         self.client = None
-        self.key = key
+        self.key = key = (key or "").strip()  # a pasted newline would make the HTTP client quote the key in an error
+        self.fetched = 0  # series received in this run
         if from_csv is None:
             if not key:
                 raise SystemExit("CDSAPI_KEY is not set (or pass --from-csv)")
+            if not key.isascii() or not key.isprintable() or " " in key:
+                raise SystemExit("CDSAPI_KEY contains a space, a line break or another character no key has")
             if not url.startswith("https://cds.climate.copernicus.eu/"):  # the key goes only to the CDS
                 raise SystemExit("CDSAPI_URL must be on https://cds.climate.copernicus.eu/")
             import cdsapi
-            self.client = cdsapi.Client(url=url, key=key, quiet=True, progress=False, retry_max=20, sleep_max=60)
+            self.client = cdsapi.Client(url=url, key=key, quiet=True, progress=False, retry_max=6, sleep_max=60)
 
     def _reason(self, exc: Exception) -> str:
         """The service's own words on one line (why a request was rejected), never the key."""
@@ -150,19 +154,24 @@ class Fetcher:
             for wait in (*RETRY_WAITS_S, None):
                 if time.monotonic() > self.deadline:
                     raise BudgetReached
-                result = None
+                t0 = time.monotonic()
                 try:
-                    result = self.client.retrieve(e5.DATASET, request)
-                    result.download(str(target))
+                    self.client.retrieve(e5.DATASET, request).download(str(target))
+                    self.fetched += 1
+                    print(f"{lat:.2f},{lon:.2f}: series received in {time.monotonic() - t0:.0f} s", flush=True)
                     return _csv_text(target.read_bytes())
                 except e5.SeriesError:
                     raise
                 except Exception as exc:  # network or service errors: wait and retry, then give up on this tile
                     where = f"{lat:.2f},{lon:.2f}: {type(exc).__name__}: {self._reason(exc)}"
-                    status = getattr(getattr(exc, "response", None), "status_code", None)
-                    if result is None and status is not None and 400 <= status < 500 and status not in (408, 429):
-                        # The key, licence or request was refused (not the download of a finished result): the same
-                        # for every point, and repeated invalid requests can get the account disabled.
+                    response = getattr(exc, "response", None)
+                    status = getattr(response, "status_code", None)
+                    # Only the submission itself (".../processes/<dataset>/execution"). A job that was rejected or
+                    # failed later also comes back as HTTP 400, from ".../jobs/<id>/results", and is tried again.
+                    submitting = str(getattr(response, "url", "")).split("?")[0].endswith("/execution")
+                    if submitting and 400 <= status < 500 and status not in (408, 429):
+                        # The key, licence or request was refused: the same for every point, and repeated invalid
+                        # requests can get the account disabled.
                         raise CdsError(f"CDS refused the request for {where}", fatal=True) from None
                     if wait is None:
                         raise CdsError(f"CDS request failed for {where}") from None
@@ -229,14 +238,57 @@ def crosscheck(point: dict, years: tuple[int, int], get=None) -> dict:
     return {**out, "status": "failed" if problems else "passed", **({"reason": ", ".join(problems)} if problems else {})}
 
 
-def build_tile(fetcher: Fetcher, lat0: int, lon0: int, years: tuple[int, int], workers: int, generated: str) -> dict:
+class PointStore:
+    """Finished points of unfinished tiles, kept between runs: one CDS request can take many minutes, so a tile of
+    16 may not fit into one run. A point made by other code (``stamp``) is not used."""
+
+    def __init__(self, folder: Path | None):
+        self.folder = folder
+        fa = Path(e5.__file__).parent
+        self.stamp = hashlib.sha256(b"".join((fa / f).read_bytes() for f in ("era5_daily.py", "weather.py", "fao56.py"))
+                                    + Path(__file__).read_bytes()).hexdigest()
+        if folder is not None:
+            folder.mkdir(parents=True, exist_ok=True)
+
+    def _file(self, lat: float, lon: float) -> Path:
+        return self.folder / f"{lat:.2f}_{lon:.2f}.json"
+
+    def get(self, lat: float, lon: float, years: tuple[int, int]) -> dict | None:
+        if self.folder is None:
+            return None
+        try:
+            d = json.loads(self._file(lat, lon).read_text())
+            ok = (d["stamp"], d["years"], d["point"]["lat"], d["point"]["lon"]) == (self.stamp, list(years), lat, lon)
+            return d["point"] if ok else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def put(self, point: dict, years: tuple[int, int]) -> None:
+        if self.folder is not None:
+            part = self.folder / "point.part"
+            part.write_text(json.dumps({"stamp": self.stamp, "years": list(years), "point": point}, allow_nan=False))
+            part.replace(self._file(point["lat"], point["lon"]))
+
+    def drop(self, pts: list[tuple[float, float]]) -> None:
+        if self.folder is not None:
+            for lat, lon in pts:
+                self._file(lat, lon).unlink(missing_ok=True)
+
+
+def build_tile(fetcher: Fetcher, lat0: int, lon0: int, years: tuple[int, int], workers: int, generated: str,
+               store: PointStore) -> dict:
     pts = tile_points(lat0, lon0)
-    ex = ThreadPoolExecutor(max_workers=workers)
-    try:
-        futures = [ex.submit(build_point, fetcher, la, lo, years) for la, lo in pts]
-        points = [f.result() for f in futures]  # the first failure is raised here
-    finally:
-        ex.shutdown(wait=True, cancel_futures=True)  # a failed tile does not wait for its remaining downloads
+    if workers == 1:  # a plain loop: after a refusal nothing more is requested
+        points = []
+        for la, lo in pts:
+            point = store.get(la, lo, years)
+            if point is None:
+                point = build_point(fetcher, la, lo, years)
+                store.put(point, years)
+            points.append(point)
+    else:  # local CSV files only
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            points = list(ex.map(lambda p: build_point(fetcher, *p, years), pts))
     return {"schema": e5.BASELINE_SCHEMA, "lat0": lat0, "lon0": lon0, "start": f"{years[0]}-01-01",
             "end": f"{years[1]}-12-31", "generatedAt": generated, "dataset": e5.DATASET, "source": e5.SOURCE,
             "units": {"precipMm": "mm per local day", "et0Mm": "mm per local day (FAO-56, DALA)"},
@@ -305,6 +357,7 @@ def main(argv=None) -> int:
     ap.add_argument("--max-minutes", type=float, default=300.0)
     ap.add_argument("--workers", type=int, default=1, help="only with --from-csv; CDS requests are sequential")
     ap.add_argument("--from-csv", type=Path)
+    ap.add_argument("--points", type=Path, help="folder for the finished points of unfinished tiles, kept between runs")
     ap.add_argument("--crosscheck", choices=("off", "optional", "required", "auto"), default="off",
                     help="compare the first built tile with Open-Meteo's ERA5; a mismatch always stops the run, "
                          "'required' also stops it when the comparison cannot run; 'auto' is 'required' until a "
@@ -337,6 +390,7 @@ def main(argv=None) -> int:
     t0 = time.monotonic()
     manifest_tiles = dict(published)
     fetcher.deadline = t0 + (a.max_minutes + OVERRUN_MINUTES) * 60
+    store = PointStore(a.points)
     built, failed, refused = 0, [], 0
     cross, mode = None, a.crosscheck
     if mode == "auto":
@@ -358,11 +412,11 @@ def main(argv=None) -> int:
         name = ed.tile_name(lat0, lon0)
         t1 = time.monotonic()
         try:
-            tile = build_tile(fetcher, lat0, lon0, years, a.workers, generated)
+            tile = build_tile(fetcher, lat0, lon0, years, a.workers, generated, store)
             refused = 0
         except BudgetReached:
-            print(f"::warning::{name} not finished within the time budget; the next run starts it again")
-            if built == 0:
+            print(f"::warning::{name} not finished within the time budget; the next run continues it")
+            if built == 0 and fetcher.fetched == 0:
                 failed.append(name)  # a run that achieved nothing must not look green
             break
         except CdsError as exc:
@@ -375,6 +429,7 @@ def main(argv=None) -> int:
                 break
             continue
         except (e5.SeriesError, RuntimeError, OSError, ValueError) as exc:
+            refused = 0  # the CDS did answer
             # One bad point must not discard the tiles already built, nor block the tiles after it
             # (pre-check review of 00d24a7, F1); the next run tries this tile again.
             failed.append(name)
@@ -405,6 +460,7 @@ def main(argv=None) -> int:
             (a.out / "previous-manifest.json").write_text(json.dumps(
                 {"schema": e5.BASELINE_SCHEMA, "tiles": dict(sorted(published.items()))}, indent=1))
         write_manifest(a.out, manifest_tiles, generated, cross)
+        store.drop(tile_points(lat0, lon0))
         print(f"{name}: {len(body) / 1e6:.1f} MB in {time.monotonic() - t1:.0f} s", flush=True)
     if failed:
         print(f"{len(failed)} tile(s) failed: {', '.join(failed)}")

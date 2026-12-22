@@ -11,11 +11,16 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 
 **Request:** the owner reported that Copernicus rejects some requests as too many in a short time. **Base** `main`
 `6c8cd30`. **Changed:** `scripts/weather/era5_baseline.py` (one request at a time, waits of 1/5/15 min, `CdsError`,
-`BudgetReached`, stop rules), tests in `backend/tests/test_weather_baseline.py`, documents. **Mathematical changes:**
+`BudgetReached`, stop rules, `PointStore`), `.github/workflows/weather-baseline.yml` (cache for finished points), tests in `backend/tests/test_weather_baseline.py`, documents. **Mathematical changes:**
 none. **Reproduce:** `cd backend && python -m pytest -q tests/test_weather_baseline.py`. The CDS is replaced by
-stand-ins; no real request was made from the container. **Assumption:** a rejection arrives as the client's
-`ProcessingFailedError` (status `rejected`, read in ecmwf-datastores-client 0.6.0) or HTTP 429, which that client
-itself retries every 60 s. **Not checked:** a real run with this version; the duration of one request.
+stand-ins; no real request was made from the container. **Rejection path** (source of ecmwf-datastores-client 0.6.0,
+and the real client against a local server): a job rejected later is reported as `ProcessingFailedError` or as HTTP
+400 from `/jobs/<id>/results`, both retried; only a 4xx on the submission (`/execution`) is final.
+**Pre-check** (`dala-reviewer`, on `cb2d8b8`) found, and this version fixes with tests: the HTTP 400 rejection was
+taken as final; after a refusal the next point was still requested; a key pasted with a line break could be printed;
+the refusal counter was not reset by a bad series; points of an unfinished tile were thrown away. The client's own
+retries were cut from 20 to 6 per call so a late request cannot use up the job's time limit.
+**Not checked:** a real run with this version; the duration of one request; the Actions cache steps.
 **Production, same day:** `weather-ingest` run 50965427526 succeeded (60 tiles) and three fictional points
 (42.81 N 74.64 E, 40.52 N 72.80 E, 41.43 N 76.00 E) were answered from ECMWF tiles without `fallbackFrom`: ECMWF weather
 is LIVE VERIFIED at the API. The past-years baseline still came from Open-Meteo's archive.

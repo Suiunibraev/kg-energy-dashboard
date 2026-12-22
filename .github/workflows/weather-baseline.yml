@@ -57,6 +57,12 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" "$API")
           if [ "$code" = "404" ]; then rm -f prev/release.json; echo "no published baseline yet"; exit 0; fi
           [ "$code" = "200" ] || { echo "release lookup failed: HTTP $code"; exit 1; }
+      # Finished points of a tile that did not fit into one run (requests are sequential and can take minutes).
+      - uses: actions/cache/restore@v4
+        with:
+          path: points
+          key: era5-points-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: era5-points-
       - name: Build tiles
         id: build
         env:
@@ -66,7 +72,12 @@ jobs:
             echo "::warning::CDS_API_KEY is not set; the ERA5 baseline was not built (see docs/DEPLOYMENT.md)"
             exit 0
           fi
-          python scripts/weather/era5_baseline.py --out out --previous prev --max-minutes 280 --crosscheck auto
+          python scripts/weather/era5_baseline.py --out out --previous prev --points points --max-minutes 280 --crosscheck auto
+      - if: always() && hashFiles('points/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: points
+          key: era5-points-${{ github.run_id }}-${{ github.run_attempt }}
       # Runs even when the build failed or hit the job's time limit: the manifest is rewritten after every
       # finished tile, so whatever was built is published (pre-check review of 00d24a7, F1).
       - name: Mark what was built

@@ -434,7 +434,7 @@ def test_the_rejection_reason_is_reported_without_the_key(waits, capsys):
 @pytest.mark.parametrize("status,fatal", [(400, True), (401, True), (403, True), (408, False), (429, False), (503, False)])
 def test_a_refused_key_licence_or_request_is_not_repeated(waits, status, fatal):
     class HTTPError(Exception):
-        response = type("R", (), {"status_code": status})
+        response = type("R", (), {"status_code": status, "url": "https://cds/processes/x/execution?a=1"})
     cds = _Cds(HTTPError("no"))
     with pytest.raises(bl.CdsError) as e:
         _cds_fetcher(cds).series(42.0, 74.0, YEARS)
@@ -456,11 +456,69 @@ def test_a_failed_download_of_a_finished_result_is_retried(waits):
     assert not e.value.fatal and len(waits) == 3
 
 
+def test_a_job_rejected_after_submission_is_retried_though_it_is_http_400(waits):
+    # ecmwf-datastores-client reads a rejected job's results, which the service answers with HTTP 400
+    class HTTPError(Exception):
+        response = type("R", (), {"status_code": 400, "url": "https://cds/jobs/j1/results"})
+    cds = _Cds(HTTPError("The job has been rejected"), "csv")
+    assert _cds_fetcher(cds).series(42.0, 74.0, YEARS) == "csv" and waits == [60]
+
+
+@pytest.mark.parametrize("key", ["  abc-123\n", "abc-123"])
+def test_the_key_is_stripped(tmp_path, key):
+    assert bl.Fetcher(from_csv=tmp_path, key=key).key == "abc-123"
+
+
+def test_a_key_with_inner_whitespace_is_refused_without_quoting_it():
+    with pytest.raises(SystemExit) as e:
+        bl.Fetcher(key="abc\n123")
+    assert "abc" not in str(e.value) and "123" not in str(e.value)
+
+
+@pytest.mark.parametrize("url,calls", [("https://cds/processes/x/execution", 1), ("https://cds/jobs/1/results", 4)])
+def test_nothing_more_is_requested_after_a_refusal(waits, tmp_path, url, calls):
+    class HTTPError(Exception):
+        response = type("R", (), {"status_code": 400, "url": url})
+    cds = _Cds(HTTPError("no"))
+    with pytest.raises(bl.CdsError):
+        bl.build_tile(_cds_fetcher(cds), 42, 74, YEARS, 1, "g", bl.PointStore(None))
+    assert cds.calls == calls  # the tile's next 15 points are not asked for
+
+
+def _fake_point(calls):
+    def f(fetcher, lat, lon, years):
+        if len(calls) >= f.limit:
+            raise bl.BudgetReached
+        calls.append((lat, lon))
+        return {"lat": lat, "lon": lon, "elevationM": 1.0, "precipMm": [1.0], "et0Mm": [None]}
+    return f
+
+
+def test_points_of_an_unfinished_tile_are_kept_for_the_next_run(tmp_path, monkeypatch):
+    calls = []
+    f = _fake_point(calls)
+    monkeypatch.setattr(bl, "build_point", f)
+    f.limit = 10
+    with pytest.raises(bl.BudgetReached):
+        bl.build_tile(None, 42, 74, YEARS, 1, "g", bl.PointStore(tmp_path))
+    f.limit = 99
+    store = bl.PointStore(tmp_path)
+    tile = bl.build_tile(None, 42, 74, YEARS, 1, "g", store)
+    assert calls == bl.tile_points(42, 74) and [(p["lat"], p["lon"]) for p in tile["points"]] == calls
+    assert store.get(42.0, 74.0, YEARS) and store.get(42.0, 74.0, (1991, 2020)) is None  # other years: not used
+    store.stamp = "other code"
+    assert store.get(42.0, 74.0, YEARS) is None
+    (tmp_path / "42.00_74.00.json").write_text("{")
+    assert bl.PointStore(tmp_path).get(42.0, 74.0, YEARS) is None
+    store.drop(bl.tile_points(42, 74))
+    assert not list(tmp_path.iterdir())
+
+
 def _main_with_cds(tmp_path, monkeypatch, fail, *args):
     """main() on three tiles where ``fail(lat0, lon0)`` may raise instead of building."""
     built = []
 
-    def fake(fetcher, lat0, lon0, years, workers, generated):
+    def fake(fetcher, lat0, lon0, years, workers, generated, store):
         assert workers == 1
         built.append((lat0, lon0))
         exc = fail(lat0, lon0)
@@ -468,7 +526,7 @@ def _main_with_cds(tmp_path, monkeypatch, fail, *args):
             raise exc
         return {"points": []}
     monkeypatch.setattr(bl, "build_tile", fake)
-    monkeypatch.setattr(bl, "Fetcher", lambda *a: type("F", (), {})())
+    monkeypatch.setattr(bl, "Fetcher", lambda *a: type("F", (), {"fetched": 0})())
     rc = bl.main(["--out", str(tmp_path / "out"), "--years", "2020-2020", *args])
     return rc, built
 
@@ -484,6 +542,12 @@ def test_refusals_that_are_not_in_a_row_do_not_stop_the_run(tmp_path, monkeypatc
     n = iter(range(100))
     rc, tried = _main_with_cds(tmp_path, monkeypatch, lambda la, lo: bl.CdsError("x") if next(n) % 2 else None)
     assert rc == 1 and len(tried) == 60
+
+
+def test_a_bad_series_between_two_refusals_means_the_cds_answered(tmp_path, monkeypatch):
+    seq = iter([bl.CdsError("x"), e5.SeriesError("bad"), bl.CdsError("x"), bl.CdsError("x")])
+    rc, tried = _main_with_cds(tmp_path, monkeypatch, lambda la, lo: next(seq))
+    assert rc == 1 and len(tried) == 4
 
 
 def test_a_fatal_refusal_stops_the_run_at_once(tmp_path, monkeypatch):
