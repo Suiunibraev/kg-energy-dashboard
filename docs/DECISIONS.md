@@ -238,6 +238,17 @@ Import checks the latest saved fields inside the write transaction. A matching l
 The default preserves distinct source farms. It first matches local IDs, then unambiguous names and otherwise creates new farms. An explicit destination can combine groups. This approach reads all saved boundaries per batch, which is a tradeoff for small browser-local collections. No schema change or automatic cleanup of existing duplicates is involved.
 
 
+## River-flow decision (2026-12-22)
+
+### D-HY-01. Modelled river flow is shown as numbers, without dry or wet labels — Accepted (2026-12-22)
+- **Problem:** the ±20 % rule applied to GloFAS put 8 of 29 seasons in a different class than the same rule applied to
+  official inflow (KNOWN_ISSUES HY-01). Calling every season "near normal" would have missed 6.
+- **Decision:** show the modelled values and their difference from the model's own average, with a sentence that they
+  can differ from official inflow. No class, no alarm colour, no count of seasons. The owner told the project to go
+  ahead with this recommendation.
+- **Not chosen:** rescaling the model (still 6 wrong; a correction fitted to a step in 2019 gives 3, but its date came
+  from the same data), and showing official inflow instead, which needs its reuse terms checked first.
+
 ## Mathematics decisions (2026-12-20, PR #27)
 
 ### D-MATH-01. Follow FAO-56 as printed, with the ASCE-EWRI lower limit on Rs/Rso — Accepted (2026-12-20)

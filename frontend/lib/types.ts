@@ -16,12 +16,13 @@ export interface Meta {
 export interface Envelope<T> { meta: Meta; data: T }
 
 export interface Metric { key: string; label: string; value: number | null; unit: string; period: string; kind: DataKind; detail: string }
-export interface OverviewData { metrics: Metric[]; security_label: string; dry_season_streak: number | null; year_over_year: string; latest_year: number; data_mode: "live" | "fallback" }
+export interface OverviewData { metrics: Metric[]; security_label: string; year_over_year: string; latest_year: number; data_mode: "live" | "fallback" }
 
 export interface FlowRow { month: string; flow_m3s: number; normal_m3s: number | null; p10_m3s: number | null; p90_m3s: number | null; anomaly_pct: number | null; season: string; days_with_data: number | null }
 export interface FlowData { rows: FlowRow[]; climatology: { month_num: number; normal_m3s: number; p10_m3s: number; p90_m3s: number }[]; baseline_years: [number, number]; gauge: { lat: number; lon: number; label: string } }
-export interface SeasonRow { year: number; flow_m3s: number; anomaly_pct: number; classification: "dry" | "near normal" | "wet" }
-export interface SeasonsData { rows: SeasonRow[]; baseline_flow_m3s: number; dry_season_streak: number; months: number[]; threshold_pct: number }
+export interface SeasonRow { year: number; flow_m3s: number; anomaly_pct: number }
+// The API also sends classification, threshold_pct and dry_season_streak for older pages. Do not read them (HY-01).
+export interface SeasonsData { rows: SeasonRow[]; baseline_flow_m3s: number; months: number[] }
 export interface ReservoirReport { date: string; volume_bcm: number; reported_by: string; source_publication: string; source_url: string; note: string }
 export interface ReservoirData { name: string; lat: number; lon: number; reports: ReservoirReport[]; restriction_note: string }
 export interface CarryoverData { rows: { year: number; previous_summer_flow_m3s: number; hydro_twh: number }[]; correlation: number | null; n: number; slope: number | null; intercept: number | null }

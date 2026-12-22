@@ -231,18 +231,17 @@ Validation: `tests/test_water.py::test_daily_to_monthly_drops_current_month`, `:
 
 ---
 
-## 8. Growing-season means, dry/wet classification, streak
+## 8. Growing-season means
 
-**Implementation:** `energy_dashboard/water.py::irrigation_season_summary`; `energy_dashboard/derived.py::dry_season_streak`; classification in `backend/app/api/water.py::seasons` (`SEASON_THRESHOLD_PCT = 20.0`).
+**Implementation:** `energy_dashboard/water.py::irrigation_season_summary`.
 
 Only *complete* seasons (all 6 months Apr–Sep present) are kept:
 $$\bar Q^{\text{veg}}_y=\frac{1}{6}\sum_{m=4}^{9}Q_{y,m},\qquad \bar Q^{\text{veg}}_B=\operatorname{mean}_{y\in B}\bar Q^{\text{veg}}_y,\qquad A^{\text{veg}}_y=100\Big(\frac{\bar Q^{\text{veg}}_y}{\bar Q^{\text{veg}}_B}-1\Big)$$
 (unweighted mean of monthly means, not day-weighted.)
-Classification (API): dry if $A<-20$, wet if $A>20$, else near normal (strict inequalities).
-Streak: iterate seasons from most recent backwards, count while $A^{\text{veg}}_y<0$; stop at first $A\ge0$ (note: uses "below average", not the −20 % dry threshold).
+$A^{\text{veg}}$ compares the model with its own average. It does not show whether a season was dry or wet: the former ±20 % classes were wrong for 8 of 29 seasons against official inflow (KNOWN_ISSUES HY-01), so no page shows a class and the count of below-average seasons is removed. The API still sends `classification` (dry if $A<-20$, wet if $A>20$, else near normal; `SEASON_THRESHOLD_PCT` in `backend/app/api/water.py`) as a deprecated field for older pages.
 Overview metric `season_deviation` = $A^{\text{veg}}$ of the latest complete season.
 
-Validation: `tests/test_water.py::test_irrigation_season_summary_uses_complete_seasons_only`; `backend/tests/test_api.py::test_water_matches_legacy` (classification rule) and `::test_overview_matches_legacy` (streak). No direct unit test of `dry_season_streak`.
+Validation: `tests/test_water.py::test_irrigation_season_summary_uses_complete_seasons_only`; `backend/tests/test_api.py::test_water_matches_legacy` (anomalies); `backend/tests/test_flow_claims.py` (deprecated fields, no claims in the text).
 
 ---
 

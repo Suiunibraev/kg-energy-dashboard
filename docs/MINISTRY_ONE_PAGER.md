@@ -9,7 +9,7 @@ The regional layer uses the Settlement Center's official 2024 annual useful-supp
 ## How To Use It
 
 1. Open the dashboard URL. The Home page gives the latest water and power picture in one screen.
-2. Use Water & farming to see whether river flow is above or below usual and which growing seasons were dry.
+2. Use Water & farming to see how modelled river flow compares with its own average. The model can differ from official inflow, so it does not show which seasons were dry.
 3. Use Electricity > Production and use to choose a historical period and compare production and consumption.
 4. Use Electricity > Risk for the next 12 months to see the Security Index, its breakdown, and the Dry, Normal, and Wet comparison, and to download the PDF briefing.
 5. Use Electricity > Monthly demand to review monthly energy forecasts; these are monthly TWh projections, not instantaneous MW peaks.

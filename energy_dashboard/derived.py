@@ -32,13 +32,3 @@ def ensure_national_metrics(national: pd.DataFrame) -> pd.DataFrame:
     national["net_imports_twh"] = national["imports_twh"] - national["exports_twh"]
 
     return national
-
-
-def dry_season_streak(season: pd.DataFrame) -> int:
-    """Count how many of the most recent irrigation seasons in a row were below average."""
-    streak = 0
-    for value in season.sort_values("year", ascending=False)["anomaly_pct"]:
-        if value >= 0:
-            break
-        streak += 1
-    return streak

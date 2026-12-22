@@ -481,7 +481,7 @@ These predate My Land and are unchanged. IDs follow the existing-system audit of
 | ID | Sev. | Issue | Affected feature | Status |
 | --- | --- | --- | --- | --- |
 | D1 | High | National fallback is a synthetic formula series (2000–2024), not real data; electricity endpoints keep serving it, labelled `availability: "fallback"`; only the PDF is blocked | Balance, forecast, risk, overview | Mitigated (labelled) |
-| D2 | High | River flow is modelled GloFAS for one grid cell, not gauged; only relative anomalies are meaningful | Water page | Documented |
+| D2 | High | River flow is modelled GloFAS for one grid cell, not gauged; relative anomalies can also be wrong in sign and size (HY-01) | Water page | Documented |
 | D4 | High | Monthly electricity history is synthetic (annual totals × fixed weights) | Forecast, Security Index | Documented |
 | D7 | High | Toktogul volumes: only 4 press-quoted values; official figures restricted since May 2025 | Water page | Documented |
 | D3 | Medium | GloFAS baseline limited to 1997–2024 and includes the evaluated years | Flow anomaly | Documented |
@@ -491,7 +491,7 @@ These predate My Land and are unchanged. IDs follow the existing-system audit of
 | D9 | Medium | Hydro multiplier does not enter the index; scenario scores can be identical | Risk scenarios | Partly documented |
 | D10 | Medium | Only net imports available; residual ≈ 0 by construction | Balance | Documented |
 | D12 | Medium | Regional data: one year, ПЭС areas ≠ oblasts; silent year substitution | Regions | Mostly documented |
-| D11, D13–D16 | Low | Unflagged interpolation; descriptive carry-over correlation; unweighted season mean; two definitions of "dry"; snapshot provenance | Various | Open/Documented |
+| D11, D13–D16 | Low | Unflagged interpolation; descriptive carry-over correlation; unweighted season mean; two definitions of "dry" (D15, ended by HY-01); snapshot provenance | Various | Open/Documented |
 | B1 | Medium | `next_12_months_twh` sums fewer than 12 months when `months < 12` | `/electricity/forecast` | Open |
 | B2 | Medium | Summer peak falls back to the minimum month when no Jun–Aug month is in the horizon | `/electricity/forecast` | Open |
 | B3 | Medium | Cache refresh is synchronous; a transient upstream failure caches fallback for a full TTL | All endpoints | Open |
@@ -505,6 +505,36 @@ Full descriptions and evidence for D, B, F (site) and T items: see the existing-
 reproduced in `docs/MATHEMATICS.md` (formulas and limitations), `docs/API_REFERENCE.md` (endpoint
 behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
+
+### HY-01 · High (accuracy) · Dry and wet labels on modelled river flow were often wrong (found and fixed 2026-12-22)
+- **Issue:** the site applied "more than 20 % below or above the 1997–2024 average" to GloFAS flow and called the
+  seasons dry or wet. The same rule on the official April–September Toktogul inflow, compiled from the bulletins of the
+  Interstate Commission for Water Coordination (`www.cawater-info.net/library/rus/icwc/`), gives another class in 8 of
+  29 seasons (95 % range 15–46 %): 1998, 2007, 2016, 2020, 2021, 2022, 2025 and 2026. 2003 has no official value.
+  Five of the last eight seasons were wrong, and "8 below-average seasons in a row" is 2 in the official record.
+- **The count depends on the 20 % limit:** 10 seasons differ at 10 % and 15 %, 7 at 19 %, 6 at 25 % and 9 at 30 %. Two
+  seasons sit at the edge in the official record: 1997 (−20.3 %) and 2016 (+19.6 %). At every limit tried the labels are
+  wrong for at least 6 of 29, so the conclusion does not rest on the limit.
+- **Not reproducible from this repository:** the official values are not committed because their reuse terms were not
+  checked. Read on 2026-12-22: bulletins no. 22 to 121 (`NN-ru.pdf`), inflow to Toktogul summed over April to September,
+  against the mean of 1997–2024. 1997 and 1998 come from
+  gauge 16936 of the open CA-discharge set (`zenodo.org/records/8147591`), because the bulletins start later. Every "8 of 29" in these documents and in the code
+  rests on this calculation. The fresh-thread review of PR #44 repeated it with its own script and got the same 8.
+- **Cause:** not known. GloFAS gives about 32 % of the official inflow in 1997–2018 and about 26 % in 2019–2026.
+- **Fixed on the branch of REVIEW_HANDOFF Entry H1:** labels, colours and count removed; warning added (D-HY-01). This
+  also ends the two definitions of "dry" (D15).
+- **Open:** (1) `classification`, `threshold_pct` and `dry_season_streak` (always null) stay in the API for older pages;
+  remove them, `SEASON_THRESHOLD_PCT` and their two tests after the new page is live. (2) The size of the modelled
+  differences is still likely too low for recent years; the page warns but does not correct it. (3) Monthly differences
+  use the same model and were not checked against official values. (4) Showing official inflow waits for its reuse terms.
+
+### HY-02 · Medium (accuracy) · The site says that regular Toktogul volumes are not public, but they are (found 2026-12-22)
+- **Issue:** the pages say that only a few public volume figures exist and that regular figures have been restricted
+  since May 2025. The bulletins named in HY-01 go on printing the volume: no. 113 gives 11,374 million m³ for 1 October
+  2025 and no. 121 gives 11,400 for 1 October 2026. The claim is older than PR #44, which does not change it.
+- **Where:** `frontend/features/analyses.tsx` (reservoir reading), `features/explore/Story.tsx`,
+  `components/map/MapOverlay.tsx`, `app.py`, `backend/app/api/water.py` (reservoirs note), and D7 above.
+- **Status:** open. Correct the wording first; showing the volumes themselves waits for the bulletins' reuse terms.
 
 ## 5. Phase 5 accounts and sync (development flag, added 2026-12-18)
 
