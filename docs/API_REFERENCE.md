@@ -28,14 +28,14 @@ the original proposal for accounts, and §6.2a describes what is IMPLEMENTED beh
 
 ### CORS
 
-`CORSMiddleware(allow_origins=settings.cors_origins, allow_origin_regex=settings.cors_origin_regex or None, allow_methods=["GET"], allow_headers=["*"])` (`backend/app/main.py`).
+`CORSMiddleware(allow_origins=settings.cors_origins, allow_origin_regex=settings.cors_origin_regex or None, allow_methods=["GET", "POST"], allow_headers=["*"])` (`backend/app/main.py`).
 
 | Env var | Default in code (`backend/app/core/config.py`) | Effect |
 | --- | --- | --- |
-| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` (comma-split by `_list`) | Exact allowed origins |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` (comma-split by `_list`) | Exact allowed origins. `capacitor://localhost`, the farmer app's origin, is always added (`docs/MOBILE_APP.md`) |
 | `CORS_ORIGIN_REGEX` | `https://.*\.vercel\.app` | Any `*.vercel.app` origin is allowed (checked: `Origin: https://foo.vercel.app` gets `access-control-allow-origin`; `https://evil.example` gets none) |
 
-A preflight for `POST` returns 400 "Disallowed CORS method". In production the browser normally calls the API same-origin via the Next.js rewrite (`frontend/next.config.ts`), so CORS only matters if `NEXT_PUBLIC_API_URL` is set.
+A preflight for `PATCH` or `DELETE` returns 400 "Disallowed CORS method". In production the browser normally calls the API same-origin via the Next.js rewrite (`frontend/next.config.ts`), so CORS only matters if `NEXT_PUBLIC_API_URL` is set, as it always is in the farmer app.
 
 ### Caching (server side)
 

@@ -66,6 +66,12 @@ deploy. The new page reads `source.attribution` and falls back to the old wordin
 4. Rollback: set `DALA_WEATHER_SOURCE=openmeteo` on the Render service (an owner action), or revert the
    merge. Stale tiles need no action: after 2 days the backend falls back on its own.
 
+## Farmer app (2026-12-22)
+
+The app is not deployed by Vercel or Render. Its analysis needs a backend that accepts `capacitor://localhost`
+(`backend/app/core/config.py`; it does not depend on `CORS_ORIGINS`). Order: deploy the backend, then install the
+app. Build steps: [`MOBILE_APP.md`](MOBILE_APP.md).
+
 ## Local
 
 ```bash
@@ -147,12 +153,6 @@ Exception, if the backend changes over in the middle of one analysis: the page p
 from the old one and is kept (KNOWN_ISSUES FA-22).
 Rolling back only the backend hides saved results in the same way until both are on one version. Until then the
 page calls a recent result out of date, and analyzing again shows it once but does not keep it visible.
-
-## Farmer app (2026-12-22)
-
-The app is not deployed by Vercel or Render. Its analysis needs a backend that accepts `capacitor://localhost`
-(`backend/app/core/config.py`; it does not depend on `CORS_ORIGINS`). Order: deploy the backend, then install the
-app. Build steps: [`MOBILE_APP.md`](MOBILE_APP.md).
 
 ## Previews and staging (2026-12-20)
 

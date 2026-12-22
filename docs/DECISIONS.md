@@ -471,7 +471,7 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   whole website instead would have put the energy pages in the app.
 - **Consequences:** Apple may refuse an app that is only "a repackaged website", so store submission waits for real
   app functions. Installed apps update slowly: once farmers have the app, a new response version must keep serving the old one
-  or tell them to update. National web traffic in November 2026 was about 75 % Android (StatCounter, not a figure
+  or tell them to update. National web traffic in November 2026 was about 75 % Android ([StatCounter](https://gs.statcounter.com/os-market-share/mobile/kyrgyzstan), not a figure
   for farmers), so the website keeps My Land until an Android version exists.
 
 ### D-PROD-01. Check native libraries when the image is built, not when a user asks — Accepted

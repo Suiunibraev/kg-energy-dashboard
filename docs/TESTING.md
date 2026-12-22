@@ -31,21 +31,6 @@ record of one piece of work and keeps the branch names and counts of its day.
   `storage.googleapis.com`). Results in REVIEW_HANDOFF Entry W1.
 - Browser suites still use recorded Open-Meteo responses (KNOWN_ISSUES WX-04).
 
-## Farmer app (2026-12-22)
-
-`npm run build:farmer-app && npm run test:e2e:farmer-app` in `frontend/` (`BROWSER=webkit` for WebKit). It serves
-`farmer-app/out` on loopback, refuses every other address, imports a fictional field, reopens the page and checks that
-the field is there, no website page is linked and no DALA request was made. It runs in the CI browser job.
-
-| Suite, on this branch | Result |
-| --- | --- |
-| Backend | 699 passed, 6 skipped |
-| Shared analytics | 29 passed |
-| Frontend unit, lint, type check, website build | 323 passed, 3 skipped; clean |
-| Farmer app files | 3/3 on Chromium and on Playwright WebKit |
-
-Not run: anything in Xcode or on a phone; the manual website suites (no website code changed).
-
 ## Production check and image fix, PR #24 (2026-12-20)
 
 On `cd58552` (local container; the page is identical to `main` `b40ddbb`): backend 422 passed, 1 skipped
@@ -62,6 +47,24 @@ requests and the page run are in REVIEW_HANDOFF Entry F1.
 0 failed (3 000 random balance sequences, 86 400-step Ra integration). `cd backend && python -m pytest -q
 tests/test_fa_math_verification.py` → 16 passed (14 fail with `b40ddbb`'s `fao56.py` and `waterbalance.py`). Full results of the
 suites on the PR head are in REVIEW_HANDOFF Entry M1.
+
+## Farmer app (2026-12-22)
+
+`npm run build:farmer-app && npm run test:e2e:farmer-app` in `frontend/` (`BROWSER=webkit` for WebKit). It serves
+`farmer-app/out` on loopback and refuses every other address. Its six checks: a fictional field can be added and the map
+draws it; it is still there after reopening; no website page is linked; the analysis screen stays clear of an emulated
+status bar and home bar (Chromium only); nothing goes to DALA until the farmer agrees, and the field's name is not sent;
+every file the page asks for is in the package. The server sends `.mjs` files without a script type, as Capacitor may.
+It runs in the CI browser job. With the map's worker file removed it fails on both engines.
+
+| Suite, on this branch | Result |
+| --- | --- |
+| Backend | 699 passed, 6 skipped |
+| Shared analytics | 29 passed |
+| Frontend unit, lint, type check, website build | 326 passed, 3 skipped; clean |
+| Farmer app files | 6/6 on Chromium and on Playwright WebKit, ten runs each |
+
+Not run: anything in Xcode or on a phone; drawing a field by touch in the packaged files (they are imported here); the manual website suites (no website code changed).
 
 ## PR #16 review round 2 (2026-12-19)
 

@@ -65,33 +65,6 @@ ECMWF tiles) describes the design and stays; HANDOFF says no tiles exist yet.
 
 **Not checked:** an analysis on production after the merges; a real phone; either weather workflow (no run exists yet).
 
-## Entry A1 — 2026-12-22, farmer app: iPhone test build
-
-**Branch** `claude/project-thread-45dtp0`, cut from `main` `bb48d7e`; independent of other open pull requests.
-**Owner's request:** make the farmer part of DALA an app, iPhone first, usable with no signal; on 2026-12-22 the
-owner chose "Package My Land as an iPhone app", whose stated next step was a rough build for the owner's iPhone.
-
-**Acceptance checks:** (1) the packaged files open, add a field and keep it with every other address blocked;
-(2) no energy page or site header in the app; (3) nothing is sent to DALA without the farmer asking; (4) the API accepts the
-app's origin and refuses look-alikes; (5) the website's build and suites are unchanged.
-
-**Changed:** `frontend/farmer-app/`, `mobile/`, `backend/app/core/config.py` (one CORS origin), CI (one step in the
-browser job), docs. No calculation, response version or website page changed.
-
-**Reproduce:** `cd frontend && npm ci && npm run build:farmer-app && npm run test:e2e:farmer-app`
-(`BROWSER=webkit` for WebKit); `cd backend && python -m pytest -q tests/test_app_origin.py` (its first test fails
-without the config change). Fixtures: one fictional field; no provider is called.
-
-**Results** are in `docs/TESTING.md`, "Farmer app". **Not checked:** compiling in Xcode, a real iPhone, location,
-the map with real imagery inside the app, an analysis from `capacitor://localhost` against a running backend.
-
-**Questions for the reviewer:** is always allowing `capacitor://localhost` acceptable (any Capacitor app with
-default settings has this origin; the API holds no sessions and sends no credentials header)? Is a second Next.js project
-that imports the website's screens the right seam?
-
-**Deployment:** merging redeploys the backend. Old page with new backend and new page with old backend are
-unaffected. The app's analysis needs the new backend. Rollback: revert the pull request.
-
 ## Entry W2 (follow-up to PR #29) — 2026-12-20, past-years comparison from ERA5
 
 **Branch** cut from PR #29's head `05964f8` (a linear chain: it contains #29 and merges after it).
@@ -550,6 +523,48 @@ pull requests (#25 to #29) each insert at a different place and none conflicts a
 result: backend 442 passed, 1 skipped (psycopg absent); root 29 passed; `check_docs.py` 0 broken links;
 `validate_skills.py` 0 problems. Frontend suites not rerun locally (no frontend file differs from `main`); CI
 runs them. Merge order of the open pull requests: #26, #27, #25, #28.
+
+## Entry A1 — 2026-12-22, farmer app: iPhone test build
+
+**Branch** `claude/project-thread-45dtp0`, cut from `main` `bb48d7e`; independent of other open pull requests.
+**Owner's request:** make the farmer part of DALA an app, iPhone first, usable with no signal; on 2026-12-22 the
+owner chose "Package My Land as an iPhone app", whose stated next step was a rough build for the owner's iPhone.
+
+**Acceptance checks:** (1) the packaged files open, add a field and keep it with every other address blocked;
+(2) no energy page or site header in the app; (3) nothing is sent to DALA without the farmer asking; (4) the API accepts the
+app's origin and refuses look-alikes; (5) the website's build and suites are unchanged; (6) full-screen dialogs stay clear of the status bar and home bar.
+
+**Changed:** `frontend/farmer-app/`, `mobile/`, `backend/app/core/config.py` (one CORS origin), CI (one step in the
+browser job), docs. No calculation, response version or website page changed.
+
+**Reproduce:** `cd frontend && npm ci && npm run build:farmer-app && npm run test:e2e:farmer-app`
+(`BROWSER=webkit` for WebKit); `cd backend && python -m pytest -q tests/test_app_origin.py` (its first test fails
+without the config change). Fixtures: one fictional field; no provider is called.
+
+**Results** are in `docs/TESTING.md`, "Farmer app". **Not checked:** compiling in Xcode, a real iPhone, location,
+the map with real imagery inside the app, an analysis from `capacitor://localhost` against a running backend.
+
+**Pre-checks of `e6d17d6`** (same model, started by this thread; not the fresh-thread review): `dala-reviewer` and
+`dala-security`. No critical finding, and no field data left before consent. Fixed, each with a check that fails on `e6d17d6`:
+
+| Finding | Fix | Check |
+| --- | --- | --- |
+| The analysis screen's close button was under the iPhone status bar | `app.css` insets every full-screen layer | farmer-app suite, check 4 |
+| The suite failed 2 of 9 runs on Chromium: the panel ignores taps for 450 ms after it moves, and the suite tapped once | tap until the panel reports it is open | the suite, ten runs per engine |
+| The suite passed with a broken map | it counts the field's pixels on the map, and fails on any missing file | checks 1 and 6 |
+| Region borders were missing (`/geo/vectors.json` 404) | `pack.mjs` copies the file | check 6 |
+| Capacitor may serve `.mjs` without a script type; Chromium then draws no field | `pack.mjs` renames the files to `.js` | check 1 |
+| The build accepted an `http://` backend and the cloud-copy flag | `next.config.ts` refuses both | `lib/farmerAppConfig.test.ts` |
+
+Recorded, not fixed: APP-07 (cloud copy), APP-08 (phone backups), APP-09 (no content policy), and `npm audit`'s 5 high
+entries in `mobile/`, one advisory in the Capacitor command-line tool's `plist`, which is not in the app.
+
+**Questions for the reviewer:** is always allowing `capacitor://localhost` acceptable (any Capacitor app with
+default settings has this origin; the API holds no sessions and sends no credentials header)? Is a second Next.js project
+that imports the website's screens the right seam?
+
+**Deployment:** merging redeploys the backend. Old page with new backend and new page with old backend are
+unaffected. The app's analysis needs the new backend. Rollback: revert the pull request.
 
 ## Entry P1 — 2026-12-20, plan for the first pilot season (documents only)
 

@@ -583,13 +583,22 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** export uses a browser download link (`lib/land/geojson.ts`). iPhone apps normally need the system share sheet instead. Not tested. Without export a farmer has no backup. **Proposed solution:** the Capacitor share plugin. **Status:** Open.
 
 ### APP-04 · Medium · No map background without a connection
-- **Description:** field outlines appear on an empty background, with "Satellite imagery is not loading". The imagery licence (K-01) does not settle whether pictures may be stored on a phone. **Status:** Open.
+- **Description:** field outlines and region borders appear on an empty background, with "Satellite imagery is not loading". The imagery licence (K-01) does not settle whether pictures may be stored on a phone. **Status:** Open.
 
 ### APP-05 · Low · Some text says "this browser"
-- **Description:** privacy and consent texts were written for the website, in three languages. **Status:** Open; change together with the native-speaker review (P6-01).
+- **Description:** privacy and consent texts were written for the website, in three languages. One message says to clear site data in the browser settings, which an app does not have. **Status:** Open; change together with the native-speaker review (P6-01).
 
 ### APP-06 · Medium · Fields in the phone's web storage may be cleared by iOS
-- **Description:** Capacitor's storage guide says iOS may reclaim IndexedDB when space is low. **Proposed solution:** store fields in a native database before farmers rely on the app. **Status:** Open.
+- **Description:** [Capacitor's storage guide](https://capacitorjs.com/docs/guides/storage) says iOS may reclaim IndexedDB when space is low. **Proposed solution:** store fields in a native database before farmers rely on the app. **Status:** Open.
+
+### APP-07 · Medium · Cloud copy cannot work from the app
+- **Description:** cloud copy is off everywhere. If it is enabled later, the app could add records but not change or delete them: the API's cross-origin rules allow only GET and POST, and the website avoids them by using its own address. Sign-in would also not return to the app. The farmer app build refuses `NEXT_PUBLIC_LAND_SYNC=1`. **Proposed solution:** design app sign-in (a system sign-in sheet or a universal link) and allow the needed methods for the app's origin only. **Status:** Open.
+
+### APP-08 · Medium · A phone backup may contain the fields
+- **Description:** the app says fields are saved only on this device. iPhone backups normally include app data, and nothing here excludes it, so a copy may go to iCloud or a computer. Not tested. Excluding it would remove what may be the farmer's only copy (APP-03). **Proposed solution:** test it (`docs/MOBILE_APP.md`, check 9), then say so in the app in three languages. **Status:** Open; settle before anyone but the owner uses the app.
+
+### APP-09 · Low · The packaged page has no Content-Security-Policy
+- **Description:** the website has none either, but in the app injected script could also reach Capacitor's built-in functions. No way to inject script was found. **Proposed solution:** a policy that allows only DALA and the map and search services. **Status:** Open.
 
 ## 7. Pilot data capture (Phase 8, branch `claude/phase8-pilot-1797620000`, added 2026-12-18)
 

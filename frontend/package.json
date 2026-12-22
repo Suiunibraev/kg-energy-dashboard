@@ -10,7 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:e2e:smoke": "node e2e/run-smoke.mjs",
-    "build:farmer-app": "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://kg-energy-api.onrender.com} next build farmer-app",
+    "build:farmer-app": "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://kg-energy-api.onrender.com} next build farmer-app && node farmer-app/pack.mjs",
     "test:e2e:farmer-app": "node e2e/farmer-app.e2e.mjs"
   },
   "dependencies": {

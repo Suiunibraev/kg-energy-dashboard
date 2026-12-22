@@ -12,12 +12,13 @@ project is generated but **has never been compiled**, and nothing has run on an 
 | Path | What it is |
 | --- | --- |
 | `frontend/farmer-app/` | A second, small Next.js project. It imports the website's own My Land screens (`features/my-land`), so there is one copy of the map, area and analysis code |
+| `frontend/farmer-app/pack.mjs` | Runs after the export: adds the region borders, and renames the map's `.mjs` files to `.js`, because Capacitor may not tell the iPhone that `.mjs` is a script |
 | `mobile/` | Capacitor settings and the Xcode project (`mobile/ios/App/App.xcodeproj`). Its packages are separate from the website's |
 | `backend/app/core/config.py` | Lets the app's origin, `capacitor://localhost`, call the API |
 
 ## Put it on an iPhone
 
-Needs a Mac with Xcode 27 and Node 24 or newer, an Apple account in Xcode, and a cable. From the repository root:
+Needs a Mac with Xcode 27 and Node 24 or newer ([Capacitor's requirements](https://capacitorjs.com/docs/getting-started/environment-setup)), an Apple account in Xcode, and a cable. From the repository root:
 
 ```bash
 (cd frontend && npm ci)
@@ -32,7 +33,7 @@ the top, and press Run. The limits of a free Apple account for this were not che
 
 The app calls the production backend. **Analysis works only after the backend with the new origin is deployed**;
 drawing, saving and viewing fields do not need it. To use another backend, set `NEXT_PUBLIC_API_URL` before
-`npm run sync`.
+`npm run sync`. It must be `https://`, or an address on the same computer.
 
 `kg.dala.farmer.test` is a test identifier. Choose the final one before the first upload to App Store Connect.
 
@@ -43,13 +44,14 @@ Use a fictional field. Write down the iPhone model and iOS version.
 | # | Do this | It passes when |
 | --- | --- | --- |
 | 1 | Open the app, turn on airplane mode, close the app fully, open it again | My Land appears |
-| 2 | In airplane mode, draw a field with a finger and save it | The outline and area appear |
+| 2 | In airplane mode, draw a field with a finger and save it | The outline and area appear, and region borders show when zoomed out |
 | 3 | Close the app fully and open it again | The field is still there |
 | 4 | Turn airplane mode off, then move and zoom the satellite map | It moves smoothly |
 | 5 | Tap "my location" outdoors | iOS asks permission, then the marker is where you stand |
 | 6 | Open and close the keyboard in the field form | No button is hidden for good |
-| 7 | Look at the top and bottom edges | Nothing sits under the status bar or the home bar |
+| 7 | Look at the top and bottom edges of the map, the field form, the analysis screen and its consent question, upright and sideways | Nothing sits under the status bar or the home bar, the clock is readable, and every close button works |
 | 8 | After the backend is deployed, analyze the field | Results appear |
+| 9 | Back up the phone and restore it, or restore to another phone, if one is available | Write down whether the field comes back (KNOWN_ISSUES APP-08) |
 
 If 2 or 4 fails because the map is too slow, reconsider React Native before building more (D-APP-01).
 
