@@ -105,9 +105,13 @@ def test_daily_records_are_limited_and_refused_not_cut(client, name):
 
 
 def test_schedule_events_are_limited(client):
-    body = {"crop": "maize", "plantingDate": "2026-05-01", "today": "2026-07-01", "weather": [], "areaHa": 1,
-            "layers": [{"topM": 0, "bottomM": 2, "thetaFc": 0.3, "thetaWp": 0.12}], "schedules": {"a": _dates(fields.MAX_SCHEDULE_EVENTS + 1)}}
-    assert client.post(f"{BASE}/water-balance", json=body).json()["detail"][0]["loc"][:2] == ["body", "schedules"]
+    def detail(n):
+        r = client.post(f"{BASE}/water-balance", json={**PLAN, "schedules": {"a": _dates(n)}})
+        assert r.status_code == 422
+        return r.json()["detail"]
+    for n in (fields.MAX_SCHEDULE_EVENTS - 1, fields.MAX_SCHEDULE_EVENTS):  # past the size check, the planner refuses the dates
+        assert detail(n)["code"] == "schedule_in_past"
+    assert detail(fields.MAX_SCHEDULE_EVENTS + 1)[0]["loc"][:2] == ["body", "schedules"]
 
 
 # ------------------------------------------------------------------ gates
@@ -367,3 +371,24 @@ def test_an_unreadable_boundary_stops_at_its_first_bad_point():
     with pytest.raises(ValidationError) as e:
         fields.Polygon(type="Polygon", coordinates=[[["x", "y"]] * 1000])
     assert e.value.error_count() <= 2  # the first point only
+
+
+def test_a_job_that_fails_gives_its_place_back():
+    async def go():
+        gate = limits.Gate("t", running=1, waiting=0)
+        for _ in range(3):
+            with pytest.raises(ValueError):
+                async with gate.hold():
+                    raise ValueError
+        async with gate.hold():
+            assert gate.inside == 1
+        assert gate.inside == 0
+    asyncio.run(go())
+
+
+def test_the_chosen_limits():
+    """Decision D-API-01. Changing a number here means changing the decision and the API reference too."""
+    assert (limits.MAX_BODY_BYTES, limits.MAX_LAND_BODY_BYTES) == (256 * 1024, 5 * 1024 * 1024)
+    assert (fields.MAX_DAILY_RECORDS, fields.MAX_SCHEDULE_EVENTS) == (4000, 60)
+    assert {g.name: (g.running, g.waiting, g.wait_s) for g in fields.GATES} == {
+        "satellite": (2, 8, 60), "lookups": (12, 24, 20), "balances": (4, 24, 20)}

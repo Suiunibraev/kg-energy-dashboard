@@ -321,7 +321,7 @@ exceeds 5 MB is refused; accounts are not deployed.
 
 | Check | Result |
 | --- | --- |
-| Backend suite, final code | 746 passed, 5 skipped (optional weather-ingest packages and database tests; the account tests passed in a separate run before the last changes) |
+| Backend suite, final code | 748 passed, 5 skipped (optional weather-ingest packages and database tests; the account tests passed in a separate run before the last changes) |
 | Shared analytics; frontend unit tests, type check, lint, build | 29 passed; 322 passed, 3 skipped; clean. Run before the pre-check fixes, which change no frontend file |
 | Browser: field analysis in Chromium and Playwright WebKit; cancel and restart suite in Chromium | passed on the final code |
 | Browser: three languages, Chromium | 12 of 12, before the pre-check fixes |
@@ -332,6 +332,11 @@ that failed first unless noted: a waiting request whose visitor had left kept it
 caps were raised from 400 to 4,000 dates so that no plausible log is refused. Added: one test per route for its gate
 (these passed at once). A second pre-check, of `eb1495c`, found that a newcomer could be told "busy" in the instant a
 freed place was handed over: fixed with a failing test. Wording corrected in API_REFERENCE and this entry.
+
+**Fresh-thread review of `626eaee`:** no defect in the limits. Tests added for a job that fails, for a schedule at
+exactly 60 events and for the chosen numbers; the first fails when the place is not returned after an error. The
+`pydantic` version in ARCHITECTURE is corrected. Accepted and recorded in D-API-01: a visitor who has already left
+still gets a place when one is free.
 
 ## Entry F1 (PR #24) — 2026-12-20, first field analysis on production; satellite reads fixed in the image
 

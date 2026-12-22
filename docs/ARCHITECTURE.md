@@ -89,7 +89,7 @@ Node runtime: v22.23.5 in the container; `node:22-alpine` in `frontend/Dockerfil
 | --- | --- | --- |
 | fastapi | 0.168.3 | `>=0.115,<1` |
 | uvicorn[standard] | 0.54.0 | `>=0.30,<1` |
-| pydantic | 2.13.5 | `>=2.7,<3` |
+| pydantic | 2.13.5 | `>=2.8,<3` |
 | pandas | 3.0.5 | `>=2.2,<4` |
 | numpy | 2.5.3 | `>=2.1,<3` |
 | statsmodels | 0.15.0 | `>=0.14,<1` |
