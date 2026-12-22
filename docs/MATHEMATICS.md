@@ -636,12 +636,15 @@ cell, ECMWF at leads of 6–30 h:
 | --- | --- | --- | --- | --- | --- |
 | Bishkek | 969 | 994 | 1.58 | 3.22 | 0.49 |
 | Talas | 971 | 671 | 1.65 | 2.96 | 0.56 |
-| Toktogul | 1002 | 1064 | 1.40 | 3.73 | 0.37 |
+| Toktogul | 1002 | 1064 | 1.40 | 3.73 | 0.38 |
 | Jalal-Abad | 962 | 1243 | 1.33 | 1.41 | 0.94 |
 | Kara-Suu | 986 | 894 | 1.47 | 1.81 | 0.81 |
 | Naryn | 989 | 886 | 1.78 | 1.30 | 1.37 |
+| Cholpon-Ata (lake shore) | 1002 | 754 | 4.02 | 5.02 | 0.80 |
+| Kyzyl-Suu (lake shore) | 992 | 1088 | 2.54 | 4.40 | 0.58 |
+| Tien-Shan (3639 m) | 351 | 495 | 0.99 | 2.07 | 0.48 |
 
-a/b runs from 0.37 to 1.37, so one national factor cannot repair the rank. Effect at Talas, 134 dates from February
+a/b runs from 0.38 to 1.37 over these nine stations, so one national factor cannot repair the rank. Effect at Talas, 134 dates from February
 2024 to December 2025: rank ≤ 20 on 59 % of dates with ECMWF against ERA5, 23 % with ERA5 against itself. Limits: gauges
 undercatch, mostly snow, so a and b are somewhat too high (a/b is not affected); both models assimilate station
 reports; under three years. Open-Meteo's forecast against ERA5 was not measured and is withheld because it was not

@@ -425,6 +425,11 @@ unknown the page keeps its older "right now" wording.
 **Second pre-check, of `bd74b88`:** no code finding; 384 combinations of listed pairs, provider states and years
 matched a separate calculation, and only `baseline` and `notice` differ from `bb48d7e`. Four document points (R1–R4:
 old wording in ARCHITECTURE, WX-08, HANDOFF and DEPLOYMENT, the F1 test wording, the PR's test numbers) corrected.
+**Separate review of `d77bfc2`** (fresh thread, pull request review 6454785516; not external validation): the rain change is
+correct (256 combinations against a separately written rule, no difference). 1 (medium): the T-09 wait let a text that
+appears and hides again pass; reproduced with its change to `Story.tsx`, fixed (T-09). 2 (low): three of nine stations
+were left out of the table without saying so; recomputed from the study's daily table and added. 3 (low, optional): the page
+sentence named only a false dry period; it now also says that a real one could be missed (en, ru/ky drafts).
 **Browser suite:** the WebKit job failed once on `b5b3c5f` (documents only) in the home page's story check. `stage.e2e.mjs`
 now waits for the text instead of sleeping 2.5 s; measurements and the deliberate failures are in KNOWN_ISSUES T-09.
 **Not checked:** production; the ru/ky wording by native speakers; Open-Meteo's forecast against the gauges.

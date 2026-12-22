@@ -428,8 +428,9 @@ REVIEW_HANDOFF Entry F1.
 
 ### WX-12 · High · Rain was ranked against past years from a different weather model, so the dry-period notice could be wrong
 - **Description:** the 30-day rain (ECMWF, or Open-Meteo's forecast) was ranked against ERA5's past years. Checked
-  against six lower Kyrgyz stations, ECMWF gives 1.3–1.8 times the gauge rain and ERA5 1.3–3.7 times, by a different
-  factor in each place (MATHEMATICS §15.6). At Talas the dry-period notice would have appeared on 59 % of 134 dates,
+  against nine Kyrgyz stations, ECMWF gives 1.0–4.0 times the gauge rain and ERA5 1.3–5.0 times, by a different
+  factor in each place (MATHEMATICS §15.6). ECMWF is relatively drier than ERA5 at eight of them, which makes dry
+  periods appear; at Naryn it is wetter, which could hide one. At Talas the dry-period notice would have appeared on 59 % of 134 dates,
   against 23 % when ERA5 is compared with itself. Open-Meteo's forecast was not measured; it is
   withheld as a precaution. The new ERA5 tiles use the nearest cell and would probably have
   made Bishkek worse. **Fix:** no rank, no notice and no baseline request unless the pair of sources is listed as
@@ -710,7 +711,9 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   under CPU load): the text showed after 0.01–2.1 s, the slowest after a return, when one frame alone took 1.8 s because
   the map is rebuilt with software WebGL; the page never scrolled away. A 3 s stall put in on purpose gives the same
   failure. So a frame stall is the likely cause; the runner's own frame times were not recorded. **Fix:** wait for the text to show, at most 20 s, and print the time. With
-  scroll events blocked on purpose the check still fails. The product is unchanged. **Status:** Fix implemented and tested.
+  scroll events blocked on purpose the check still fails. *Correction, same day (separate review of `d77bfc2`):* that first
+  version accepted a text that appears and then hides again, which the 2.5 s sleep had caught. The check now also needs the
+  text to be there 2.5 s after it appeared; a story changed on purpose to play by itself passes before and fails after. The product is unchanged. **Status:** Fix implemented and tested.
 
 ### T-08 · Medium (process) · Browser suites chose a file before the page had hydrated
 - **Description:** on 2026-12-20 the Chromium browser job failed on PR #27's head `b517ade` (run 50642196394,

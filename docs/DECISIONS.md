@@ -520,7 +520,7 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   other can show a difference between models as a dry period: at Talas the notice would have appeared on 59 % of dates,
   against 23 % like for like (KNOWN_ISSUES WX-12, MATHEMATICS §15.6).
 - **Alternatives:** keep the rank with a caveat (a farmer reads the notice, not the caveat); one national factor (the
-  ratio runs from 0.37 to 1.37); a factor per cell and season (possible, needs its own validation); hide only the
+  ratio runs from 0.38 to 1.37); a factor per cell and season (possible, needs its own validation); hide only the
   notice (the rank misleads in the same way).
 - **Choice:** the backend withholds both ranks and the notice unless the pair is in `drought.COMPARABLE_PRECIP`
   (empty), and does not request a baseline it cannot use. The page shows a rank only with `baseline.comparable`, so older
