@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
 from app.evaluation import synthetic  # noqa: E402
-from app.evaluation.dataset import TZ, audit_dataset, build_pairs, load_from_store  # noqa: E402
+from app.evaluation.dataset import TZ, audit_dataset, build_pairs, load_from_store, retraction_summary  # noqa: E402
 from app.evaluation.pipeline import evaluate  # noqa: E402
 from app.evaluation.splits import open_final_once  # noqa: E402
 from app.pilot.store import PilotStore  # noqa: E402
@@ -52,11 +52,13 @@ def main(argv=None) -> int:
         rep = synthetic.run()
     else:
         snaps, obs = _load(args.store)
+        retractions = PilotStore(args.store).retractions() if snaps is not None else None
         if snaps is None:
             rep = {"result": "no pilot store found; no ground truth exists", "store": str(args.store)}
         elif args.cmd == "audit":
             pairs, skipped = build_pairs(snaps, obs)
-            rep = audit_dataset(snaps, obs, pairs, skipped)
+            rep = audit_dataset(snaps, obs, pairs, skipped, retractions)
+            rep["retractions"] = retraction_summary(retractions)
             rep["note"] = ("Input audit only: evidence_ready says the records could support a comparison, not that "
                            "one succeeded. The comparison verdict is report['comparison'] from the run command.")
         else:
@@ -68,7 +70,7 @@ def main(argv=None) -> int:
                 open_final_once(args.seal, cfg)
             rep = evaluate(snaps, obs, train_end=_midnight(args.train_end), final_start=_midnight(args.final_start),
                            kind="hindcast" if args.hindcast else "forecast", open_final=args.open_final,
-                           include_uncalibrated=args.include_uncalibrated)
+                           include_uncalibrated=args.include_uncalibrated, retractions=retractions)
     text = json.dumps(rep, indent=1, ensure_ascii=False, default=str)
     if getattr(args, "out", None):
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)

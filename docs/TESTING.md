@@ -20,6 +20,24 @@ record of one piece of work and keeps the branch names and counts of its day.
   (rank, reasons and fallback lines in en/ru/ky, English ordinals); `frontend/e2e/field-analysis.e2e.mjs`
   check 8 (a SYNTHETIC ERA5 baseline patched into the fixture backend's answer shows the rank and a licence link).
 
+## Live-test fixes, Entry L1 (2026-12-22)
+
+- `backend/tests/test_fa_pass_search.py`: synthetic passes with chosen cloud, tile and read failures: the older clear image is found,
+  "none" only when all were judged, limits at and beyond their boundary, an outage, the time limit, overlapping tiles, history counts. No network.
+- `test_schema_contract.py::test_form_limits_match_the_api` reads `INPUT_LIMITS` from the page's source and posts each
+  limit, and values outside it, to `/water-balance`. `test_reporting.py` covers the scenario text, `test_api.py` and `tests/test_app_monthly.py` (runs the Streamlit page) the 12-month peaks.
+- `frontend/lib/land/analysis/__tests__/live-findings.test.ts` and `frontend/lib/declutter.test.ts`: messages in three languages, input
+  limits, label choice.
+- Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet), 9 (wrong values, slow storage) 10 (storage that never answers) and 11, 12, 14 and 15 (slow storage), `stage.e2e.mjs` check 9 (short windows, map
+  labels, Water page), `a11y.e2e.mjs` one more state (a marked wrong value).
+
+## My Land open issues, Entry K1 (2026-12-22)
+
+`my-land.e2e.mjs` gained checks 21–31, one context each, so `ONLY=21,…,31` runs them alone: keyboard drawing and focus
+outline, contrast, camera under reduced motion (with a full-motion control), refused point, two tabs, unsaved edits
+(desktop and phone), a typed watering after reload, and an offline run. Not covered: screen readers, physical phones.
+Unit tests: `lib/land/changes.test.ts`, `lib/land/analysis/__tests__/keep-saved.test.ts` and `saved-inputs.test.ts`.
+
 ## ECMWF weather, PR #29 (2026-12-20)
 
 - `backend/tests/test_fa_ecmwf.py`: windows, hand-calculated daily values at leads 6, 126 and 150 h, packing
@@ -31,6 +49,13 @@ record of one piece of work and keeps the branch names and counts of its day.
   `storage.googleapis.com`). Results in REVIEW_HANDOFF Entry W1.
 - Browser suites still use recorded Open-Meteo responses (KNOWN_ISSUES WX-04).
 
+## Request limits (2026-12-22)
+
+`backend/tests/test_request_limits.py`: body size with and without a declared length, at and around the limit, on several
+routes; record caps at the limit and one above; the gates (running, waiting, refused, timed out, cancelled, new event
+loop); `/health` and a page that uses worker threads answer while the satellite and lookup gates are full. Synthetic
+input, no network. Not covered: the hosting provider's own proxy, and a load test on the deployed server.
+
 ## Production check and image fix, PR #24 (2026-12-20)
 
 On `cd58552` (local container; the page is identical to `main` `b40ddbb`): backend 422 passed, 1 skipped
@@ -40,6 +65,14 @@ field-analysis 7/7, a11y all pass, stress pass, my-land 22/22 (`QA_NO_SHIM=1`), 
 11/12 on the first run (check 6b, T-06) and 12/12 on a rerun of the same build. CI on `350499c` and `cd58552`:
 all jobs green (field-analysis on Chromium and Playwright WebKit among them), including the new `backend-image` (red on `ee89aae`, before the fix, as intended). Production
 requests and the page run are in REVIEW_HANDOFF Entry F1.
+
+## Backend memory and repeated work (2026-12-22)
+
+`cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_response_cache.py` (synthetic shapes and a
+stub application, no network). The first compares every pixel weight with an all-pixels reference written in the test, on
+random, thin, holed, grid-aligned and partly outside shapes. The second covers the time limit at its boundary, a
+dataset reload, errors, size limits and the routes that are never kept. The effect of the allocator setting on memory
+is not a unit test: only its presence in `backend/Dockerfile` is.
 
 ## Independent mathematics verification (2026-12-20)
 
@@ -75,6 +108,18 @@ i18n, stress and stage suites.
 and pilot suites together 96 passed; full backend 359. Synthetic benchmark regenerated: values unchanged, keys
 added. Frontend suites not rerun (no frontend change). Report: `docs/reports/pr16-review-2026-12-19/REPORT.md`.
 
+## Winter wheat stages (2026-12-22)
+
+- `backend/tests/test_fa_winter_wheat.py`: each response at and beside its limits, a hand-calculated season (SYNTHETIC
+  constant temperature), dates against PCSE's for 7 place-seasons and 3 sets, the six-day rule, Kc by hand from PCSE's DVS,
+  no balance across the winter, forecast temperatures cannot change the current state, missing days, flag off by default,
+  and the pre-check findings and the fresh-thread review (of its 127 tests, 11 failed on `bbbffa4`, 14 on `d6d27db`, 2 on `b05035e` and 6 on `f6356aa`;
+  REVIEW_HANDOFF WW1).
+- Fixtures: `winter_wheat_temperature.json` (Open-Meteo's default model mix at three public places, not ERA5), `winter_wheat_extremes.json`
+  (ERA5 at Sary-Tash and Batken) and `winter_wheat_pcse.json` (written by
+  `scripts/fieldanalysis/independent/pcse_phenology.py`, which needs `pip install pcse==6.1.1` in its own environment).
+- Not covered: any real flowering date, the page (it does not offer winter wheat).
+
 ## Irrigation after a forecast (P7-11, 2026-12-20)
 
 `cd backend && python -m pytest -q tests/test_evaluation.py -k irrigation` → 5 passed; with
@@ -83,6 +128,13 @@ because without the fix nothing is excluded). Full backend 414 passed, 1 skipped
 root `python -m pytest -q tests` 29 passed. `ruff check backend/app/evaluation backend/tests/test_evaluation.py`
 reports the same 14 findings before and after (none new; ruff is not part of CI). Frontend suites not run (no
 frontend change).
+
+## Ranges for the watering date and amount (2026-12-22)
+
+`cd backend && python -m pytest -q tests/test_fa_ranges.py` (engine, verdict limits, API) and
+`cd frontend && npx vitest run lib/land/analysis/__tests__/ranges.test.ts` (request, fallback, wording in three languages).
+Browser: check 13 of `field-analysis.e2e.mjs` compares the page with the backend's own answer and plays an old backend.
+`scripts/fieldanalysis/forecast_misses.py` rebuilds the rain table (downloads about 0.5 GB). Results: REVIEW_HANDOFF Entry U1.
 
 ## Fresh-thread review of #31 at `4211255` (P7-13, 2026-12-20)
 
@@ -107,6 +159,15 @@ Synthetic benchmark values unchanged (one audit key added). Frontend not run (no
 `cd backend && python -m pytest -q tests/test_evaluation.py -k review` → 3 passed; all 3 fail on `eb1dff1`
 (M1 late-entered irrigation, M2 re-dated duration, Low 1 synthetic irrigation). Evaluation and pilot suites
 together 104 passed. Full backend and root results are in REVIEW_HANDOFF Entry P2.
+
+## Past-years comparison withheld, WX-12 (2026-12-22)
+
+- `backend/tests/test_fa_rank_withheld.py` (SYNTHETIC): no rank, notice or baseline request for ECMWF or Open-Meteo rain
+  against ERA5; an incomplete window keeps its own state; a listed pair is ranked and marked; listing the ERA5
+  tiles does not allow the Open-Meteo archive, nor the reverse. `test_fa_era5.py` declares
+  the pairs comparable so the ranking code stays tested.
+- `frontend/lib/land/analysis/__tests__/baseline-display.test.ts`: reason shown and rank and notice hidden for the new
+  response, an older backend's and a saved result, in en/ru/ky. `field-analysis.e2e.mjs` check 2 checks the page.
 
 ## Session setup and readiness report (2026-12-20)
 
@@ -145,6 +206,14 @@ Run on the branch head, bootstrap report 8 ready, 0 missing.
   `check_docs.py` 64 files, 0 broken links; `validate_skills.py` 0 problems. Browser, Chromium, fixtures:
   field-analysis smoke 7/7; `SMOKE_SUITE=i18n.e2e.mjs` 12/12 in one run (check 6b passed; it is intermittent,
   KNOWN_ISSUES T-06). Not run: my-land suite, WebKit locally, any deployed environment.
+
+## No dry or wet labels on modelled flow (HY-01, 2026-12-22)
+
+`backend/tests/test_flow_claims.py` (API text, deprecated fields, downloads), `tests/test_flow_claims.py` (renders three
+Streamlit pages offline and reads their text) and `frontend/lib/flow.test.ts` (chart options with old and new API
+payloads, and a scan of the page source for the old wording) and `frontend/features/flowClaims.test.ts` (added after the
+pre-check: titles, readings, downloads, colours, and the warning on each page). Page and API versions were also crossed in Chromium
+(`docs/DEPLOYMENT.md`). Results on the head commit: REVIEW_HANDOFF Entry H1.
 
 ## Sequential-merge simulation, #15 then #16 (2026-12-19)
 
@@ -363,6 +432,7 @@ is not a pass: the account store is untested in any run that shows these skips.
 | `test_schema_contract.py` | 3 | `PLAN_SCHEMA` equals the frontend's `BALANCE_SCHEMA` |
 | `test_land_sync.py` | skipped without PostgreSQL | account store, row-level security |
 | `test_pilot.py`, `test_pilot_versions.py` | 32, 8 | pilot records, store, export, deletion, correction history |
+| `test_pilot_gaps.py` | 79 | soil-core records, forecast file into a snapshot, command line |
 | `test_evaluation.py`, `test_evaluation_review3.py`, `test_evaluation_review4.py` | 19, 17, 20 | pairs, splits, metrics, evidence status, issue-time baselines |
 | `test_dala_tooling.py`, `test_dala_merge_check.py`, `test_dala_environment.py`, `test_dala_agents.py` | 18, 22, 13, 12 | skills validator, irrigation check, merge rehearsal arguments, readiness report, role files |
 | `test_dala_docs.py` (added after the counts above) | 9 | relative links in Markdown resolve; `CLAUDE.md` keeps the mistakes list and the self-review loop |

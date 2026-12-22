@@ -41,7 +41,8 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
 
 ## 4. Visit 1 — consent and area (about 45 minutes)
 
-1. Read the consent text together. Record which of the four ticks the grower agreed to
+1. Read the consent text together and have the grower sign it; a spoken yes alone cannot be proved later
+   ([CONSENT_LAW_REVIEW.md](CONSENT_LAW_REVIEW.md)). Record which of the four ticks the grower agreed to
    (`Participant.consent_*`) and the time with offset (`+06:00`).
 2. **Phone drawing exercise.** Ask the grower to open My Land and draw their field without help.
    Record on `AREA_COMPARISON_SHEET.csv`:
@@ -55,7 +56,8 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
    - the grower's own estimate → `farmer_estimate` (typically ±0.25 ha or wider).
    Never record a reference without an uncertainty; the comparison is unfair without it.
 4. Record the field: crop, planting date if known, irrigation method, centre rounded to 0.01°
-   (`units.round_location`). Do NOT store the boundary; it stays on the grower's phone.
+   (`units.round_location`). Do NOT write the boundary in the records. Running an analysis
+   on the page sends it to DALA's server; tell the grower so.
 5. Ask the feedback questions in `FEEDBACK_QUESTIONS.md` section A.
 
 ## 5. During the season (only with the moisture and follow-up ticks)
@@ -63,6 +65,17 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
 - **Prediction first.** Each time DALA is run for the field, freeze the response with
   `pilot.py snapshot` IMMEDIATELY (issue time, model version, request hash). A snapshot written after
   outcomes exist is refused by the store.
+  On the web page, open "Keep this forecast for a field trial" under the water result, press "Save forecast file",
+  then run `pilot.py snapshot --forecast FILE --field F-… --id S-… --shown` the same day (within 24 hours). Use
+  `--shown` if the grower saw the forecast, for example because their phone made it, and `--not-shown` if only the team
+  saw it: a grower who saw it may water differently. Save and freeze one field before the next, so files are not mixed up.
+  If the area or planting date does not match the field, nothing is stored: check the field, and add `--same-field` only
+  if it is right. A forecast stored under the wrong field is taken out with `pilot.py retract` and a reason, never
+  because the forecast turned out badly.
+  Carry the file by cable or memory card, not by a messenger, and delete it from the phone and the computer once it
+  is in the store.
+- **Soil cores.** Weigh the core wet, dry it at 105 °C for at least 24 hours, weigh it dry, and record both weights,
+  the empty container, the core's volume and its top and bottom depth (`core` in the data dictionary).
 - **Observations.** Rain (gauge, mm), irrigation (amount, whether it is gross delivered water or net
   water reaching the roots, AND start/end time; from flow × time when no meter: `units.flow_time_to_mm`,
   which gives gross depth), soil moisture (depth, sensor model, calibration method), crop stage.
@@ -84,7 +97,8 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
 - Contacts: separate file, separate folder, never exported, deleted with the participant.
 - Export: CSV + `bundle.json` per kind; synthetic and real records are never mixed in one export.
 - Deletion: atomic rewrite without the participant's records, logged in `deletions.log` (id and counts
-  only).
+  only). It covers the store and the contacts file. Delete earlier exports, forecast files on phones and
+  computers, and paper copies by hand.
 - Nothing is uploaded anywhere by these tools. Where the store lives (encrypted laptop, etc.) is an
   owner decision.
 

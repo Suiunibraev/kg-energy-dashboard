@@ -46,6 +46,7 @@ A preflight for `PATCH` or `DELETE` returns 400 "Disallowed CORS method". In pro
 | `"water"` key | `_load_water()` → Open-Meteo GloFAS (or snapshot), anomalies, seasons; TTL `WATER_CACHE_TTL` (default 21600 s). Exceptions are caught and cached as `error` (monthly=None) for the full TTL | same |
 | Toktogul reports | `load_toktogul_reports()` re-reads `data/toktogul_volume_reports.csv` on **every** `water_bundle()` call (not cached) | same |
 | Forecasts | `functools.lru_cache(maxsize=256)` on `_forecast_cached(version, scenario, months, start_month)`; `version = f"n{int(stored_at)}"` so a reload invalidates | same |
+| `ResponseCache` | Finished 200 answers of the public dashboard GET endpoints, kept per path and query for up to 10 minutes or until a dataset reloads; at most 64. Exports, the PDF, field analysis and account routes are never kept (2026-12-22) | `backend/app/core/response_cache.py` |
 | Fallback results | Fallback/snapshot results are cached for the full TTL like live ones (no shorter retry) | inferred from `get_or_set` |
 | HTTP cache headers | None set by the API (no `Cache-Control`/`ETag`). Next.js adds `Cache-Control: public, max-age=604800, stale-while-revalidate=86400` only for `/geo/:file*` static assets | `frontend/next.config.ts` |
 | Client cache | `frontend/lib/api.ts` `fetchJson`: in-memory `Map` keyed by path, TTL 5 min, errors not cached | `frontend/lib/api.ts` |
@@ -88,7 +89,7 @@ Frontend usage was found by grepping `frontend/` (excluding My Land files). Hook
 ### GET `/api/v1/overview` → `Overview` (`backend/app/api/overview.py::overview`)
 - Purpose: headline indicators for the Home/Overview.
 - Params: none. Uses fixed scenario `"Normal year"` and `ASSESSMENT_WINDOW_MONTHS` (=12) forecast starting the current month.
-- `data: OverviewData`: `metrics: list[Metric]`, `security_label: str`, `dry_season_streak: int|null`, `year_over_year: str`, `latest_year: int`, `data_mode: "live"|"fallback"`.
+- `data: OverviewData`: `metrics: list[Metric]`, `security_label: str`, `dry_season_streak: null` (deprecated, HY-01), `year_over_year: str`, `latest_year: int`, `data_mode: "live"|"fallback"`.
 - `Metric`: `key: str, label: str, value: float|null, unit: str, period: str, kind: DataKind, detail: str`.
 - Metric keys (in order): `season_deviation` (%; only if water seasons available), `latest_month_flow` (%; same condition), `domestic_coverage` (% = production/consumption×100), `net_imports` (TWh), `security_score` (/100).
 - `meta.kind="mixed"`, sources OWID + GloFAS.
@@ -104,13 +105,14 @@ Frontend usage was found by grepping `frontend/` (excluding My Land files). Hook
 - Frontend: `useFlow()` in `features/water/WaterPage.tsx`, `features/analyses.tsx` (flow, heatmap analyses), `features/explore/Story.tsx`, `components/map/MapOverlay.tsx`.
 
 ### GET `/api/v1/water/seasons` → `Seasons` (`water.py::seasons`)
-- Purpose: April–September (growing/irrigation season) mean flow, anomaly, dry/wet class.
-- `data: SeasonsData`: `rows: list[SeasonRow{year:int, flow_m3s: float, anomaly_pct: float, classification: "dry"|"near normal"|"wet"}]`, `baseline_flow_m3s: float`, `dry_season_streak: int`, `months: list[int]` (=`[4..9]`), `threshold_pct: float` (=20.0, `SEASON_THRESHOLD_PCT`).
+- Purpose: April–September (growing/irrigation season) mean modelled flow and its difference from the model's own average. Not evidence that a season was dry or wet (KNOWN_ISSUES HY-01).
+- `data: SeasonsData`: `rows: list[SeasonRow{year:int, flow_m3s: float, anomaly_pct: float, classification}]`, `baseline_flow_m3s: float`, `months: list[int]` (=`[4..9]`), `dry_season_streak`, `threshold_pct`.
+- **Deprecated, do not use:** `classification` ("dry"|"near normal"|"wet", from the model's own numbers), `threshold_pct` (=20.0) and `dry_season_streak` (always null). Sent only for pages from before 2026-12-22; they will be removed (HY-01).
 - Errors: 503 if water unavailable.
 - Frontend: `useSeasons()` in `WaterPage.tsx`, `analyses.tsx`, `Story.tsx`.
 
 ### GET `/api/v1/water/reservoirs` → `Reservoirs` (`water.py::reservoirs`)
-- Purpose: Toktogul volumes quoted by officials (packaged CSV).
+- Purpose: Toktogul volumes quoted in the press (packaged CSV).
 - `data: ReservoirData`: `name: str`, `lat: 41.79`, `lon: 72.85` (hard-coded), `reports: list[ReservoirReport{date: "YYYY-MM-DD", volume_bcm: float, reported_by, source_publication, source_url, note: str}]`, `restriction_note: str` (contains the URL `https://en.fergana.agency/news/138144/`, not a sentence).
 - `meta.availability="packaged"`, `kind="reported"`; `meta.sources` are built from distinct (publication, url) pairs in the CSV.
 - Does not 503 when river flow is unavailable.
@@ -135,7 +137,7 @@ Frontend usage was found by grepping `frontend/` (excluding My Land files). Hook
 | `months` | int | `18` | 1–60 inclusive (else 422) |
 - Purpose: estimated monthly history (≤10 years ×12 months) + forecast starting the current month.
 - `data: ForecastData`: `scenario: str`, `months: int`, `rows: list[ForecastRow{month: "YYYY-MM", value_twh: float, lower_twh: float|null, upper_twh: float|null, period: "Estimated history"|"Forecast"}]`, `forecast_period: str`, `winter_peak_twh: float`, `winter_peak_month: str|null`, `summer_peak_twh: float`, `summer_peak_month: str|null`, `next_12_months_twh: float`, `range_z: float` (=1.64).
-- Notes: `rows` includes history rows (e.g. 120 history + `months` forecast). `next_12_months_twh` = sum of the first ≤12 forecast rows **of this request** — when `months < 12` it sums fewer months (observed: `months=3` → 5.431 TWh). If no Dec/Jan/Feb (or Jun/Jul/Aug) month is in the horizon, `peak_demand_summary` falls back to the overall max (winter) / **min** (summer) month (observed: `summer_peak_month: "2027-02"` for a Dec–Feb horizon).
+- Notes: `rows` includes history rows (e.g. 120 history + `months` forecast). `next_12_months_twh` = sum of the first ≤12 forecast rows **of this request** — when `months < 12` it sums fewer months (observed: `months=3` → 5.431 TWh). Since 2026-12-22 the peaks come from the same first ≤12 forecast rows, not from the history rows or the whole horizon. If no Dec/Jan/Feb (or Jun/Jul/Aug) month is among them, `peak_demand_summary` falls back to the overall max (winter) / **min** (summer) month (observed: `summer_peak_month: "2027-02"` for a Dec–Feb horizon).
 - Frontend: `useForecast(months?)` (scenario + `horizon` from the store; horizon slider 6–36 step 6 in `features/analytics/Analytics.tsx`) in `ElectricityPage.tsx`, `analyses.tsx`.
 
 ### GET `/api/v1/electricity/risk` → `Risk` (`electricity.py::risk`)
@@ -181,8 +183,8 @@ Frontend usage was found by grepping `frontend/` (excluding My Land files). Hook
 | --- | --- | --- |
 | `national` | `kyrgyzstan_energy_national.csv` | full national DataFrame (all derived columns, unrounded) |
 | `regional` | `kyrgyzstan_pes_useful_supply_2024.csv` | regional DataFrame incl. quality columns |
-| `river-flow` | `naryn_glofas_monthly_with_anomaly.csv` | monthly flow + climatology + anomaly (503 if unavailable) |
-| `growing-seasons` | `naryn_growing_seasons.csv` | season summary (503 if unavailable) |
+| `river-flow` | `naryn_glofas_monthly_with_anomaly.csv` | monthly flow + climatology + anomaly + last column `flow_basis` (says modelled, since 2026-12-22) (503 if unavailable) |
+| `growing-seasons` | `naryn_growing_seasons.csv` | season summary + last column `flow_basis` (503 if unavailable) |
 | `toktogul` | `toktogul_volume_reports.csv` | reports CSV |
 - Response: `text/csv; charset=utf-8`, `Content-Disposition: attachment`. 404 for other ids.
 - Frontend: `exportUrl(id)` in `MethodologyPage.tsx` and `Analytics.tsx` ("Full CSV" button).
@@ -197,9 +199,9 @@ Generated offline with `fastapi.testclient.TestClient` after monkeypatching `req
   "units":{"season_deviation":"%","domestic_coverage":"%","net_imports":"TWh","security_score":"points"},
   "reporting_period":"Electricity 2024; river flow to Nov 2026","retrieved_at":"2026-12-18T08:25:45+00:00",
   "method":"Headline indicators from the same functions as the legacy dashboard Home page.","kind":"mixed","availability":"fallback","notes":[]},
- "data":{"metrics":[{"key":"season_deviation","label":"Growing-season river water vs usual","value":-32.42,"unit":"%","period":"Apr–Sep 2026","kind":"modelled","detail":"..."},
-   {"key":"latest_month_flow","label":"Naryn flow vs a usual November","value":-16.73,"unit":"%","period":"November 2026","kind":"modelled","detail":"..."}, "...3 more"],
-  "security_label":"Moderate Risk","dry_season_streak":8,"year_over_year":"The shortfall ... shrank by 0.6 TWh ...","latest_year":2024,"data_mode":"fallback"}}
+ "data":{"metrics":[{"key":"season_deviation","label":"Modelled growing-season river flow vs usual","value":-32.42,"unit":"%","period":"Apr–Sep 2026","kind":"modelled","detail":"..."},
+   {"key":"latest_month_flow","label":"Modelled Naryn flow vs a usual November","value":-16.73,"unit":"%","period":"November 2026","kind":"modelled","detail":"..."}, "...3 more"],
+  "security_label":"Moderate Risk","dry_season_streak":null,"year_over_year":"The shortfall ... shrank by 0.6 TWh ...","latest_year":2024,"data_mode":"fallback"}}
 ```
 
 `GET /api/v1/water/flow`
@@ -210,7 +212,7 @@ Generated offline with `fastapi.testclient.TestClient` after monkeypatching `req
   "baseline_years":[1997,2024],"gauge":{"lat":41.775,"lon":73.025,"label":"GloFAS cell, Naryn arm of Toktogul"}}}
 ```
 
-`GET /api/v1/water/seasons` → `data`: `{"rows":[{"year":1997,"flow_m3s":127.9,"anomaly_pct":-36.48,"classification":"dry"},{"year":1998,"flow_m3s":273.28,"anomaly_pct":35.73,"classification":"wet"},"...28 more"],"baseline_flow_m3s":201.34,"dry_season_streak":8,"months":[4,5,6,7,8,9],"threshold_pct":20.0}`
+`GET /api/v1/water/seasons` → `data`: `{"rows":[{"year":1997,"flow_m3s":127.9,"anomaly_pct":-36.48,"classification":"dry"},{"year":1998,"flow_m3s":273.28,"anomaly_pct":35.73,"classification":"wet"},"...28 more"],"baseline_flow_m3s":201.34,"dry_season_streak":null,"months":[4,5,6,7,8,9],"threshold_pct":20.0}`
 
 `GET /api/v1/water/reservoirs` → `data`: `{"name":"Toktogul Reservoir","lat":41.79,"lon":72.85,"reports":[{"date":"2024-05-15","volume_bcm":8.245,"reported_by":"Electric Stations JSC (via Economist.kg)","source_publication":"Fergana Agency (2025-05-29)","source_url":"https://en.fergana.agency/news/138144/","note":"..."},"...3 more"],"restriction_note":"https://en.fergana.agency/news/138144/"}`
 
@@ -264,22 +266,56 @@ Superseded proposal: the earlier `/latest` endpoint and the Phase 1 `SatelliteOb
 replaced by the contracts below (`frontend/lib/land/analysis/types.ts`). Router:
 `backend/app/api/fields.py`; service: `backend/app/fieldanalysis/service.py`. CORS now allows GET and POST.
 
+Limits (2026-12-22, `backend/app/core/limits.py`): a body above 256 KB is refused with 413 `too_large`, whether
+or not its length was declared (5 MB on account routes, only while account sync is on). Input errors list at most 20 problems. Satellite, weather and soil, and water-balance requests each have a fixed number
+of running and waiting places; when they are full, or after 60 s of waiting (satellite) or 20 s (the others), the answer is 503 `busy` with `Retry-After`
+(seconds). `userRain` and `irrigationLog` take at most 4,000 dates, each schedule 60.
+
 Common rules: JSON bodies ≤ 256 KB; unknown fields are rejected (422) so names, notes or ids cannot be
 sent; errors are `{"detail": {"code", "message"}}` (422 input, 503 provider/busy) and never echo the
 input; every response has `Cache-Control: no-store`; boundaries are not stored, cached or logged.
-Boundary: GeoJSON Polygon (WGS 84, lon/lat), 100 m²–500 ha, ≤ 2000 vertices, inside 66–82 E, 36–46 N.
+Boundary: GeoJSON Polygon (WGS 84, lon/lat), 100 m²–500 ha, ≤ 2000 vertices, ≤ 10 km from corner to corner of its bounding box and a satellite window of ≤ 160,000 pixels at 10 m, about 16 km² (`too_spread_out`), inside 66–82 E, 36–46 N.
 
 | Method and path | Request | Response schema | Notes |
 | --- | --- | --- | --- |
 | `GET /api/v1/fields/analysis/status` | — | engine version, `waterBalanceSchema`, `rasterReady` (bool: `import rasterio` succeeds in this process, cached; since PR #24. Not proof that a scene can be read: the full read check runs at image build time), `weatherSource` (setting: `ecmwf`, `openmeteo` or `invalid_setting`) and `weatherLast` (what this process's last weather request used: `source` ecmwf/openmeteo/none, `run`, `fallbackReason`, `openMeteoReason`, `at`; `{}` before the first request) (2026-12-20), providers, limits | no network calls |
-| `POST …/observations` | `{boundary, from, to, maxScenes? (1–8, default 6), layers? (bool)}` | `dala.observations.v2`: `observations[]` (`dala.observation.v2`), `latestUsableSceneId`, `status` ok/no_clear_scene/no_scene, `search` | ≤ 120-day window, from 2017. Per index: `name`, `resolutionM`, `status` ok/unavailable, `reasons[]`, `stats` (mean, std, median, p10, p90, min, max) or null, `support` (pixelCount, validAreaFraction, effectiveCount, interiorAreaFraction, shiftSpread, interiorMinusAll), `layer` (PNG data URL + lon/lat corners + scale) |
-| `POST …/history` | `{boundary, from, to, yearsBack? (1–6, default 3), scenesPerSeason? (1–3)}` | `dala.history.v1`: `seasons[]` with status and summary, `changesVsCurrent[]` (common mask), `trend` | window ≤ 62 days |
-| `POST …/weather` | `{lat, lon, pastDays? (≤ 92), forecastDays? (≤ 16), fieldElevationM?}` | `dala.weather.v1`: days (kind reanalysis/model_past/today_partial/forecast, own and provider ET₀), indicators P7/P30/CWB30, baseline percentiles, notice, flags. Since 2026-12-20, from ECMWF tiles when available: `issueTime` (model run, ISO UTC), `storeGeneratedAt`, per day `run`, `lead_start_h`, `precip_resolution_mm`; `et0_provider_mm` is null; `indicators.cwbEt0` (`provider`/`dala`); `baseline.cwb30PercentileReason`; with the ERA5 baseline tiles also `baseline.cwb30CompareMm` (P − ET₀ at grid height, the value ranked by `cwb30Percentile`), `baseline.attribution`, `baseline.licence`, `baseline.licenceUrl` and `baseline.citation` (licence fields also on the Open-Meteo archive baseline, without a citation), and `baseline.fallbackFrom` {source "era5", reason} when Open-Meteo's archive was used instead; `baseline.cwb30PercentileReason` may also be `current_window_incomplete`, `grid_elevation_missing` or `insufficient_baseline_years`, and `baseline.percentileReason` `insufficient_baseline_years` (both percentiles null below 20 baseline years, on every path); `source.attribution`; `fallbackFrom` {source, reason} when Open-Meteo answered instead; `grid.fieldElevationM` and `grid.elevationCorrection` (lapse-rate adjustment to the field's height), `source.elevationAttribution`; flags `forecast_shorter_than_requested`, `past_days_from_longer_leads`, `large_elevation_correction`, `elevation_correction_unavailable` | point rounded to 0.01° on the server too |
+| `POST …/observations` | `{boundary, from, to, maxScenes? (1–8, default 6), layers? (bool)}` | `dala.observations.v2`: `observations[]` (`dala.observation.v2`), `latestUsableSceneId`, `status` ok/no_clear_scene/no_scene, and since 2026-12-22 no_clear_scene_in_checked_passes, clear_scene_not_measurable (clear, but refused by another gate), scenes_unreadable, unavailable (nothing could be checked); "none" is claimed only when every pass was checked, `search` (adds `passesFound`, `passesChecked`, `allPassesChecked`, `truncated`, `newerPassesUnread`: passes that could not be read and are newer than the image shown or carry no time) | ≤ 120-day window, from 2017. Per index: `name`, `resolutionM`, `status` ok/unavailable, `reasons[]`, `stats` (mean, std, median, p10, p90, min, max) or null, `support` (pixelCount, validAreaFraction, effectiveCount, interiorAreaFraction, shiftSpread, interiorMinusAll), `layer` (PNG data URL + lon/lat corners + scale) |
+| `POST …/history` | `{boundary, from, to, yearsBack? (1–6, default 3), scenesPerSeason? (1–3)}` | `dala.history.v1`: `seasons[]` with status (same values as `/observations`), `passes` {`passesFound`, `passesChecked`, `allPassesChecked`} (since 2026-12-22) and summary, `changesVsCurrent[]` (common mask), `trend` | window ≤ 62 days |
+| `POST …/weather` | `{lat, lon, pastDays? (≤ 92), forecastDays? (≤ 16), fieldElevationM?}` | `dala.weather.v1`: days (kind reanalysis/model_past/today_partial/forecast, own and provider ET₀), indicators P7/P30/CWB30, baseline, notice, flags. `baseline.status` is `ok`, `unavailable` or `withheld`. **Today a complete window always gives `withheld`** with `reason` `precipitation_sources_differ`, `comparable` false, `currentSource` (`ecmwf-ifs` or `open-meteo-forecast`) and `baselineSource` (`era5`), no percentiles, and `notice` null (KNOWN_ISSUES WX-12). The percentile fields below exist only with `status` `ok`, which then also has `comparable` true; the page ranks nothing without it. Since 2026-12-20, from ECMWF tiles when available: `issueTime` (model run, ISO UTC), `storeGeneratedAt`, per day `run`, `lead_start_h`, `precip_resolution_mm`; `et0_provider_mm` is null; `indicators.cwbEt0` (`provider`/`dala`); `baseline.cwb30PercentileReason`; with the ERA5 baseline tiles also `baseline.cwb30CompareMm` (P − ET₀ at grid height, the value ranked by `cwb30Percentile`), `baseline.attribution`, `baseline.licence`, `baseline.licenceUrl` and `baseline.citation` (licence fields also on the Open-Meteo archive baseline, without a citation), and `baseline.fallbackFrom` {source "era5", reason} when Open-Meteo's archive was used instead (only if that archive is itself listed as comparable; otherwise `unavailable` with the tiles' reason); `baseline.cwb30PercentileReason` may also be `current_window_incomplete`, `grid_elevation_missing` or `insufficient_baseline_years`, and `baseline.percentileReason` `insufficient_baseline_years` (both percentiles null below 20 baseline years, on every path); `source.attribution`; `fallbackFrom` {source, reason} when Open-Meteo answered instead; `grid.fieldElevationM` and `grid.elevationCorrection` (lapse-rate adjustment to the field's height), `source.elevationAttribution`; flags `forecast_shorter_than_requested`, `past_days_from_longer_leads`, `large_elevation_correction`, `elevation_correction_unavailable` | point rounded to 0.01° on the server too |
 | `POST …/soil` | `{lat, lon}` | `dala.soil.v1`: SoilGrids rows, layers `fc33`/`fc10`, caveats | |
-| `POST …/water-balance` | `{crop, plantingDate, today, areaHa, weather[] (≤ 200 days), layers[] (1–10), initialKind depletion/theta/unknown, initialDate?, initialDepletionMm?, initialTheta?, efficiency?, flowLps?, rainFed?, runoffFraction?, capillaryRiseMm?, rootDepthMaxM?, stageOverride?, kcClimateAdjust?, userRain?, irrigationLog?, schedules? (≤ 5), refillTargetFractionOfRaw?, maxNetPerEventMm?, rotationDates?, sensitivity?}` | `dala.waterbalance.v1`: `initialStates` (recorded or wet/intermediate/dry) → `branches` (no_additional_irrigation, your_plan, refill_at_raw, refill_on_rotation_days) with daily rows and totals, `singlePrescriptionAllowed`, `sensitivity` | pure computation, no provider calls |
+| `POST …/water-balance` | `{crop, plantingDate, today, areaHa, weather[] (≤ 200 days), layers[] (1–10), initialKind depletion/theta/unknown, initialDate?, initialDepletionMm?, initialTheta?, efficiency?, flowLps?, rainFed?, runoffFraction?, capillaryRiseMm?, rootDepthMaxM?, stageOverride?, kcClimateAdjust?, userRain?, irrigationLog?, schedules? (≤ 5), refillTargetFractionOfRaw?, maxNetPerEventMm?, rotationDates?, sensitivity?}` | `dala.waterbalance.v2`: `initialStates` (recorded or wet/intermediate/dry) → `branches` (no_additional_irrigation, your_plan, refill_at_raw, refill_on_rotation_days) with daily rows and totals, `singlePrescriptionAllowed`, `sensitivity` | pure computation, no provider calls |
+
+Experimental, since 2026-12-22: `winterWheat` in the water-balance request, with `crop: "winter_wheat"`. Without
+`DALA_EXPERIMENTAL_WINTER_WHEAT=1` on the server it answers 422 `feature_disabled`; `/status` reports `experimentalWinterWheat`.
+
+- Request: `{latitude (36–46, one decimal is enough), temperature: [{date, tMean}] (°C, ≤ 421 days, from sowing to the last
+  projected day), floweringDate?, sowingDepthMm? (10–120, default 50)}`.
+- Response: the same `dala.waterbalance.v2` plus `phenology` (dormancy, spring growth, `secondWinterStart` for a crop that did not ripen, and per parameter set the dates, DVS,
+  stage and table Kc today). `crop.stages` is null, `window.seasonEnd` is null until maturity falls inside the supplied temperatures,
+  `singlePrescriptionAllowed` is always false. `out_of_season` has a `reasonCode`: `not_sown_yet`, `winter_dormancy`, `did_not_ripen`, `after_maturity`.
+  `eventsNotUsed` lists supplied irrigation, rain and planned events that no balance used, and the soil-water observation when no day
+  was calculated from it: `{kind: irrigation|rain|schedule|observation, name, date, amountMm, reason}`. `reason` is one of the codes above, or
+  `before_balance_start`, `missing_history`, `incomplete_projection`, `after_projection`, `after_season_end`. `amountMm` is null for measured water contents.
+- For every crop, `duplicate_date` also refuses one irrigation, rain or schedule date written in two formats.
+- Refusals (422): `temperature_history_incomplete`, `temperature_range`, `initial_before_spring_growth`,
+  `initial_before_flowering`, `winter_wheat_no_winter`,
+  `winter_wheat_sowing_date`, `flowering_date`, `stage_override_unsupported`, `winter_wheat_inputs`, `duplicate_date`.
 
 Example and field-by-field detail: the pydantic models in `backend/app/api/fields.py` and
 `backend/tests/test_fa_service.py` (API tests).
+
+**Ranges (optional, added 2026-12-22).** `/water-balance` accepts `ranges: {soilMap: [{topM, bottomM, fc, wp, stones}] | null}`,
+each of `fc`, `wp`, `stones` three fractions: low, middle and high map value (SoilGrids Q0.05, mean, Q0.95, fine earth), for
+the same layers as `layers`; `null` means the soil values are the grower's own. The answer then has a `ranges` block:
+
+- `{schema: "dala.ranges.v1", status: "ok", runs, shortage: {verdict, earliest, latest, best, days, lean, likelyToday}, refill: {date, netMm: {low, best, high}, volumeM3: {low, best, high} | null, moreThanOneDay, afterRecovery} | null, basis: {percentiles: [10, 90], calibrated: false, soil: "map" | "own"}}`.
+  `verdict` is `none_in_window`, `open_ended`, `between`, `one_day` or `cannot_tell`; a `null` date means "not within the projected days".
+  `lean` is `earlier`, `later` or null: where more than half of the runs fell relative to `best`. `likelyToday`: more than half of the runs are short today. `afterRecovery`: in the planner's balance the first shortage ends before `refill.date` (rain, recorded water), so the amount is for a later one. `moreThanOneDay` is `yes` (the stated flow or limit cannot deliver even the low end in one day), `maybe` (not the high end) or `no`.
+- or `{schema, status: "unavailable", reason}` with `plan_<status>`, `start_unknown`, `crop_not_covered`, `soil_capacity_implausible`,
+  `soil_map_invalid`, `soil_map_mismatch`, `no_projection`, `too_few_possible_cases`, `busy` (25 ranges already running or waiting, or a wait of more than 5 s; the balance is still sent) or `internal_error`.
+
+Nothing else in the answer changes, and without the option the answer is as before. A backend from before this option refuses
+it (422, `extra_forbidden`); the page then asks again without it. Definitions: MATHEMATICS §15.13.
 
 ### 6.2 Phase 5 — accounts and server storage (PROPOSED)
 

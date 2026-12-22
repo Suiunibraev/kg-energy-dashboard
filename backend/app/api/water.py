@@ -11,7 +11,6 @@ from app.calculations import (
     TOKTOGUL_RESTRICTION_URL,
     VEGETATION_MONTHS,
     carryover_link,
-    dry_season_streak,
 )
 from app.models.schemas import (
     Carryover,
@@ -34,11 +33,13 @@ from app.services.datasets import iso
 
 router = APIRouter(prefix="/water", tags=["water"])
 
-# Legacy chart colours seasons more than 20% below/above the baseline as dry/wet.
+# Only feeds the deprecated `classification` field that pages before 2026-12-22 read (KNOWN_ISSUES HY-01). It sorts the
+# model's own numbers; checked against official inflow it put 8 of 29 seasons in the wrong class, so nothing shows it.
 SEASON_THRESHOLD_PCT = 20.0
 FLOW_NOTE = (
     "Modelled discharge for one GloFAS grid cell on the Naryn arm of Toktogul, not a gauge measurement. "
-    "It runs well below the reservoir's published inflow, so read it as wetter or drier than usual."
+    "It runs well below the reservoir's published inflow and can differ from it on whether a season was above or "
+    "below average, so it does not show whether a season was dry or wet."
 )
 
 
@@ -113,7 +114,7 @@ def seasons() -> Seasons:
             reporting_period=f"Growing seasons {int(s['year'].min())}–{int(s['year'].max())}",
             retrieved_at=iso(wb.loaded_at),
             method="Mean modelled flow over each complete April–September season, compared with the "
-            f"{FLOW_BASELINE_YEARS[0]}–{FLOW_BASELINE_YEARS[1]} average. Dry/wet = more than {SEASON_THRESHOLD_PCT:.0f}% below/above.",
+            f"{FLOW_BASELINE_YEARS[0]}–{FLOW_BASELINE_YEARS[1]} average of the same model.",
             kind="modelled",
             availability=_availability(wb),
             notes=[FLOW_NOTE],
@@ -124,7 +125,6 @@ def seasons() -> Seasons:
                 for r in s.itertuples()
             ],
             baseline_flow_m3s=num(baseline, 2),
-            dry_season_streak=dry_season_streak(s),
             months=list(VEGETATION_MONTHS),
             threshold_pct=SEASON_THRESHOLD_PCT,
         ),
@@ -141,10 +141,13 @@ def reservoirs() -> Reservoirs:
             units={"volume": "billion m³"},
             reporting_period=f"Scattered reports {r['date'].min():%b %Y} – {r['date'].max():%b %Y}",
             retrieved_at=iso(wb.loaded_at),
-            method="Only volumes quoted by officials in published sources. No interpolation between reports.",
+            method="Only volumes quoted in published press sources. No interpolation between reports.",
             kind="reported",
             availability="packaged",
-            notes=["Regular reservoir figures have been restricted to official use since May 2025."],
+            notes=[
+                "Not a full record. The press reported in May 2025 that regular figures were restricted, but the bulletins "
+                "of the regional water commission (ICWC) still print the volume. They are not used here yet."
+            ],
         ),
         data=ReservoirData(
             name="Toktogul Reservoir",
@@ -185,7 +188,8 @@ def carryover() -> Carryover:
             kind="derived",
             availability=_availability(wb),
             notes=[
-                "Descriptive signal from public data. It does not control for reservoir operation, imports or demand."
+                "Descriptive signal from public data. It does not control for reservoir operation, imports or demand.",
+                FLOW_NOTE,
             ],
         ),
         data=CarryoverData(

@@ -238,6 +238,17 @@ Import checks the latest saved fields inside the write transaction. A matching l
 The default preserves distinct source farms. It first matches local IDs, then unambiguous names and otherwise creates new farms. An explicit destination can combine groups. This approach reads all saved boundaries per batch, which is a tradeoff for small browser-local collections. No schema change or automatic cleanup of existing duplicates is involved.
 
 
+## River-flow decision (2026-12-22)
+
+### D-HY-01. Modelled river flow is shown as numbers, without dry or wet labels — Accepted (2026-12-22)
+- **Problem:** the ±20 % rule applied to GloFAS put 8 of 29 seasons in a different class than the same rule applied to
+  official inflow (KNOWN_ISSUES HY-01). Calling every season "near normal" would have missed 6.
+- **Decision:** show the modelled values and their difference from the model's own average, with a sentence that they
+  can differ from official inflow. No class, no alarm colour, no count of seasons. The owner told the project to go
+  ahead with this recommendation.
+- **Not chosen:** rescaling the model (still 6 wrong; a correction fitted to a step in 2019 gives 3, but its date came
+  from the same data), and showing official inflow instead, which needs its reuse terms checked first.
+
 ## Mathematics decisions (2026-12-20, PR #27)
 
 ### D-MATH-01. Follow FAO-56 as printed, with the ASCE-EWRI lower limit on Rs/Rso — Accepted (2026-12-20)
@@ -291,14 +302,28 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-FA-12. Pump hours are checked per calendar date, sharing the day with recorded water — Accepted (2026-12-19)
 - Recorded water on a date is assumed to come from the same supply (stated in `deliveryAssumptions`). The per-event cap applies to the new event alone. A date whose recorded water already exceeds 24 h gets no additional water; the recorded water itself is history and is not flagged. Hours over several days may exceed 24 in total. Shown capacities round down.
 
+### D-FA-20. Farmers see a range for the watering date and amount, or "cannot tell yet" — Accepted (owner, 2026-12-22)
+- **Choice:** the owner chose ranges over a single date. The page gives the middle 80 % of repeated calculations in plain words with the planner's own value as "best estimate", and no percentage, because the ranges are not calibrated. When every projected day is possible it says it cannot tell yet, names the paired moisture reading that helps, and folds the single-estimate table away.
+- **Design:** an optional, separately versioned block, so either side can be released or rolled back alone; computed on the server from the same request; engine and `PLAN_SCHEMA` unchanged. The spread is centred on SoilGrids' mean, the value DALA already uses, not its median.
+- **Tradeoff:** "cannot tell yet" will be common, for example when the last full watering was weeks ago. Several input ranges are judgements (marked J in MATHEMATICS §15.13). A known wet bias of the rain is stated, not corrected, because correcting it would have to change the planner as well. Revisit when pilot readings show how often the real date falls inside.
+
 ### D-FA-13. Events outside the modelled days are reported, never simulated — Accepted (2026-12-19)
 - Chosen over rejecting the request: the grower still sees the rest of the comparison, and each excluded event with its reason. The season is never extended to include an event.
 
 ### D-FA-14. A version mismatch is refused, not adapted — Accepted (2026-12-19)
 - The v2 page does not render `dala.waterbalance.v1`: v1 lacks the per-day pump limit and the excluded-event report, so an adapter would show advice the review found unsafe. A mismatch shows its own message and the other sections still work. Backend first is the preferred rollout; either order is safe.
 
+### D-FA-15. Look back with the cloud mask only, and count what was checked — Accepted (2026-12-22)
+- Chosen over analysing every pass (five reads each, up to about 30 passes) and over a longer first list for everyone: the usual case, a clear recent pass, costs nothing more. The limits are 24 older passes, 4 further analyses and 45 s, in batches of four that stop at the first usable image or when the provider stops answering. A claim about "all" passes is made only when all were judged; otherwise the answer gives the counts. Tile-wide cloud cover from the catalogue is not used to skip passes, because a small field can be clear under a cloudy tile.
+
 ### D-FA-08. Fixture backend for browser tests — Accepted
 - `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.
+
+### D-FA-16. Winter wheat stages come from temperature, experimental and off — Proposed (2026-12-22)
+- **Choice:** WOFOST-type development stage with the published responses of Rezaei et al. 2018, three parameter sets for the published range, and FAO-56 Kc, p and roots driven by that stage (MATHEMATICS §15.7a). Server flag `DALA_EXPERIMENTAL_WINTER_WHEAT=1` plus `winterWheat` in the request; never a single prescription.
+- **Alternatives:** the fixed Table 11 calendar (FAO-56 itself says it changes with winter length); APSIM's stage model (its cultivar sums could not be read from the available document); CropSyst values for Kyrgyz varieties (Sommer et al. 2013; table not reliably readable, other equations).
+- **The balance does not cross the winter:** a snow and frozen-soil model would add parameters with no local evidence. A new observation in spring is simpler and safer. A six-day cold run that begins before DVS 0.5 returns the crop to its winter rest (stricter than the source, so a mild spell in Osh cannot start the balance too early); a later one does not. The limit 0.5 is a judgement without a source; in Naryn it falls at the end of May, so a cold week in early May there still asks the grower for a new observation. A six-day cold run from 1 August of the harvest year ends an unripe crop (`did_not_ripen`), also a judgement.
+- **Engine version unchanged:** 300 seeded requests for the three existing crops give the same results as `main`, so saved results stay valid. Change it if the feature is ever offered on the page and its numbers change.
 
 ## Phase 8 decisions (pilot capture, 2026-12-18)
 
@@ -330,6 +355,31 @@ form is used only with an in-person translator.
 Found in the self-review math pass. Flow × time and meters give gross water; DALA's balance uses net. The
 record requires `depth_basis`; conversion to net needs a measured or assumed efficiency, recorded with the
 comparison, never silently applied at capture.
+
+### D-P8-09 A core reading stores its weighings, and the value must follow from them — Proposed (2026-12-22)
+Problem: a core has no sensor and no calibration, and mass-based moisture is easily mistaken for volumetric.
+Alternatives: a new `calibration.method` "core" (hides the inputs, nothing to check); a separate record kind (every
+reader of soil moisture would need to know it). Choice: an optional `core` object on a soil-moisture observation,
+instead of a calibration; the record is refused when the value does not follow from the weighings. Trade-off: a wrong
+weight means retracting and re-entering. Migration: additive to `dala.pilot.v1`; older records load unchanged, but an
+older copy of the tools refuses a store that contains the new fields.
+
+### D-P8-10 The web page saves a forecast file; nothing is sent — Proposed (2026-12-22)
+Problem: `pilot.py snapshot` needs the exact request and response, which only the page has. Alternatives: rebuild the
+request later (would not be what was forecast); post it to a server (sends more than needed and needs a store).
+Choice: a download on the device. The file's issue time is used, because that is when the forecast was made, and it must
+be frozen within 24 hours (a judgement: long enough to carry a file from the field to a laptop the same day). `frozen_at` keeps the time of freezing. Trade-off: the file can be edited and the phone's
+clock can be wrong; both are only partly caught.
+
+### D-P8-11 A wrongly stored forecast is retracted, not deleted — Proposed (2026-12-22)
+Problem: a file frozen under the wrong field was scored and could not be taken back. Alternatives: allow retraction only
+before a later reading exists (a mistake found later would stay in the scores); delete the snapshot (loses the history).
+Choice: retraction at any time with a reason, the snapshot kept, and the count reported, with those made after a later
+reading separate. One late retraction makes every comparison descriptive only, because dropping known misses improves the
+score. This is strict: an honest mistake found late also costs the evidence status. A second score that includes the
+retracted forecasts could show whether it mattered; it is not built. Trade-off: someone could still drop a bad forecast; the reports show that it happened, not why, and a
+reading that was never entered cannot be counted. An older `pilot.py` refuses a store that holds a retraction, so update
+every computer that reads the store first.
 
 ## Documentation decisions (2026-12-20)
 
@@ -397,6 +447,51 @@ simulated locally and tested as a whole before anything is called merge-ready. C
 Any view of the past (baselines, training data) is rebuilt from what was recorded by then. A correction is
 available from `corrected_at`, which must be its recording time; backdating is refused. Withdrawal is its own
 record; deleting data is a separate, explicit step.
+
+## Performance decisions (2026-12-22)
+
+### D-PERF-01. Two allocator pools, set in the image — Accepted
+- **Problem:** glibc gives threads separate memory pools, up to 8 per core, which is more than this service needs.
+- **Alternatives:** restart the process on a schedule (interrupts analyses); another allocator such as jemalloc (one more
+  library in the image); one long-lived thread pool (a larger change to the service, and other libraries start threads too).
+- **Choice:** `ENV MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, so it travels with the code and not with a hosting setting.
+- **Trade-off:** threads share pools and may wait for each other. The same local workload took about 4% longer (one run each).
+
+### D-PERF-02. Shapes only for outline pixels — Accepted, replaced by D-PERF-04
+- **Problem:** the exact overlap of every pixel with the field was computed as a shape, ten or more times per scene.
+- **Choice:** a pixel the outline does not cross is wholly inside or outside, which its centre decides; only the others are
+  intersected. The areas stay exact, so results and `ENGINE_VERSION` do not change. The point query uses a private copy
+  of the polygon, because the first queries on one prepared polygon from several threads can abort the process.
+- **Alternatives:** process rows in batches (less memory, same time); a rasterised mask (faster, but not exact at edges).
+
+### D-PERF-03. Keep finished dashboard answers in the process for 10 minutes — Accepted
+- **Problem:** the same public answers were recalculated for every visit, although their data reloads every 1 to 6 hours.
+- **Choice:** an ASGI middleware with a fixed list of public GET paths; an answer is dropped after 10 minutes or when a
+  dataset reloads. Field analysis and account routes never pass through it. At most 64 answers of 256 KB.
+- **Trade-off:** data can be up to 10 minutes older than before, and `generated_at` in `/status` is the time the kept
+  answer was made. `retrieved_at` still states when the data was loaded.
+- **Alternative:** `Cache-Control` for Vercel's edge cache. It would also save the request itself, but Vercel's behaviour
+  for a proxied backend was not checked.
+
+### D-PERF-04. Pixel overlap summed along the outline — Accepted (PR #45, merged), replaces D-PERF-02
+- **Problem:** D-PERF-02 still made one shape operation for each pixel on the outline, which is slow for detailed outlines.
+- **Choice:** sum the covered area of each pixel from the pieces of the outline (Green's theorem, MATHEMATICS §15.2). No shape
+  operations and no point queries. Edges are handled in groups to use less memory.
+- **`ENGINE_VERSION` stays 0.2.1:** weights differ from the earlier ones by at most 10⁻⁹ of a pixel in 12,816 random cases, and by up to
+  3·10⁻⁸ on very detailed outlines, where the earlier method was the less exact one. A result can change visibly only at an exact tie: when
+  exactly half (or a tenth) of the area lies below a median (or P10), the neighbouring value can be taken (8 of the 12,816 cases, all on outlines
+  snapped to a 5 or 10 m grid), and when exactly 60% of the area is valid, the quality gate can go either way (shown with made-up
+  cases). A field drawn in longitude and latitude practically never lands on such a tie.
+- **Alternatives:** cut the field into blocks before the shape operations (still slower for detailed outlines).
+
+### D-PERF-05. Analyse only fields that fit one satellite read — Accepted (PR #45, merged)
+- **Problem:** a satellite read has a limit of 160,000 pixels at 10 m, about 16 km² of box around the field. A field above it was accepted, every
+  read was refused, and the page then said that there was no image. Fields are also limited in extent, as they are in area.
+- **Choice:** `parse_boundary` refuses such a field at once (`too_spread_out`), measured on the grid of each UTM zone that may cover it, and any
+  field whose box is more than 10 km from corner to corner. A square 500 ha field has 3.2 km and a box of 5 to 10 km².
+- **Trade-off:** satellite observations and earlier seasons are refused for such a field, with a message in three languages. Weather, soil and
+  the water balance do not use the outline and go on working. Long diagonal strips are the likely case; they can be drawn as parts.
+- **Alternatives:** a larger read limit (more memory for each analysis); a limit on the length of the outline (tried first, harder to explain).
 
 ## Phase 6 decisions (interface languages, 2026-12-18)
 
@@ -485,6 +580,40 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   reachable from Render. Adds about 20 s to CI and one second to the image build.
 - **Migration:** if the image moves to a GDAL base image or another host, keep the build-time check.
 
+## My Land decisions (2026-12-22, draft PR)
+
+### D-LAND-01. Keyboard drawing places corners at a crosshair — Proposed
+Arrows move the map in 20 px steps and Space places a corner; Enter still finishes. The corner is sent to Terra Draw as
+pointer events, so it passes the same checks as a click. A separate keyboard drawing engine was rejected.
+
+### D-LAND-02. A run that fetches nothing does not replace a saved result — Proposed
+Results from different runs are never mixed section by section. The old result is kept when a run brought nothing, or when a
+part failed and a part the old one has would be lost.
+
+### D-LAND-03. A tab that is behind refuses to save, instead of merging — Proposed
+Every guarded write carries a new token. A form writes only over a token it was shown, and never re-creates a removed record.
+Merging watering rows was rejected: two tabs can change the same row, and a wrong merge loses water silently.
+
+### D-LAND-04. An older result stays visible, marked, after an input changes — Proposed
+Chosen by the coordinator for the offline case. Shown only when today's field and engine version still match the inputs the
+result was computed from.
+
+## API limits (2026-12-22)
+
+### D-API-01. Bound each kind of work, and wait on the event loop — Accepted
+
+- **Goal:** the size limit and the limit on analyses apply before any work starts, and quick pages stay quick.
+- **Alternatives:** more worker threads (more memory); a separate job queue (another service to run
+  and pay for); refuse without waiting (a third grower at the same moment would always be refused).
+- **Choice:** count the body before parsing; give satellite, lookup and water-balance requests separate places to run
+  and to wait, and drop a waiting request when its visitor leaves. A started one keeps its place until it ends,
+  and a free place is given without first asking whether the visitor is still there.
+- **Trade-off:** in a rush some growers see "busy, try again in a minute" instead of a long wait.
+- **Ranges (D-FA-20, 2026-12-22):** one at a time, 24 waiting, 5 s, after the balance has given its place back. A refused
+  range leaves the balance as it is.
+- **Limits:** counted per process. With more than one process each has its own places. Not
+  per visitor: many phones share one address.
+
 ## Weather source decisions (2026-12-20)
 
 ### D-WX-02. ERA5 past-years baseline built in GitHub Actions from the Climate Data Store — Accepted (owner chose ERA5 directly, 2026-12-20)
@@ -529,6 +658,20 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   the manifest, because the conventions are the same for every tile and run. A mismatch always stops the run.
   Trade-off: if Open-Meteo's free quota is always spent on the runner's shared address, nothing is published
   and the page keeps the visible Open-Meteo fallback; publishing unchecked tiles was judged worse.
+
+### D-WX-03. Rain is ranked against past years only when both come from comparable sources — Accepted (implemented on the coordinator's request; the owner can reverse it by not merging)
+- **Problem:** ECMWF and ERA5 rain differ by a factor that changes from place to place, so ranking one against the
+  other can show a difference between models as a dry period: at Talas the notice would have appeared on 59 % of dates,
+  against 23 % like for like (KNOWN_ISSUES WX-12, MATHEMATICS §15.6).
+- **Alternatives:** keep the rank with a caveat (a farmer reads the notice, not the caveat); one national factor (the
+  ratio runs from 0.38 to 1.37); a factor per cell and season (possible, needs its own validation); hide only the
+  notice (the rank misleads in the same way).
+- **Choice:** the backend withholds both ranks and the notice unless the pair is in `drought.COMPARABLE_PRECIP`
+  (empty), and does not request a baseline it cannot use. The page shows a rank only with `baseline.comparable`, so older
+  backends and saved results are covered too. The ERA5 tiles and Open-Meteo's ERA5 archive are listed separately; a
+  fallback to an unlisted one gives `unavailable`, not a rank. The ranking code and its tests are kept.
+- **Trade-off:** farmers lose the dry-period information until a comparable baseline exists, also in places such as
+  Jalal-Abad where the two models are close.
 
 ### D-WX-01. ECMWF open data, aggregated once a day in GitHub Actions and published as release assets — Accepted (owner chose ECMWF)
 - **Problem:** Open-Meteo's free quota is per IP address, and Render's shared addresses use it up, so

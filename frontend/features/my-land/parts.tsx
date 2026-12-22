@@ -221,18 +221,20 @@ export function FieldForm({ initial, farms, onSubmit, onCancel, submitLabel, bus
   const [v, setV] = useState(initial);
   const id = useId();
   const set = <K extends keyof FieldFormValues>(k: K, val: FieldFormValues[K]) => setV((s) => ({ ...s, [k]: val }));
-  const newFarm = v.farmId === NEW_FARM;
+  // the chosen farm can be deleted in another tab while the form is open
+  const farmId = v.farmId === NEW_FARM || farms.some((f) => f.id === v.farmId) ? v.farmId : farms[0]?.id ?? NEW_FARM;
+  const newFarm = farmId === NEW_FARM;
   return (
     <form
       className="grid gap-3.5"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit(v);
+        onSubmit({ ...v, farmId });
       }}
     >
       <Row label={t.form.farm} htmlFor={`${id}-farm`}>
         <div className="relative">
-          <select id={`${id}-farm`} className="land-input appearance-none pr-8" value={v.farmId} onChange={(e) => set("farmId", e.target.value)}>
+          <select id={`${id}-farm`} className="land-input appearance-none pr-8" value={farmId} onChange={(e) => set("farmId", e.target.value)}>
             {farms.map((f) => (
               <option key={f.id} value={f.id}>{f.name}</option>
             ))}

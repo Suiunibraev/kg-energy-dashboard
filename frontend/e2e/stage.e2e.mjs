@@ -48,6 +48,9 @@ const IDLE_WINDOWS = 5;
 const IDLE_MAX_FRAMES = 12;
 /* The scene is removed 600 ms after the last slot goes (its fade takes 500 ms). */
 const SETTLE_MS = 2500;
+const REMOVE_MS = 20000; // bounds the wait for a removal that never comes
+/* Upper bound for a chapter text's 0.6 s fade-in to show. Slowest measured: 2.1 s (KNOWN_ISSUES T-09). */
+const REVEAL_MS = 20000;
 
 const STYLE = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#6b7a5a" } }] };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -184,7 +187,7 @@ const stageState = (page) =>
  * Scroll the story's first chapter into view and check its text is shown and stays shown. The text's animation is
  * tied to the scroll position (a paused timeline whose progress follows the chapter, features/explore/Story.tsx).
  * A timeline that played on its own instead would end hidden after 1 s, and one that never followed the scroll stays
- * hidden, so the opacity is read 2.5 s after scrolling, when only a scroll-tied animation still shows the text.
+ * hidden. So the text must appear, and must still be there 2.5 s later, when only a scroll-tied animation shows it.
  */
 async function revealWorks(page) {
   await page.locator("[data-chapter] [data-reveal]").first().waitFor({ state: "attached" });
@@ -194,12 +197,27 @@ async function revealWorks(page) {
     const sec = document.querySelector("[data-chapter] [data-reveal]").closest("[data-chapter]");
     window.scrollTo(0, sec.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.1);
   });
-  await sleep(2500);
-  return page.evaluate(() => Number(getComputedStyle(document.querySelector("[data-chapter] [data-reveal]")).opacity) > 0.5);
+  // Wait for the fade itself, not a fixed 2.5 s: after a return the map is rebuilt with software WebGL and one
+  // frame alone took 1.8 s (KNOWN_ISSUES T-09). Without the animation the text stays hidden and this times out.
+  const started = Date.now();
+  const shown = await page.waitForFunction(
+    () => Number(getComputedStyle(document.querySelector("[data-chapter] [data-reveal]")).opacity) > 0.5,
+    null, { timeout: REVEAL_MS, polling: 100 },
+  ).then(() => true, (e) => { if (e?.name === "TimeoutError") return false; throw e; });
+  const ms = Date.now() - started;
+  // Read it again later: a timeline that played on its own has faded in and out by then.
+  if (shown) await sleep(2500);
+  const stays = shown && await page.evaluate(() => Number(getComputedStyle(document.querySelector("[data-chapter] [data-reveal]")).opacity) > 0.5);
+  console.log(`[reveal] ${shown ? `shown ${ms} ms after the scroll${stays ? "" : ", then hidden again"}` : `NOT shown in ${ms} ms`}`);
+  return stays;
 }
 
 /** No slot: nothing of the 3D stage may exist or run. */
 async function expectNoStage(t, page, seen, where, { fresh, heightmap = false, frames: countFrames = true }) {
+  // The removal waits for the page's own timer, which a slow frame holds up; so wait for it, not only SETTLE_MS (T-10).
+  const started = Date.now();
+  const gone = await page.locator(SCENE).waitFor({ state: "detached", timeout: REMOVE_MS }).then(() => true, (e) => { if (e?.name === "TimeoutError") return false; throw e; });
+  console.log(`[scene] ${where}: ${gone ? "gone" : "STILL THERE"} ${Date.now() - started} ms after the ${SETTLE_MS} ms settle`);
   const s = await stageState(page);
   t.ok(!s.scene, `${where}: no terrain canvas (found ${s.scene ? 1 : 0}; ${s.canvases} canvas(es) on the page)`);
   if (countFrames) {
@@ -487,6 +505,53 @@ try {
     t.ok((await page.locator(SCENE).count()) === 0, "no terrain canvas");
     t.ok((await page.locator("[data-stage-host] svg").count()) > 0, "2D map drawn");
     t.ok(!seen.errors.length, `page errors ${seen.errors.length} ${seen.errors.slice(0, 1).join("")}`);
+    await ctx.close();
+  });
+
+  /* Live test of 2026-12-22, findings 5, 6 and 9. */
+  await check(9, "Short desktop windows show every indicator; map labels do not overlap; the Water page is current", async (t) => {
+    for (const [width, height] of [[1024, 768], [1440, 789], [1440, 900]]) {
+      const ctx = await newContext(browser, { ...DESKTOP, viewport: { width, height } });
+      const { page } = await newPage(ctx);
+      await page.goto(BASE + "/?view=overview", { waitUntil: "load" });
+      await page.locator('aside[aria-label="Indicators"] [data-flip-id^="m-"]').nth(4).waitFor();
+      const cut = await page.evaluate(() => {
+        const aside = document.querySelector('aside[aria-label="Indicators"]');
+        const scrolls = [...aside.querySelectorAll("*")].filter((e) => /auto|scroll|hidden/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1 && !e.matches(".truncate"));
+        const box = aside.getBoundingClientRect();
+        const out = [...aside.querySelectorAll("[data-flip-id]")].filter((e) => e.getBoundingClientRect().bottom > box.bottom + 1);
+        return { scrolls: scrolls.length, out: out.length, n: aside.querySelectorAll('[data-flip-id^="m-"]').length };
+      });
+      t.ok(cut.n === 5 && cut.scrolls === 0 && cut.out === 0, `${width}x${height}: ${cut.n} indicators, ${cut.scrolls} hidden scroll areas, ${cut.out} outside the panel`);
+      await ctx.close();
+    }
+    for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 }]) {
+      const ctx = await newContext(browser, { ...DESKTOP, viewport });
+      const { page } = await newPage(ctx);
+      await page.goto(BASE + "/electricity", { waitUntil: "load" });
+      await page.locator(SCENE).first().waitFor();
+      await page.waitForFunction(() => { // every label is there (they arrive in groups) and has finished fading in
+        const now = [...document.querySelectorAll(".geo-label")].map((e) => `${e.textContent}:${Number(e.style.opacity).toFixed(2)}`).join("|");
+        const settled = now === window.__labels && (now.match(/GWh:0\.[1-9]|GWh:1/g) ?? []).length > 5;
+        window.__labels = now;
+        return settled;
+      }, null, { polling: 1000 });
+      const overlaps = () => page.evaluate(() => {
+        const L = [...document.querySelectorAll(".geo-label")].filter((e) => Number(e.style.opacity) > 0.05 && getComputedStyle(e).visibility === "visible").map((e) => [e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width > 0);
+        const pairs = [];
+        L.forEach(([a, r], i) => L.slice(i + 1).forEach(([b, q]) => { if (r.left < q.right - 2 && q.left < r.right - 2 && r.top < q.bottom - 2 && q.top < r.bottom - 2) pairs.push(`${a} / ${b}`); }));
+        return { shown: L.length, pairs };
+      });
+      let o = await overlaps();
+      for (let i = 0; i < 20 && o.pairs.length; i += 1) { await sleep(500); o = await overlaps(); } // the camera is still arriving
+      t.ok(o.shown > 5 && o.pairs.length === 0, `${viewport.width} px: ${o.shown} labels shown, overlapping: ${o.pairs.slice(0, 3).join(", ") || "none"}`);
+      await ctx.close();
+    }
+    const ctx = await newContext(browser, DESKTOP);
+    const { page } = await newPage(ctx);
+    await page.goto(BASE + "/water", { waitUntil: "load" });
+    await page.getByText("Find your land on satellite imagery").waitFor({ state: "attached" });
+    t.ok((await page.getByText(/planned and not available yet/).count()) === 0, "/water: does not call the field analysis unavailable");
     await ctx.close();
   });
 

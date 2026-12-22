@@ -19,6 +19,49 @@ and labelled as such.
 - **Changed:** status documents only. No code. **Open:** the first run of `weather-ingest` and of `weather-baseline`.
   Details: REVIEW_HANDOFF Entry T5.
 
+## 2026-12-22 · Nine problems found by the live test, eight fixed (draft PR #41, not merged)
+
+Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1.
+
+- **Fixed, satellite (LT-01):** when none of the newest 6 passes is clear, `/observations` now looks further back (cloud mask
+  only, up to 24 older passes, 45 s) and analyses the clear ones. "No clear image" is said only when every pass was checked;
+  otherwise the page says how many were. `/history` gives the same counts per season.
+- **Changed, past seasons:** a pass whose first tile misses the field, or part of it, is read from its next tile. At such places the season medians,
+  the change and the trend can differ from before (MATHEMATICS §15.4).
+- **Not fixed, soil (LT-02):** SoilGrids is slow at the provider; asking for less was tried and not shown to help.
+- **Fixed, form (LT-12):** the analysis form is locked until the inputs saved on the device are read, so they no longer replace a value typed
+  just after opening it. If the browser's storage does not answer within 5 s, the form unlocks and says so; saved
+  entries that were not read are never overwritten. Deleting the field also removes an analysis that was still being saved.
+- **Fixed, form (LT-03, LT-08):** a value outside the backend's limits is named under its box and nothing is sent; empty boxes
+  are no longer read out as "Not a number".
+- **Fixed, electricity (LT-04, LT-07):** the scenario text no longer says that the wet year improves an index that is the same in
+  all cases; the busiest months come from the same 12 months as the total beside them (web and Streamlit).
+- **Fixed, pages (LT-05, LT-06, LT-09):** Water page sentence, indicators on short windows, overlapping map labels, map credits
+  behind the phone sheet, and the "0 days" ET₀ comparison.
+- **Recorded:** PRs #33 and #34 are merged. No calculation, schema name or engine version changed.
+
+## 2026-12-22 · My Land: six open issues and two data losses (draft PR, not merged)
+
+- Keyboard drawing with a crosshair, and a visible focus outline on the map (K-07).
+- The camera respects reduced motion (K-05); faint text reaches 4.5:1 (K-08); a refused point says why (K-09).
+- Tabs follow each other's changes (K-21); half-filled forms survive a map click and a closed phone sheet (K-22).
+- Analysis inputs are saved as typed (K-29); a run that fetches nothing keeps the last saved result (K-30).
+- A crop or planting date edited on the field wins over older saved analysis inputs (K-31).
+- A partly failed run keeps the fuller saved result. An older result stays visible after an input changes, marked with its date.
+- A watering row counts only once a depth is entered. A tab that is behind another saves nothing and says so.
+- New Russian and Kyrgyz strings are unreviewed drafts.
+
+## 2026-12-22 · 30-day rain is no longer ranked against past years from another model (draft)
+
+- **Fixed (KNOWN_ISSUES WX-12):** the rainfall rank, the water-balance rank and the dry-period notice compared ECMWF or
+  Open-Meteo rain with ERA5. For ECMWF at Talas the notice would have appeared too often; Open-Meteo's forecast was not
+  measured and is withheld as a precaution. They are withheld, with a plain explanation in English,
+  Russian and Kyrgyz (ru/ky drafts), until both sides are comparable. The section title no longer promises a
+  dry-period check. The backend no longer requests the 35-year archive for it, which also saves Open-Meteo quota.
+- **Tests (KNOWN_ISSUES T-09):** the stage suite waits for a chapter's text to appear instead of sleeping 2.5 s.
+- **Recorded:** station check of the temperature correction (WX-05). No calculation of weather, ET₀ or the water
+  balance changed.
+
 ## 2026-12-20 · Fixes from the fresh-thread review of PR #32 (at 92523a1)
 
 - **Fixed (M1):** an ERA5 series with impossible radiation or precipitation (wrong units or accumulation) is
@@ -57,6 +100,21 @@ and labelled as such.
   clearing a stored analysis or cancelling a run, so the empty state now says only that data is sent after consent.
 - **Status:** TESTED. No calculation changed.
 
+## 2026-12-22 · Winter wheat growth stages, experimental and off by default (FA-02, draft)
+
+- **Added:** `backend/app/fieldanalysis/winter_wheat.py`: stages from daily temperature, day length and vernalisation, winter
+  rest and spring growth, crop coefficient and root depth (MATHEMATICS §15.7a). The water-balance request takes
+  `winterWheat`; the server accepts it only with `DALA_EXPERIMENTAL_WINTER_WHEAT=1`. `/status` reports `experimentalWinterWheat`.
+- **Behaviour:** no water balance in the winter rest; no single prescription for winter wheat; missing temperatures are refused.
+  Events that no balance used are listed in `eventsNotUsed`. A crop that does not ripen before the next winter gets no balance.
+- **Pilot evaluation:** the start of a winter wheat forecast is the planner's own, so earlier watering no longer excludes a reading.
+- **Fixed for every crop:** a planting, event or observation date outside 1900–2200 (such as year 9999) is refused with
+  `invalid_date`; it gave HTTP 500. One irrigation, rain or schedule date written in two formats is refused (`duplicate_date`); one of the two
+  amounts was dropped silently.
+- **Unchanged:** maize, potato and spring wheat results, the response version and the engine version. The page does not
+  offer winter wheat.
+- **Status:** IMPLEMENTED, TESTED. No parameter comes from a Kyrgyz variety, and nothing is field-validated.
+
 ## 2026-12-20 · Past-years weather comparison from ERA5 (PR #32, stacked on #29)
 
 - **Added:** `scripts/weather/era5_baseline.py` and the resumable `weather-baseline` workflow, which turn ERA5
@@ -69,6 +127,16 @@ and labelled as such.
   source line credits the baseline that was actually used.
 - **Status:** IMPLEMENTED and TESTED (unit tests, offline build from SYNTHETIC hourly files). BLOCKED for the
   real build until the owner adds the `CDS_API_KEY` secret. Details: REVIEW_HANDOFF Entry W2.
+
+## 2026-12-22 · Request limits on the API
+
+- **Changed:** request bodies are counted while they arrive and refused above 256 KB on every route (`too_large`,
+  413). Account routes accept 5 MB, only while account sync is switched on.
+- **Added:** each kind of analysis request has a fixed number of running and waiting places; when both are full the
+  answer is `busy` (503) with `Retry-After`. A request whose visitor leaves while it waits is dropped. A water balance
+  takes at most 4,000 rain readings, 4,000 waterings and 60 events per schedule; more are refused, never cut.
+- **Changed:** `/health` no longer depends on the worker threads that other requests use.
+- No change to calculations, response schemas or the page. Details: REVIEW_HANDOFF Entry R1, DECISIONS D-API-01.
 
 ## 2026-12-20 · Weather from ECMWF open data instead of Open-Meteo (draft, PR #29)
 
@@ -141,6 +209,29 @@ and labelled as such.
 
 ---
 
+## 2026-12-22 · Pilot preparation gaps: forecast file, soil cores, consent rules (draft)
+
+- **Added (P8-11):** "Save forecast file" under the water result on My Land: the exact request and response of the
+  forecast, with no field name, note, outline or point. `pilot.py snapshot --forecast FILE` reads it, with checks on
+  age, day, crop and area. The same file cannot be stored twice, also not under another field, and the operator must
+  say whether the grower saw it. A doubtful match with the field is refused unless confirmed with `--same-field`.
+- **Added:** a forecast file for winter wheat (experimental, off by default) is checked too: temperature and flowering
+  dates, and a latitude of at most one decimal.
+- **Added:** `pilot.py retract` takes a wrongly stored forecast out of scoring; it stays in the store, and the audit and
+  evaluation report count such cases, separately those made after a later moisture reading. One such late retraction keeps a comparison from counting as evidence.
+- **Fixed:** the rule against late snapshots compared calendar days in different time zones, so a forecast issued just
+  after midnight in Bishkek could be refused because of a reading of the same day. Both now use the Bishkek day.
+- **Added (P8-12):** a soil-moisture record can hold the weighings of a soil core instead of a sensor calibration.
+- **Changed (P8-13):** consent draft v0.2 and `docs/pilot/CONSENT_LAW_REVIEW.md`, a reading of the Digital Code from an
+  unofficial copy, for a lawyer to confirm. Draft v0.1 wrongly said the field outline stays on the phone.
+- **Changed (evaluation):** a reading taken before a forecast file was put in the store, and a badly dried core, are not
+  scored (`measured_before_freeze`, `core_not_reliable`).
+- **Changed:** `pilot.py delete` refuses a contacts file that does not exist, instead of leaving the name behind.
+- **Status:** IMPLEMENTED and TESTED with fictional data. No calculation of the product changed. Russian and Kyrgyz
+  texts are drafts. Details: REVIEW_HANDOFF Entry P4.
+
+---
+
 ## 2026-12-20 · First pilot plan (documents only, draft)
 
 - **Status:** PLANNED. No grower contacted, nothing bought, no data.
@@ -149,6 +240,16 @@ and labelled as such.
 - **Found, not changed:** KNOWN_ISSUES P7-11 (irrigation inside a forecast window is scored as error), P8-11,
   P8-12, P8-13.
 - No product code, test or deployment changed. Details: REVIEW_HANDOFF Entry P1.
+
+---
+
+## 2026-12-22 · Ranges for the watering date and amount (draft)
+
+- **Status:** IMPLEMENTED and TESTED (fixtures, fictional fields). Not calibrated, not field-validated.
+- **Added:** My Land shows when the crop could start running short as a range of dates with a best estimate, and the water
+  to refill as a range, or "DALA cannot tell yet" with the measurement that would help. English; Russian and Kyrgyz are drafts.
+- **Added (API):** optional `ranges` in `/water-balance`; nothing else in the answer changes. Engine and response version unchanged.
+- Details: REVIEW_HANDOFF Entry U1, MATHEMATICS §15.13, DECISIONS D-FA-20, KNOWN_ISSUES FA-24.
 
 ---
 
@@ -172,6 +273,25 @@ and labelled as such.
 
 ---
 
+## 2026-12-22 · Pixel overlap summed along the outline (PR #45, merged)
+
+- **Changed:** `overlap_weights` adds up the covered area of each pixel along the field's outline instead of using shape
+  operations. Less processor time for fields with detailed outlines; areas agree with the earlier ones to 10⁻⁹ of a pixel in random cases (D-PERF-04).
+- **Added:** satellite observations and earlier seasons are refused for a field more than 10 km across, or whose box on the
+  satellite grid is over about 16 km² (`too_spread_out`), with a message in English,
+  Russian and Kyrgyz (Russian and Kyrgyz are machine-made drafts).
+- No change to response schemas or `ENGINE_VERSION`. Details: REVIEW_HANDOFF Entry C2, DECISIONS D-PERF-04 and D-PERF-05.
+
+## 2026-12-22 · Backend memory and repeated work (PR #42, merged)
+
+- **Changed:** the backend image limits the C library to two memory pools (`MALLOC_ARENA_MAX=2`). Together with
+  the next item, peak memory in one local run of a fixed workload was about 40% lower (not reproducible from this repository).
+- **Changed:** `overlap_weights` builds shapes only for the pixels on a field's outline. The weights are the same;
+  large fields need less time and memory.
+- **Added:** finished answers of the public dashboard endpoints are kept for up to 10 minutes, or until the data
+  behind them reloads (`backend/app/core/response_cache.py`).
+- No change to results, response schemas, `ENGINE_VERSION` or the page. Details: REVIEW_HANDOFF Entry C1, DECISIONS D-PERF-01 to 03.
+
 ## 2026-12-20 · Browser test in CI: cause of the intermittent Chromium failure fixed (draft, PR #19)
 
 - **Status:** IMPLEMENTED and TESTED on GitHub's hosted runner (12 of 12 runs passed after the fix; 4 of 6 before).
@@ -181,6 +301,28 @@ and labelled as such.
 - **Added:** `run-smoke.mjs` passes `DEBUG` (for example `pw:api`) to the suite.
 - **Found, not changed:** My Land loads the 3D scene invisibly (KNOWN_ISSUES T-05).
 - No product code and no assertion changed. Details: REVIEW_HANDOFF Entry T3.
+
+---
+
+## 2026-12-22 · Toktogul volumes are no longer called "not public" (PR #46, merged)
+
+- **Fixed:** the site, the API note, the Streamlit app and the README said that regular Toktogul volumes stopped being
+  public in May 2025. Bulletins of the regional water commission (ICWC) still print them, so the text now says that the
+  figures shown come from the press and are not a full record (KNOWN_ISSUES HY-02). No number changed.
+
+---
+
+## 2026-12-22 · No dry or wet labels on modelled river flow (draft)
+
+- **Removed:** the dry and wet labels, the red and blue colours that carried them and the "in a row" count, from the
+  website, the API text and the Streamlit app. Checked against the official Toktogul inflow, the labels were wrong for
+  8 of 29 growing seasons and the count was 8 where the official record gives 2 (KNOWN_ISSUES HY-01).
+- **Added:** on every page that shows river flow, a sentence that it is a model's estimate and can differ from the official
+  inflow; a `flow_basis` column in the river-flow and growing-season downloads.
+- **Unchanged:** the modelled numbers themselves, the PDF briefing (it holds no river-flow claim) and the "Dry year"
+  and "Wet year" electricity scenarios, which are fixed adjustments and not read from the river.
+- **API:** `dry_season_streak` is now null. `classification` and `threshold_pct` are deprecated and still sent, for
+  pages from before this change (`docs/DEPLOYMENT.md`). Details: REVIEW_HANDOFF Entry H1.
 
 ---
 

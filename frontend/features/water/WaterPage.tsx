@@ -9,14 +9,15 @@ import { KindBadge, Label, Num } from "@/components/ui";
 import { AnalysisWorkspace } from "@/features/analytics/Analytics";
 import { useFlow, useReservoirs, useSeasons } from "@/features/data";
 import { PageHeader, Section } from "@/features/PageHeader";
-import { MONTH_NAMES, monthLabel, toneFor } from "@/lib/format";
+import { FLOW_CAVEAT } from "@/lib/flow";
+import { MONTH_NAMES, monthLabel } from "@/lib/format";
 import { store, useApp } from "@/lib/store";
 
-function Figure({ label, value, unit, period, kind, digits = 0, signed = false, color }: { label: string; value: number | null | undefined; unit: string; period: string; kind: "modelled" | "reported" | "derived"; digits?: number; signed?: boolean; color?: string }) {
+function Figure({ label, value, unit, period, kind, digits = 0, signed = false }: { label: string; value: number | null | undefined; unit: string; period: string; kind: "modelled" | "reported" | "derived"; digits?: number; signed?: boolean }) {
   return (
     <div className="border-t border-line pt-3">
       <Label>{label}</Label>
-      <div className="mt-2 flex items-baseline gap-1 text-[34px] font-light" style={{ color }}>
+      <div className="mt-2 flex items-baseline gap-1 text-[34px] font-light">
         <Num value={value} digits={digits} signed={signed} />
         <span className="text-[12px] text-muted">{unit}</span>
       </div>
@@ -47,12 +48,12 @@ export function WaterPage() {
         title="Water & Agriculture"
         lead="The Naryn fills the Toktogul Reservoir. The same water is released in summer for irrigation downstream and held back for hydropower in winter, so a dry summer can mean less water for both."
       >
-        <div className="mt-8 grid grid-cols-2 gap-6 md:grid-cols-4">
-          <Figure label="Naryn, latest month" value={last?.anomaly_pct} signed unit="% vs usual" period={last ? monthLabel(last.month) : "—"} kind="modelled" color={toneFor(last?.anomaly_pct)} />
-          <Figure label="Growing season" value={season?.anomaly_pct} signed unit="% vs avg" period={season ? `Apr–Sep ${season.year}` : "—"} kind="modelled" color={toneFor(season?.anomaly_pct)} />
-          <Figure label="Below-average seasons" value={seasons.data?.data.dry_season_streak} unit="in a row" period="most recent run" kind="derived" />
+        <div className="mt-8 grid grid-cols-2 gap-6 md:grid-cols-3">
+          <Figure label="Naryn flow, latest month" value={last?.anomaly_pct} signed unit="% vs usual" period={last ? monthLabel(last.month) : "—"} kind="modelled" />
+          <Figure label="Naryn flow, growing season" value={season?.anomaly_pct} signed unit="% vs avg" period={season ? `Apr–Sep ${season.year}` : "—"} kind="modelled" />
           <Figure label="Toktogul volume" value={rep?.volume_bcm} digits={2} unit="bn m³" period={rep ? `reported ${rep.date}` : "—"} kind="reported" />
         </div>
+        <p className="mt-4 max-w-[640px] text-[12.5px] leading-relaxed text-muted">River flow here is computed by the GloFAS model. {FLOW_CAVEAT}</p>
       </PageHeader>
 
       <Section id="map" n="01" title="Where the water goes">
@@ -104,7 +105,7 @@ function ClimatologyNote() {
   const c = flow.data?.data.climatology;
   return (
     <div className="panel ticks p-5">
-      <Label>Usual flow by month · {flow.data?.data.baseline_years.join("–")}</Label>
+      <Label>Usual modelled flow by month · {flow.data?.data.baseline_years.join("–")}</Label>
       <table className="data mt-3">
         <thead>
           <tr><th>Month</th><th>Usual</th><th>p10–p90</th><th>Season</th></tr>
@@ -120,7 +121,7 @@ function ClimatologyNote() {
           ))}
         </tbody>
       </table>
-      <p className="mt-3 text-[11.5px] leading-relaxed text-faint">Modelled flow (GloFAS) for one grid cell on the Naryn arm of Toktogul. It runs well below the reservoir&apos;s published inflow, so read it as wetter or drier than usual, not as an exact inflow.</p>
+      <p className="mt-3 text-[11.5px] leading-relaxed text-faint">Modelled flow (GloFAS) for one grid cell on the Naryn arm of Toktogul. It runs well below the reservoir&apos;s published inflow. {FLOW_CAVEAT}</p>
     </div>
   );
 }
@@ -133,7 +134,7 @@ function FieldEntry() {
         <Label className="flex items-center gap-2.5"><span className="h-px w-5 bg-agri" />Your field</Label>
         <p className="mt-2 text-[17px] tracking-[-0.01em]">Analyze a field</p>
         <p className="t-body mt-1 text-[13.5px]">
-          Find your land on satellite imagery, draw its boundary and get its area in hectares. Fields stay on your device. Satellite vegetation analysis for fields is planned and not available yet.
+          Find your land on satellite imagery, draw its boundary and get its area in hectares. Fields are saved on your device. If you agree, the field is sent for an analysis of satellite images, weather, soil and crop water use.
         </p>
       </div>
       <Link href="/my-land" className="btn shrink-0 !border-agri !text-agri hover:!bg-agri/10">

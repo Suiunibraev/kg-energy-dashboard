@@ -4,7 +4,7 @@ app computes from the same data with the same functions (see app.py at the repo 
 import pytest
 
 from energy_dashboard.data_sources import add_regional_planning_metrics, load_energy_dataset, load_regional_dataset
-from energy_dashboard.derived import dry_season_streak, ensure_national_metrics
+from energy_dashboard.derived import ensure_national_metrics
 from energy_dashboard.forecasting import SCENARIOS, forecast_from_month
 from energy_dashboard.policy import calculate_security_index, scenario_impact_analysis, security_index_breakdown
 from energy_dashboard.water import add_flow_anomaly, carryover_link, irrigation_season_summary, load_naryn_monthly
@@ -91,8 +91,6 @@ def test_overview_matches_legacy(client, legacy):
     assert metrics["domestic_coverage"]["value"] == pytest.approx(latest["production_twh"] / latest["consumption_twh"] * 100, abs=0.01)
     assert metrics["net_imports"]["value"] == pytest.approx(latest["net_imports_twh"], abs=1e-3)
     assert metrics["season_deviation"]["value"] == pytest.approx(seasons.iloc[-1]["anomaly_pct"], abs=0.01)
-    data = client.get("/api/v1/overview").json()["data"]
-    assert data["dry_season_streak"] == dry_season_streak(seasons)
 
 
 def test_water_matches_legacy(client, legacy):
@@ -102,9 +100,7 @@ def test_water_matches_legacy(client, legacy):
     assert flow[-1]["anomaly_pct"] == pytest.approx(monthly.iloc[-1]["anomaly_pct"], abs=0.01)
     s = client.get("/api/v1/water/seasons").json()["data"]
     assert [r["year"] for r in s["rows"]] == list(seasons["year"])
-    for r in s["rows"]:
-        expected = "dry" if r["anomaly_pct"] < -20 else "wet" if r["anomaly_pct"] > 20 else "near normal"
-        assert r["classification"] == expected
+    assert [r["anomaly_pct"] for r in s["rows"]] == pytest.approx(list(seasons["anomaly_pct"]), abs=0.01)
     _, corr, n = carryover_link(seasons, national)
     c = client.get("/api/v1/water/carryover").json()["data"]
     assert c["n"] == n and c["correlation"] == pytest.approx(corr, abs=1e-3)
@@ -132,3 +128,20 @@ def test_csv_exports(client):
         assert len(r.text.splitlines()) > 3
 
 
+
+
+@pytest.mark.parametrize("months", [18, 24, 6])
+def test_forecast_peaks_belong_to_the_next_12_months(client, months):
+    """The page says "over the next 12 months ... the busiest winter month is ...". With an 18-month forecast it
+    named December of the following year, outside those 12 months (live test of 2026-12-22, finding 7)."""
+    got = client.get("/api/v1/electricity/forecast", params={"months": months}).json()["data"]
+    window = [r for r in got["rows"] if r["period"] == "Forecast"][:12]
+    by_month = {r["month"]: r["value_twh"] for r in window}
+    winter = {m: v for m, v in by_month.items() if m[5:] in ("12", "01", "02")}
+    summer = {m: v for m, v in by_month.items() if m[5:] in ("06", "07", "08")}
+    if winter:
+        assert got["winter_peak_month"] == max(winter, key=winter.get)
+        assert got["winter_peak_twh"] == pytest.approx(max(winter.values()), abs=0.006)
+    if summer:
+        assert got["summer_peak_month"] == max(summer, key=summer.get)
+    assert got["winter_peak_month"] in by_month and got["summer_peak_month"] in by_month

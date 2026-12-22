@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { downloadCsv, exportUrl } from "@/lib/api";
 import { fmt, monthLabel, signed } from "@/lib/format";
+import { FLOW_BASIS, FLOW_CAVEAT } from "@/lib/flow";
 import { useApp, type AnalysisId } from "@/lib/store";
 import type { DataKind, Meta } from "@/lib/types";
 import { EChart } from "@/visualizations/EChart";
@@ -22,11 +23,11 @@ export interface AnalysisDef {
 }
 
 export const ANALYSES: AnalysisDef[] = [
-  { id: "flow", title: "Naryn river flow", question: "Is the Naryn running higher or lower than usual?", group: "Water", kind: "modelled", yearRange: true, exportId: "river-flow" },
-  { id: "seasons", title: "Growing-season water", question: "Which growing seasons were dry?", group: "Water", kind: "modelled", yearRange: true, exportId: "growing-seasons" },
-  { id: "heatmap", title: "Seasonal fingerprint", question: "Which months and years ran dry or wet?", group: "Water", kind: "modelled", yearRange: true, exportId: "river-flow" },
+  { id: "flow", title: "Modelled Naryn flow", question: "How does modelled Naryn flow compare with usual?", group: "Water", kind: "modelled", yearRange: true, exportId: "river-flow" },
+  { id: "seasons", title: "Modelled season flow", question: "How did modelled flow in each growing season compare with average?", group: "Water", kind: "modelled", yearRange: true, exportId: "growing-seasons" },
+  { id: "heatmap", title: "Seasonal fingerprint", question: "How did each month's modelled flow compare with usual?", group: "Water", kind: "modelled", yearRange: true, exportId: "river-flow" },
   { id: "reservoir", title: "Toktogul reservoir", question: "What do we know about Toktogul's volume?", group: "Water", kind: "reported", exportId: "toktogul" },
-  { id: "carryover", title: "Summer water → next year's hydropower", question: "Does a dry summer show up in next year's hydropower?", group: "Water", kind: "derived" },
+  { id: "carryover", title: "Modelled summer flow → next year's hydropower", question: "Does modelled summer flow line up with next year's hydropower?", group: "Water", kind: "derived" },
   { id: "balance", title: "Production and consumption", question: "Is Kyrgyzstan making enough electricity?", group: "Electricity", kind: "measured", yearRange: true, exportId: "national" },
   { id: "mix", title: "Generation mix", question: "Where does the electricity come from?", group: "Electricity", kind: "measured", yearRange: true, exportId: "national" },
   { id: "trade", title: "Net imports", question: "How much does Kyrgyzstan rely on imports?", group: "Electricity", kind: "measured", yearRange: true, exportId: "national" },
@@ -66,11 +67,10 @@ export function useAnalysis(id: AnalysisId, compact: boolean): Resolved {
         if (!d) return { ready: false, error: flow.error };
         const rows = d.data.rows;
         const last = rows[rows.length - 1];
-        const below = rows.slice(-12).filter((r) => (r.anomaly_pct ?? 0) < 0).length;
         return {
           ready: true, meta: d.meta, option: flowOption(d.data, compact, range), years: [Number(rows[0].month.slice(0, 4)), Number(last.month.slice(0, 4))],
-          interpretation: `In ${monthLabel(last.month)} the modelled Naryn flow was ${fmt(last.flow_m3s, 0)} m³/s, ${signed(last.anomaly_pct)}% against a usual ${monthLabel(last.month).split(" ")[0]}. ${below} of the last 12 months ran below their usual level.`,
-          csv: () => downloadCsv("naryn_flow_selection.csv", rows.filter((r) => !range || (+r.month.slice(0, 4) >= range[0] && +r.month.slice(0, 4) <= range[1])) as unknown as Record<string, unknown>[]),
+          interpretation: `In ${monthLabel(last.month)} the modelled Naryn flow was ${fmt(last.flow_m3s, 0)} m³/s, ${signed(last.anomaly_pct)}% against a usual ${monthLabel(last.month).split(" ")[0]}. ${FLOW_CAVEAT}`,
+          csv: () => downloadCsv("naryn_flow_selection.csv", rows.filter((r) => !range || (+r.month.slice(0, 4) >= range[0] && +r.month.slice(0, 4) <= range[1])).map((r) => ({ ...r, flow_basis: FLOW_BASIS }))),
         };
       }
       case "seasons": {
@@ -78,11 +78,10 @@ export function useAnalysis(id: AnalysisId, compact: boolean): Resolved {
         if (!d) return { ready: false, error: seasons.error };
         const rows = d.data.rows;
         const last = rows[rows.length - 1];
-        const dry = rows.filter((r) => r.classification === "dry").map((r) => r.year);
         return {
           ready: true, meta: d.meta, option: opt.seasonsOption(d.data, compact, range), years: [rows[0].year, last.year],
-          interpretation: `The ${last.year} growing season (April–September) brought ${Math.abs(last.anomaly_pct).toFixed(0)}% ${last.anomaly_pct < 0 ? "less" : "more"} water than the 1997–2024 average${d.data.dry_season_streak >= 2 ? `, the ${d.data.dry_season_streak}th below-average season in a row` : ""}. Seasons more than 20% below average: ${dry.join(", ") || "none"}.`,
-          csv: () => downloadCsv("growing_seasons.csv", rows as unknown as Record<string, unknown>[]),
+          interpretation: `The model puts river flow in the ${last.year} growing season (April–September) ${Math.abs(last.anomaly_pct).toFixed(0)}% ${last.anomaly_pct < 0 ? "below" : "above"} its own 1997–2024 average. ${FLOW_CAVEAT}`,
+          csv: () => downloadCsv("growing_seasons.csv", rows.map((r) => ({ year: r.year, flow_m3s: r.flow_m3s, anomaly_pct: r.anomaly_pct, flow_basis: FLOW_BASIS }))),
         };
       }
       case "heatmap": {
@@ -91,8 +90,8 @@ export function useAnalysis(id: AnalysisId, compact: boolean): Resolved {
         const worst = [...d.data.rows].filter((r) => r.anomaly_pct !== null).sort((a, b) => (a.anomaly_pct as number) - (b.anomaly_pct as number))[0];
         return {
           ready: true, meta: d.meta, option: opt.heatmapOption(d.data, compact, range), years: [Number(d.data.rows[0].month.slice(0, 4)), Number(d.data.rows.at(-1)!.month.slice(0, 4))],
-          interpretation: `Each cell compares one month with the same calendar month's 1997–2024 average. The driest month on record here is ${monthLabel(worst.month)} at ${signed(worst.anomaly_pct)}%. Rows that stay red across the summer mark dry irrigation years.`,
-          csv: () => downloadCsv("naryn_monthly_anomaly.csv", d.data.rows.map((r) => ({ month: r.month, anomaly_pct: r.anomaly_pct })) as Record<string, unknown>[]),
+          interpretation: `Each cell compares one month with the same calendar month's 1997–2024 average. The lowest modelled month against its usual level is ${monthLabel(worst.month)} at ${signed(worst.anomaly_pct)}%. ${FLOW_CAVEAT}`,
+          csv: () => downloadCsv("naryn_monthly_anomaly.csv", d.data.rows.map((r) => ({ month: r.month, anomaly_pct: r.anomaly_pct, flow_basis: FLOW_BASIS })) as Record<string, unknown>[]),
         };
       }
       case "reservoir": {
@@ -102,7 +101,7 @@ export function useAnalysis(id: AnalysisId, compact: boolean): Resolved {
         const last = r[r.length - 1];
         return {
           ready: true, meta: d.meta, option: opt.reservoirOption(r, compact),
-          interpretation: `Only ${r.length} public volume figures exist since ${r[0].date.slice(0, 4)}. The latest, ${last.volume_bcm} bn m³ on ${last.date}, was stated by ${last.reported_by}. Regular figures have been restricted since May 2025, so nothing is interpolated between reports.`,
+          interpretation: `This chart shows ${r.length} volume figures quoted in the press since ${r[0].date.slice(0, 4)}. The latest, ${last.volume_bcm} bn m³ on ${last.date}, was stated by ${last.reported_by}. It is not a full record: the bulletins of the regional water commission (ICWC) also print the volume, and they are not shown here yet. Nothing is interpolated between reports.`,
           csv: () => downloadCsv("toktogul_reports.csv", r as unknown as Record<string, unknown>[]),
         };
       }
@@ -111,8 +110,8 @@ export function useAnalysis(id: AnalysisId, compact: boolean): Resolved {
         if (!d) return { ready: false, error: carry.error };
         return {
           ready: true, meta: d.meta, option: opt.carryoverOption(d.data, compact),
-          interpretation: `Across ${d.data.n} years the correlation between the previous summer's modelled flow and annual hydropower output is r = ${fmt(d.data.correlation, 2)}. Wetter summers tend to come before stronger hydropower years. This is descriptive: it does not control for reservoir operation, imports or demand.`,
-          csv: () => downloadCsv("summer_flow_vs_hydropower.csv", d.data.rows as unknown as Record<string, unknown>[]),
+          interpretation: `Across ${d.data.n} years the correlation between the previous summer's modelled flow and annual hydropower output is r = ${fmt(d.data.correlation, 2)}. Above zero means that years with more modelled summer flow tend to be followed by more hydropower. This is descriptive: it does not control for reservoir operation, imports or demand. ${FLOW_CAVEAT}`,
+          csv: () => downloadCsv("summer_flow_vs_hydropower.csv", d.data.rows.map((r) => ({ ...r, flow_basis: FLOW_BASIS }))),
         };
       }
       case "balance":

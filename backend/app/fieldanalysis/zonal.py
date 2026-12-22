@@ -17,42 +17,74 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 import shapely
-from shapely.geometry import Polygon, box
+from shapely.geometry import MultiPolygon, Polygon, box
 
 PIXEL_FULL_TOL = 1e-6
 SLIVER_FRACTION = 1e-6  # relative: overlap >= (1 - tol) * pixel area counts as an interior pixel
+ROUNDING = 1e-9  # share of a pixel: noise of the area sums; a pixel this close to full is full
+EDGES_AT_ONCE = 64  # fewer pieces in memory at a time
 
 
-def overlap_weights(poly: Polygon, transform: tuple[float, float, float, float, float, float], shape: tuple[int, int]) -> np.ndarray:
+def _covered_fractions(poly: Polygon | MultiPolygon, a: float, c: float, e: float, f: float, h: int, w: int) -> np.ndarray:
+    """Share of every pixel of an h x w grid that the polygon covers, with the rounding noise of the sums.
+
+    Each edge is cut where it crosses a grid line, so every piece lies in one pixel. In pixel units (column x, row y),
+    a piece that descends dy at mean column x covers dy * (col + 1 - x) of its own pixel and dy of every pixel to its
+    right in the row (Green's theorem, docs/MATHEMATICS.md section 15.2). For a piece on a grid line both neighbouring
+    pixels give the same sums."""
+    own, right = np.zeros((h, w + 1)), np.zeros((h, w + 1))  # column 0 collects everything left of the grid
+    for part in shapely.get_parts(poly):
+        for hole, ring in enumerate(shapely.get_rings(part)):  # 0 is the outer ring
+            sign = 1 if shapely.is_ccw(ring) == (hole == 0) else -1
+            xy = (np.asarray(ring.coords)[:, :2] - (c, f)) / (a, e)
+            for start in range(0, len(xy) - 1, EDGES_AT_ONCE):
+                _add_edges(own, right, xy[start:start + EDGES_AT_ONCE + 1], sign)
+    return own[:, 1:] + np.cumsum(right, axis=1)[:, :-1]
+
+
+def _add_edges(own: np.ndarray, right: np.ndarray, xy: np.ndarray, sign: int) -> None:
+    h, w = own.shape[0], own.shape[1] - 1
+    p, q = xy[:-1], xy[1:]
+    n = len(p)
+    edge, t = [np.arange(n), np.arange(n)], [np.zeros(n), np.ones(n)]
+    for k in (0, 1):
+        first = np.ceil(np.minimum(p[:, k], q[:, k]))
+        count = np.maximum(np.floor(np.maximum(p[:, k], q[:, k])) - first + 1, 0).astype(int)
+        count[p[:, k] == q[:, k]] = 0  # runs along the grid: crosses no line of this direction
+        i = np.repeat(np.arange(n), count)
+        line = first[i] + np.arange(len(i)) - np.repeat(np.cumsum(count) - count, count)
+        edge.append(i)
+        t.append(np.clip((line - p[i, k]) / (q[i, k] - p[i, k]), 0.0, 1.0))
+    i, s = np.concatenate(edge), np.concatenate(t)
+    order = np.lexsort((s, i))
+    i, s = i[order], s[order]
+    same = i[1:] == i[:-1]
+    mid, length, i = ((s[1:] + s[:-1]) / 2)[same], (s[1:] - s[:-1])[same], i[1:][same]
+    x, y = (p[i] + mid[:, None] * (q[i] - p[i])).T
+    dy = sign * length * (q[i, 1] - p[i, 1])
+    col, row = np.floor(x).astype(int), np.floor(y).astype(int)
+    keep = (row >= 0) & (row < h) & (col < w)
+    col, row, x, dy = col[keep], row[keep], x[keep], dy[keep]
+    at = (row, np.maximum(col, -1) + 1)
+    np.add.at(own, at, np.where(col < 0, 0.0, dy * (col + 1 - x)))
+    np.add.at(right, at, dy)
+
+
+def overlap_weights(poly: Polygon | MultiPolygon, transform: tuple[float, float, float, float, float, float], shape: tuple[int, int]) -> np.ndarray:
     """Exact polygon/pixel intersection areas (m2) for a north-up grid.
 
     ``transform`` = (a, b, c, d, e, f) in rasterio/affine order: x = a*col + b*row + c,
-    y = d*col + e*row + f, with b = d = 0 and e < 0 (north-up)."""
+    y = d*col + e*row + f, with b = d = 0 and e < 0 (north-up).
+
+    Time grows with the grid and the length of the outline. The polygon is only read, so threads may share it."""
     a, b, c, d, e, f = transform
     if b != 0 or d != 0 or e >= 0 or a <= 0:
         raise ValueError("only north-up, non-rotated grids are supported")
-    h, w = shape
-    weights = np.zeros((h, w), dtype=np.float64)
-    minx, miny, maxx, maxy = poly.bounds
-    c0 = max(0, int(math.floor((minx - c) / a)))
-    c1 = min(w, int(math.ceil((maxx - c) / a)))
-    r0 = max(0, int(math.floor((maxy - f) / e)))
-    r1 = min(h, int(math.ceil((miny - f) / e)))
-    if c1 <= c0 or r1 <= r0:
-        return weights
-    cols = np.arange(c0, c1)
-    rows = np.arange(r0, r1)
-    cc, rr = np.meshgrid(cols, rows)
-    x0 = c + a * cc
-    y0 = f + e * rr
-    boxes = shapely.box(x0.ravel(), (y0 + e).ravel(), (x0 + a).ravel(), y0.ravel())
-    prepared = poly
-    shapely.prepare(prepared)
-    areas = shapely.area(shapely.intersection(boxes, prepared))
-    # Slivers below 1e-6 of a pixel come from floating-point round-trips of shared edges, not land.
-    areas[areas < SLIVER_FRACTION * a * -e] = 0.0
-    weights[r0:r1, c0:c1] = areas.reshape(cc.shape)
-    return weights
+    share = _covered_fractions(poly, a, c, e, f, *shape)
+    # What is left of a pixel below SLIVER_FRACTION is floating-point noise of the sums, not land.
+    share[share < SLIVER_FRACTION] = 0.0
+    share[np.abs(share - 1.0) < ROUNDING] = 1.0
+    return share * (a * -e)
 
 
 @dataclass

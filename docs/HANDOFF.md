@@ -1,11 +1,11 @@
 # DALA handoff
 
-## Current state (2026-12-22, `main` at `18f664f`)
+## Current state (2026-12-22, `main` at `4635cb5`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
-describes the pull request when the section was written. As of 2026-12-22 no pull request from that
-series is open:
+describes the pull request when the section was written. Open pull requests
+are listed on GitHub; the last row is the draft that added this line:
 
 | Pull requests | State |
 | --- | --- |
@@ -13,15 +13,19 @@ series is open:
 | #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 and #21 (documentation audit and its follow-up) | **merged** to `main` on 2026-12-20 |
 | #22 (recurring mistakes, self-review loop, link check), #23 (pilot plan), #24 (satellite reads fixed on production) | **merged** to `main` on 2026-12-20 |
 | #25 (public name), #26 (P7-11), #27 (maths verification, engine 0.2.1), #28 (hidden 3D scene, T-05 and T-07), #29 (ECMWF weather), #30 (browser suites and hydration, T-08), #31 (P7-13), #32 (ERA5 baseline) | **merged** to `main` on 2026-12-22 by the owner. The result is identical to the tree that was tested before the merges (REVIEW_HANDOFF Entry T5) |
+| #33 (status documents), #34 (saved results keep to the backend's engine version, FA-22), #35 (ERA5 build asks one request at a time, WX-11) | **merged** to `main` on 2026-12-22 |
+| #39 (rain rank withheld, WX-12), #38 (API request limits), #42 (backend memory, PROD-04), #36 (winter wheat stages, experimental and off), #37 (pilot preparation: forecast file, soil cores, consent), #44 (river flow without dry and wet labels), #45 (pixel overlap along the outline, stage suite), #46 (Toktogul volumes wording) | **merged** to `main` on 2026-12-22, in this order. Their effect on production was not checked here |
+| #41, live-test fixes (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1) | **draft, not merged**; IMPLEMENTED and TESTED, not LIVE VERIFIED |
 
-The sections below that say "draft" or "not merged" for #18 to #32 were written before they merged.
+The sections below that say "draft" or "not merged" for #18 to #46 were written before they merged.
 
 **Production, 2026-12-22 after the eight merges (read-only checks, 03:13 UTC, while the last deploys were still
 running).** `/api/v1/fields/analysis/status` reports `"engineVersion":"dala-fa-0.2.1"`, `"rasterReady":true` and
 `"weatherSource":"ecmwf"`; `/`, `/my-land` and `/methodology` answer 200. No analysis was run, so the new weather path
 was not LIVE VERIFIED then. **Weather, later the same day:** `weather-ingest` ran and the live API answered three
 fictional points from ECMWF tiles (Entry W3). The first `weather-baseline` run was cancelled with no tile finished,
-so the past-years baseline still comes from Open-Meteo; the next run needs the fix for WX-11.
+so the past-years baseline still comes from Open-Meteo until the WX-12 fix (#39) deploys and withholds the comparison; the fix for WX-11 (#35)
+has since merged and no later run was checked here.
 
 **Production, 2026-12-20 after #24 merged (Render deploy of `26ec3a9`, live about 80 s after the merge).**
 `/api/v1/fields/analysis/status` reports `"rasterReady":true`. One analysis of the fictional field
@@ -31,6 +35,10 @@ FA-05), the page finished in 17 s with no page errors. **Satellite reads on prod
 (PROD-01 closed).** Weather is still unavailable while Open-Meteo's shared free quota is spent (PROD-02);
 free replacements were tested and are listed under PROD-02. The water balance needs weather, so it is
 skipped on such days.
+
+**Live test of the deployed site, 2026-12-22 (`main` `64a6f23`, one fictional field).** Satellite, earlier seasons, ECMWF weather,
+soil and the water balance answered, and the 60-day balance matched a separate recalculation. Nine problems were found
+and eight are fixed on a draft pull request; slow soil data (LT-02) stays open (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1).
 
 **Weather, later on 2026-12-20 (draft PR #29, owner chose ECMWF).** The branch replaces Open-Meteo with daily
 ECMWF open-data tiles built by a GitHub Actions workflow (`weather-ingest`) and published as release assets;
@@ -44,6 +52,10 @@ TESTED with synthetic series; the real build needs the owner's free CDS key as t
 then retarget #32 to `main`. Its fresh-thread review (at 92523a1) asked for unit guards, a leakage test, the
 water-balance rank on the page and a licence link; all four are fixed on the same branch, and the owner items
 are KNOWN_ISSUES WX-08 (check the first build's cross-check) and WX-09 (ruleset, SHA pinning).
+
+**API limits, 2026-12-22 (PR #38, merged the same day as `23a815b`).** Request size, record counts and the number of
+analyses running and waiting are limited, and `/health` is independent of them. IMPLEMENTED and TESTED.
+REVIEW_HANDOFF Entry R1.
 
 **Update earlier on 2026-12-20, before #24 merged (kept as written).** The first
 field analysis on production, with a fictional field, found that **every satellite request fails**
@@ -66,6 +78,11 @@ merges, check `rasterReady: true` and run one analysis (`docs/DEPLOYMENT.md`). R
 - Next priorities are in `docs/ROADMAP.md` ("Next priorities").
 - Documentation audit of 2026-12-20: REVIEW_HANDOFF Entry D1.
 
+## My Land open issues and data losses (2026-12-22, branch `claude/project-thread-kczoc7`, draft PR, not merged)
+
+Fixes K-05, K-08, K-21, K-22, K-29, K-31 and most of K-07, K-09 and K-30 (`docs/KNOWN_ISSUES.md`). Stacked on the live-test
+fixes (Entry L1): merge those first. REVIEW_HANDOFF Entry K1.
+
 ## What a forecast knew about irrigation (2026-12-20, branch `claude/irrigation-known-from-inputs-1797787000`, draft PR #31, not merged)
 
 Follow-up to #26 (P7-13): the forecast's own `irrigationLog` decides whether it knew about water applied before
@@ -84,12 +101,24 @@ an Android version exists (D-APP-01). See REVIEW_HANDOFF Entry A1.
 Readings taken after post-issue irrigation are now skipped in evaluation (P7-11). This branch is cut from the
 pilot-plan branch below and merges after it. See REVIEW_HANDOFF Entry P2.
 
+## Pilot preparation gaps (2026-12-22, branch `claude/pilot-gaps-1797918000`)
+
+P8-11 (forecast file from the web page) and P8-12 (soil-core records) are implemented and tested with fictional data.
+P8-13 (consent and the Digital Code) is read and written up in `docs/pilot/CONSENT_LAW_REVIEW.md`, and needs a lawyer
+and the owner's blanks in `docs/pilot/CONSENT.md`. The pilot plan is still a proposal. See REVIEW_HANDOFF Entry P4.
+
 ## First pilot plan (2026-12-20, branch `claude/project-thread-vg2k9k`, draft, not merged)
 
 `docs/pilot/PILOT_PLAN.md` plans one season on 3 fields. Documents only. Before any real scoring, close
 KNOWN_ISSUES P7-11 (irrigation after the issue time is scored as forecast error). The success thresholds in
 the plan are proposals; record the owner's accepted values in `DECISIONS.md` before the first reading. See
 REVIEW_HANDOFF Entry P1.
+
+## Winter wheat, experimental (2026-12-22, PR #36, merged on 2026-12-22)
+
+Backend only, off unless `DALA_EXPERIMENTAL_WINTER_WHEAT=1`. Model and sources: MATHEMATICS §15.7a. Resume point: get observed
+flowering dates for Kyrgyz varieties, then a source of daily temperatures since sowing, then the page (KNOWN_ISSUES FA-02).
+See REVIEW_HANDOFF Entry WW1.
 
 ## Mathematics verification (2026-12-20, branch `claude/project-thread-d8e9rg`, draft)
 
@@ -98,11 +127,25 @@ Every formula in MATHEMATICS §11 and §15–§18 was checked against FAO-56 and
 document corrections, six proposals (MATHEMATICS §19). Run `verify.py` after any change to the scientific code.
 See REVIEW_HANDOFF Entry M1.
 
+## Backend memory and repeated work (2026-12-22, PR #42, merged as `98cc2bb`)
+
+Two memory pools instead of many, shapes only for outline pixels, and dashboard
+answers kept for up to 10 minutes. IMPLEMENTED and TESTED. Seen live at 08:37 UTC: two reads of `/api/v1/status` two seconds apart gave the same
+`generated_at`. REVIEW_HANDOFF Entry C1, KNOWN_ISSUES PROD-04.
+**Follow-up (PR #45, merged on 2026-12-22; production not checked):** pixel overlaps are summed along the outline (D-PERF-04) and fields that stretch too far are not
+analysed (D-PERF-05), REVIEW_HANDOFF Entry C2.
+
 ## Browser job in CI (2026-12-20, PR #19, draft)
 
 The intermittent Chromium failure (T-04) was slow software rendering against a 20 s step limit, not a product
 defect. Fixed in the suite only; see REVIEW_HANDOFF Entry T3. Open product follow-up: T-05 (hidden 3D scene on
 My Land).
+
+## Ranges for the watering date and amount (2026-12-22, branch `claude/project-thread-d5zguv`, draft, not merged)
+
+The owner chose to show ranges instead of one date and amount. Model: MATHEMATICS §15.13; limits: KNOWN_ISSUES FA-24.
+Resume points: calibrate against pilot readings.
+See REVIEW_HANDOFF Entry U1.
 
 ## Public name (2026-12-20, branch `claude/project-thread-io66sq`, draft, not merged)
 
@@ -114,6 +157,14 @@ See REVIEW_HANDOFF Entry B1. Open: the header, home page and browser titles are 
 
 Read the comparison verdict from `report["comparison"]["status"]`, not from `audit["evidence_ready"]` (input
 audit only). See `docs/evaluation/METHOD.md` §4.1 and REVIEW_HANDOFF Entry 16.
+
+## Rain no longer ranked against another model's past years (2026-12-22, PR #39, merged on 2026-12-22)
+
+A comparison with Kyrgyz stations showed that ECMWF and ERA5 rain are not comparable, and that at Talas the
+dry-period notice would have appeared on 59% of dates against 23% like for like (KNOWN_ISSUES WX-12). The rank and
+notice are withheld with an explanation. Next: a comparable baseline, tested on held-out dates, before listing a pair
+in `drought.COMPARABLE_PRECIP`. The ERA5 tile build can go on, but nothing reads its tiles until then. See
+REVIEW_HANDOFF Entry W4.
 
 ## Hidden 3D scene on My Land (2026-12-20, branch `claude/project-thread-983zhv`, draft)
 
@@ -131,6 +182,14 @@ ChatGPT no longer reviews. Independent review is a separate fresh thread per pul
 thread has no project packages and WebKit cannot launch until that runs. Vercel previews still call the
 production backend until the owner restricts `BACKEND_URL` to Production (KNOWN_ISSUES ENV-01). See
 REVIEW_HANDOFF Entry E1.
+
+## River flow without dry and wet labels (2026-12-22, PR #44, merged on 2026-12-22)
+
+The site called growing seasons dry or wet from modelled flow, and the check against official inflow showed that this
+was often wrong. The labels, their colours and the "in a row" count are gone; the modelled numbers stay with a warning.
+Next steps, in order: remove the deprecated API fields once the new page is live, then check whether official inflow
+may be shown. KNOWN_ISSUES HY-01, REVIEW_HANDOFF Entry H1. A follow-up pull request corrects the claim that Toktogul
+volumes are no longer public (HY-02, Entry H2).
 
 ## Browser suites and hydration (2026-12-20, branch `claude/project-thread-93x9ja`, draft)
 
@@ -174,7 +233,7 @@ Tools and documents to run a 2–3 grower pilot later; nothing has been run with
 
 Continuity notes:
 - Records: `backend/app/pilot/`; append-only JSONL; ids `P-/F-/O-/C-/S-`, fictional ones `SYN-`.
-- Freeze a prediction with `pilot.py snapshot` as soon as DALA is run; late snapshots are refused.
+- Freeze a prediction with `pilot.py snapshot` (`--forecast FILE` for a file saved on the page) as soon as DALA is run; late snapshots are refused.
 - Contacts file must sit outside the store folder (`pilot.py delete` refuses otherwise).
 - Before use: owner review of consent, native ky/ru consent translation, decide where the store lives.
 

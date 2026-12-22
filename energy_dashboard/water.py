@@ -3,8 +3,9 @@
 River flow comes from the Copernicus GloFAS hydrological model, served by the Open-Meteo
 Flood API. It is *modelled* discharge for one grid cell on the Naryn arm of the Toktogul
 reservoir, not a gauge measurement. In this cell GloFAS runs well below the reservoir's
-published average inflow, so the dashboard uses it as a relative signal (wetter or drier
-than usual), not as an absolute inflow figure.
+published average inflow, so the dashboard shows it relative to the model's own average. It can
+also differ from official inflow on whether a season was above or below average, so it is not
+used to call a season dry or wet (docs/KNOWN_ISSUES.md HY-01).
 """
 
 from __future__ import annotations
@@ -41,6 +42,11 @@ SEASON_SOURCE = (
 )
 SEASON_SOURCE_URL = "http://caee.webhost.utexas.edu/prof/mckinney/papers/aral/28-Antipova-WI-02.pdf"
 TOKTOGUL_RESTRICTION_URL = "https://en.fergana.agency/news/138144/"
+# Shown beside every modelled-flow figure of the Streamlit app.
+FLOW_CAVEAT = (
+    "This is a model's estimate, not a measurement. It can differ from the official Toktogul inflow, including on "
+    "whether a season was above or below average."
+)
 
 
 def season_for_month(month: int) -> str:

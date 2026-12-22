@@ -1,6 +1,6 @@
 # Development status
 
-*Updated 2026-12-22 against `main` at `18f664f`.* The per-phase summary below is current. The detailed
+*Updated 2026-12-22 against `main` at `4635cb5`.* The per-phase summary below is current. The detailed
 feature tables for Phases 0 and 1 further down are a **record of 2026-12-18** (branch `feature/my-land`
 at `8f72ee4`, before it merged) and are kept as written; their "re-test pending", "not merged" and
 "NOT STARTED" notes are superseded by the summary and by the later entries in `docs/TESTING.md`.
@@ -13,7 +13,8 @@ test run or recorded check is cited.
 
 ## Summary (2026-12-22)
 
-Nothing is FIELD VALIDATED. All phases below are on `main`.
+Nothing is FIELD VALIDATED. All phases below are on `main`. The dry-period percentile of phase 4 is
+withheld since the 2026-12-22 station check (KNOWN_ISSUES WX-12).
 
 | Phase | What exists | Status | Evidence | Main gaps |
 | --- | --- | --- | --- | --- |
@@ -21,7 +22,7 @@ Nothing is FIELD VALIDATED. All phases below are on `main`.
 | 1 My Land | Field drawing, editing, measurement, farms, import and export, browser storage (PRs #9, #10) | IMPLEMENTED, TESTED | frontend unit tests; `my-land` browser suite 22/22 on `d0a575e` (Chromium, synthetic tiles) | Real imagery, search and physical phones untested; imagery licence decision (K-01) |
 | 2 Satellite analysis | Sentinel-2 L2A NDVI and NDMI per field with masks and quality gates (PRs #11, #12) | IMPLEMENTED, TESTED | `backend/tests/test_fa_*.py`; spatial audit on a pinned real scene (`docs/reports/fieldanalysis/`) | Deployed timing, tile seams, ground comparison |
 | 3 History | Same calendar window in up to 6 earlier years, common-mask change, Theil–Sen trend | IMPLEMENTED, TESTED | same suites | Links to river-flow analysis; land cover |
-| 4 Weather and water balance | ECMWF open-data weather tiles with Open-Meteo as fallback (PR #29), ERA5 baseline tiles (PR #32), own FAO-56 ET₀, dry-period percentile, SoilGrids prior, root-zone balance with scenarios (`dala.waterbalance.v2`) | IMPLEMENTED, TESTED | FAO-56 examples, independent oracle (`scripts/fieldanalysis/audit/`), reviewer cases | The tile workflows have not run yet, so production still uses Open-Meteo; no field pilot; winter wheat and GDD staging; the constrained scheduler is experimental and off |
+| 4 Weather and water balance | ECMWF open-data weather tiles with Open-Meteo as fallback (PR #29), ERA5 baseline tiles (PR #32), own FAO-56 ET₀, dry-period percentile, SoilGrids prior, root-zone balance with scenarios (`dala.waterbalance.v2`) | IMPLEMENTED, TESTED | FAO-56 examples, independent oracle (`scripts/fieldanalysis/audit/`), reviewer cases | Production uses the ECMWF tiles; the ERA5 baseline is not built yet; soil requests can time out (KNOWN_ISSUES LT-02); no field pilot; winter wheat and GDD staging; the constrained scheduler is experimental and off |
 | 5 Accounts and cloud copy | OIDC verification, PostgreSQL/PostGIS store with row-level security, opt-in copy with undo (PR #13) | IMPLEMENTED behind a development flag, off by default | `backend/tests/test_land_sync.py` (needs a local PostgreSQL; otherwise skipped) | Not deployable: no provider, database or privacy policy (P5-01) |
 | 6 Languages | English, Russian, Kyrgyz for My Land and field analysis; locale numbers and dates; data saver (PR #14) | IMPLEMENTED, TESTED | `frontend/lib/i18n/__tests__`, `i18n` and `a11y` browser suites | Russian and Kyrgyz unreviewed (P6-01); other pages English only; Safari and screen readers |
 | 7 Evaluation | Offline pipeline: audit, leakage-safe splits, baselines, metrics (PR #16) | IMPLEMENTED, TESTED on synthetic data only | `backend/tests/test_evaluation*.py` | No ground truth, no trained model, no accuracy result |
@@ -31,6 +32,9 @@ Nothing is FIELD VALIDATED. All phases below are on `main`.
 Suite sizes on `main` `18f664f` (the same tree, `d72d1df`, was tested on 2026-12-20 before the merges): backend 655
 passed and 5 skipped; shared analytics 29 passed; frontend unit tests 320 passed and 3 skipped. Details:
 REVIEW_HANDOFF Entry T5. Earlier sizes, kept as a record:
+
+Winter wheat stages (FA-02, 2026-12-22) exist in the backend as an experiment: off by default, not on the page, not field
+validated. IMPLEMENTED, TESTED (REVIEW_HANDOFF Entry WW1).
 
 Suite sizes on `89292ad` (pull request #18's head, since merged), run 2026-12-20:
 backend 409 passed and 1 skipped; shared analytics 29 passed; frontend unit tests 288 passed and
@@ -88,9 +92,9 @@ session: headless Chromium checks at 1440×900 and 390×844).
 | P0-04 | Executive PDF briefing | VERIFIED | `energy_dashboard/reporting.py`, `api/electricity.py` | reportlab | PDF; 503 while fallback data is in use | 503 on fallback [API21]; PDF smoke test [CORE29] | Methodology link stays active in fallback (site F1) | none |
 | P0-05 | Regional useful supply (ПЭС) | VERIFIED | `data_sources.py`, `data/regional_useful_supply_2024.csv` | — | 2024 supply by territory, per capita, share | Totals and per-capita [API21][CORE29] | One year only (D12) | none |
 | P0-06 | Naryn river flow, climatology, anomaly | VERIFIED | `energy_dashboard/water.py`, `api/water.py`, `data/naryn_glofas_monthly.csv` | Open-Meteo GloFAS | Monthly modelled flow with p10–p90 | Anomaly mean = 0 over baseline, snapshot completeness [CORE29]; parity [API21] | Modelled single cell (D2) | none |
-| P0-07 | Growing seasons, dry/wet class, streak | VERIFIED | `water.py`, `derived.py`, `api/water.py` | — | Apr–Sep means, ±20 % classification | Complete-season rule [CORE29]; classification and streak parity [API21] | Two definitions of "dry" (D15) | none |
+| P0-07 | Growing seasons | VERIFIED (calculation only) | `water.py`, `api/water.py` | — | Apr–Sep modelled means against their own average | Complete-season rule [CORE29]; parity [API21]; `test_flow_claims.py` | Differs from official inflow; dry/wet class and streak removed (HY-01) | Show official inflow after a licence check |
 | P0-08 | Carry-over correlation | IMPLEMENTED | `water.py`, `api/water.py` | numpy | Previous-summer flow vs next-year hydro, r, n, fit | r and n parity [API21]; lag alignment [CORE29]; slope/intercept untested | Descriptive only (D13) | none |
-| P0-09 | Toktogul reservoir reports | IMPLEMENTED | `data/toktogul_volume_reports.csv`, `api/water.py` | — | 4 press-quoted volumes with links | Sourcing test [CORE29] | No time series (D7) | official data restricted since May 2025 |
+| P0-09 | Toktogul reservoir reports | IMPLEMENTED | `data/toktogul_volume_reports.csv`, `api/water.py` | — | 4 press-quoted volumes with links | Sourcing test [CORE29] | No time series (D7) | ICWC bulletins print more, not shown until their reuse terms are checked (HY-02) |
 | P0-10 | Status, sources, data availability | IMPLEMENTED | `api/meta.py`, `components/nav/SiteNav.tsx`, `Panels.tsx` | — | Per-source state, periods, cache times | Endpoint returns 200 [API21] | — | none |
 | P0-11 | CSV exports | IMPLEMENTED | `api/meta.py`, `MethodologyPage.tsx` | — | Five datasets as CSV | Five exports return CSV [API21] | `/exports` index unused (site F5) | none |
 | P0-12 | 3D terrain story and persistent stage | IMPLEMENTED | `components/stage/*`, `scene/*`, `public/geo/*` | three.js, R3F | One WebGL canvas following page slots, created only while a page has a slot (T-05, TESTED in `e2e/stage.e2e.mjs`); SVG fallback | Visual checks [V2]; pages load [E2E-1] | Real-GPU and phone profiling | none |

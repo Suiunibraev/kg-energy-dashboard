@@ -67,8 +67,67 @@ export function defaultInputs(field: Pick<Field, "crop" | "plantingDate" | "irri
   };
 }
 
+/** The field's own values that saved inputs were started from. */
+export type InputsBasis = Pick<Field, "crop" | "plantingDate" | "irrigation">;
+export function inputsBasis({ crop, plantingDate, irrigation }: InputsBasis): InputsBasis {
+  return { crop, plantingDate, irrigation };
+}
+
+/**
+ * The inputs to show for a field: what was saved, except that a crop, planting date or irrigation method edited
+ * on the field since then wins over the older value saved with them.
+ */
+export function savedInputs(field: InputsBasis, rec: { inputs?: AnalysisInputs; basis?: InputsBasis } | undefined): AnalysisInputs {
+  const now = defaultInputs(field);
+  if (!rec?.inputs) return now;
+  const was = rec.basis;
+  if (!was) return rec.inputs;
+  return {
+    ...rec.inputs,
+    ...(was.crop !== field.crop ? { modelCrop: now.modelCrop } : {}),
+    ...(was.plantingDate !== field.plantingDate ? { plantingDate: now.plantingDate } : {}),
+    ...(was.irrigation !== field.irrigation ? { rainFed: now.rainFed } : {}),
+  };
+}
+
 export function isModelCrop(x: unknown): x is ModelCrop {
   return typeof x === "string" && (MODEL_CROPS as readonly string[]).includes(x);
+}
+
+/**
+ * Ranges the form accepts, checked against the service in backend/tests/test_schema_contract.py, so that a wrong
+ * entry is named next to its box and nothing is sent. The upper ends are the service's. Some lower ends are stricter:
+ * the service takes any efficiency, flow, soil depth or field capacity above 0. The largest depletion depends on the
+ * soil, so the service checks that one and names it.
+ */
+export const INPUT_LIMITS = {
+  thetaFc: { min: 0.05, max: 1 },
+  thetaWp: { min: 0, max: 0.95 },
+  soilDepthM: { min: 0.1, max: 5 },
+  rootDepthMaxM: { min: 0.15, max: 3 },
+  depletionMm: { min: 0, max: 2000 },
+  efficiency: { min: 0.1, max: 1 },
+  flowLps: { min: 0.1, max: 10000 },
+  waterMm: { min: 0, max: 300 },
+  plannedMm: { min: 0.1, max: 300 },
+} as const;
+export type InputLimit = keyof typeof INPUT_LIMITS;
+
+/** True when a value was entered and lies outside its range. An empty box is not a wrong value. */
+export function inputLimitProblem(key: InputLimit, v: number | null): boolean {
+  return v !== null && (v < INPUT_LIMITS[key].min || v > INPUT_LIMITS[key].max);
+}
+
+/** The inputs as they are kept and used: without watering rows that have no depth yet. */
+export function storedInputs(inputs: AnalysisInputs): AnalysisInputs {
+  return { ...inputs, irrigationLog: inputs.irrigationLog.filter((r) => r.netMm !== null) };
+}
+
+/** Dates whose waterings together exceed what the service accepts for one day (it takes one total per day). */
+export function overwateredDates(rows: { date: string; netMm: number | null }[]): Set<string> {
+  const total = new Map<string, number>();
+  for (const r of rows) if (r.date) total.set(r.date, (total.get(r.date) ?? 0) + (r.netMm ?? 0));
+  return new Set([...total].filter(([, mm]) => mm > INPUT_LIMITS.waterMm.max).map(([d]) => d));
 }
 
 /** Largest field the analysis service accepts (matches backend MAX_AREA_HA). Larger fields are refused, never resized. */
@@ -84,9 +143,10 @@ export class PayloadError extends Error {
  * Sum recorded applications per date. Two entries on one date are two separate applications
  * (e.g. morning and evening), so their depths add; the backend takes one total per day.
  */
-export function sumByDate(rows: { date: string; netMm: number }[]): Record<string, number> {
+export function sumByDate(rows: { date: string; netMm: number | null }[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of rows) {
+    if (r.netMm === null) continue; // no depth entered: not a watering yet
     if (!r.date || !Number.isFinite(r.netMm) || r.netMm < 0) throw new PayloadError("invalid_irrigation", `Check the watering on ${r.date || "(no date)"}.`);
     out[r.date] = (out[r.date] ?? 0) + r.netMm;
   }
@@ -129,7 +189,7 @@ export function waterBalanceRequest(inputs: AnalysisInputs, weather: WeatherResp
     layers,
     areaHa,
     initialKind: inputs.initial.kind,
-    initialDate: inputs.initial.kind === "depletion" ? inputs.initial.date : null,
+    initialDate: (inputs.initial.kind === "depletion" && inputs.initial.date) || null, // a cleared date input is ""
     initialDepletionMm: inputs.initial.kind === "depletion" ? inputs.initial.depletionMm : null,
     efficiency: inputs.rainFed ? null : inputs.efficiency,
     flowLps: inputs.rainFed ? null : inputs.flowLps,
@@ -153,7 +213,7 @@ export function manualLayers(inputs: AnalysisInputs): SoilLayerIn[] | null {
 
 /** Stable string hash (FNV-1a, 32-bit) of everything that should invalidate a stored result. */
 export function inputsHash(field: Pick<Field, "boundary" | "crop" | "plantingDate" | "landClass" | "irrigation">, inputs: AnalysisInputs, extra = "", engine = ANALYSIS_MODEL_VERSION): string {
-  const s = JSON.stringify([engine, field.boundary.geometry.coordinates, field.crop, field.plantingDate, field.landClass, field.irrigation, inputs, extra]);
+  const s = JSON.stringify([engine, field.boundary.geometry.coordinates, field.crop, field.plantingDate, field.landClass, field.irrigation, storedInputs(inputs), extra]);
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);

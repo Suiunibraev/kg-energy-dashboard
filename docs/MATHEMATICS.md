@@ -231,18 +231,17 @@ Validation: `tests/test_water.py::test_daily_to_monthly_drops_current_month`, `:
 
 ---
 
-## 8. Growing-season means, dry/wet classification, streak
+## 8. Growing-season means
 
-**Implementation:** `energy_dashboard/water.py::irrigation_season_summary`; `energy_dashboard/derived.py::dry_season_streak`; classification in `backend/app/api/water.py::seasons` (`SEASON_THRESHOLD_PCT = 20.0`).
+**Implementation:** `energy_dashboard/water.py::irrigation_season_summary`.
 
 Only *complete* seasons (all 6 months Apr–Sep present) are kept:
 $$\bar Q^{\text{veg}}_y=\frac{1}{6}\sum_{m=4}^{9}Q_{y,m},\qquad \bar Q^{\text{veg}}_B=\operatorname{mean}_{y\in B}\bar Q^{\text{veg}}_y,\qquad A^{\text{veg}}_y=100\Big(\frac{\bar Q^{\text{veg}}_y}{\bar Q^{\text{veg}}_B}-1\Big)$$
 (unweighted mean of monthly means, not day-weighted.)
-Classification (API): dry if $A<-20$, wet if $A>20$, else near normal (strict inequalities).
-Streak: iterate seasons from most recent backwards, count while $A^{\text{veg}}_y<0$; stop at first $A\ge0$ (note: uses "below average", not the −20 % dry threshold).
+$A^{\text{veg}}$ compares the model with its own average. It does not show whether a season was dry or wet: the former ±20 % classes were wrong for 8 of 29 seasons against official inflow (KNOWN_ISSUES HY-01), so no page shows a class and the count of below-average seasons is removed. The API still sends `classification` (dry if $A<-20$, wet if $A>20$, else near normal; `SEASON_THRESHOLD_PCT` in `backend/app/api/water.py`) as a deprecated field for older pages.
 Overview metric `season_deviation` = $A^{\text{veg}}$ of the latest complete season.
 
-Validation: `tests/test_water.py::test_irrigation_season_summary_uses_complete_seasons_only`; `backend/tests/test_api.py::test_water_matches_legacy` (classification rule) and `::test_overview_matches_legacy` (streak). No direct unit test of `dry_season_streak`.
+Validation: `tests/test_water.py::test_irrigation_season_summary_uses_complete_seasons_only`; `backend/tests/test_api.py::test_water_matches_legacy` (anomalies); `backend/tests/test_flow_claims.py` (deprecated fields, no claims in the text).
 
 ---
 
@@ -557,8 +556,14 @@ Units: dimensionless. NDMI is a canopy-water index; it is never presented as soi
 ### 15.2 Field–pixel overlap and zonal statistics (`zonal.py`)
 
 The field polygon is projected to the scene's UTM CRS (pyproj, always_xy). For each pixel *i* the
-weight w_i = area(pixel_i ∩ field) in m² is computed exactly with shapely; weights below
-10⁻⁶ of a pixel's area are zeroed (floating slivers). Over valid pixels *V*:
+weight w_i = area(pixel_i ∩ field) in m² is summed along the outline; weights below 10⁻⁶ of a pixel's area are zeroed.
+
+Derivation: in pixel units (column x to the right, row y down), cut every edge where it crosses a grid line. By Green's
+theorem, the part of a pixel (row r, column c) covered by a region equals Σ Δy · (c + 1 − x̄) over the outline pieces inside
+the pixel, plus Σ Δy over the pieces in the same row further left. Δy is the signed height of a piece (positive when it descends, with
+the field's inside on its left on the map) and x̄ the column of its midpoint; the formula is exact because a piece is straight. Holes
+count with the opposite sign. The share times the pixel area gives w_i. Shares within
+10⁻⁹ of 1 are set to 1, which is the largest error of a pixel that is kept; rounding alone stays near 10⁻¹¹ for UTM coordinates. Over valid pixels *V*:
 
 - mean = Σ w_i x_i / Σ w_i; variance = Σ w_i (x_i − mean)² / Σ w_i; std = √variance.
 - Weighted quantile (median, P10, P90): lower weighted quantile, the smallest x with cumulative weight
@@ -597,6 +602,15 @@ and grid, then the weighted mean over pixels valid **in both** scenes (common ma
 common-area fraction. Trend: Theil–Sen slope of season medians, only with ≥ 5 seasons, else a reason.
 The comparison is "same land, same window", not "same crop" (prior crops unknown).
 
+**Looking further back (2026-12-22).** If no index of the newest passes passes §15.3, older passes are judged from the 20 m scene
+classification alone, with the same weights, mask and cloud buffer as §15.2. The valid share there must reach the
+`low_valid_area_fraction` gate (0.60) before the pass is analysed in full. This only selects passes; every shown
+value still comes from the full analysis and all its gates.
+
+**Which images a season uses (2026-12-22).** When the first tile of a pass misses the field, or shows only part of it, the pass is now read from
+its next tile, and passes beside the field no longer use up the images of a season. The formulas are unchanged, but at such places a season's
+median, the change and the trend can differ from earlier results. At two places compared by the reviewer they were identical.
+
 ### 15.5 Weather and ET₀ (`fao56.py`, `weather.py`)
 
 Daily FAO-56 Penman–Monteith (eq. 6), G = 0:
@@ -623,7 +637,32 @@ P7, P30 = rainfall sums ending yesterday (Asia/Bishkek), CWB30 = Σ(P − ET₀_
 Any missing day ⇒ the sum is unknown (never a partial sum). Baseline: same 30-day window ending on the
 same calendar day in each year 1991..(Y−1), ERA5 via Open-Meteo archive. Empirical percentile =
 100 · #{baseline ≤ current} / n. A "drier than usual" notice is shown only if percentile ≤ 20 and n ≥ 20.
-Caveat: the current window comes from the forecast API's model past days, the baseline from ERA5.
+**Comparability (2026-12-22, KNOWN_ISSUES WX-12).** The rank is meaningful only if the current sum X and the baseline
+sums X_y measure the same quantity. If the two sources relate to the true rain T as X = a·T and X_y = b·T_y, the rule
+X_y ≤ X becomes T_y ≤ (a/b)·T: with a/b < 1 an ordinary month ranks as dry. The rank and the notice are therefore
+given only for the same source or a pair in `drought.COMPARABLE_PRECIP`, which is empty (DALA's ERA5 tiles and Open-Meteo's ERA5
+archive are listed separately: they can use different cells). a and b were estimated as
+Σ model / Σ gauge over the days with a gauge report (24-hour totals in station SYNOP reports, 03–03 UTC, explicit
+zeros included, days ≥ 100 mm left out as likely typing errors), 3 February 2024 to 15 December 2026, nearest 0.25°
+cell, ECMWF at leads of 6–30 h:
+
+| Station | Days | Gauge mm | a, ECMWF | b, ERA5 | a/b |
+| --- | --- | --- | --- | --- | --- |
+| Bishkek | 969 | 994 | 1.58 | 3.22 | 0.49 |
+| Talas | 971 | 671 | 1.65 | 2.96 | 0.56 |
+| Toktogul | 1002 | 1064 | 1.40 | 3.73 | 0.38 |
+| Jalal-Abad | 962 | 1243 | 1.33 | 1.41 | 0.94 |
+| Kara-Suu | 986 | 894 | 1.47 | 1.81 | 0.81 |
+| Naryn | 989 | 886 | 1.78 | 1.30 | 1.37 |
+| Cholpon-Ata (lake shore) | 1002 | 754 | 4.02 | 5.02 | 0.80 |
+| Kyzyl-Suu (lake shore) | 992 | 1088 | 2.54 | 4.40 | 0.58 |
+| Tien-Shan (3639 m) | 351 | 495 | 0.99 | 2.07 | 0.48 |
+
+a/b runs from 0.38 to 1.37 over these nine stations, so one national factor cannot repair the rank. Effect at Talas, 134 dates from February
+2024 to December 2025: rank ≤ 20 on 59 % of dates with ECMWF against ERA5, 23 % with ERA5 against itself. Limits: gauges
+undercatch, mostly snow, so a and b are somewhat too high (a/b is not affected); both models assimilate station
+reports; under three years. Open-Meteo's forecast against ERA5 was not measured and is withheld because it was not
+shown to be comparable. The water-balance rank uses the same rain and is withheld with it.
 
 ### 15.7 Crop water use (`crops.py`)
 
@@ -633,8 +672,130 @@ Kc_mid and Kc_end (if ≥ 0.45) climate-adjusted with eq. 62:
 Kc = Kc_tab + [0.04 (u₂ − 2) − 0.004 (RHmin − 45)] (h/3)^0.3, with window means of u₂ and RHmin clamped
 to 1–6 m/s and 20–80 %. Root depth grows linearly from 0.15 m at planting to Zr_max at the end of
 development (simplification of Annex 8), capped at the soil profile bottom (flag). Depletion fraction
-p = p_tab + 0.04 (5 − ETc), clamped 0.1–0.8 (Table 22 footnote). Winter wheat, rice, alfalfa, orchards,
-pasture and greenhouse crops are refused with a reason (`unsupported_crop`).
+p = p_tab + 0.04 (5 − ETc), clamped 0.1–0.8 (Table 22 footnote). Rice, alfalfa, orchards, pasture and greenhouse crops are refused with a reason
+(`unsupported_crop`); so is winter wheat unless the experimental model of §15.7a is switched on.
+
+### 15.7a Winter wheat stages (`winter_wheat.py`, added 2026-12-22, EXPERIMENTAL, off by default)
+
+Status: IMPLEMENTED, TESTED. Not FIELD VALIDATED. **No parameter comes from a Kyrgyz variety or field.**
+
+**Why not days after planting.** FAO-56 Table 11 (footnote 2) says winter wheat stage lengths grow with the days of
+zero growth and dormancy, so a fixed calendar does not transfer between a valley and a mountain basin.
+
+**Development stage** DVS (–): −0.1 at sowing, 0 at emergence, 1 at flowering, 2 at maturity. T = daily mean air
+temperature (°C), one step per day *d*:
+
+| Phase | Daily change of DVS | Response |
+| --- | --- | --- |
+| sowing → emergence | 0.1 · g(T) / S_E | S_E = 1 + 40 + 1.5 · z °C d, z = sowing depth in mm [A]; g = T for 0–26 °C, falling to 0 at 34 °C [A] |
+| emergence → flowering | h(T) · f_P · f_V / S_1 | h = T − 1 for 1–32 °C, falling to 0 at 40 °C [R] |
+| flowering → maturity | min(max(T, 0), 30) / S_2 | [B] |
+
+- Day-length factor f_P = clamp((L − 7) / 10, 0, 1), L = day length in hours [R]:
+  L = (24/π) acos[(sin a − sin φ sin δ) / (cos φ cos δ)], φ = latitude, δ = FAO-56 eq. 24, a = sun elevation at which
+  the day starts. a = −6° is civil twilight [A]; a = −0.833° is sunrise to sunset.
+- Vernalisation days V (d) add v(T) each day from emergence: v = 0 at −4 °C, 1 from 4 to 10 °C, 0 at 17 °C, linear
+  between [R]. f_V = clamp((V − V_b) / (V_s − V_b), 0, 1), with V at the start of the day.
+- Every response is 0 outside the range given (g below 0 and above 34 °C, h below 1 and above 40 °C, v outside −4 to 17 °C).
+  The sowing day's temperature counts. An event is dated on the day DVS reaches its value; vernalisation adds up from the next day.
+- Heat beyond the end of a phase is not carried over (WOFOST convention, at most one day).
+
+| Set | S_1 (°C d) | S_2 (°C d) | V_b, V_s (d) | a |
+| --- | --- | --- | --- | --- |
+| central | 661, the middle of 554–768 [R] | 1000 [B] | 0, 30 [R] | −6° |
+| early | 554 [R] | 950 [B] | 0, 30 [R] | −6° |
+| late | 768 [R] | 1000 [B] | 14, 70 [V] | −0.833° |
+
+"Early" and "late" are the ends of published ranges, not a probability interval. [R] does not say which day length it
+used, so both definitions are inside the range.
+
+**Winter rest and spring growth** [E]. Dormancy starts with the first run of six days with T < 5 °C after sowing. Spring
+growth starts on the first day of the first run of six days with T > 5 °C from 1 January (a run already under way counts from
+1 January; exactly 5 °C is neither warm nor cold). [E] keeps that run whatever comes after. DALA adds: if a run of six days
+below 5 °C follows and begins while DVS < 0.5, the crop is back in its winter rest, dated from that run, until the next warm run.
+From DVS 0.5 on, a cold week does not end growth. The limit 0.5 (half way from emergence to flowering) is DALA's choice without a
+source, and it is a sharp switch: a cold week just before it and just after it give different answers.
+On the test temperatures DVS 0.5 comes on 11 April – 3 May in Chuy and Osh but on 28–31 May in Naryn (central set; the late set is later). A
+cold week in early May in Naryn therefore still ends the season's balance until a new observation is given after it. DVS is that of the chosen set. If the crop flowers after a return to rest without a new
+warm run, spring growth is dated on the flowering day. Runs are looked for up to yesterday or the flowering day, so a run is known
+on the day after it ends and a forecast cannot start spring. If no winter rest came before spring growth (a mild
+winter without six cold days in a row), the balance is not interrupted and can start at sowing.
+
+**Second winter.** A six-day run below 5 °C from 1 August of the harvest year on that finds the crop unripe on its last day ends the season:
+`out_of_season` with `did_not_ripen`. Sary-Tash (3,180 m) is such a place with ERA5. The date is DALA's choice without a source.
+
+No balance is given in the winter rest: FAO-56 chapter 11 calls ET₀ "of limited
+value" under snow and frozen soil, and snow storage and melt are not modelled. The answer is then `out_of_season` with
+`reasonCode: "winter_dormancy"` and a list of the supplied events it did not use; a soil-water observation from before spring
+growth is refused (`initial_before_spring_growth`). Freezes shorter than six days after spring growth stay inside the balance and
+set the flag `freezing_days_after_spring_growth`; frost from today on sets `freezing_days_in_projection`. Temperatures that bring flowering before any spring growth are refused
+(`winter_wheat_no_winter`).
+
+**Crop coefficient** (FAO-56 Table 12, winter wheat with frozen soils): 0.4 from sowing to spring growth; then
+Kc = 0.4 + (Kc_mid − 0.4)(DVS − DVS_g) / (1 − DVS_g) to flowering, where DVS_g is DVS when spring growth *first* started (so Kc does not fall back after a return to winter rest), or 0 if emergence comes later (chapter 5
+ends the development stage at "heading (flowering)" for cereals); Kc_mid = 1.15 until DVS 1.75; then linear to Kc_end =
+0.25 at DVS 2. The 0.75 is mid/(mid + late) of the Idaho row of Table 11 (75 and 25 days), a share of days used as a share
+of heat. Eq. 62 applies to Kc_mid as for the other crops (trailing mean, §15.8a). **Roots:** Zr = 0.15 + (Zr_max − 0.15) · clamp(DVS, 0, 1), the
+Annex 8 eq. 8-3 form with DVS in place of days; Zr_max = 1.65 m (midpoint of 1.5–1.8 m, Table 22); p = 0.55. Kc uses DVS at the end of the day, roots DVS at its start (as §15.7 does with days).
+
+**Soil below the roots.** Roots deepen by about 1 m between spring growth and flowering, so the water in that soil matters.
+From a recorded observation it is taken at field capacity, as for the other crops (flag `subsoil_assumed_at_field_capacity`),
+which can make depletion too small after a dry autumn. From an unknown start each scenario applies to the subsoil too
+(f_sub of §15.8 = 0, 0.5, 0.9); with a full subsoil the three scenarios met within 1 mm by mid May.
+
+**Inputs.** Every daily mean temperature from sowing to yesterday is required; a missing day is refused
+(`temperature_history_incomplete`), never read as zero heat. If the grower gives an observed flowering date, DVS = 1 there,
+heat counts from the next day and only later temperatures are needed. A date before 1 April, or one that the supplied
+temperatures contradict (no spring growth yet), is refused; 1 April is an input check, not a prediction. The balance then starts
+at flowering, so an older observation is refused (`initial_before_flowering`) and older watering or rain is listed as not used. The check against
+temperature runs only if every day from sowing to flowering is supplied.
+
+**Start of the balance.** Sowing before any winter rest, then spring growth, or the observed flowering date. An unknown start takes the
+later of that date and the first weather day. A day without a temperature has the roots of the end of the last known day. Every supplied
+event is either in a calculated day or in `eventsNotUsed` with its reason. Winter wheat never gets a single prescription (`experimental_crop_model`).
+
+**Sources.** [R] Rezaei et al. 2018, Sci. Rep. 8:4891 (German varieties, two seasons). [A] APSIM-Wheat 7.5 R3008.
+[B] Boons-Prins et al. 1993, edepot.wur.nl/308997. [V] van Bussel et al. 2015 (upper requirement 70 days, base one
+fifth). [E] ETCCDI growing season length. FAO-56 chapters 6, 8, 11 and Annex 8 were read directly; the others through a
+page-to-text tool on 2026-12-22, and the table in [B] came out partly garbled. The 50 mm default sowing depth is an
+assumption. A separate review confirmed most values the same way but not the 1 °C d for germination in [A] or the 30 °C cap in [B]; in [V] the
+plateau starts at 3 °C, not 4.
+
+**Independent check.** Wageningen's own code (PCSE 6.1.1, `DVS_Phenology` with `Vernalisation`) was run with the same
+parameters on Open-Meteo's default model mix (ERA5-Land or ECMWF IFS, not ERA5) for 7 place-seasons (Chuy, Osh, Naryn) and 3 sets
+(`scripts/fieldanalysis/independent/pcse_phenology.py`): every emergence, vernalisation, flowering and maturity date agrees
+within one day, and DVS before flowering within 0.01. The remaining difference is the declination formula. PCSE has no
+separate temperature response after flowering, so the script supplies that rate itself; Kc and roots are checked by hand
+calculation from PCSE's DVS in `backend/tests/test_fa_winter_wheat.py`.
+
+**Plausibility, not validation.** Sown 1 October, ten seasons (harvests 2015–2024), daily means from the Open-Meteo archive with the
+model named in the request, fetched 2026-12-22:
+
+| Place | Temperatures | Spring growth starts | Flowering, central (early … late) | Maturity, central |
+| --- | --- | --- | --- | --- |
+| Chuy valley | ERA5 | 22 Feb – 31 Mar | 7–20 May (28 Apr … 3 June) | 24 June – 3 July |
+| | ERA5-Land | 24 Feb – 5 Apr | 17–28 May (8 May … 12 June) | 7–13 July |
+| Osh | ERA5 | 20 Feb – 17 Mar | 2–16 May (25 Apr … 31 May) | 19–29 June |
+| | ERA5-Land | 22 Feb – 20 Mar | 13–24 May (5 May … 10 June) | 1–10 July |
+| Naryn | ERA5 | 24 Mar – 9 May | 7–20 June (29 May … 11 July) | 1–14 Aug |
+| | ERA5-Land | 6 Apr – 9 May | 15 June – 3 July (7 June … 15 Aug) | 10–26 Aug, one season not ripe by 31 Aug |
+
+So the choice of temperature source alone matters, with the same crop parameters. Season by season ERA5-Land is later than ERA5 by 8–12
+days for central flowering in Chuy and Osh and 8–17 in Naryn, 9–16 for maturity, and up to 40 for late flowering in Naryn. Neither source was
+compared with a thermometer here.
+
+FAO GIEWS gives the national harvest as June to August, which does not contradict this and is far too coarse to confirm it.
+
+**Limits.** With ERA5, early and late flowering are 21–28 days apart in Chuy, 25–36 in Naryn; with the central set, sunrise-to-sunset
+day length alone moves Chuy flowering 5–8 days later, V_b, V_s = 14, 70 d 1–5 days, sowing depth 30–80 mm at most 1 day. Kc 0.4 is
+used in autumn too, although Table 12 gives 0.7 where soils do not freeze; demand is then too low, and the flag
+`autumn_kc_assumes_frozen_soil` says so. The share 0.75 is the Idaho row; the Mediterranean row of Table 11 gives 0.57. A crop sown into
+frozen ground still gets a balance for its first six days, because cold is counted from sowing. Air temperature stands in for crown temperature under snow. A return to the winter rest discards
+the water history, so the new start is an observation or the named scenarios. Frost broken by a day of 5 °C or more every few days is never a
+six-day run: the balance then runs through it and only the flag `freezing_days_after_sowing` or `freezing_days_after_spring_growth` says so. Winterkill, drought effects on development and wet or dry
+seedbeds are not modelled. Sommer et al. 2013 (Agric. Ecosyst. Environ. 178) calibrated another model, CropSyst, for wheat
+at four Kyrgyz sites (Adyr, Asyl, Intensivnaya, Kyal). Its parameter table could not be read reliably here and belongs to
+different equations, so no value was used; its observed flowering dates would be the first real test of this model.
 
 ### 15.8 Root-zone water balance (`waterbalance.py`, `planner.py`)
 
@@ -719,6 +880,8 @@ skipped with a reason, and a failure never removes the base result. One-at-a-tim
 water (spread 0.42 in D/RAW) > root depth (0.29) ≈ field capacity (0.29) ≈ ET₀/Kc (0.29) > rain (0.27);
 the panel names the top measurement (e.g. "measure soil moisture now").
 
+Since 2026-12-22 a response can also carry ranges for the date and the amount, computed per request: §15.13.
+
 ### 15.10 Soil prior (`soil.py`)
 
 ISRIC SoilGrids v2.0 at the ~1 km rounded point: wv0033 (FC proxy, 33 kPa), wv0010 (shown for
@@ -775,8 +938,9 @@ before each step to 144 h), `mx2t6`/`mn2t6` (over the 6 h before each later step
   offline end-to-end run). One real point-day (42.75 N 74.5 E, 2026-12-21, run 2026121912) was recomputed with
   eccodes' own nearest-point lookup and written-out window arithmetic: P 3.174 mm, Rs 3.736 MJ, Tmax −4.31 °C,
   Tmin −10.60 °C, p 88.613 kPa, equal to the stored values within their rounding.
-- **Update (ERA5 baseline, §15.12):** with the ERA5 tiles available, the CWB30 percentile is no longer withheld;
-  it is computed on the grid-height basis described there.
+- **Update (ERA5 baseline, §15.12):** with the ERA5 tiles available, the CWB30 percentile has a baseline
+  on the grid-height basis described there. Since 2026-12-22 it is withheld again, with the rain rank, because the
+  rain on the two sides is not comparable (§15.6).
 
 ### 15.12 Past-years baseline from ERA5 (`era5_daily.py`, added 2026-12-20)
 
@@ -829,6 +993,7 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
   enforced in the backend (`service._baseline_era5`), not only by the builder's default years:
   `test_service_never_ranks_the_reference_year_against_itself` uses a tile that covers the reference year and
   fails if that year is used (review of 92523a1, m2).
+- **Used only for a listed pair of sources (§15.6); none is listed, so the ranks below are not computed today.**
 - **Current value compared** (ECMWF weather): P30 as shown, and CWB30* = Σ(P − ET₀,grid) over the same 30
   days, where ET₀,grid is DALA's ET₀ from the ECMWF day at the ECMWF grid point's latitude and height, dew point
   only (as the builder), before the field-height adjustment (§15.11), returned as `baseline.cwb30CompareMm`.
@@ -848,6 +1013,67 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
   `backend/tests/test_weather_baseline.py`: an offline build from synthetic hourly files (2.4 mm a day by hand →
   72 mm over 30 days) read back by the backend's window function. No real ERA5 series has been processed yet.
 
+### 15.13 Ranges for the watering date and amount (`ranges.py`, added 2026-12-22)
+
+The planner's daily balance (§15.8, no added irrigation) is repeated N = 4000 times with inputs drawn together from
+the ranges below (fixed seed, so equal requests give equal answers). **This carries input spread through the model.
+It is not accuracy, not a calibrated probability, and not field-validated.**
+
+Per run, for each day: z and Kc from the drawn root depth and stage lengths; new root depth arrives with the drawn
+dryness; D ← max(0, D − rain − I − CR); RAW = clip(p + 0.04 (5 − ETc), 0.1, 0.8) TAW with ETc = Kc ET₀;
+Ks = clip((TAW − D)/(TAW − RAW), 0, 1); D ← D + min(Ks ETc, TAW − D). All depths in mm.
+
+- **First short day** = first day from today with D_end > RAW. Lowest and highest day reported: the 10th and 90th
+  percentiles (inverted CDF), where "not within the projected days" is one day after the last. The planner's own day is
+  the best estimate; the range is widened to contain it if needed.
+- **Verdict:** `none_in_window` (both ends beyond the window), `one_day`, `between`, `open_ended` (only the late end
+  beyond), `cannot_tell` (today is possible and so is the last projected day or later, near the season end, with 1 to 3 projected days: only when
+  "no shortage" is possible too and at least 2 days are left (J), so "today or tomorrow" stays an answer).
+- **Lean:** `earlier` or `later` when more than half of the runs fell before or after the best estimate, else null. `likelyToday`: more
+  than half of the runs are short today; the page then says "check the field now", also with `cannot_tell`.
+- **Amount** = max(0, D_start − f RAW) on the first projected day that is short from start to end in the planner's balance
+  without added water and has no recorded water, f the requested target. "Short at the start" is D_start > RAW, or a short end of
+  the day before (RAW moves with ETc and root growth, so comparing D_start alone could pass over a field that stays short); 10th–90th percentile; volume = 10 A · net / efficiency (m³, A in ha). It is the need before any pump or
+  per-watering limit. A day that starts short and does not end short is passed over: its rain is enough. (The rule
+  `refill_at_raw` ignores that rain, so the single-estimate table can show an earlier watering.) Withheld for
+  `cannot_tell`, rain-fed fields and when there is no such day. `afterRecovery` is true when
+  the first shortage ends before that day; the page then says not to wait for it. `moreThanOneDay`: `yes` when the stated flow (24 h a day)
+  or per-watering limit cannot give even the low end in one day, `maybe` when only the high end does not fit, else `no`.
+
+| Input | Drawn from | Basis |
+| --- | --- | --- |
+| Field capacity, wilting point, stones (map) | two-piece normal through SoilGrids Q0.05, mean, Q0.95; one score for all depths; correlation 0.8 between the two water contents (J); draws with 0–1 m fine-earth capacity outside 0.05–0.20 m³/m³ (widened to include the map's own middle) rejected, as are layers holding 0.02 m³/m³ or less; stones limited to 0–0.8 | SoilGrids v2.0; FAO-56 Table 19 |
+| Soil capacity (grower's own values) | × 0.84–1.16, uniform, wilting point kept | FAO-56 Table 19, spread inside one class (loam) |
+| Maximum root depth | uniform over the crop's published range, or stated value × 0.8–1.2 | FAO-56 Table 22; J for a stated value |
+| Kc,ini | w [(1−u) K₂₉ + u K₃₀ᵦ]: Annex 7 eq. 7-3/7-4 for light (Figure 29) and heavy (Figure 30b) wettings, one interval of 4–14 days (J) for both, u uniform 0–1 (J), wetted share w 0.6–1.0, at the mean ET₀ of the whole window (at least 0.5 mm/d); then × the crop's Table 12 value / 0.30 (J: a crop with a higher table value is wetted more often), at most 1.15 | FAO-56 Annex 7, Tables 12, 20 |
+| Kc,mid | triangular: maize 0.95–1.20–1.28, wheat 1.00–1.15–1.36, potato ± 15 % (J), as factors of the climate-adjusted value | [review of field studies](https://repositorio.ulisboa.pt/server/api/core/bitstreams/bc169874-aa8a-4d56-9a74-f0f0d7725267/content); its wheat rows are winter wheat. These are observed values, multiplied into a climate-adjusted Kc, so climate spread is partly counted twice |
+| Stage lengths | one factor for all stages, triangular: maize 0.79–1–1.14, potato 0.90 (J)–1–1.36, spring wheat 0.89–1–1.56; a stage named by the grower: anywhere inside that stage | FAO-56 Table 11, days from planting to full cover relative to the default (55–80 of 70, 55–75 of 55, 40–70 of 45) |
+| p | × 0.9–1.1, uniform | FAO-56 ch. 8, texture effect |
+| ET₀ | standing error 9 % (normal) and daily error 10.7 % (lognormal, mean 1); forecast days 1–7 also a lognormal error of 8.5, 10, 11.6, 14.3, 17.1, 19 and 21 %, its score 0.7 × one shared by all days + 0.714 × the day's own (J) | ERA5-Land against [38 stations in Sicily](https://www.iris.unisa.it/bitstream/11386/4773823/2/Pelosi%20and%20Chirico%202021_post-print.pdf): 14 % in all, the split into two parts is DALA's; days 1, 3, 5 measured on ECMWF runs, the rest interpolated or extrapolated (J) |
+| Rain | standing lognormal factor 0.316, median 1 (also on redrawn days); runoff up to 0.2 on top of the stated share (J); days ahead redrawn, each on its own, from what followed forecasts of that size and lead (`data/forecast_rain_misses.json`; from 10 mm up as a share of the forecast); the grower's own gauge readings kept | [ERA5-Land against gauges in Central Asia](https://www.mdpi.com/2072-4292/14/23/6039); ECMWF open data, 8 valley cells, May–August 2026 |
+| Recorded irrigation, efficiency | stated × 0.67–1.25, uniform, one factor for the net depth already applied and for the volume; efficiency at most 1 | [FAO](https://www.fao.org/4/t7202e/t7202e08.htm) 60 % for surface irrigation; limits J |
+| Start: "refilled" | 0–25 % of TAW short of full (J) | judgement; it can only move the date earlier |
+| Start: a stated shortage or moisture reading | ± 0.03 m³/m³ (standard deviation); runs whose soil cannot hold the stated shortage are dropped | illustrative sensor error (J) |
+| Dryness of soil that new roots reach | 0–50 % of its capacity, uniform (the planner assumes 0) | J |
+
+J = judgement, not a published range. Fewer than 200 distinct possible draws: no range (`too_few_possible_cases`); `runs` counts distinct draws.
+
+**Checks** (`backend/tests/test_fa_ranges.py`): with nothing varied the repeated balance equals the planner within
+1e-9 mm in all tested cases; the bare-soil Kc equals `scripts/fieldanalysis/independent/reference.py`; hand values
+for stage length, p and new root depth; the percentile step on known outcomes. Against the separate vector model of the
+22 December study (not in this repository; 20 000 runs, 10 cases) the share of runs short by each day differed by at most 0.012 and both ends of
+every range fell on the same day. Dates can still move by up to about 3 days between seeds at a late end that few
+runs reach, and a verdict at the limit can change to or from `cannot_tell` (3 of 45 cases over 12 seeds); the shares move by less than 0.04.
+In the pre-check of `4ba7104` a loop written from this section agreed in 13 cases (shares within 0.0063 at 200 000 runs) once choices
+missing here were filled in; they are now stated above. The factors for Kc,ini, stage length, heavy rain and efficiency changed after it.
+
+**Limits.** A bias of the rain is **not** in the ranges: ECMWF rain was 1.3–1.8 times the gauges at valley stations (station
+check of 22 December), and the Central Asia study cited above also finds its model too wet at 93 % of stations. With rain
+divided by 1.58 the share of runs short today rose from 0.60 to 0.78 for one maize case and ranges ended 2 to 3 days earlier. Three draws can only move
+dates earlier than the planner (refill short of full, extra runoff, dry subsoil), and on the test soil the middle of the
+drawn capacities is about 20 % below the mean the planner uses, so the best estimate is often later than most runs; the page then says so. Capillary rise, Kc,end, today's
+own forecast error, stage shifts from heat and salinity are not varied. The rain table comes from one season and compares the model with itself, not with gauges.
+
 ## 17. Pilot unit conversions (Phase 8, `backend/app/pilot/units.py`)
 
 IMPLEMENTED and unit-tested. Applied only on explicit request; unknown units raise.
@@ -859,8 +1085,23 @@ IMPLEMENTED and unit-tested. Applied only on explicit request; unknown units rai
 | Volume → depth | d [mm] = V [m³] / (A [ha] × 10), because 1 mm over 10 000 m² = 10 m³ |
 | Flow × time → depth | V = Q [L/s] × t [min] × 60 / 1000 m³, then as above. Example: 25 L/s × 90 min on 1.512 ha = 135 m³ → 8.93 mm (gross, before application losses) |
 | Moisture | vol% / 100 → m³/m³. Gravimetric w is refused: θ_v = w × ρ_b / ρ_w needs a measured bulk density |
+| Soil core (`records.CoreSample`) | m_wet, m_dry, m_tare [g], V [cm³], ρ_w = 1 g/cm³. w = (m_wet − m_dry) / (m_dry − m_tare); ρ_b = (m_dry − m_tare) / V; θ = w × ρ_b / ρ_w = (m_wet − m_dry) / V for a core of known volume |
 | Site calibration | θ = a + b × raw, coefficients from a gravimetric calibration on the site |
 | Location | round to 0.01°: ≈1.11 km north–south; ≈0.83 km east–west at 42° N (111.32 km × cos 42°) |
+
+**Soil core, worked example (fictional).** Container 50 g, wet 380 g, dry 320 g, V = 200 cm³: water 60 g, so
+θ = 60 / 200 = 0.300 m³/m³; ρ_b = 270 / 200 = 1.35 g/cm³; w = 60 / 270 = 0.222. Limits: ρ_b < 2.65 g/cm³ (density of
+quartz-dominated minerals) is required, and θ above the porosity 1 − ρ_b / 2.65 by more than 0.03 (about twice the error
+below, a judgement) gives a warning and keeps the core out of scoring, but is not refused,
+because the particle density of a given soil is not measured. Taking ρ_w as 1 is within 0.8 % up to 40 °C. Method:
+oven-dry at 105 °C, FAO field exercise P06b ([S1] in `docs/pilot/PILOT_PLAN.md`; it covers drying and mass-based water
+content; the step to volume is the definition of ρ_b). For a core of known volume the container weight cancels in θ;
+for a disturbed sample it does not, and a forgotten 50 g container turns 0.300 into 0.253. Error, for one core of
+known volume,
+u(θ)² ≈ 2 (u_m / V)² + (θ u_V / V)²; with u_m = 0.1 g, V = 206 cm³, u_V / V = 5 % (ILLUSTRATIVE) and θ = 0.25,
+u(θ) ≈ 0.013 m³/m³, almost all from the volume. Spatial variation in the field is not included and is usually
+what limits a single core. A disturbed sample adds the relative error of ρ_b: 5 % of it gives about 0.013 and 10 %
+about 0.025 at the same θ.
 
 Phase 7 will convert a moisture reading to observed depletion with D_obs = (θ_FC − θ_obs) × Z_r × 1000
 (mm, Z_r in m), using the same θ_FC as the prediction's soil profile. Sensor error scales with root depth: an
@@ -977,3 +1218,7 @@ without field observations, and the project rule is to add complexity only for a
 | M1-P4 | p is not adjusted for soil texture (FAO-56 ch. 8: −5 to −10 % on clay, +5 to +10 % on sand). | RAW changes by the same 5–10 %. | Small; add with the texture class from SoilGrids if pilot readings show stress earlier or later than predicted. |
 | M1-P5 | The current depletion is never updated from measurements after the start. | — | Sequential data assimilation (for example a scalar Kalman update of D with the sensor error of §17) once sensors report regularly. |
 | M1-P6 | The evaluation converts one sensor layer to whole-root-zone depletion with the same fraction (§18). | A 10 cm sensor in a 1 m root zone is not representative after a light rain. | Several depths, depth-weighted, before any accuracy claim. |
+
+**Update 2026-12-22 (M1-P2).** IMPLEMENTED as §15.13, with 4000 runs instead of about 200: at 200 the ends of the date range
+moved by up to 2 days between repeats. The ranges are uncalibrated until pilot readings exist. They use the
+SoilGrids Q0.05 and Q0.95 values, so `/soil` must go on requesting them.

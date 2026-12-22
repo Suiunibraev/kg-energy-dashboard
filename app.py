@@ -10,7 +10,7 @@ from energy_dashboard.data_sources import (
     load_regional_dataset,
     national_data_mode,
 )
-from energy_dashboard.derived import dry_season_streak, ensure_national_metrics
+from energy_dashboard.derived import ensure_national_metrics
 from energy_dashboard.forecasting import SCENARIOS, forecast_from_month
 from energy_dashboard.policy import (
     calculate_security_index,
@@ -27,6 +27,7 @@ from energy_dashboard.policy import (
 from energy_dashboard.reporting import build_ministry_briefing_pdf
 from energy_dashboard.story import Chapter, scene_html
 from energy_dashboard.water import (
+    FLOW_CAVEAT,
     OPEN_METEO_FLOOD_DOCS,
     SEASON_SOURCE,
     SEASON_SOURCE_URL,
@@ -178,12 +179,9 @@ if page == "Home":
         scene_stats.append(
             (
                 f"{signed(opening_season['anomaly_pct'], 0)}%",
-                f"river water in the {int(opening_season['year'])} growing season vs usual",
+                f"modelled river flow in the {int(opening_season['year'])} growing season vs usual",
             )
         )
-        opening_streak = dry_season_streak(season_df)
-        if opening_streak >= 2:
-            scene_stats.append((str(opening_streak), "below-average growing seasons in a row"))
     scene_stats.append((f"{production_coverage:.0f}%", f"of electricity used in {latest_year} was made at home"))
     st.markdown(
         scene_html(
@@ -227,22 +225,16 @@ if page == "Home":
         if season_df is not None and not season_df.empty:
             last_season = season_df.iloc[-1]
             latest_flow = water_df.iloc[-1]
-            streak = dry_season_streak(season_df)
             st.metric(
-                f"River water in the {int(last_season['year'])} growing season (Apr–Sep), vs usual",
+                f"Modelled river flow in the {int(last_season['year'])} growing season (Apr–Sep), vs usual",
                 f"{signed(last_season['anomaly_pct'], 0)}%",
-                help="Compared with the 1997–2024 average for the same months. Modelled flow, see the Water & farming page.",
+                help="Compared with the 1997–2024 average for the same months. See the Water & farming page.",
             )
             st.metric(
-                f"Naryn river in {latest_flow['date']:%B %Y}, vs a usual {latest_flow['date']:%B}",
+                f"Modelled Naryn flow in {latest_flow['date']:%B %Y}, vs a usual {latest_flow['date']:%B}",
                 f"{signed(latest_flow['anomaly_pct'], 0)}%",
             )
-            if streak >= 2:
-                st.markdown(
-                    f'<div class="kg-callout water">The last <strong>{streak} growing seasons in a row</strong> '
-                    "brought less river water than the 1997–2024 average.</div>",
-                    unsafe_allow_html=True,
-                )
+            st.caption(FLOW_CAVEAT)
         else:
             st.info("River-flow data could not be loaded right now.")
 
@@ -266,17 +258,16 @@ if page == "Home":
         )
 
     if season_df is not None and not season_df.empty:
-        st.markdown("### How much water did each growing season bring?")
+        st.markdown("### Modelled river flow in each growing season")
         st.plotly_chart(irrigation_season_chart(season_df), width="stretch", theme=None)
         st.caption(
-            "April–September river flow in each year compared with the 1997–2024 average. Red bars are more than "
-            "20% below average, teal bars more than 20% above. Flow is modelled by Copernicus GloFAS, not measured "
-            "at a gauge."
+            "April–September river flow in each year compared with the 1997–2024 average, from the Copernicus GloFAS "
+            f"model. {FLOW_CAVEAT}"
         )
 
     st.markdown("### Where to look next")
     next_pages = [
-        ("Water & farming", "River flow month by month, dry and wet seasons, and the Toktogul reservoir."),
+        ("Water & farming", "Modelled river flow by month and growing season, and the Toktogul reservoir."),
         ("Electricity", "Production and use, the 12-month risk score, monthly demand, and use by region."),
         ("About the data", "Where every number comes from and what this site should not be used for."),
     ]
@@ -316,16 +307,16 @@ elif page == "Water & farming":
 
     flow_col, season_col, reservoir_col = st.columns(3)
     flow_col.metric(
-        f"Naryn flow, {latest_flow['date']:%B %Y}",
+        f"Modelled Naryn flow, {latest_flow['date']:%B %Y}",
         f"{latest_flow['mean_discharge_m3s']:.0f} m³/s",
         f"{signed(latest_flow['anomaly_pct'], 0)}% vs usual for {latest_flow['date']:%B}",
-        delta_color="normal",
+        delta_color="off",
     )
     season_col.metric(
-        f"{int(latest_season['year'])} growing season (Apr–Sep)",
+        f"Modelled flow, {int(latest_season['year'])} growing season (Apr–Sep)",
         f"{latest_season['irrigation_season_flow_m3s']:.0f} m³/s",
         f"{signed(latest_season['anomaly_pct'], 0)}% vs 1997–2024 average",
-        delta_color="normal",
+        delta_color="off",
     )
     reservoir_col.metric(
         f"Toktogul volume, {latest_report['date']:%d %b %Y}",
@@ -333,23 +324,22 @@ elif page == "Water & farming":
         help="Latest publicly reported figure. Sources are listed in the table at the bottom of this page.",
     )
 
-    st.markdown("### Is the Naryn running higher or lower than usual?")
+    st.markdown("### How does modelled Naryn flow compare with usual?")
     st.plotly_chart(naryn_flow_chart(water_df), width="stretch", theme=None)
     st.caption(
         "Green shading marks the April–September growing season. Flow is modelled by Copernicus GloFAS "
         f"for the Naryn arm of the reservoir and served by the [Open-Meteo Flood API]({OPEN_METEO_FLOOD_DOCS}). "
-        "It is not a gauge measurement and runs below published reservoir inflow, so read it as wetter or drier "
-        "than usual rather than as an exact inflow."
+        f"It runs well below published reservoir inflow. {FLOW_CAVEAT}"
     )
 
-    st.markdown("### Which growing seasons were dry?")
+    st.markdown("### Modelled flow in each growing season")
     st.plotly_chart(irrigation_season_chart(season_df), width="stretch", theme=None)
     st.caption(
-        "Red bars are more than 20% below the 1997–2024 average; teal bars are more than 20% above it. "
+        f"April–September modelled flow compared with the 1997–2024 average. {FLOW_CAVEAT} "
         f"Season months follow the Syr Darya basin convention described in [{SEASON_SOURCE}]({SEASON_SOURCE_URL})."
     )
 
-    st.markdown("### Does a dry summer show up in next year's hydropower?")
+    st.markdown("### Does modelled summer flow line up with next year's hydropower?")
     paired, correlation, paired_years = carryover_link(season_df, national_df)
     if paired_years >= 3:
         st.plotly_chart(carryover_chart(paired), width="stretch", theme=None)
@@ -380,8 +370,8 @@ elif page == "Water & farming":
     )
     st.caption(
         "Only figures with a public source are listed; see `data/toktogul_volume_reports.csv` for links. "
-        f"Since May 2025, regular reservoir figures are [no longer published]({TOKTOGUL_RESTRICTION_URL}), "
-        "which is one reason this page relies on modelled river flow."
+        f"The press reported in May 2025 that regular figures were [restricted]({TOKTOGUL_RESTRICTION_URL}), but the "
+        "bulletins of the regional water commission (ICWC) still print the volume. They are not shown here yet."
     )
 
 
@@ -562,7 +552,7 @@ elif page == "Electricity":
         horizon = st.slider("Months ahead", 6, 36, 18, step=6)
         chart_forecast = forecast_from_month(national_df, months=horizon, scenario=DEFAULT_SCENARIO)
         next_year = chart_forecast[chart_forecast["period"].eq("Forecast")].head(ASSESSMENT_MONTHS)
-        chart_peaks = peak_demand_summary(chart_forecast)
+        chart_peaks = peak_demand_summary(next_year)  # the same 12 months as the total beside them
         peak_cols = st.columns(3)
         peak_cols[0].metric("Busiest winter month", f"{chart_peaks['winter_peak_twh']:.2f} TWh")
         peak_cols[1].metric("Busiest summer month", f"{chart_peaks['summer_peak_twh']:.2f} TWh")
@@ -678,9 +668,9 @@ elif page == "About the data":
         - **Population and access:** World Bank and the [National Statistical Committee]({REGIONAL_POPULATION_SOURCE_URL}).
         - **Regional electricity:** Kyrgyz Electricity Settlement Center, official 2024 balance.
         - **River flow:** Copernicus GloFAS model via the [Open-Meteo Flood API]({OPEN_METEO_FLOOD_DOCS}), monthly
-          from 1997. Modelled, not gauge measurements.
-        - **Toktogul reservoir:** individual figures from officials quoted in the press; regular figures
-          [stopped being published]({TOKTOGUL_RESTRICTION_URL}) in May 2025.
+          from 1997. Modelled, not gauge measurements, and it can differ from official inflow.
+        - **Toktogul reservoir:** individual figures quoted in the press; not a full
+          record. The bulletins of the regional water commission (ICWC) also print the volume and are not used here yet.
         - **Growing season (April–September):** [{SEASON_SOURCE}]({SEASON_SOURCE_URL}).
         """
     )

@@ -15,12 +15,16 @@ import os
 import tempfile
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .records import (
-    SCHEMA_VERSION, Correction, FieldRecord, Observation, Participant, PredictionSnapshot, Record, Withdrawal, parse_record, record_id,
+    PILOT_TZ, SCHEMA_VERSION, CoreSample, Correction, FieldRecord, Observation, Participant, PredictionSnapshot, Record, Retraction, Withdrawal, parse_record, record_id,
 )
+
+
+USUAL_BULK_DENSITY = (0.8, 1.9)  # g/cm³, mineral field soils; a judgement, only gives a warning
 
 
 class PilotError(ValueError):
@@ -35,6 +39,11 @@ class AddResult:
 
 def _dump(r: Record) -> dict:
     return r.model_dump(mode="json")
+
+
+def _local_day(t: datetime) -> date:
+    """The pilot's calendar day: a time stored in UTC and one stored with +06:00 must compare on the same day."""
+    return t.astimezone(ZoneInfo(PILOT_TZ)).date()
 
 
 class PilotStore:
@@ -62,16 +71,32 @@ class PilotStore:
             idx[r.kind][record_id(r)] = r
         return idx
 
+    def get_field(self, field_id: str) -> FieldRecord:
+        f = self._index()["field"].get(field_id)
+        if f is None:
+            raise PilotError(f"unknown field {field_id}")
+        return f
+
     # ── writing ──
     def add(self, r: Record, *, now: datetime | None = None) -> AddResult:
         idx = self._index()
         rid = record_id(r)
         prev = idx[r.kind].get(rid)
         if prev is not None:
-            if _dump(prev) == _dump(r):
+            for x in idx["retraction"].values():
+                if isinstance(r, PredictionSnapshot) and x.snapshot_id == rid:
+                    raise PilotError(f"{rid} was retracted by {x.retraction_id} and is not scored; for another field, store the file under a new id")
+            # times that the store or the moment of storing sets are not part of what was typed
+            own = {"frozen_at": None, "retracted_at": None} if isinstance(r, (PredictionSnapshot, Retraction)) else {}
+            same = {**_dump(prev), **own} == {**_dump(r), **own}
+            if same:
                 return AddResult("repeat", [f"{rid} already stored with identical content; not added again"])
-            raise PilotError(f"{rid} already exists with different content; record a Correction instead of re-entering")
-        warnings = self._check(r, idx, now or datetime.now(timezone.utc))
+            raise PilotError(f"{rid} already exists with different content; " + ("use a new id" if isinstance(r, (PredictionSnapshot, Retraction)) else "record a Correction instead of re-entering"))
+        now = now or datetime.now(timezone.utc)
+        if isinstance(r, Retraction):  # the time of storing decides what was known, not the time typed
+            self._check(r, idx, now)
+            r = r.model_copy(update={"retracted_at": now})
+        warnings = self._check(r, idx, now)
         with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(_dump(r), ensure_ascii=False, sort_keys=True) + "\n")
         return AddResult("added", warnings)
@@ -110,13 +135,21 @@ class PilotStore:
                 raise PilotError("the participant did not agree to the area check")
             if r.observed_at > now + timedelta(minutes=5):
                 raise PilotError("observed_at is in the future")
-            if r.entered_at - r.observed_at > timedelta(days=3):
-                w.append(f"{r.observation_id}: entered {(r.entered_at - r.observed_at).days} days after it happened; recall may be poor")
+            due = r.observed_at + timedelta(hours=r.core.dried_hours if r.core else 0)  # a core is known only once it is dry
+            if r.entered_at - due > timedelta(days=3):
+                w.append(f"{r.observation_id}: entered {(r.entered_at - due).days} days after it happened; recall may be poor")
             for o in idx["observation"].values():
                 if (o.field_id, o.obs_kind, o.observed_at, o.value, o.depth_cm) == (r.field_id, r.obs_kind, r.observed_at, r.value, r.depth_cm):
                     w.append(f"{r.observation_id}: possible duplicate of {o.observation_id} (same field, kind, time and value)")
             if r.obs_kind == "soil_moisture" and r.calibration and r.calibration.method == "none":
                 w.append(f"{r.observation_id}: uncalibrated sensor; use for timing and trend only, not absolute depletion")
+            if r.core is not None:
+                w += [f"{r.observation_id}: {d}" for d in r.core.doubts()]
+                lo, hi = USUAL_BULK_DENSITY
+                if not lo <= r.core.bulk_density() <= hi:
+                    w.append(f"{r.observation_id}: bulk density {r.core.bulk_density():.2f} g/cm³ is unusual for a field soil ({lo}–{hi}); check the volume and the masses")
+                if r.core.volume_cm3 is None and r.core.tare_g == 0:
+                    w.append(f"{r.observation_id}: the empty container is 0 g; with a disturbed sample the value is too low unless the scale was zeroed with the container on it")
             return w
         if isinstance(r, Withdrawal):
             p = idx["participant"].get(r.participant_id)
@@ -144,6 +177,29 @@ class PilotStore:
                     raise PilotError(f"{r.observation_id} was already retracted by {c.correction_id}")
             if o.synthetic != r.synthetic:
                 raise PilotError("synthetic and real records must not be mixed")
+            if o.core is not None and r.new_observed_at is not None and r.new_observed_at + timedelta(hours=o.core.dried_hours) > o.entered_at:
+                raise PilotError("a core cannot have been taken so late: its dry weight was already written down")
+            if o.core is not None and r.new_value is not None:
+                raise PilotError("a core value comes from its weighings; retract this observation and record a new one with the right masses")
+            return w
+        if isinstance(r, Retraction):
+            s = idx["snapshot"].get(r.snapshot_id)
+            if s is None:
+                raise PilotError(f"unknown snapshot {r.snapshot_id}")
+            if s.synthetic != r.synthetic:
+                raise PilotError("synthetic and real records must not be mixed")
+            # Like a correction: the time says what was known, so it must be the time of recording.
+            if r.retracted_at > now + timedelta(minutes=5):
+                raise PilotError("retracted_at is in the future")
+            if now - r.retracted_at > timedelta(hours=1):
+                raise PilotError("retracted_at is more than 1 hour before it is recorded; use the recording time")
+            if r.retracted_at < (s.frozen_at or s.issued_at):
+                raise PilotError("a retraction cannot predate the snapshot")
+            for x in idx["retraction"].values():
+                if x.snapshot_id == r.snapshot_id:
+                    raise PilotError(f"{r.snapshot_id} was already retracted by {x.retraction_id}")
+            if r.retraction_id in _after_reading([*self.records(), r]):
+                w.append(f"{r.snapshot_id}: retracted after a later reading; the audit counts this, because dropping a forecast then could hide a bad one")
             return w
         if isinstance(r, PredictionSnapshot):
             f, p = self._participant_for_field(r.field_id, idx)
@@ -156,12 +212,26 @@ class PilotStore:
                 raise PilotError("issued_at is in the future")
             # A snapshot stored late is not a prediction: refuse if outcomes for its dates are
             # already recorded before the snapshot was written.
+            issue_day = _local_day(r.issued_at)
             first = min(r.predicted_depletion_mm)
             late = [o.observation_id for o in idx["observation"].values()
-                    if o.field_id == r.field_id and o.obs_kind == "soil_moisture" and o.entered_at <= now and o.observed_at.date().isoformat() > r.issued_at.date().isoformat()]
+                    if o.field_id == r.field_id and o.obs_kind == "soil_moisture" and o.entered_at <= now and _local_day(o.observed_at) > issue_day]
             if (now - r.issued_at) > timedelta(hours=1) and late:
                 raise PilotError(f"snapshot recorded {now - r.issued_at} after issue and outcomes {late[:3]} already exist; it would not be a forecast")
-            if first > r.issued_at.date().isoformat():
+            retracted = {x.snapshot_id for x in idx["retraction"].values()}
+            for s in idx["snapshot"].values():
+                if s.snapshot_id in retracted:
+                    # Frozen by mistake: the file may go to the right field. Back to the same field it would get a
+                    # later freezing time, and a reading taken in between would drop out of the scores.
+                    if (s.field_id, s.issued_at, s.inputs_sha256) == (r.field_id, r.issued_at, r.inputs_sha256):
+                        raise PilotError(f"this forecast was stored as {s.snapshot_id} and retracted for {s.field_id}; run a new analysis instead")
+                    continue
+                # A page file (it alone has frozen_at) comes from one field, so a second field means a mixed-up
+                # file. Forecasts made in a batch may share the issue time and inputs across fields.
+                one_file = r.frozen_at is not None and s.frozen_at is not None
+                if (s.issued_at, s.inputs_sha256) == (r.issued_at, r.inputs_sha256) and (one_file or s.field_id == r.field_id):
+                    raise PilotError(f"this forecast is already stored as {s.snapshot_id} for {s.field_id}; one forecast belongs to one field and counts once")
+            if first > issue_day.isoformat():
                 w.append("snapshot has no replay days; fine, but the starting state cannot be checked")
             return w
         raise PilotError(f"unsupported record {type(r).__name__}")
@@ -174,6 +244,17 @@ class PilotStore:
                 raise PilotError(f"participant {p.participant_id} withdrew on {w.withdrawn_at.date()}; record nothing new")
 
     # ── derived views ──
+    def retractions(self) -> list[dict]:
+        """Every retraction of growers who have not withdrawn, with the field and ``after_reading``: a later reading
+        of the field had already been taken or stored. The evaluation needs these, because the snapshots are gone from
+        its input."""
+        idx = self._index()
+        late, skip = _after_reading(self.records()), self._excluded_fields(idx, True)
+        rows = [{"retraction_id": x.retraction_id, "snapshot_id": x.snapshot_id, "field_id": idx["snapshot"][x.snapshot_id].field_id,
+                 "retracted_at": x.retracted_at.isoformat(), "reason": x.reason, "after_reading": x.retraction_id in late}
+                for x in idx["retraction"].values()]
+        return [r for r in rows if r["field_id"] not in skip]
+
     def withdrawn_participants(self) -> set[str]:
         idx = self._index()
         out = {p.participant_id for p in idx["participant"].values() if p.withdrawn_at is not None}
@@ -232,13 +313,15 @@ class PilotStore:
         idx = self._index()
         eff = self.effective_observations()
         fields = list(idx["field"].values())
+        retractions = self.retractions()
         rep: dict = {"schema": SCHEMA_VERSION, "generated_at": now.isoformat(), "synthetic_records": sum(r.synthetic for r in self.records()),
                      "counts": {k: len(v) for k, v in idx.items()}, "fields": []}
         for f in fields:
             obs = [o for o in eff if o["field_id"] == f.field_id]
             moist = sorted(datetime.fromisoformat(o["observed_at"]) for o in obs if o["obs_kind"] == "soil_moisture")
             gaps = [[a.date().isoformat(), b.date().isoformat()] for a, b in zip(moist, moist[1:]) if (b - a).days > moisture_gap_days]
-            snaps = [s for s in idx["snapshot"].values() if s.field_id == f.field_id]
+            gone = {x.snapshot_id for x in idx["retraction"].values()}
+            snaps = [s for s in idx["snapshot"].values() if s.field_id == f.field_id and s.snapshot_id not in gone]
             uncalibrated = sum(1 for o in obs if o["obs_kind"] == "soil_moisture" and (o.get("calibration") or {}).get("method") == "none")
             rep["fields"].append({
                 "field_id": f.field_id,
@@ -250,10 +333,14 @@ class PilotStore:
                 "irrigation_without_end_time": sum(o["obs_kind"] == "irrigation" and not o.get("irrigation_end_at") for o in obs),
                 "moisture_readings": len(moist),
                 "moisture_uncalibrated": uncalibrated,
+                "moisture_cores_in_doubt": sum(bool(o.get("core")) and bool(CoreSample(**o["core"]).doubts()) for o in obs if o["obs_kind"] == "soil_moisture"),
+                "moisture_from_cores": sum(o["obs_kind"] == "soil_moisture" and bool(o.get("core")) for o in obs),
                 "moisture_depths_cm": sorted({o["depth_cm"] for o in obs if o["obs_kind"] == "soil_moisture"}),
                 "moisture_gaps_over_days": {"days": moisture_gap_days, "gaps": gaps},
                 "corrected_observations": sum(o["corrected"] for o in obs),
                 "snapshots": len(snaps),
+                "snapshots_retracted": sum(x["field_id"] == f.field_id for x in retractions),
+                "snapshots_retracted_after_reading": sum(x["field_id"] == f.field_id and x["after_reading"] for x in retractions),
                 "planting_date_known": f.planting_date is not None,
             })
         return rep
@@ -293,12 +380,14 @@ class PilotStore:
             raise PilotError(f"unknown participant {participant_id}")
         fids = {f.field_id for f in idx["field"].values() if f.participant_id == participant_id}
         oids = {o.observation_id for o in idx["observation"].values() if o.field_id in fids}
+        sids = {s.snapshot_id for s in idx["snapshot"].values() if s.field_id in fids}
 
         def linked(r: Record) -> bool:
             return ((isinstance(r, Participant) and r.participant_id == participant_id)
                     or (isinstance(r, FieldRecord) and r.field_id in fids)
                     or (isinstance(r, (Observation, PredictionSnapshot)) and r.field_id in fids)
                     or (isinstance(r, Correction) and r.observation_id in oids)
+                    or (isinstance(r, Retraction) and r.snapshot_id in sids)
                     or (isinstance(r, Withdrawal) and r.participant_id == participant_id))
 
         keep, gone = [], defaultdict(int)
@@ -317,6 +406,27 @@ class PilotStore:
         with (self.root / "deletions.log").open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
         return entry
+
+
+def _after_reading(records: list[Record]) -> set[str]:
+    """Ids of retractions made when a soil-moisture reading of the field, from after the snapshot's issue day, already
+    stood earlier in the append-only file or had already been taken (a core is entered days later). Typed entry times
+    are not used: they can be wrong. Corrected reading times count as well."""
+    snaps = {r.snapshot_id: r for r in records if isinstance(r, PredictionSnapshot)}
+    moist = {r.observation_id: r.field_id for r in records if isinstance(r, Observation) and r.obs_kind == "soil_moisture"}
+    readings = []  # (position in the file, field, time taken)
+    for i, r in enumerate(records):
+        if isinstance(r, Observation) and r.observation_id in moist:
+            readings.append((i, r.field_id, r.observed_at))
+        elif isinstance(r, Correction) and r.new_observed_at is not None and r.observation_id in moist:
+            readings.append((i, moist[r.observation_id], r.new_observed_at))
+    out = set()
+    for i, r in enumerate(records):
+        if isinstance(r, Retraction):
+            s = snaps[r.snapshot_id]
+            if any(f == s.field_id and _local_day(t) > _local_day(s.issued_at) and (n < i or t <= r.retracted_at) for n, f, t in readings):
+                out.add(r.retraction_id)
+    return out
 
 
 def _flatten(d: dict, prefix: str = "") -> dict:

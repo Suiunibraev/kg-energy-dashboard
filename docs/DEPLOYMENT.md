@@ -1,9 +1,17 @@
 # Deployment
 
-*Updated 2026-12-22 against `main` at `18f664f`.* Nothing here touches the Streamlit deployment; `app.py`
+*Updated 2026-12-22 against `main` at `d89fe6c`.* Nothing here touches the Streamlit deployment; `app.py`
 keeps working as before. Nothing is deployed without the owner's authorization. Vercel builds production
 from `main` automatically (observed below), so **a merge to `main` is a production release** of the
 frontend. Render is understood to do the same for the API; its deployed commit was not read.
+
+## Live-test fixes (Entry L1, draft, not merged)
+
+**Page first is better; either order is safe.** (A merge starts both, and which finishes first was not measured.) No schema name or engine version changes, only added fields and status values.
+An old page shows a new status as plain English words ("no clear scene in checked passes"), also in Russian and Kyrgyz; a new page that gets an old answer without
+counts says that there may be images that were not checked. The tested pairs are in REVIEW_HANDOFF Entry L1. After the merge, on
+production with a fictional field: run one analysis and read `search.passesFound`, `passesChecked` and `allPassesChecked`, and time
+`/soil` three times (KNOWN_ISSUES LT-02). Rollback: revert the merge; nothing is stored on the server.
 
 ## After PRs #25 to #32 merged (2026-12-22)
 
@@ -105,6 +113,24 @@ analysis reports "unavailable" and the others continue. There is no fallback dat
 2. Add the environment variable `BACKEND_URL` = your API URL (for example `https://kg-energy-api.onrender.com`).
 3. Deploy. The browser calls `/api/v1/*` on the Vercel domain and Next.js forwards it to the backend, so no CORS setup is needed.
 
+## River flow without dry and wet labels (2026-12-22, HY-01)
+
+Neither order breaks a page; **backend first** is better, because the new page repeats the old API's wording until the
+backend deploys (second row). If both deploy from `main` by themselves, the page usually finishes first and this lasts
+until Render is live. Tested in Chromium on `/water`, `/methodology` and the home story, with the packaged data and no
+page errors:
+
+| Page | API | Result |
+| --- | --- | --- |
+| new | new | no labels, no count |
+| new | old (`bb48d7e`) | no labels in charts, readings or figures. Under the charts the old API's text still shows ("Dry/wet = more than 20% below/above", "read it as wetter or drier than usual"), beside the new warning, and the "Full CSV" has no `flow_basis` column |
+| old (`bb48d7e`) | new | works as before and still shows its labels. Its "in a row" figure shows a dash |
+
+The new API keeps sending `classification` and `threshold_pct` because without them the old page would say "Seasons
+more than 20% below average: none", which is false. Once the new page is live and older tabs have had time to close,
+remove the deprecated fields in a small follow-up (KNOWN_ISSUES HY-01). Rollback: redeploy either side alone. The
+Streamlit app deploys by itself from `main`.
+
 ## Rolling out field analysis v2 (PRs #12–#16, 2026-12-19)
 
 The frontend from PR #12 onward shows water balances only for `dala.waterbalance.v2`; the backend on main
@@ -134,6 +160,22 @@ The Render build of the new backend dependencies (rasterio, shapely, pyproj) has
 (KNOWN_ISSUES FA-06). Vercel PR previews call the production backend, so until it is v2 they show the
 version message in the water-balance section; that is expected.
 
+## Ranges for the watering date and amount (2026-12-22, draft)
+
+No new environment variable, dependency or stored data. `PLAN_SCHEMA` and `ENGINE_VERSION` are unchanged. **Preferred order:
+backend first, then the page.** Both mixed states were run with real builds of both sides again after the separate review (REVIEW_HANDOFF Entry U1):
+
+- Old page, new backend: the page does not ask, the answer is as before.
+- New page, old backend: the option is refused with 422 and the page asks again without it, so each analysis costs one more
+  request until the backend is updated, and the page shows the single date with a line calling it a rough estimate.
+
+Check after release: one analysis with a stated soil water at the start shows a date range or "cannot tell yet".
+A result saved on a device before the release keeps its single date until the field is analysed again.
+Rollback: revert the merge; either side can be rolled back alone. Load: each range takes more
+processor time and memory, so ranges are limited to one at a time to protect memory. In a rush some water balances go out without
+a range (`busy`). Ranges have their own place and
+queue (`RANGES` in `fields.py`), so they do not use up the places for water balances (DECISIONS D-API-01).
+
 ## Engine 0.2.1, longwave limit (PR #27, merged 2026-12-22)
 
 Backend only. The response shape and `dala.waterbalance.v2` are unchanged, so either deployment order works:
@@ -154,6 +196,12 @@ from the old one and is kept (KNOWN_ISSUES FA-22).
 Rolling back only the backend hides saved results in the same way until both are on one version. Until then the
 page calls a recent result out of date, and analyzing again shows it once but does not keep it visible.
 
+## API request limits (2026-12-22)
+
+Backend only; no variable and no order to follow. Old and current pages work with both backends: the responses are
+unchanged and the page already handles `busy`. After the deploy, check `/health` and run one analysis of a fictional
+field. To roll back, redeploy the previous backend commit.
+
 ## Previews and staging (2026-12-20)
 
 There is no deployed staging backend (`docs/TARGET_ENVIRONMENT.md` §4). Behaviour is checked by the CI
@@ -161,11 +209,18 @@ browser job against the fixture backend; a Vercel preview is for appearance only
 set for Production only, so a preview cannot reach the production API. As of 2026-12-20 it is still set
 for both (KNOWN_ISSUES ENV-01).
 
+### Past-years comparison withheld (KNOWN_ISSUES WX-12)
+
+Either order works, and no variable or migration is needed. New backend with the old page: the page says that no
+long-term comparison is available. New page with the old backend: the page ignores a rank or notice that lacks
+`baseline.comparable`, also in results saved on a device. Check after both are live: an analysis of a fictional field
+shows the 30-day rain and "DALA does not compare this total with past years", and no percentile. Rollback: revert the
+merge; the rank and notice, which are not reliable, then return.
+
 ### ERA5 past-years baseline (PR #32, merged 2026-12-22)
 
-Until the baseline is built, the backend uses
-Open-Meteo's archive as before (`baseline.fallbackFrom.reason` `http_error` or `outside_coverage`), so the
-merge itself changes nothing visible.
+The backend reads neither the tiles nor Open-Meteo's archive while the comparison is withheld (KNOWN_ISSUES
+WX-12), so building, changing or deleting the baseline changes nothing visible.
 
 1. Owner, once: create a free account at https://cds.climate.copernicus.eu, accept the licence on the ERA5
    time-series dataset page, copy the API key from the profile page, and add it as the repository secret
@@ -181,13 +236,25 @@ merge itself changes nothing visible.
    not start extra runs to go faster (KNOWN_ISSUES WX-11). Nothing is submitted after the 265-minute budget, nor while the
    account has another job, also one started by hand on the Copernicus website. It creates the
    `weather-baseline` pre-release and pushes nothing to any branch.
-3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's
-   `baseline.source` starts with "ERA5 (Copernicus" and has `cwb30Percentile` (no `fallbackFrom`).
-   Also read `crossCheck` in the release's `manifest.json`: it must be `passed`, with the numbers compared.
+3. Check: the page and API do **not** change when the tiles appear. The backend does not read them while the
+   comparison is withheld (KNOWN_ISSUES WX-12): the weather response has `baseline.status` `withheld`.
+   Read `crossCheck` in the release's `manifest.json`: it must be `passed`, with the numbers compared.
    Until a cross-check has passed nothing is published: a run whose cross-check failed, or could not reach
    Open-Meteo, ends red and logs why in the build step (KNOWN_ISSUES WX-08). Do not publish by hand.
-4. Rollback: delete the `weather-baseline` release (the backend falls back to Open-Meteo's archive) or revert
+4. Rollback: delete the `weather-baseline` release (nothing reads it while the comparison is withheld) or revert
    the merge.
+
+## Backend memory and kept answers (2026-12-22)
+
+Backend only (PRs #38 and #42, merged 2026-12-22). Old and current pages work with it: responses are unchanged. `MALLOC_ARENA_MAX=2` comes
+with the image, so nothing is set in Render. After the deploy, check `/health`, open the home page twice, run one
+analysis of a fictional field, and compare the memory graph in Render with the days before. To roll back, redeploy the
+previous backend commit.
+
+**Fields that stretch too far (PR #45, merged 2026-12-22).** Deploy the frontend first. An older page has no text for the new refusal: Russian and
+Kyrgyz readers see only the English words "too spread out", without an explanation (English also shows the server's sentence). A newer page with an
+older backend never receives the code. A merge starts both deploys, so an old page can meet the new backend for a short time and
+in tabs left open; a reload fixes it and nothing is lost.
 
 ## Environment variables
 
@@ -200,8 +267,8 @@ repository; https on `github.com` or GitHub's download hosts only). Production c
 release). The `weather-baseline` workflow also calls `archive-api.open-meteo.com` once per run for its
 cross-check (coordinates of one grid point and dates only). The CDS key is a GitHub Actions secret (`CDS_API_KEY`) and is never set on Render or Vercel.
 
-Production must leave these unset: `DALA_EXPERIMENTAL_OPTIMIZER`, `DALA_LAND_SYNC`,
-`NEXT_PUBLIC_LAND_SYNC`, `DALA_ENV`, `DALA_AUTH_TEST_JWKS`. The first three switch on features that are
+Production must leave these unset: `DALA_EXPERIMENTAL_OPTIMIZER`, `DALA_EXPERIMENTAL_WINTER_WHEAT`, `DALA_LAND_SYNC`,
+`NEXT_PUBLIC_LAND_SYNC`, `DALA_ENV`, `DALA_AUTH_TEST_JWKS`. The first four switch on features that are
 off by default by the project's rules; the last two are for tests only.
 
 ## Accounts and cloud copy (not deployable yet)

@@ -41,7 +41,8 @@ class Metric(BaseModel):
 class OverviewData(BaseModel):
     metrics: list[Metric]
     security_label: str
-    dry_season_streak: int | None
+    # Always null since 2026-12-22; pages before that date read it. Remove with the other HY-01 fields.
+    dry_season_streak: int | None = Field(default=None, deprecated=True)
     year_over_year: str
     latest_year: int
     data_mode: Literal["live", "fallback"]
@@ -87,15 +88,16 @@ class SeasonRow(BaseModel):
     year: int
     flow_m3s: float
     anomaly_pct: float
-    classification: Literal["dry", "near normal", "wet"]
+    # Sorts the model's own numbers, not a finding about the river. Kept only for pages before 2026-12-22 (HY-01).
+    classification: Literal["dry", "near normal", "wet"] = Field(deprecated=True)
 
 
 class SeasonsData(BaseModel):
     rows: list[SeasonRow]
     baseline_flow_m3s: float
-    dry_season_streak: int
+    dry_season_streak: int | None = Field(default=None, deprecated=True)  # always null (HY-01)
     months: list[int]
-    threshold_pct: float
+    threshold_pct: float = Field(deprecated=True)  # HY-01
 
 
 class Seasons(BaseModel):

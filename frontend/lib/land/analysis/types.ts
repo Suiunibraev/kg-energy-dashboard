@@ -71,13 +71,17 @@ export interface ObservationV2 {
   engineVersion: string;
 }
 
+/** How many passes over the field exist in the window and how many were judged (services from 2026-12-22 on). */
+export interface PassCounts { passesFound: number; passesChecked: number; allPassesChecked: boolean }
+export type NoClearStatus = "no_clear_scene" | "no_clear_scene_in_checked_passes" | "clear_scene_not_measurable" | "scenes_unreadable" | "unavailable";
+
 export interface ObservationsResponse {
   schema: "dala.observations.v2";
   fieldAreaHa: number;
   observations: ObservationV2[];
   latestUsableSceneId: string | null;
-  status: "ok" | "no_clear_scene" | "no_scene";
-  search: { adapter: string | null; from: string; to: string; found: number; passesAnalysed: number; errors: { adapter: string; code: string }[] };
+  status: "ok" | "no_scene" | NoClearStatus;
+  search: { adapter: string | null; from: string; to: string; found: number; passesAnalysed: number; errors: { adapter: string; code: string }[]; notes?: { reason: string }[]; rejected?: unknown[]; truncated?: boolean; newerPassesUnread?: number } & Partial<PassCounts>;
   engineVersion: string;
 }
 
@@ -85,7 +89,8 @@ export interface SeasonEntry {
   year: number;
   from: string;
   to: string;
-  status: "ok" | "unavailable" | "no_scene" | "no_clear_scene";
+  status: "ok" | "no_scene" | NoClearStatus;
+  passes?: PassCounts;
   reason?: string;
   summary: Record<IndexName, { n: number; median: number | null; mad: number | null; sceneMeans: number[] }>;
 }
@@ -142,7 +147,10 @@ export interface WeatherResponse {
   days: WeatherDay[];
   et0Comparison: { n: number; meanDifferenceMm?: number; meanAbsDifferenceMm?: number; maxAbsDifferenceMm?: number; note?: string };
   indicators: { p7Mm: number | null; p30Mm: number | null; cwb30Mm: number | null; windowEnd: string | null; missingDays30: number; cwbEt0?: "provider" | "dala" };
-  baseline: { status: "ok" | "unavailable"; reason?: string; years?: string; n?: number; p30Percentile?: number | null; cwb30Percentile?: number | null; cwb30PercentileReason?: string; note?: string;
+  baseline: { status: "ok" | "unavailable" | "withheld"; reason?: string;
+    /** True only when the current rain and the past years come from comparable sources. Nothing is ranked without it (older
+        backends and saved results do not send it). "withheld" names both sources. */
+    comparable?: boolean; currentSource?: string; baselineSource?: string; years?: string; n?: number; p30Percentile?: number | null; cwb30Percentile?: number | null; cwb30PercentileReason?: string; note?: string;
     /** ERA5 baseline (ECMWF weather): P - ET0 over the window at the grid cell's height, the value ranked by cwb30Percentile. */
     cwb30CompareMm?: number | null; percentileReason?: string; source?: string; attribution?: string; fallbackFrom?: { source: "era5"; reason: string };
     /** Licence of the baseline data, a link to it and (ERA5) the dataset citation. */
@@ -156,8 +164,16 @@ export interface WeatherResponse {
 
 export interface SoilLayerIn { topM: number; bottomM: number; thetaFc: number; thetaWp: number }
 
+/** One SoilGrids depth as mapped: theta (m3/m3, fine earth) and stone fraction by statistic. */
+export type SoilStat = Partial<Record<"mean" | "Q0.05" | "Q0.95", number | null>>;
+export interface SoilRow { top_m: number; bottom_m: number; wv0033?: SoilStat; wv1500?: SoilStat; cfvo?: SoilStat }
+
+/** Low, middle and high map value of one layer, as the ranges need them. */
+export interface SoilMapLayerIn { topM: number; bottomM: number; fc: number[]; wp: number[]; stones: number[] }
+
 export interface SoilResponse {
   schema: "dala.soil.v1";
+  rows?: SoilRow[];
   layers: Record<"fc33" | "fc10", SoilLayerIn[] | { error: string }>;
   default: "fc33";
   source: { name: string; url: string; licence: string; resolutionM: number };
@@ -285,6 +301,22 @@ export interface BalanceQuality {
 
 export interface SensitivityItem { input: string; measurement: string; spread: number | null; lowRatio: number | null; highRatio: number | null; lowCrossingDay: number | null; highCrossingDay: number | null; notes?: string[] }
 
+export interface Spread { low: number; best: number; high: number }
+
+/**
+ * How far the date and amount move when the inputs vary (backend ranges.py). Not accuracy and not calibrated.
+ * A date of null means "not within the projected days".
+ */
+export interface IrrigationRanges {
+  schema: "dala.ranges.v1";
+  status: "ok" | "unavailable";
+  reason?: string;
+  runs?: number;
+  shortage?: { verdict: "none_in_window" | "open_ended" | "between" | "one_day" | "cannot_tell"; earliest: string | null; latest: string | null; best: string | null; days: number; lean: "earlier" | "later" | null; likelyToday: boolean };
+  refill?: { date: string; netMm: Spread; volumeM3: Spread | null; moreThanOneDay: "yes" | "maybe" | "no"; afterRecovery: boolean } | null;
+  basis?: { percentiles: number[]; calibrated: boolean; soil: "map" | "own" };
+}
+
 export interface WaterBalanceResponse {
   schema: "dala.waterbalance.v2";
   status: "ok" | "out_of_season" | "incomplete_history" | "partial_projection";
@@ -298,6 +330,8 @@ export interface WaterBalanceResponse {
   flags: string[];
   assumptions?: Record<string, unknown>;
   sensitivity?: { status: "ok" | "partial" | "unavailable"; reason?: string; ranked: SensitivityItem[]; skipped: { input: string; side: string; reason: string }[]; parameterization?: string };
+  /** Present only when asked for, and only from a backend that knows the option. */
+  ranges?: IrrigationRanges;
   engineVersion?: string;
 }
 
@@ -316,7 +350,8 @@ export interface AnalysisInputs {
   manualSoil: { thetaFc: number; thetaWp: number; depthM: number } | null;
   rootDepthMaxM: number | null;
   initial: { kind: "unknown" } | { kind: "depletion"; date: string; depletionMm: number };
-  irrigationLog: { date: string; netMm: number }[];
+  /** A row whose depth is still null is on the screen only: it is not stored, sent or counted. */
+  irrigationLog: { date: string; netMm: number | null }[];
   rainLog: { date: string; mm: number }[];
   efficiency: number | null;
   flowLps: number | null;
@@ -333,15 +368,22 @@ export interface AnalysisInputs {
   dataSaver?: boolean;
 }
 
+/** Body of POST /water-balance, as built by waterBalanceRequest(), with the ranges option when it was sent. */
+export type WaterBalanceRequest = ReturnType<typeof import("./payload").waterBalanceRequest> & { ranges?: { soilMap: SoilMapLayerIn[] | null } };
+
 export interface AnalysisResult {
   fieldId: string;
   inputsHash: string;
   createdAt: string;
+  /** What this result was computed from; with it an older result can still be shown, marked with its date. */
+  inputs?: AnalysisInputs;
   observations: Section<ObservationsResponse>;
   history: Section<HistoryResponse>;
   weather: Section<WeatherResponse>;
   soil: Section<SoilResponse>;
   balance: Section<WaterBalanceResponse>;
+  /** The exact water-balance request and when its answer arrived, for "Save forecast file". Absent in results saved before this was added. */
+  balanceSent?: { issuedAt: string; request: WaterBalanceRequest };
 }
 
 export type Section<T> = { status: "ok"; data: T } | { status: "error"; code: string; message: string } | { status: "skipped"; reason: string };
