@@ -656,6 +656,10 @@ pixel. Fixed after it:
 
 A second pre-check, of the fixes only (`179d9bf`), found no code or test defect and four low documentation points, fixed.
 
+**Fresh-thread review** (`4821bdc..642c382`): no wrong result and nothing that blocks merging after #38. Two low points, fixed
+with tests that fail without the fix: the 10-minute limit used by the app was not tested (the test passed its own), and
+`overlap_weights` no longer accepted a field in several parts (`MultiPolygon`; no current caller sends one).
+
 The entry stays in this position on purpose, so that the open pull requests do not conflict.
 
 **To check**

@@ -55,7 +55,7 @@ def test_second_visitor_gets_the_same_answer_without_work(versions):
 
 def test_expires_at_the_time_limit(versions):
     now = [0.0]
-    app = rc.ResponseCache(Upstream(), ttl_s=600, clock=lambda: now[0])
+    app = rc.ResponseCache(Upstream(), clock=lambda: now[0])  # the limit the app uses: 10 minutes
     ask(app)
     now[0] = 599.9
     assert ask(app)[1] == b"1"

@@ -17,21 +17,21 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 import shapely
-from shapely.geometry import Polygon, box
+from shapely.geometry import MultiPolygon, Polygon, box
 
 PIXEL_FULL_TOL = 1e-6
 SLIVER_FRACTION = 1e-6  # relative: overlap >= (1 - tol) * pixel area counts as an interior pixel
 GRID_LINE_TOL = 1e-6  # pixels: an outline this close to a grid line counts for the pixels on both sides
 
 
-def _outline_pixels(poly: Polygon, a: float, c: float, e: float, f: float, r0: int, r1: int, c0: int, c1: int) -> np.ndarray:
+def _outline_pixels(poly: Polygon | MultiPolygon, a: float, c: float, e: float, f: float, r0: int, r1: int, c0: int, c1: int) -> np.ndarray:
     """Mask over rows r0..r1-1 and columns c0..c1-1: True for every pixel the polygon's outline passes through.
 
     Each edge is cut where it crosses a grid line, so every piece lies in one pixel, which the piece's midpoint
     names. A midpoint within ``GRID_LINE_TOL`` of a grid line marks the pixels on both sides."""
     height, width = r1 - r0, c1 - c0
     mask = np.zeros((height + 2, width + 2), dtype=bool)  # one spare pixel all round, dropped at the end
-    for ring in (poly.exterior, *poly.interiors):
+    for ring in shapely.get_rings(shapely.get_parts(poly)):  # outer rings and holes of every part
         xy = (np.asarray(ring.coords)[:, :2] - (c, f)) / (a, e)  # pixel units: column, row
         p, q = xy[:-1], xy[1:]
         n = len(p)
@@ -60,7 +60,7 @@ def _outline_pixels(poly: Polygon, a: float, c: float, e: float, f: float, r0: i
     return mask[1:-1, 1:-1]
 
 
-def overlap_weights(poly: Polygon, transform: tuple[float, float, float, float, float, float], shape: tuple[int, int]) -> np.ndarray:
+def overlap_weights(poly: Polygon | MultiPolygon, transform: tuple[float, float, float, float, float, float], shape: tuple[int, int]) -> np.ndarray:
     """Exact polygon/pixel intersection areas (m2) for a north-up grid.
 
     ``transform`` = (a, b, c, d, e, f) in rasterio/affine order: x = a*col + b*row + c,

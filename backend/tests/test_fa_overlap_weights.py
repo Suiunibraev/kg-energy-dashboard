@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import shapely
 from shapely import affinity
-from shapely.geometry import Polygon
+from shapely.geometry import MultiPolygon, Polygon
 
 from app.fieldanalysis import zonal
 from app.fieldanalysis.zonal import overlap_weights
@@ -100,3 +100,9 @@ def test_the_callers_polygon_is_not_prepared():
     field = star(np.random.default_rng(1), 400, 30)
     overlap_weights(field, *grid())
     assert not shapely.is_prepared(field)
+
+
+def test_a_field_in_two_parts_matches_the_reference():
+    ring = Polygon([(X, Y), (X + 203, Y), (X + 203, Y + 157), (X, Y + 157)], [[(X + 41, Y + 38), (X + 99, Y + 38), (X + 70, Y + 90)]])
+    both = MultiPolygon([ring, affinity.translate(ring, 311.5, 204.2)])
+    assert check(both, *grid()).sum() == pytest.approx(both.area, rel=1e-6)
