@@ -861,6 +861,11 @@ combined rehearsal of all open pull requests, not on this branch alone.
   Overview sentence pushed two indicators out of view at 1440×900, so it stands below the charts.
 - **Not checked:** the live site; Safari or a physical phone; whether monthly differences agree with official values;
   how readers understand the new sentence. The site's water pages are English only, so there is no translation.
+- **Fresh-thread review** (at `bf7b61e`, 2026-12-22): nothing blocks merging. It repeated the 8 of 29 and the 8 against 2
+  with its own calculation and crossed the old and new page and API again. Findings: the site's claim that reservoir
+  volumes are not public is false (older than this branch, recorded as HY-02, not fixed here); the bulletin range and the
+  effect of the 20 % limit were missing from HY-01 (both added, documents only); the warning beside monthly figures
+  speaks of seasons (left, HY-01 open item 3).
 - **For the reviewer:** is any page, download or API text left that calls a season dry or wet from modelled flow? Is
   keeping the deprecated `classification` for one release the right trade?
 
