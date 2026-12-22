@@ -80,7 +80,7 @@ def parse_boundary(geojson: dict) -> Boundary:
         raise InputError("too_large", f"analysis is limited to {MAX_AREA_HA:.0f} ha per field")
     w, s, e, n = poly.bounds
     if _GEOD.inv(w, s, e, n)[2] > MAX_ACROSS_M or not _fits_one_read(poly):
-        raise InputError("too_spread_out", "The field stretches over too large an area for one analysis. Draw it as separate parts.")
+        raise InputError("too_spread_out", "The field is too long or too spread out for one satellite image. Draw it as separate parts.")
     c = poly.centroid
     return Boundary(polygon=poly, area_m2=area, centroid=(c.x, c.y), bbox=poly.bounds)
 

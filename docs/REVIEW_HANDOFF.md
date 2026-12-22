@@ -800,6 +800,11 @@ Fixed after that round and tested, but not pre-checked again: `_fits_one_read`, 
 
 **Also here:** `frontend/e2e/stage.e2e.mjs` waits for the 3D scene to be removed instead of a fixed time (KNOWN_ISSUES T-10); it failed on `main` too.
 
+**Separate review** (fresh thread, at `8f778e6`): nothing blocks merging; weights, holes, parts, grid edges, ties, zone edges and ten
+deliberate breaks checked. Two small points fixed after it: the refusal message could be confused with the 500 ha limit, so it now says
+"too long or too spread out for one satellite image"; `docs/DEPLOYMENT.md` now says to release the frontend first, because `main`'s page shows Russian and
+Kyrgyz readers only the bare code. One further speed idea (reuse work between images on the same grid) is left for a later change.
+
 **Limits of this change:** a person has not read the Russian and Kyrgyz messages. The drawing tool does not warn before the analysis.
 
 ## Entry C1 — 2026-12-22, lower backend memory and reused dashboard answers (KNOWN_ISSUES PROD-04)

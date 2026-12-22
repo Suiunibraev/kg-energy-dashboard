@@ -451,7 +451,7 @@ const en = {
     rate_limited: "The data provider is limiting requests. Try again later.",
     unsupported_crop: "This crop has no water-use model yet.",
     too_large: "Analysis is limited to fields up to 500 ha.",
-    too_spread_out: "The field stretches over too large an area for one analysis. Draw it as separate parts.",
+    too_spread_out: "The field is too long or too spread out for one satellite image. Draw it as separate parts.",
     outside_supported_region: "The field is outside the area DALA supports.",
     area_unsupported: "Water use is modelled only for fields up to 500 ha.",
     area_invalid: "The field area could not be measured.",
