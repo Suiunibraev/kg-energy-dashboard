@@ -373,11 +373,18 @@ def _events_not_used(req: PlanRequest, reason: Callable[[str], str | None]) -> l
             for kind, name, k, v in sorted(rows, key=lambda x: (x[2], x[0], x[1] or "")) if reason(k) is not None]
 
 
+def _observation(req: PlanRequest, day: dt.date, reason: str) -> dict:
+    return {"kind": "observation", "name": None, "date": day.isoformat(),
+            "amountMm": req.initial_depletion_mm if req.initial_kind == "depletion" else None, "reason": reason}
+
+
 def _no_winter_wheat_balance(req: PlanRequest, code: str, reason: str, flags: set[str], phenology: dict | None = None) -> dict:
     events = _events_not_used(req, lambda _: code)
     if req.initial_kind in ("depletion", "theta"):  # the soil-water observation; amountMm is None for water contents
-        seen = _date(req.initial_date, "initial date").isoformat() if req.initial_date else req.today
-        events.insert(0, {"kind": "observation", "name": None, "date": seen, "amountMm": req.initial_depletion_mm if req.initial_kind == "depletion" else None, "reason": code})
+        seen = _date(req.initial_date, "initial date") if req.initial_date else _date(req.today, "today")
+        if seen > _date(req.today, "today"):
+            raise InputError("initial_date_in_future", f"the soil-water observation is dated {seen}, after today {req.today}")
+        events.insert(0, _observation(req, seen, code))
     return {"schema": PLAN_SCHEMA, "status": "out_of_season", "reasonCode": code, "reason": reason,
             "flags": sorted(flags | ({"supplied_events_not_used"} if events else set())), "eventsNotUsed": events,
             **({"phenology": phenology} if phenology else {})}
@@ -720,6 +727,8 @@ def plan(req: PlanRequest) -> dict:
             return "incomplete_projection" if history_complete else "missing_history"
 
         unused = _events_not_used(req, why)
+        if recorded and not hist_days and not history_complete:  # the gap is on the observation's own day
+            unused.insert(0, _observation(req, start, "missing_history"))
         if unused:
             flags.add("supplied_events_not_used")
     status = "ok" if history_complete and horizon_complete else ("incomplete_history" if not history_complete else "partial_projection")

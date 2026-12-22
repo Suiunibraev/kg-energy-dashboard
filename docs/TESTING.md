@@ -25,7 +25,7 @@ record of one piece of work and keeps the branch names and counts of its day.
 - `backend/tests/test_fa_winter_wheat.py`: each response at and beside its limits, a hand-calculated season (SYNTHETIC
   constant temperature), dates against PCSE's for 7 place-seasons and 3 sets, the six-day rule, Kc by hand from PCSE's DVS,
   no balance across the winter, forecast temperatures cannot change the current state, missing days, flag off by default,
-  and the pre-check findings (of its 106 tests, 11 failed on `bbbffa4` and 14 on `d6d27db`; REVIEW_HANDOFF WW1).
+  and the pre-check findings (of its 109 tests, 11 failed on `bbbffa4`, 14 on `d6d27db` and 2 on `b05035e`; REVIEW_HANDOFF WW1).
 - Fixtures: `winter_wheat_temperature.json` (ERA5 daily means at three public places) and `winter_wheat_pcse.json` (written by
   `scripts/fieldanalysis/independent/pcse_phenology.py`, which needs `pip install pcse==6.1.1` in its own environment).
 - Not covered: any real flowering date, the page (it does not offer winter wheat).

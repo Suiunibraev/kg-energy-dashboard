@@ -512,7 +512,11 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   2. **Temperatures since sowing:** the weather endpoint gives at most 92 past days, less than an autumn sowing needs in spring. The caller must supply the series, or an observed flowering date.
   3. **Page:** no input for winter wheat, no texts for its reasons, no en/ru/ky strings.
   4. **Winter:** snow storage, melt and frozen soil are not modelled, so the balance starts at spring growth from a new observation or named scenarios.
+  5. **Cold spring weeks:** the rule for a return to winter rest uses development stage 0.5, which has no source. In Naryn it still ends the balance after a cold week in early May (REVIEW_HANDOFF WW1, Q1).
 - **Status:** Open; rice, alfalfa, orchards, pasture and greenhouse crops unchanged.
+
+### FA-23 · Low · A vanishingly small field area gives HTTP 500
+- **Description:** `areaHa` 5e-324 passes the `> 0` check and overflows a division, for every crop. Found 2026-12-22 (REVIEW_HANDOFF WW1, Q4); older than that pull request. **Fix:** a realistic minimum area at the API. **Status:** Open.
 
 ### FA-03 · Medium · Open-Meteo free API and EOX basemap are non-commercial
 - **Description:** the free Open-Meteo API is for non-commercial use; commercial use needs a paid plan. Same for EOX (K-01). **Status:** Deferred (owner decision).

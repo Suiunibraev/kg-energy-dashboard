@@ -284,10 +284,10 @@ Experimental, since 2026-12-22: `winterWheat` in the water-balance request, with
 - Request: `{latitude (36–46, one decimal is enough), temperature: [{date, tMean}] (°C, ≤ 421 days, from sowing to the last
   projected day), floweringDate?, sowingDepthMm? (10–120, default 50)}`.
 - Response: the same `dala.waterbalance.v2` plus `phenology` (dormancy, spring growth, and per parameter set the dates, DVS,
-  stage and table Kc today). `crop.stages` is null, `window.seasonEnd` is null until maturity is reached,
+  stage and table Kc today). `crop.stages` is null, `window.seasonEnd` is null until maturity falls inside the supplied temperatures,
   `singlePrescriptionAllowed` is always false. `out_of_season` has a `reasonCode`: `not_sown_yet`, `winter_dormancy`, `after_maturity`.
-  `eventsNotUsed` lists supplied irrigation, rain and planned events that no balance used, and the soil-water observation when no balance
-  is given: `{kind: irrigation|rain|schedule|observation, name, date, amountMm, reason}`. `reason` is one of the codes above, or
+  `eventsNotUsed` lists supplied irrigation, rain and planned events that no balance used, and the soil-water observation when no day
+  was calculated from it: `{kind: irrigation|rain|schedule|observation, name, date, amountMm, reason}`. `reason` is one of the codes above, or
   `before_balance_start`, `missing_history`, `incomplete_projection`, `after_projection`, `after_season_end`. `amountMm` is null for measured water contents.
 - For every crop, `duplicate_date` also refuses one irrigation, rain or schedule date written in two formats.
 - Refusals (422): `temperature_history_incomplete`, `temperature_range`, `initial_before_spring_growth`,

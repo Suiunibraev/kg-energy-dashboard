@@ -675,7 +675,9 @@ growth starts on the first day of the first run of six days with T > 5 °C from 
 1 January; exactly 5 °C is neither warm nor cold). [E] keeps that run whatever comes after. DALA adds: if a run of six days
 below 5 °C follows and begins while DVS < 0.5, the crop is back in its winter rest, dated from that run, until the next warm run.
 From DVS 0.5 on, a cold week does not end growth. The limit 0.5 (half way from emergence to flowering) is DALA's choice without a
-source, and it is a sharp switch: a cold week just before it and just after it give different answers. DVS is that of the chosen set. If the crop flowers after a return to rest without a new
+source, and it is a sharp switch: a cold week just before it and just after it give different answers.
+On the ERA5 fixtures DVS 0.5 comes on 11 April – 3 May in Chuy and Osh but on 28–31 May in Naryn (central set; the late set is later). A
+cold week in early May in Naryn therefore still ends the season's balance until a new observation is given after it. DVS is that of the chosen set. If the crop flowers after a return to rest without a new
 warm run, spring growth is dated on the flowering day. Runs are looked for up to yesterday or the flowering day, so a run is known
 on the day after it ends and a forecast cannot start spring. No balance is given in the winter rest: FAO-56 chapter 11 calls ET₀ "of limited
 value" under snow and frozen soil, and snow storage and melt are not modelled. The answer is then `out_of_season` with

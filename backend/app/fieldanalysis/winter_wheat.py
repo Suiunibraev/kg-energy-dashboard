@@ -210,7 +210,7 @@ def _winter(temperature: dict[str, float | None], sowing: dt.date, new_year: dt.
     """(start of the latest winter rest, first spring growth, current spring growth) as known at the end of ``end``.
     [E] takes the first warm span from 1 January whatever comes after, which let the soil balance run through a hard
     freeze after a few mild days. Here a later cold span returns the crop to its winter rest, but only while DVS is
-    below RETURN_MAX_DVS: a cold week in May is not a new winter (REVIEW_HANDOFF WW1, findings C, P3 and P4)."""
+    below RETURN_MAX_DVS: a cold week shortly before flowering is not a new winter (REVIEW_HANDOFF WW1, C, P3, P4, Q1)."""
     dormancy = first_span(temperature, sowing, end, above=False)
     first = regrowth = first_span(temperature, new_year, end, above=True)
     while regrowth is not None:

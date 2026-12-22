@@ -515,8 +515,8 @@ def cold(request_: planner.PlanRequest, first: D, days: int, t: float = 4.5) -> 
 
 
 @pytest.mark.parametrize("days", [5, 6, 7, 12])
-def test_cold_week_in_may_is_not_a_new_winter(days):
-    """P3, P4: six cold days in May put a nearly flowering crop back to Kc 0.4 or refused the rest of the season."""
+def test_cold_week_before_flowering_is_not_a_new_winter(days):
+    """P3, P4 (Chuy valley, DVS above 0.5): six cold days in May put a nearly flowering crop back to Kc 0.4 or refused the rest of the season."""
     kw = dict(initial_date="2023-04-20")
     out = planner.plan(cold(request("2023-05-16", **kw), D(2023, 5, 2), days))
     assert out["status"] == "ok" and out["phenology"]["regrowthStart"] == "2023-03-02"
@@ -567,3 +567,36 @@ def test_same_event_date_written_two_ways_is_refused(crop, field):
     with pytest.raises(InputError) as e:
         planner.plan(r)
     assert e.value.code == "duplicate_date"
+
+
+# ----------------------------------------------------------------- pre-check findings on b05035e (REVIEW_HANDOFF WW1)
+
+def test_naryn_known_limit_cold_week_in_early_may_returns_to_winter():
+    """Q1: DVS 0.5 comes only at the end of May in Naryn, so a cold week in early May still needs a new observation.
+    A stated limit of the rule (MATHEMATICS 15.7a), kept here so that a change to it is noticed. SYNTHETIC cold days."""
+    kw = dict(place="Naryn", sowing="2016-10-01", first="2017-04-01")
+    old = dict(initial_date="2017-04-25", initial_depletion_mm=10.0)
+    assert planner.plan(request("2017-05-20", **kw, **old))["status"] == "ok"
+    out = planner.plan(cold(request("2017-05-10", **kw, **old), D(2017, 5, 4), 6))
+    assert out["reasonCode"] == "winter_dormancy" and [e["kind"] for e in out["eventsNotUsed"]] == ["observation"]
+    with pytest.raises(InputError) as e:
+        planner.plan(cold(request("2017-05-20", **kw, **old), D(2017, 5, 4), 6))
+    assert e.value.code == "initial_before_spring_growth"
+    new = dict(initial_date="2017-05-18", initial_depletion_mm=10.0)
+    assert planner.plan(cold(request("2017-05-20", **kw, **new), D(2017, 5, 4), 6))["status"] == "ok"
+
+
+def test_observation_on_a_missing_day_is_listed():  # Q2
+    r = request("2023-05-05")
+    r.weather = [w for w in r.weather if w.date != "2023-04-20"]
+    out = planner.plan(r)
+    assert out["status"] == "incomplete_history" and unused(out) == {("observation", "2023-04-20", 10.0, "missing_history")}
+    r = request("2023-05-05")
+    r.weather = [w for w in r.weather if w.date != "2023-04-21"]
+    assert unused(planner.plan(r)) == set()
+
+
+def test_future_observation_is_refused_in_the_winter_rest():  # Q3
+    with pytest.raises(InputError) as e:
+        planner.plan(request("2023-01-15", first="2022-12-01", initial_date="2023-03-10"))
+    assert e.value.code == "initial_date_in_future"
