@@ -48,6 +48,12 @@ requests and the page run are in REVIEW_HANDOFF Entry F1.
 tests/test_fa_math_verification.py` → 16 passed (14 fail with `b40ddbb`'s `fao56.py` and `waterbalance.py`). Full results of the
 suites on the PR head are in REVIEW_HANDOFF Entry M1.
 
+## PR #16 review round 2 (2026-12-19)
+
+`cd backend && python -m pytest -q tests/test_evaluation_review4.py` → 20 passed (16 failed on `5377419`). Evaluation
+and pilot suites together 96 passed; full backend 359. Synthetic benchmark regenerated: values unchanged, keys
+added. Frontend suites not rerun (no frontend change). Report: `docs/reports/pr16-review-2026-12-19/REPORT.md`.
+
 ## Winter wheat stages (2026-12-22)
 
 - `backend/tests/test_fa_winter_wheat.py`: each response at and beside its limits, a hand-calculated season (SYNTHETIC
@@ -57,12 +63,6 @@ suites on the PR head are in REVIEW_HANDOFF Entry M1.
 - Fixtures: `winter_wheat_temperature.json` (ERA5 daily means at three public places) and `winter_wheat_pcse.json` (written by
   `scripts/fieldanalysis/independent/pcse_phenology.py`, which needs `pip install pcse==6.1.1` in its own environment).
 - Not covered: any real flowering date, the page (it does not offer winter wheat).
-
-## PR #16 review round 2 (2026-12-19)
-
-`cd backend && python -m pytest -q tests/test_evaluation_review4.py` → 20 passed (16 failed on `5377419`). Evaluation
-and pilot suites together 96 passed; full backend 359. Synthetic benchmark regenerated: values unchanged, keys
-added. Frontend suites not rerun (no frontend change). Report: `docs/reports/pr16-review-2026-12-19/REPORT.md`.
 
 ## Irrigation after a forecast (P7-11, 2026-12-20)
 
