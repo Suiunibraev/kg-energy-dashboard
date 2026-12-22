@@ -84,14 +84,15 @@ class Gate:
 
     def __init__(self, name: str, *, running: int, waiting: int, wait_s: float = 20.0):
         self.name, self.running, self.waiting, self.wait_s = name, running, waiting, wait_s
-        self.waiting_now = 0
+        self.inside = self.waiting_now = 0  # running and waiting together; waiting only
         self._loop: asyncio.AbstractEventLoop | None = None
         self._places: asyncio.Semaphore | None = None
 
     def _semaphore(self) -> asyncio.Semaphore:
         loop = asyncio.get_running_loop()
         if self._places is None or self._loop is not loop:  # a semaphore belongs to one event loop
-            self._loop, self._places, self.waiting_now = loop, asyncio.Semaphore(self.running), 0
+            self._loop, self._places = loop, asyncio.Semaphore(self.running)
+            self.inside = self.waiting_now = 0
         return self._places
 
     @asynccontextmanager
@@ -99,18 +100,22 @@ class Gate:
         """``left`` returns once the client has gone. It is watched only while waiting: a job that has
         started keeps its place until it ends, because its thread cannot be stopped."""
         places = self._semaphore()
-        if places.locked():
-            await self._wait(places, left)
-        else:
-            await places.acquire()  # a place is free: returns without waiting
+        if self.inside >= self.running + self.waiting:
+            raise Busy(self.name)
+        self.inside += 1
         try:
-            yield
+            if places.locked():
+                await self._wait(places, left)
+            else:
+                await places.acquire()  # a place is free: returns without waiting
+            try:
+                yield
+            finally:
+                places.release()
         finally:
-            places.release()
+            self.inside -= 1
 
     async def _wait(self, places: asyncio.Semaphore, left) -> None:
-        if self.waiting_now >= self.waiting:
-            raise Busy(self.name)
         self.waiting_now += 1
         place = asyncio.ensure_future(places.acquire())
         gone = asyncio.ensure_future(left()) if left else None
