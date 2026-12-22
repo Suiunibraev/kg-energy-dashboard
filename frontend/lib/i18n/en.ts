@@ -71,6 +71,7 @@ const en = {
     deletedFarm: (name: string) => `Deleted farm “${name}”`,
     createdFarm: (name: string) => `Created “${name}”. Rename it with the pencil.`,
     exported: (n: number) => `Exported ${n === 1 ? "1 field" : `${n} fields`} as GeoJSON`,
+    exportFailed: "The file was not saved. Your fields are still on this device.",
     couldNotRead: (file: string) => `Could not read ${file}.`,
     imported: (n: number, skipped: number) => `Imported ${n === 1 ? "1 field" : `${n} fields`}${skipped ? ` · ${skipped} ${skipped === 1 ? "duplicate" : "duplicates"} skipped` : ""}`,
     fileTooBig: (file: string, mb: string, limit: number) => `${file} is ${mb} MB. The limit is ${limit} MB.`,

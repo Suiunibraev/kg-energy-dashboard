@@ -526,7 +526,9 @@ runs them. Merge order of the open pull requests: #26, #27, #25, #28.
 
 ## Entry A1 — 2026-12-22, farmer app: iPhone test build
 
-**Branch** `claude/project-thread-45dtp0`, cut from `main` `bb48d7e`; independent of other open pull requests.
+**Branch** `claude/project-thread-45dtp0`, cut from `main` `bb48d7e`. **Merge order:** #41, then the My Land pull request from
+`claude/project-thread-kczoc7`, which fixes APP-02 (lost waterings, overwritten results), then this one after a refresh with
+offline tests for both.
 **Owner's request:** make the farmer part of DALA an app, iPhone first, usable with no signal; on 2026-12-22 the
 owner chose "Package My Land as an iPhone app", whose stated next step was a rough build for the owner's iPhone.
 
@@ -573,6 +575,14 @@ them, and found delete, analysis and consent clear of the bars in English, Russi
 | --- | --- | --- |
 | Sideways, an import file with skipped features made the import dialog taller than the screen, with its close button out of reach (older fault, website too) | `Dialog` in `parts.tsx` stays on the screen and scrolls below its title | check 4 imports a file with eight skipped points |
 | A second `pack.mjs` run accepted a partly packed folder | it checks the references again and refuses a mixed folder | run by hand, both cases |
+
+**Fresh-thread review of `f15f6ea`** ([review](https://github.com/Suiunibraev/kg-energy-dashboard/pull/40#pullrequestreview-6454935372)): changes needed.
+
+| Finding | Outcome |
+| --- | --- |
+| 1, high: a watering logged offline is lost, and an offline run replaces the stored result (APP-02) | Accepted, open. Fixed in the separate My Land pull request, which merges first |
+| 2, high: export in the app very likely saves nothing but says "Exported" | Fixed: `share.tsx`, `saveText` in `lib/land/geojson.ts`. Suite check 6 fails without `share.tsx`. Not run on a phone |
+| 3, low notes | `npm audit`, MapLibre's `-dev` files and CI not installing `mobile/` stay as they are |
 
 Recorded, not fixed: APP-07 (cloud copy), APP-08 (phone backups), APP-09 (no content policy), and `npm audit`'s 5 high
 entries in `mobile/`, one advisory in the Capacitor command-line tool's `plist`, which is not in the app.

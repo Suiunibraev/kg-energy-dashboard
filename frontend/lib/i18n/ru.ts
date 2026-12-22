@@ -76,6 +76,7 @@ const ru: Messages = {
     deletedFarm: (name) => `Хозяйство «${name}» удалено`,
     createdFarm: (name) => `Создано «${name}». Переименуйте его карандашом.`,
     exported: (n) => `Экспортировано: ${fields(n)} (GeoJSON)`,
+    exportFailed: "Файл не сохранён. Ваши поля остались на этом устройстве.",
     couldNotRead: (file) => `Не удалось прочитать ${file}.`,
     imported: (n, skipped) => `Импортировано: ${fields(n)}${skipped ? ` · пропущено повторов: ${skipped}` : ""}`,
     fileTooBig: (file, mb, limit) => `${file}: ${mb} МБ. Предел — ${limit} МБ.`,

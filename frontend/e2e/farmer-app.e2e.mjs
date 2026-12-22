@@ -155,7 +155,47 @@ try {
   // parser may say "null" for the app's capacitor://localhost, so the field must be drawn that way too.
   const other = await phone();
   await other.addInitScript(() => Object.defineProperty(globalThis, "origin", { value: "capacitor://localhost", configurable: true }));
-  const drawnAsApp = await addField(await open(other));
+  // Stand-ins for the phone's own file and share functions, reached through the real Capacitor library.
+  await other.addInitScript(() => {
+    const phone = (globalThis.__phone = { files: {}, shared: [], downloads: 0, answer: "done" });
+    const native = {
+      Filesystem: {
+        writeFile: async ({ path, data, directory }) => { phone.files[`${directory}/${path}`] = data; return { uri: `file:///${directory}/${path}` }; },
+        deleteFile: async ({ path, directory }) => { delete phone.files[`${directory}/${path}`]; },
+      },
+      Share: { share: async ({ files }) => {
+        if (phone.answer !== "done") throw new Error(phone.answer);
+        phone.shared.push(phone.files[files[0].replace("file:///", "")]);
+        return {};
+      } },
+    };
+    // What Capacitor's iPhone side puts on the page before the app's scripts run.
+    Object.defineProperty(globalThis, "webkit", { value: { messageHandlers: { bridge: {} } }, configurable: true });
+    globalThis.Capacitor = {
+      PluginHeaders: Object.entries(native).map(([name, m]) => ({ name, methods: Object.keys(m).map((k) => ({ name: k, rtype: "promise" })) })),
+      nativePromise: (plugin, method, options) => native[plugin][method](options),
+    };
+    document.addEventListener("click", (e) => { if (e.target.closest?.("a[download]")) phone.downloads += 1; }, true);
+  });
+  const appPage = await open(other);
+  const drawnAsApp = await addField(appPage);
+  await expandPanel(appPage);
+  const exportAs = async (answer, says) => {
+    await appPage.evaluate((a) => { globalThis.__phone.answer = a; }, answer);
+    await appPage.getByRole("button", { name: "Export all" }).click();
+    if (says) await appPage.getByText(says).waitFor({ timeout: 5_000 });
+    else await appPage.waitForTimeout(1_000);
+  };
+  // Closing the share window comes first, so a message from another export cannot be mistaken for this one's.
+  await exportAs("Share canceled", null);
+  assert.equal(await appPage.getByText(/Exported 1 field|was not saved/).count(), 0, "closing the share window was reported as an export or a failure");
+  await exportAs("Error sharing item", "The file was not saved");
+  assert.equal(await appPage.getByText("Exported 1 field").count(), 0, "a failed export was reported as done");
+  await exportAs("done", "Exported 1 field");
+  const phoneNow = await appPage.evaluate(() => globalThis.__phone);
+  assert.equal(phoneNow.downloads, 0, "the app used a download link, which does nothing on the phone");
+  assert.equal(JSON.parse(phoneNow.shared[0]).features[0].properties.name, NAME);
+  assert.deepEqual(phoneNow.files, {}, "a copy of the field was left behind");
   await other.close();
   console.log(`ok 1 a field can be added with no connection, and the map draws it (${drawn} pixels; ${drawnAsApp} with the app's origin)`);
 
@@ -199,12 +239,14 @@ try {
   assert.ok(dalaCalls.every((c) => !c.body.includes(NAME)), "the field's name was sent");
   console.log("ok 5 nothing goes to DALA until the farmer agrees, and the field's name is not sent");
 
+  console.log("ok 6 an export goes to the phone's share window, and is reported as done only when it is");
+
   assert.deepEqual([...missing], [], "the app asked for files that are not in the package");
   assert.ok(served.has("/geo/vectors.json"), "the map never loaded the region borders");
   assert.ok([...served].some((n) => n.includes("maplibre-gl-worker")), "the map never loaded its worker");
   assert.deepEqual(errors, []);
-  console.log("ok 6 every file the app asked for is in the package, no page errors");
-  console.log(`farmer-app: 6/6 passed (${engine}; refused: ${[...refused].join(", ") || "nothing"})`);
+  console.log("ok 7 every file the app asked for is in the package, no page errors");
+  console.log(`farmer-app: 7/7 passed (${engine}; refused: ${[...refused].join(", ") || "nothing"})`);
 } finally {
   await browser.close();
   server.close();

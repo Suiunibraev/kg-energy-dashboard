@@ -74,6 +74,7 @@ const ky: Messages = {
     deletedFarm: (name) => `«${name}» чарбасы өчүрүлдү`,
     createdFarm: (name) => `«${name}» түзүлдү. Атын карандаш менен өзгөртүңүз.`,
     exported: (n) => `${n} талаа GeoJSON катары экспорттолду`,
+    exportFailed: "Файл сакталган жок. Талааларыңыз ушул түзмөктө калды.",
     couldNotRead: (file) => `${file} окулбай калды.`,
     imported: (n, skipped) => `${n} талаа импорттолду${skipped ? ` · ${skipped} кайталанганы өткөрүлдү` : ""}`,
     fileTooBig: (file, mb, limit) => `${file}: ${mb} МБ. Чеги ${limit} МБ.`,

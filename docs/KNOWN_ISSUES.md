@@ -577,10 +577,10 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** the Xcode project was generated on Linux. Compiling, speed, drawing by finger, location and storage in the app are unknown. The browser suite serves the files from `http://127.0.0.1`; the app's own address is only imitated. **Proposed solution:** `docs/MOBILE_APP.md`, phone check list. **Status:** Open, needs the owner's Mac and iPhone.
 
 ### APP-02 · High · Watering typed without an analysis is lost, and an offline analysis replaces the last good result
-- **Description:** also on the website. Inputs in the analysis panel are stored only when an analysis runs. A run in which every section fails is stored over the previous result (`AnalysisPanel.tsx`, `start`). Reproduced 2026-12-22 on `6c8cd30` in Chromium with the network blocked. **Status:** Open; not fixed in this pull request.
+- **Description:** also on the website. Inputs in the analysis panel are stored only when an analysis runs. A run in which every section fails is stored over the previous result (`AnalysisPanel.tsx`, `start`). Reproduced 2026-12-22 on `6c8cd30` in Chromium with the network blocked. **Status:** Open; being fixed in a separate My Land pull request, which must merge before the farmer app's (REVIEW_HANDOFF Entry A1). Do not log real waterings in the app before that.
 
-### APP-03 · Medium · Export is not expected to work in the app
-- **Description:** export uses a browser download link (`lib/land/geojson.ts`). iPhone apps normally need the system share sheet instead. Not tested. Without export a farmer has no backup. **Proposed solution:** the Capacitor share plugin. **Status:** Open.
+### APP-03 · Medium · Export in the app is not confirmed on an iPhone
+- **Description:** a download link does nothing inside the app, although the page said "Exported" (found by reading Capacitor's source). Export now writes a temporary file, opens the phone's share window, and says "Exported" only when the farmer finished there. TESTED through the real Capacitor library with stand-ins for the phone's functions. **Status:** Open until check 10 of `docs/MOBILE_APP.md` passes. The new Russian and Kyrgyz message is a draft (P6-01).
 
 ### APP-04 · Medium · No map background without a connection
 - **Description:** field outlines and region borders appear on an empty background, with "Satellite imagery is not loading". The imagery licence (K-01) does not settle whether pictures may be stored on a phone. **Status:** Open.

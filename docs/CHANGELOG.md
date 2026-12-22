@@ -38,6 +38,8 @@ and labelled as such.
 - **Changed:** the API accepts requests from `capacitor://localhost`, the origin of the app's pages.
 - **Tests:** a browser suite that opens the packaged files with every other address blocked, in CI on Chromium and
   WebKit; an origin test for the API. **Status:** page files TESTED; the Xcode project was never compiled.
+- **Added:** in the app, Export opens the phone's share window (`@capacitor/share`, `@capacitor/filesystem`, MIT). The page
+  says "Exported" only when the file was handed over, and says so when it was not.
 - **Fixed, website too:** on a low screen, such as a phone held sideways, the start of the consent question and of a
   long import dialog was cut off and could not be scrolled to.
 - **Not changed:** calculations, response versions and the website's other pages.

@@ -31,7 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Label } from "@/components/ui";
 import { formatAreaAuto, formatLngLat } from "@/lib/land/format";
 import { measureLine, measurePolygon, validateBoundary } from "@/lib/land/geometry";
-import { downloadText, exportFileName, fieldsToFeatureCollection, GeoJsonImportError, IMPORT_MAX_BYTES, parseGeoJsonImport, type ImportResult } from "@/lib/land/geojson";
+import { exportFileName, fieldsToFeatureCollection, GeoJsonImportError, IMPORT_MAX_BYTES, parseGeoJsonImport, saveText, type ImportResult } from "@/lib/land/geojson";
 import type { ImportTarget } from "@/lib/land/repository";
 import { farmGroup, uniqueCandidates } from "@/lib/land/storage/batch";
 import { requestPersistentStorage } from "@/lib/land/storage";
@@ -444,7 +444,7 @@ export function MyLandWorkspace() {
     }
   };
 
-  const exportFields = (list: Field[], prefix: string) => {
+  const exportFields = async (list: Field[], prefix: string) => {
     if (!list.length) return;
     const fc = fieldsToFeatureCollection(list, farms, {
       measure: (g) => {
@@ -452,8 +452,11 @@ export function MyLandWorkspace() {
         return { areaHa: m.areaHa, perimeterM: m.perimeterM };
       },
     });
-    downloadText(exportFileName(prefix), JSON.stringify(fc, null, 2));
-    toast(t.toast.exported(list.length));
+    try {
+      if (await saveText(exportFileName(prefix), JSON.stringify(fc, null, 2))) toast(t.toast.exported(list.length));
+    } catch {
+      toast(t.toast.exportFailed, "error");
+    }
   };
 
   const onImportFile = async (file: File) => {

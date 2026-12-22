@@ -51,9 +51,10 @@ suites on the PR head are in REVIEW_HANDOFF Entry M1.
 ## Farmer app (2026-12-22)
 
 `npm run build:farmer-app && npm run test:e2e:farmer-app` in `frontend/` (`BROWSER=webkit` for WebKit). It serves
-`farmer-app/out` on loopback and refuses every other address. Its six checks: a fictional field can be added and the map
+`farmer-app/out` on loopback and refuses every other address. Its seven checks: a fictional field can be added and the map
 draws it, also when the script-visible origin is replaced by the app's; it is still there after reopening; no website page is linked; the import, delete, analysis and consent dialogs stay
 clear of emulated phone bars, upright and sideways (Chromium only); nothing goes to DALA until the farmer agrees, and the field's name is not sent;
+an export reaches a stand-in for the phone's share window and is reported as done only when it is;
 every file the page asks for is in the package. The server sends `.mjs` files without a script type, as Capacitor may.
 It runs in the CI browser job. With the map's worker file removed it fails on both engines.
 
@@ -61,9 +62,9 @@ It runs in the CI browser job. With the map's worker file removed it fails on bo
 | --- | --- |
 | Backend | 699 passed, 6 skipped |
 | Shared analytics | 29 passed |
-| Frontend unit, lint, type check, website build | 326 passed, 3 skipped; clean |
+| Frontend unit, lint, type check, website build | 327 passed, 3 skipped; clean |
 | Website suites: My Land, accessibility, field analysis | 22/22 and all pass on Chromium; 8/8 on Chromium and on Playwright WebKit |
-| Farmer app files | 6/6 on Chromium and on Playwright WebKit; ten runs each on `50fb3e5`, before the last dialog fix |
+| Farmer app files | 7/7 on Chromium and on Playwright WebKit; the first six checks passed ten runs each on `50fb3e5` |
 
 Not run: anything in Xcode or on a phone; drawing a field by touch in the packaged files (they are imported here); the
 i18n, stress and stage suites.

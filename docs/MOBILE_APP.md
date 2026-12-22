@@ -13,6 +13,7 @@ project is generated but **has never been compiled**, and nothing has run on an 
 | --- | --- |
 | `frontend/farmer-app/` | A second, small Next.js project. It imports the website's own My Land screens (`features/my-land`), so there is one copy of the map, area and analysis code |
 | `frontend/farmer-app/pack.mjs` | Runs after the export: adds the region borders, and renames the map's `.mjs` files to `.js`, because Capacitor may not tell the iPhone that `.mjs` is a script |
+| `frontend/farmer-app/app/share.tsx` | Sends exports to the phone's share window. The Capacitor packages must have the same version in `frontend/` and `mobile/`; a unit test checks it |
 | `mobile/` | Capacitor settings and the Xcode project (`mobile/ios/App/App.xcodeproj`). Its packages are separate from the website's |
 | `backend/app/core/config.py` | Lets the app's origin, `capacitor://localhost`, call the API |
 
@@ -52,6 +53,7 @@ Use a fictional field. Write down the iPhone model and iOS version.
 | 7 | Look at the top and bottom edges of the map, the field form, the analysis screen and its consent question, upright and sideways | Nothing sits under the status bar or the home bar, the clock is readable, and every close button works |
 | 8 | After the backend is deployed, analyze the field | Results appear |
 | 9 | Back up the phone and restore it, or restore to another phone, if one is available | Write down whether the field comes back (KNOWN_ISSUES APP-08) |
+| 10 | Tap **Export all**, choose Save to Files; then again, and close the window without choosing | The file opens and holds the field; the second time nothing says "Exported" |
 
 If 2 or 4 fails because the map is too slow, reconsider React Native before building more (D-APP-01).
 

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import { Prefs } from "./prefs";
+import { ShareExports } from "./share";
 import "./app.css";
 
 export const metadata: Metadata = { title: "DALA" };
@@ -14,6 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body className="min-h-dvh antialiased">
         <Prefs />
+        <ShareExports />
         <main id="main">{children}</main>
       </body>
     </html>
