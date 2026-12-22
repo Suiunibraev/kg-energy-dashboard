@@ -158,6 +158,10 @@ per season and says so: is that enough? (4) The new Russian and Kyrgyz sentences
   fixes themselves were not reviewed again.
 - **Anything reading a stored analysis record** must compare `result.inputsHash` with the hash of the stored inputs:
   the two can now differ.
+- **Run on `7b6e428`:** backend 736 passed, 6 skipped; Streamlit 33; frontend unit 362 passed, 3 skipped; type
+  check, lint, build; Chromium browser suites field analysis 9/9, My Land 33/33, languages 12/12 three times,
+  accessibility, stress, stage 9/9; Playwright WebKit field analysis 9/9 and My Land checks 21–31. Fixture backend,
+  synthetic satellite values, stubbed map tiles.
 - **Also changed:** `i18n.e2e.mjs` check 6b read the wrong box (T-06, cause found). The stress suite failed once
   and its cause is not established (T-09).
 - **Limits:** K-07 (corner editing), K-09 (concave refusal), K-30 (partly failed runs). Keyboard drawing was not
