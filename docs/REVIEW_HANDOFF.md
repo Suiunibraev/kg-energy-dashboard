@@ -535,8 +535,8 @@ owner chose "Package My Land as an iPhone app", whose stated next step was a rou
 app's origin and refuses look-alikes; (5) the website's build and suites are unchanged; (6) full-screen dialogs stay clear of the status bar and home bar.
 
 **Changed:** `frontend/farmer-app/`, `mobile/`, `backend/app/core/config.py` (one CORS origin), CI (one step in the
-browser job), docs, and two small fixes in shared My Land code (`LandMap.tsx`: a full worker address;
-`AnalysisPanel.tsx`: the consent box scrolls on a low screen). No calculation or response version changed.
+browser job), docs, and three small fixes in shared My Land code (`LandMap.tsx`: a full worker address;
+`AnalysisPanel.tsx`: the consent box scrolls on a low screen; `parts.tsx`: so do the other dialogs). No calculation or response version changed.
 
 **Reproduce:** `cd frontend && npm ci && npm run build:farmer-app && npm run test:e2e:farmer-app`
 (`BROWSER=webkit` for WebKit); `cd backend && python -m pytest -q tests/test_app_origin.py` (its first test fails
@@ -563,8 +563,16 @@ the map with real imagery inside the app, an analysis from `capacitor://localhos
 | --- | --- | --- |
 | If the page's origin and its files' origin do not compare equal, as a URL parser says for `capacitor://localhost`, MapLibre loaded its worker from a `file://` address and drew no field. Reproduced with a substituted origin, not on a phone | `LandMap.tsx` passes a full address | check 1, second drawing: 0 pixels before |
 | Sideways, the start of the consent question was above the screen and could not be scrolled to | the box is limited to the screen and scrolls | check 4: top at -50 px before |
-| Check 4 did not cover the import and delete dialogs, the consent box itself, or the phone held sideways | it measures all four dialogs and their buttons, both ways up | check 4 |
+| Check 4 did not cover the import and delete dialogs, the consent box itself, or the phone held sideways | it measures the import, delete and consent dialogs with their buttons, and the analysis screen with its header, both ways up, in English | check 4 |
 | Running `pack.mjs` twice failed with a misleading message | it says the files are already packed | run by hand |
+
+**Third pre-check, of `50fb3e5`** (`dala-reviewer`, same model, last round). It reproduced the two fixes above by undoing
+them, and found delete, analysis and consent clear of the bars in English, Russian and Kyrgyz. Fixed after it, and not reviewed again:
+
+| Finding | Fix | Check |
+| --- | --- | --- |
+| Sideways, an import file with skipped features made the import dialog taller than the screen, with its close button out of reach (older fault, website too) | `Dialog` in `parts.tsx` stays on the screen and scrolls below its title | check 4 imports a file with eight skipped points |
+| A second `pack.mjs` run accepted a partly packed folder | it checks the references again and refuses a mixed folder | run by hand, both cases |
 
 Recorded, not fixed: APP-07 (cloud copy), APP-08 (phone backups), APP-09 (no content policy), and `npm audit`'s 5 high
 entries in `mobile/`, one advisory in the Capacitor command-line tool's `plist`, which is not in the app.

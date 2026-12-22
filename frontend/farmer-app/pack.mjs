@@ -15,12 +15,10 @@ mkdirSync(path.join(OUT, "geo"), { recursive: true });
 copyFileSync(fileURLToPath(new URL("../public/geo/vectors.json", import.meta.url)), path.join(OUT, "geo/vectors.json"));
 
 const media = path.join(OUT, MEDIA);
-if (readdirSync(media).some((n) => /^maplibre-gl-worker\..*\.js$/.test(n))) {
-  console.log("farmer app already packed: nothing to do");
-  process.exit(0);
-}
 const names = readdirSync(media).filter((n) => n.endsWith(".mjs"));
-if (!names.some((n) => n.startsWith("maplibre-gl-worker."))) throw new Error("The map's worker file is not in the export: check farmer-app/pack.mjs against this Next.js or MapLibre version.");
+const packed = readdirSync(media).some((n) => /^maplibre-gl-worker\..*\.js$/.test(n));
+if (packed && names.length) throw new Error("The files are only partly packed: run npm run build:farmer-app again.");
+if (!packed && !names.some((n) => n.startsWith("maplibre-gl-worker."))) throw new Error("The map's worker file is not in the export: check farmer-app/pack.mjs against this Next.js or MapLibre version.");
 const renamed = names.map((n) => [n, n.replace(/\.mjs$/, ".js")]);
 
 let links = 0;
@@ -35,10 +33,10 @@ for (const entry of readdirSync(OUT, { recursive: true })) {
   writeFileSync(file, after);
   links += 1;
 }
-if (!links) throw new Error("No page file refers to the map's .mjs files: check farmer-app/pack.mjs against this Next.js version.");
+if (!packed && !links) throw new Error("No page file refers to the map's .mjs files: check farmer-app/pack.mjs against this Next.js version.");
 if (left) throw new Error(`${left} page files still refer to an .mjs file: check farmer-app/pack.mjs.`);
 for (const [from, to] of renamed) {
   if (existsSync(path.join(media, to))) throw new Error(`${to} already exists`);
   renameSync(path.join(media, from), path.join(media, to));
 }
-console.log(`farmer app packed: region borders added, ${renamed.length} map files renamed to .js`);
+console.log(packed ? "farmer app already packed: checked, nothing renamed" : `farmer app packed: region borders added, ${renamed.length} map files renamed to .js`);

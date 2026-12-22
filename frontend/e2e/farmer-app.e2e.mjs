@@ -38,9 +38,12 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const app = `http://127.0.0.1:${server.address().port}`;
 
 const NAME = "Fictional offline field";
+// The points are skipped and listed, which makes the import dialog taller than a phone held sideways.
 const FIELD = JSON.stringify({
   type: "FeatureCollection",
-  features: [{ type: "Feature", properties: { name: NAME }, geometry: { type: "Polygon", coordinates: [[[74.35, 42.92], [74.354, 42.92], [74.354, 42.923], [74.35, 42.923], [74.35, 42.92]]] } }],
+  features: [{ type: "Feature", properties: { name: NAME }, geometry: { type: "Polygon", coordinates: [[[74.35, 42.92], [74.354, 42.92], [74.354, 42.923], [74.35, 42.923], [74.35, 42.92]]] } },
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ type: "Feature", properties: { name: `Point ${n}` }, geometry: { type: "Point", coordinates: [74.35 + n / 1000, 42.93] } })),
+  ],
 });
 
 // An iPhone with a Dynamic Island: the edges its bars and rounded corners cover.
