@@ -676,14 +676,20 @@ growth starts on the first day of the first run of six days with T > 5 °C from 
 below 5 °C follows and begins while DVS < 0.5, the crop is back in its winter rest, dated from that run, until the next warm run.
 From DVS 0.5 on, a cold week does not end growth. The limit 0.5 (half way from emergence to flowering) is DALA's choice without a
 source, and it is a sharp switch: a cold week just before it and just after it give different answers.
-On the ERA5 fixtures DVS 0.5 comes on 11 April – 3 May in Chuy and Osh but on 28–31 May in Naryn (central set; the late set is later). A
+On the test temperatures DVS 0.5 comes on 11 April – 3 May in Chuy and Osh but on 28–31 May in Naryn (central set; the late set is later). A
 cold week in early May in Naryn therefore still ends the season's balance until a new observation is given after it. DVS is that of the chosen set. If the crop flowers after a return to rest without a new
 warm run, spring growth is dated on the flowering day. Runs are looked for up to yesterday or the flowering day, so a run is known
-on the day after it ends and a forecast cannot start spring. No balance is given in the winter rest: FAO-56 chapter 11 calls ET₀ "of limited
+on the day after it ends and a forecast cannot start spring. If no winter rest came before spring growth (a mild
+winter without six cold days in a row), the balance is not interrupted and can start at sowing.
+
+**Second winter.** A six-day run below 5 °C from 1 August of the harvest year on that finds the crop unripe ends the season:
+`out_of_season` with `did_not_ripen`. Sary-Tash (3,180 m) is such a place with ERA5. The date is DALA's choice without a source.
+
+No balance is given in the winter rest: FAO-56 chapter 11 calls ET₀ "of limited
 value" under snow and frozen soil, and snow storage and melt are not modelled. The answer is then `out_of_season` with
 `reasonCode: "winter_dormancy"` and a list of the supplied events it did not use; a soil-water observation from before spring
 growth is refused (`initial_before_spring_growth`). Freezes shorter than six days after spring growth stay inside the balance and
-set the flag `freezing_days_after_spring_growth`. Temperatures that bring flowering before any spring growth are refused
+set the flag `freezing_days_after_spring_growth`; frost from today on sets `freezing_days_in_projection`. Temperatures that bring flowering before any spring growth are refused
 (`winter_wheat_no_winter`).
 
 **Crop coefficient** (FAO-56 Table 12, winter wheat with frozen soils): 0.4 from sowing to spring growth; then
@@ -713,28 +719,38 @@ event is either in a calculated day or in `eventsNotUsed` with its reason. Winte
 [B] Boons-Prins et al. 1993, edepot.wur.nl/308997. [V] van Bussel et al. 2015 (upper requirement 70 days, base one
 fifth). [E] ETCCDI growing season length. FAO-56 chapters 6, 8, 11 and Annex 8 were read directly; the others through a
 page-to-text tool on 2026-12-22, and the table in [B] came out partly garbled. The 50 mm default sowing depth is an
-assumption.
+assumption. A separate review confirmed most values the same way but not the 1 °C d for germination in [A] or the 30 °C cap in [B]; in [V] the
+plateau starts at 3 °C, not 4.
 
 **Independent check.** Wageningen's own code (PCSE 6.1.1, `DVS_Phenology` with `Vernalisation`) was run with the same
-parameters on ERA5 temperatures for 7 place-seasons (Chuy, Osh, Naryn) and 3 sets
+parameters on Open-Meteo's default model mix (ERA5-Land or ECMWF IFS, not ERA5) for 7 place-seasons (Chuy, Osh, Naryn) and 3 sets
 (`scripts/fieldanalysis/independent/pcse_phenology.py`): every emergence, vernalisation, flowering and maturity date agrees
 within one day, and DVS before flowering within 0.01. The remaining difference is the declination formula. PCSE has no
 separate temperature response after flowering, so the script supplies that rate itself; Kc and roots are checked by hand
 calculation from PCSE's DVS in `backend/tests/test_fa_winter_wheat.py`.
 
-**Plausibility, not validation.** Sown 1 October, ERA5 temperatures, ten seasons (harvests 2015–2024):
+**Plausibility, not validation.** Sown 1 October, ten seasons (harvests 2015–2024), daily means from the Open-Meteo archive with the
+model named in the request, fetched 2026-12-22:
 
-| Place | Spring growth starts | Flowering, central (early … late) | Maturity, central |
-| --- | --- | --- | --- |
-| Chuy valley | 24 Feb – 4 Apr | 15–26 May (8 May … 10 June) | 2–12 July |
-| Osh | 22 Feb – 18 Mar | 7–24 May (30 Apr … 9 June) | 21 June – 10 July |
-| Naryn | 3 Apr – 21 Apr | 13–29 June (5 June … 6 Aug) | 8–25 Aug |
+| Place | Temperatures | Spring growth starts | Flowering, central (early … late) | Maturity, central |
+| --- | --- | --- | --- | --- |
+| Chuy valley | ERA5 | 22 Feb – 31 Mar | 7–20 May (28 Apr … 3 June) | 24 June – 3 July |
+| | ERA5-Land | 24 Feb – 5 Apr | 17–28 May (8 May … 12 June) | 7–13 July |
+| Osh | ERA5 | 20 Feb – 17 Mar | 2–16 May (25 Apr … 31 May) | 19–29 June |
+| | ERA5-Land | 22 Feb – 20 Mar | 13–24 May (5 May … 10 June) | 1–10 July |
+| Naryn | ERA5 | 24 Mar – 9 May | 7–20 June (29 May … 11 July) | 1–14 Aug |
+| | ERA5-Land | 6 Apr – 9 May | 15 June – 3 July (7 June … 15 Aug) | 10–26 Aug, one season not ripe by 31 Aug |
+
+So the choice of temperature source alone moves these ranges by about 8 to 13 days, with the same crop parameters. Neither source was
+compared with a thermometer here.
 
 FAO GIEWS gives the national harvest as June to August, which does not contradict this and is far too coarse to confirm it.
 
-**Limits.** Early and late flowering are 21–28 days apart in Chuy, 26–49 in Naryn; with the central set, sunrise-to-sunset
-day length alone moves Chuy flowering 5–9 days later, V_s = 70 d 2–5 days, sowing depth 30–80 mm at most 1 day. Kc 0.4 is
-used in autumn too, although Table 12 gives 0.7 where soils do not freeze. Air temperature stands in for crown temperature under snow. A return to the winter rest discards
+**Limits.** With ERA5, early and late flowering are 21–28 days apart in Chuy, 25–36 in Naryn; with the central set, sunrise-to-sunset
+day length alone moves Chuy flowering 5–8 days later, V_b, V_s = 14, 70 d 1–5 days, sowing depth 30–80 mm at most 1 day. Kc 0.4 is
+used in autumn too, although Table 12 gives 0.7 where soils do not freeze; demand is then too low, and the flag
+`autumn_kc_assumes_frozen_soil` says so. The share 0.75 is the Idaho row; the Mediterranean row of Table 11 gives 0.57. A crop sown into
+frozen ground still gets a balance for its first six days, because cold is counted from sowing. Air temperature stands in for crown temperature under snow. A return to the winter rest discards
 the water history, so the new start is an observation or the named scenarios. Frost broken by a day of 5 °C or more every few days is never a
 six-day run: the balance then runs through it and only the flag `freezing_days_after_sowing` or `freezing_days_after_spring_growth` says so. Winterkill, drought effects on development and wet or dry
 seedbeds are not modelled. Sommer et al. 2013 (Agric. Ecosyst. Environ. 178) calibrated another model, CropSyst, for wheat

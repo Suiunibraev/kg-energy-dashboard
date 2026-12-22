@@ -242,14 +242,14 @@ python -m venv /tmp/pcse && /tmp/pcse/bin/pip install pcse==6.1.1
 ```
 
 ### Evidence
-- Backend 803 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 109 are new; shared analytics 29 passed; frontend unit
+- Backend 820 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 126 are new; shared analytics 29 passed; frontend unit
   322 passed, 3 skipped; type check, lint and build clean; browser suites `field-analysis` 8/8 (rerun after the fixes) and
   `stress` (Chromium, fixture backend). `my-land`, `i18n` and `a11y` not rerun: no frontend file changed; the frontend unit tests, type
   check, lint and build ran on `bbbffa4` for the same reason.
 - PCSE 6.1.1 comparison: 21 runs, every date within one day (MATHEMATICS §15.7a). Same-model check of the existing crops: 300
   seeded SYNTHETIC requests give identical output on `main` and on this branch (278 valid plans; the optimiser's run time excluded).
-- 19 deliberate faults (parameters, six-day rule, DVS limit, event list, forecast leakage, return to winter, winter refusal, single prescription) each fail a test.
-- Data: ERA5 daily means at three public places (reanalysis, not observations); soil, ET₀ and rain in the tests are SYNTHETIC.
+- 33 deliberate faults (among them the reviewer's eight; parameters, six-day rule, DVS limit, event list, forecast leakage, return to winter, winter refusal, single prescription) each fail a test.
+- Data: Open-Meteo's default model mix at three public places and ERA5 at two (model values, not observations); soil, ET₀ and rain in the tests are SYNTHETIC.
 - Not checked: any real flowering date, production, a run with the flag on outside the tests.
 
 ### Pre-checks of `bbbffa4` (same model, started by this thread; not the fresh-thread review)
@@ -297,6 +297,22 @@ for 503,843 day rows. The code fixes below were not pre-checked again (limit of 
 | Q2 | an observation on a day without weather was not listed | listed |
 | Q3 | an observation dated in the future was echoed in the winter rest | refused |
 | Q4 | **Open, also on `main`.** `areaHa` 5e-324 gives HTTP 500 for every crop | not changed here: needs a realistic minimum area |
+
+### Fresh-thread review of `f6356aa` (separate thread; not external validation)
+[Review](https://github.com/Suiunibraev/kg-energy-dashboard/pull/36#pullrequestreview-6455030544): formulas, balance, off switch and the
+existing crops confirmed with separate code; not ready because of R1 and R2. All reproduced. 6 new tests fail on `f6356aa`; the tests for
+R5 and the new-value checks pass there, as they close gaps in the tests, not in the code.
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| R1 | medium: a crop that never ripens got a balance through a second winter (Sary-Tash, Kc 1.08) | `did_not_ripen` from 1 August on; 24 sowings at Sary-Tash and Naryn with ERA5 give no balance after ten freezing days |
+| R2 | medium: temperatures called ERA5 were Open-Meteo's default mix (ERA5-Land, then ECMWF IFS) | confirmed day by day; labels corrected, date table made again with ERA5 and ERA5-Land named, the size of the difference added |
+| R3 | a winter without a cold run lost its history in January (Batken 2023/24) | the balance can start at sowing |
+| R4 | frost in the forecast not flagged; sowing into frozen ground | flag `freezing_days_in_projection`; the second is stated in Limits |
+| R5 | eight deliberate faults passed the tests, among them the server flag accepting any value | each now fails a test |
+| R6 | `replay_start` in the pilot evaluation used another start | uses the planner's season |
+| R7 | **Open.** PR #37's forecast-file check does not check dates inside `winterWheat` | for whichever merges second (KNOWN_ISSUES FA-02) |
+| Q4 | autumn Kc 0.4 too low on unfrozen soil | flag `autumn_kc_assumes_frozen_soil` |
 
 ### For the reviewer
 1. Is the balance right to refuse the winter, and is DVS 0.5 a sensible limit for returning to it? It has no source.

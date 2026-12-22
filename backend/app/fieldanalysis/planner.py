@@ -459,6 +459,10 @@ def plan(req: PlanRequest) -> dict:
         if planting > today:
             return _no_winter_wheat_balance(req, "not_sown_yet", "Winter wheat is planned only after sowing.", flags)
         season = _winter_season(req, planting, today)
+        if season.second_winter is not None:
+            return _no_winter_wheat_balance(
+                req, "did_not_ripen", f"By these temperatures the crop had not ripened when the next winter began on {season.second_winter}. "
+                "No water balance is given for a second winter.", flags, season.to_dict(today))
         if season.is_dormant:
             return _no_winter_wheat_balance(
                 req, "winter_dormancy", "The crop is in its winter rest. Snow and frozen soil are not modelled, so no water "
@@ -541,6 +545,10 @@ def plan(req: PlanRequest) -> dict:
         temps = season.temperature
         if any((temps.get(d.isoformat()) or 0.0) < 0.0 for d in _days(start, today - dt.timedelta(days=1))):
             flags.add("freezing_days_after_spring_growth" if season.balance_start > planting else "freezing_days_after_sowing")
+        if any((temps.get(d.isoformat()) or 0.0) < 0.0 for d in _days(max(start, today), min(horizon_end, season_end))):
+            flags.add("freezing_days_in_projection")
+        if season.balance_start == planting and (season.regrowth is None or start < season.regrowth):
+            flags.add("autumn_kc_assumes_frozen_soil")  # FAO-56 Table 12: 0.4 on frozen soil, 0.7 where it does not freeze
         if recorded:
             flags.add("subsoil_assumed_at_field_capacity")
 

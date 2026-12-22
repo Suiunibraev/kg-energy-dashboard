@@ -50,7 +50,8 @@ and labelled as such.
   rest and spring growth, crop coefficient and root depth (MATHEMATICS §15.7a). The water-balance request takes
   `winterWheat`; the server accepts it only with `DALA_EXPERIMENTAL_WINTER_WHEAT=1`. `/status` reports `experimentalWinterWheat`.
 - **Behaviour:** no water balance in the winter rest; no single prescription for winter wheat; missing temperatures are refused.
-  Events that no balance used are listed in `eventsNotUsed`.
+  Events that no balance used are listed in `eventsNotUsed`. A crop that does not ripen before the next winter gets no balance.
+- **Pilot evaluation:** the start of a winter wheat forecast is the planner's own, so earlier watering no longer excludes a reading.
 - **Fixed for every crop:** a planting, event or observation date outside 1900–2200 (such as year 9999) is refused with
   `invalid_date`; it gave HTTP 500. One irrigation, rain or schedule date written in two formats is refused (`duplicate_date`); one of the two
   amounts was dropped silently.

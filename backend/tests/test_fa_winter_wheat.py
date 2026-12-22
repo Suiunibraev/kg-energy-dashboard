@@ -1,8 +1,9 @@
 """Winter wheat stages (experimental, docs/MATHEMATICS.md section 15.7a).
 
-Temperatures: ERA5 reanalysis at three public places, or SYNTHETIC constant series where stated. Reference
-dates: Wageningen's PCSE code (scripts/fieldanalysis/independent/pcse_phenology.py), not DALA. Soil, ET0 and
-rain are SYNTHETIC. These tests show correct arithmetic, not correct dates in a real field.
+Temperatures: Open-Meteo's default model mix at three public places (not ERA5; see "source" in the file), ERA5 at
+Sary-Tash and Batken, or SYNTHETIC constant series where stated. Reference dates: Wageningen's PCSE code
+(scripts/fieldanalysis/independent/pcse_phenology.py), not DALA. Soil, ET0 and rain are SYNTHETIC.
+These tests show correct arithmetic, not correct dates in a real field.
 """
 
 import copy
@@ -600,3 +601,159 @@ def test_future_observation_is_refused_in_the_winter_rest():  # Q3
     with pytest.raises(InputError) as e:
         planner.plan(request("2023-01-15", first="2022-12-01", initial_date="2023-03-10"))
     assert e.value.code == "initial_date_in_future"
+
+
+# ----------------------------------------------------------------- fresh-thread review of f6356aa (REVIEW_HANDOFF WW1)
+
+EXTREMES = json.loads((FIX / "winter_wheat_extremes.json").read_text())["cases"]  # ERA5, Sary-Tash 2020/21 and Batken 2023/24
+
+
+def extreme(place: str, today: str, first: str, **kw) -> planner.PlanRequest:
+    c = next(c for c in EXTREMES if c["place"] == place)
+    r = request("2023-05-05", **kw)
+    end = D.fromisoformat(today) + 7 * DAY
+    r.planting_date, r.today = c["sowing"], today
+    r.winter_wheat = ww.WinterWheatInput(c["latitude"], {k: v for k, v in series(c).items() if k <= end.isoformat()})
+    a = D.fromisoformat(first)
+    r.weather = [planner.WeatherInput((a + i * DAY).isoformat(), "model_past", 1.0, 0.0, 0.0, 2.0, 45.0) for i in range((end - a).days + 1)]
+    return r
+
+
+def test_no_balance_in_a_second_winter():
+    """R1: at 3,180 m the crop never ripens; the balance ran on through the next winter with Kc 1.08."""
+    temps = series(next(c for c in EXTREMES if c["place"] == "Sary-Tash"))
+    cold_run = ww.first_span(temps, D(2021, 8, 1), D(2021, 12, 1), above=False)
+    known = cold_run + 6 * DAY  # the day after the sixth cold day
+    seen = []
+    for i in range((D(2021, 11, 18) - known).days):
+        today = known + i * DAY
+        kw = dict(initial_kind="unknown", irrigation_log={(today - DAY).isoformat(): 20.0})
+        out = planner.plan(extreme("Sary-Tash", today.isoformat(), (today - 20 * DAY).isoformat(), **kw))
+        seen.append(out.get("reasonCode"))
+        assert unused(out) == {("irrigation", (today - DAY).isoformat(), 20.0, "did_not_ripen")}
+        assert out["phenology"]["secondWinterStart"] == cold_run.isoformat()
+    assert len(seen) > 40 and set(seen) == {"did_not_ripen"}
+    before = known - DAY
+    assert planner.plan(extreme("Sary-Tash", before.isoformat(), (before - 20 * DAY).isoformat(), initial_kind="unknown"))["status"] == "ok"
+    late = planner.plan(extreme("Sary-Tash", "2021-11-15", "2021-10-20", initial_date="2021-11-01"))
+    assert unused(late) == {("observation", "2021-11-01", 10.0, "did_not_ripen")}
+
+
+def test_second_winter_cut_off_and_ripe_crops():
+    """The cut-off is 1 August of the harvest year. A crop that ripened before the cold run is mature, not unripe."""
+    s = D(2022, 10, 1)
+    for first, expected in ((D(2023, 7, 31), D(2023, 8, 1)), (D(2023, 8, 1), D(2023, 8, 1)), (D(2023, 7, 20), None)):
+        temps = constant(10.0, s, D(2023, 9, 30))
+        for i in range(7 if first == D(2023, 7, 31) else 6):
+            temps[(first + i * DAY).isoformat()] = 4.0
+        assert ww._second_winter(temps, s, D(2023, 9, 1), None) == expected
+        assert ww._second_winter(temps, s, D(2023, 8, 5), None) is None  # five days known
+        assert ww._second_winter(temps, s, D(2023, 9, 1), D(2023, 7, 30)) is None
+    r = cold(request("2023-08-20", first="2023-08-01", initial_kind="unknown"), D(2023, 8, 2), 10, 2.0)
+    assert planner.plan(r)["reasonCode"] == "after_maturity"
+    # with a recorded flowering date the same rule holds
+    r = request("2023-08-20", first="2023-08-01", initial_kind="unknown", wheat={"flowering_date": "2023-07-25"})
+    assert planner.plan(cold(r, D(2023, 8, 2), 10, 2.0))["reasonCode"] == "did_not_ripen"
+
+
+def test_winter_without_a_rest_keeps_the_history():
+    """R3: Batken 2023/24 has no six cold days in a row before February; the balance restarted on 1 January anyway."""
+    for today in ("2024-01-03", "2024-01-12"):
+        out = planner.plan(extreme("Batken", today, "2023-12-15", initial_date="2023-12-15"))
+        assert out["status"] == "ok" and out["window"]["start"] == "2023-12-15"
+        assert out["phenology"]["dormancyStart"] is None and "autumn_kc_assumes_frozen_soil" in out["flags"]
+    # a normal winter still restarts at spring growth
+    assert planner.plan(request("2023-05-05", initial_kind="unknown"))["window"]["start"] == "2023-03-02"
+    assert "autumn_kc_assumes_frozen_soil" not in planner.plan(request("2023-05-05"))["flags"]
+
+
+def test_cold_week_late_in_spring_is_not_reported_as_dormancy():
+    s, dev = D(2023, 10, 1), ww.Development()
+    temps = constant(8.0, s, D(2024, 5, 31))
+    for i in range(6):
+        temps[(D(2024, 5, 1) + i * DAY).isoformat()] = 4.0
+    dev.days = {D(2024, 5, 1): ww.DayStage(0.8, 0.8, 0.0)}
+    assert ww._winter(temps, s, D(2024, 1, 1), D(2024, 5, 20), dev) == (None, D(2024, 1, 1), D(2024, 1, 1))
+
+
+def test_frost_in_the_forecast_is_flagged():  # R4
+    r = request("2023-05-05")
+    assert "freezing_days_in_projection" not in planner.plan(r)["flags"]
+    r.winter_wheat.temperature["2023-05-09"] = -2.0
+    assert "freezing_days_in_projection" in planner.plan(r)["flags"]
+    assert "freezing_days_after_spring_growth" not in planner.plan(r)["flags"]
+
+
+@pytest.mark.parametrize("value", ["0", "true", "yes", "2", " 1", ""])
+def test_only_the_value_1_switches_the_feature_on(monkeypatch, value):  # R5
+    from app.main import app
+    c, url = TestClient(app), "/api/v1/fields/analysis"
+    monkeypatch.setenv("DALA_EXPERIMENTAL_WINTER_WHEAT", value)
+    assert c.get(f"{url}/status").json()["experimentalWinterWheat"] is False
+    assert c.post(f"{url}/water-balance", json=body()).json()["detail"]["code"] == "feature_disabled"
+
+
+def test_sowing_depth_reaches_the_model(monkeypatch):  # R5
+    from app.main import app
+    monkeypatch.setenv("DALA_EXPERIMENTAL_WINTER_WHEAT", "1")
+    em = []
+    for depth in (10, 120):
+        b = body()
+        b["winterWheat"]["sowingDepthMm"] = depth
+        em.append(TestClient(app).post("/api/v1/fields/analysis/water-balance", json=b).json()["phenology"]["sets"]["central"]["emergence"])
+    assert em[0] < em[1]
+
+
+def test_crop_constants_used_by_the_balance():
+    """R5. By hand: p 0.55 (FAO-56 Table 22; eq. on p. 162: p + 0.04 (5 - ETc)), height 1 m (Table 12) in eq. 62."""
+    r = request("2023-06-05", initial_date="2023-06-01", kc_climate_adjust=True)
+    r.weather = [planner.WeatherInput(w.date, w.kind, w.et0, w.rain, w.snow_we, 4.0, 25.0) for w in r.weather]
+    x = rows(planner.plan(r))[0]
+    kc = 1.15 + (0.04 * 2 + 0.004 * 20) * (1 / 3) ** 0.3
+    assert x["kc"] == pytest.approx(kc, abs=1e-9)
+    assert x["raw"] / x["taw"] == pytest.approx(0.55 + 0.04 * (5 - kc * 4.0), abs=1e-9)
+
+
+def test_late_sowing_counts_kc_from_emergence():
+    """R5: emergence after spring growth: Kc = 0.4 + 0.75 DVS."""
+    c, _ = case("Chuy", "2022-10-01")
+    r = request("2023-05-20", first="2023-04-01", initial_kind="unknown")
+    r.planting_date = "2022-12-20"
+    r.winter_wheat.temperature = {k: v for k, v in r.winter_wheat.temperature.items() if k >= "2022-12-20"}
+    out = planner.plan(r)
+    ph = out["phenology"]["sets"]["central"]
+    assert ph["emergence"] > out["phenology"]["regrowthStart"] and 0 < ph["dvsToday"] < 1
+    assert rows(out, state="wet")[0]["kc"] == pytest.approx(0.4 + 0.75 * ph["dvsToday"], abs=1e-9)
+
+
+def test_flowering_without_a_new_warm_run_dates_spring_growth_on_flowering():
+    """R5, SYNTHETIC: a cold week returns the crop to its rest, then every sixth day is exactly 5 C."""
+    r = request("2023-06-20", first="2023-04-01", initial_kind="unknown")
+    for i in range((D(2023, 6, 27) - D(2023, 4, 5)).days + 1):
+        r.winter_wheat.temperature[(D(2023, 4, 5) + i * DAY).isoformat()] = 4.0 if i < 6 else (5.0 if i % 6 == 5 else 22.0)
+    out = planner.plan(r)
+    ph = out["phenology"]
+    assert ph["regrowthStart"] == ph["sets"]["central"]["flowering"] == out["window"]["start"] < "2023-06-20"
+
+
+def test_sensitivity_and_text_use_the_same_subsoil_as_the_scenario():  # R5
+    r = request("2023-05-15", initial_kind="unknown")
+    out = planner.plan(r)
+    st = out["initialStates"]["intermediate"]
+    last = st["branches"]["no_additional_irrigation"]["rows"][-1]
+    s = planner.sensitivity(r, st["initialDepletionMm"], st["initialDate"])
+    assert s["ranked"][0]["baseRatio"] == pytest.approx(last["d_end"] / last["raw"], abs=1e-12)
+    assert out["assumptions"]["subsoilAtFieldCapacityWhenRootsGrow"] is False
+    assert planner.plan(request("2023-05-15"))["assumptions"]["subsoilAtFieldCapacityWhenRootsGrow"] is True
+
+
+def test_pilot_evaluation_uses_the_same_start_as_the_planner():
+    """R6: an unlogged watering between the two starts excluded a reading for no reason."""
+    from app.evaluation.dataset import replay_start
+    b = body(initialKind="unknown", initialDate=None, initialDepletionMm=None)
+    b["weather"] = [w for w in b["weather"] if w["date"] >= "2023-02-19"]
+    assert replay_start(b) == D(2023, 3, 2) == D.fromisoformat(planner.plan(request("2023-05-05", initial_kind="unknown"))["window"]["start"])
+    del b["winterWheat"]["temperature"][5]  # cannot be told: the earlier bound excludes more readings, never fewer
+    assert replay_start(b) == D(2023, 2, 19)
+    del b["winterWheat"]
+    assert replay_start(b) == D(2023, 2, 19)

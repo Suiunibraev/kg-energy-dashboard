@@ -285,7 +285,7 @@ Experimental, since 2026-12-22: `winterWheat` in the water-balance request, with
   projected day), floweringDate?, sowingDepthMm? (10–120, default 50)}`.
 - Response: the same `dala.waterbalance.v2` plus `phenology` (dormancy, spring growth, and per parameter set the dates, DVS,
   stage and table Kc today). `crop.stages` is null, `window.seasonEnd` is null until maturity falls inside the supplied temperatures,
-  `singlePrescriptionAllowed` is always false. `out_of_season` has a `reasonCode`: `not_sown_yet`, `winter_dormancy`, `after_maturity`.
+  `singlePrescriptionAllowed` is always false. `out_of_season` has a `reasonCode`: `not_sown_yet`, `winter_dormancy`, `did_not_ripen`, `after_maturity`.
   `eventsNotUsed` lists supplied irrigation, rain and planned events that no balance used, and the soil-water observation when no day
   was calculated from it: `{kind: irrigation|rain|schedule|observation, name, date, amountMm, reason}`. `reason` is one of the codes above, or
   `before_balance_start`, `missing_history`, `incomplete_projection`, `after_projection`, `after_season_end`. `amountMm` is null for measured water contents.

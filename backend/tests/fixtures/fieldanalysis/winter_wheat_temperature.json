@@ -1,5 +1,5 @@
 {
- "source": "ERA5 reanalysis via the Open-Meteo archive API, daily temperature_2m_mean, Asia/Bishkek days (CC BY 4.0). Model values at three public places, not station or field observations.",
+ "source": "Open-Meteo archive API without a model name (its default mix), daily temperature_2m_mean, Asia/Bishkek days (CC BY 4.0). Compared with named models on 2026-12-22: ERA5-Land for the season sown in 2014, ECMWF IFS analysis and forecasts for those sown from 2017, and Naryn 2016/17 changes from ERA5-Land to IFS on 2 January 2017. Model values at three public places, not station or field observations, and not ERA5.",
  "retrieved": "2026-12-22",
  "cases": [
   {

@@ -60,7 +60,7 @@ a later reading with the same day's. Uncalibrated readings are excluded unless `
     forecast started from. **Since 2026-12-20 (P7-13)** "could have known" is read from the forecast's own
     request when it carries `irrigationLog`: an event before `issued_at`, on a local date inside the simulated
     period with no positive log entry on that date is skipped as `irrigation_not_in_forecast_inputs`. The
-    simulated period follows the planner: for a recorded state it starts at the start of `initialDate` (or of
+    simulated period follows the planner (for winter wheat not before spring growth or recorded flowering): for a recorded state it starts at the start of `initialDate` (or of
     `today` when no date was given); otherwise at the earlier of the first weather day and `today`, not before
     `plantingDate` unless a stage override shifts the season; with no weather days listed, no lower bound.
     Log dates are parsed as the planner parses them. **Since the review of #31:** depths are compared too. On
