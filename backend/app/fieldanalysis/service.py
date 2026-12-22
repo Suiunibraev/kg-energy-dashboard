@@ -16,7 +16,7 @@ import os
 import threading
 import time
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
 from . import ENGINE_VERSION, downscale, drought, ecmwf_daily as ed, era5_daily as e5, history, soil as soilmod, weather as wx
@@ -27,10 +27,21 @@ from .providers import dem, ecmwf_store, era5_store, openmeteo
 from .providers.http import ProviderError
 from .providers.raster import ReadError
 from .providers.sentinel import EarthSearchStac, S3Inventory, deduplicate, parse_item, same_pass_groups
-from .satellite import analyze_arrays, read_scene
+from .providers.sentinel import MAX_ITEMS as MAX_SEARCH_ITEMS
+from .satellite import analyze_arrays, read_mask_fractions, read_scene
+from .zonal import GATE_MIN_VALID_AREA_FRACTION
 
 BISHKEK = ZoneInfo("Asia/Bishkek")
 MAX_SCENES = 8
+# Looking further back when none of the newest passes is clear. The page waits 90 s for the answer.
+MAX_SCREENED_PASSES = 24  # older passes whose cloud mask is read (one small read per tile)
+MAX_LOOK_BACK_ANALYSES = 4  # of those, passes analysed in full
+LOOK_BACK_UNTIL_S = 45  # no further search or batch is started after this many seconds
+# Earlier seasons: the page waits 120 s. After either limit no further image is opened.
+HISTORY_UNTIL_S = 80
+MAX_FAILED_READS = 4  # images in a row that could not be read: the provider is not answering
+# Imaged share of the field at which a tile counts as showing none of it, or all of it.
+NOT_IMAGED, FULLY_IMAGED = 0.001, 0.999
 MAX_DATE_RANGE_DAYS = 120
 MAX_HISTORY_YEARS = 6
 WORKERS = 4
@@ -94,11 +105,20 @@ def _iso(d: str, field_name: str) -> dt.date:
         raise InputError("bad_date", f"{field_name} must be YYYY-MM-DD") from None
 
 
-def _discover(boundary: Boundary, start: str, end: str, limit: int, stac=None, inventory=None) -> tuple[list, dict]:
+def _rejected_pass(item: dict) -> tuple | None:
+    """The pass (as in ``_pass_key``) and time of an image that was refused; None when it does not say when it was taken."""
+    props = item.get("properties") or {}
+    when = props.get("datetime")
+    if not isinstance(when, str) or not when:
+        return None
+    return props.get("platform", ""), props.get("s2:datatake_id") or when[:16], when
+
+
+def _discover(boundary: Boundary, start: str, end: str, limit: int, stac=None, inventory=None, fallback=True) -> tuple[list, dict]:
     bbox = coarse_bbox(boundary.bbox)
     info = {"bbox": bbox, "adapter": None, "errors": []}
     items = None
-    for adapter in (stac or EarthSearchStac(), inventory or S3Inventory()):
+    for adapter in (stac or EarthSearchStac(), inventory or S3Inventory())[: 2 if fallback else 1]:
         try:
             if isinstance(adapter, S3Inventory) or getattr(adapter, "name", "") == "earth-search-s3-inventory":
                 items = adapter.search(mgrs_tiles_for_bbox(boundary.bbox), start, end, limit=limit * 3)
@@ -115,9 +135,10 @@ def _discover(boundary: Boundary, start: str, end: str, limit: int, stac=None, i
         try:
             scenes.append(parse_item(it))
         except MetadataError as e:
-            bad.append({"id": it.get("id"), "reason": e.code})
+            bad.append({"id": it.get("id"), "reason": e.code, "pass": _rejected_pass(it)})
     kept, dropped = deduplicate(scenes)
-    return kept, {**info, "rejected": bad, "dropped": dropped, "found": len(items)}
+    # A full answer may have been cut off at the limit; the provider returns the newest images first.
+    return kept, {**info, "rejected": bad, "dropped": dropped, "found": len(items), "truncated": len(items) >= limit * 3}
 
 
 def _analyze_pass(boundary: Boundary, group: list, reader=None, with_layers=True) -> tuple[dict | None, list]:
@@ -142,6 +163,112 @@ def _analyze_pass(boundary: Boundary, group: list, reader=None, with_layers=True
     return best, notes
 
 
+def _screen_pass(boundary: Boundary, group: list, reader=None) -> tuple[float, float, list]:
+    """(imaged share, valid share, notes) of the field in one pass from the cloud mask alone, for the tile that
+    covers most of the field (the tile ``_analyze_pass`` would use)."""
+    best, notes = (0.0, 0.0), []
+    for scene in group:
+        try:
+            shares = read_mask_fractions(scene, boundary, reader) if reader else read_mask_fractions(scene, boundary)
+        except (ReadError, MetadataError) as e:
+            notes.append({"id": scene.id, "reason": e.code})
+            continue
+        best = max(best, shares)
+        if shares[0] >= FULLY_IMAGED:
+            break  # the other tiles repeat the same pixels
+    return *best, notes
+
+
+def _usable(obs: dict | None) -> bool:
+    return obs is not None and any(i["status"] == "ok" for i in obs["indices"])
+
+
+def _imaged(obs: dict | None) -> float:
+    return 0.0 if obs is None else 1.0 - obs["quality"]["nodataFraction"]
+
+
+def _clear_but_refused(obs: dict | None) -> bool:
+    """All of the field was clearly visible, but no index passed the other gates. With part of it under cloud the
+    cloud may be the cause, so such an image counts as not clear enough."""
+    return obs is not None and all(i["status"] != "ok" and i["support"]["validAreaFraction"] >= FULLY_IMAGED for i in obs["indices"])
+
+
+def _refused_for_shape(obs: dict | None) -> bool:
+    """The field is too small or narrow for the pixels: no other date can help."""
+    return _clear_but_refused(obs) and all(_SHAPE_REASONS & set(i["reasons"]) for i in obs["indices"])
+
+
+_SHAPE_REASONS = frozenset({"too_few_pixels", "no_interior_pixels", "mixed_edge_pixels"})
+# Notes that do not mean "an image of this field could not be read".
+_HARMLESS_NOTES = frozenset({"same_pass_other_tile_less_coverage", "outside_tile"})
+
+
+def _read_failed(notes: list) -> bool:
+    return any(n["reason"] not in _HARMLESS_NOTES for n in notes)
+
+
+class _PassTally:
+    """Counts the passes over the field and how many of them were judged, so that "no clear image" is claimed
+    only when every pass was checked."""
+
+    def __init__(self, search: dict):
+        self.cut_off = search["truncated"]  # older images may exist beyond the search limit
+        self.rejected = search["rejected"]  # images whose description could not be used
+        self.found = self.checked = self.seen = 0
+        self.refused = False  # a clear image exists, but no reliable value could be taken from it
+        self.judged: set = set()
+        self.failed_at: list = []  # times of passes that could not be read in full
+
+    def add(self, group: list, imaged: float, notes: list, obs: dict | None = None) -> None:
+        """One pass: ``imaged`` is the share of the field its best tile showed; ``notes`` say why other tiles did not."""
+        failed = imaged < FULLY_IMAGED and _read_failed(notes)  # a failed tile cannot add to one that shows it all
+        if imaged <= NOT_IMAGED and not failed:
+            return  # no tile of this pass covers the field
+        self.found += 1
+        self.seen += imaged > NOT_IMAGED
+        self.refused = self.refused or _clear_but_refused(obs)
+        if failed:
+            self.failed_at.append(group[0].datetime)
+        else:
+            self.checked += 1
+            if imaged >= FULLY_IMAGED:
+                self.judged.add(_pass_key(group))
+
+    def not_reached(self, n: int) -> None:
+        self.found += n
+
+    @property
+    def complete(self) -> bool:
+        return self.checked == self.found and not self.cut_off and not self.rejected
+
+    def status_without_clear_pass(self) -> str:
+        if self.refused:
+            return "clear_scene_not_measurable"
+        if self.complete:
+            return "no_clear_scene" if self.checked else "no_scene"
+        if not self.seen:  # only images that failed are called unreadable, not images left out
+            return "scenes_unreadable" if self.failed_at or self.rejected else "unavailable"
+        return "no_clear_scene_in_checked_passes"
+
+    def unread_after(self, when: str) -> int:
+        """Passes that could not be read and are newer than ``when``, or do not say when they were taken."""
+        refused = {b["pass"] and b["pass"][:2] for b in self.rejected if b["pass"] is None or (b["pass"][2] > when and b["pass"][:2] not in self.judged)}
+        return sum(t > when for t in self.failed_at) + len(refused)
+
+    def report(self) -> dict:
+        return {"passesFound": self.found, "passesChecked": self.checked, "allPassesChecked": self.complete}
+
+
+def _pass_key(group: list) -> tuple:
+    return group[0].platform, group[0].datatake_id or group[0].datetime[:16]
+
+
+def _passes_newest_first(scenes: list, truncated: bool) -> list:
+    groups = sorted(same_pass_groups(scenes).values(), key=lambda g: g[0].datetime, reverse=True)
+    # The oldest pass of a cut-off search may lack the tile that covers the field.
+    return groups[:-1] if truncated and len(groups) > 1 else groups
+
+
 def observations(boundary_geojson: dict, start: str, end: str, max_scenes: int = 6, *, stac=None, inventory=None,
                  reader=None, with_layers: bool = True) -> dict:
     t0 = time.perf_counter()
@@ -156,28 +283,63 @@ def observations(boundary_geojson: dict, start: str, end: str, max_scenes: int =
         raise ProviderError("dala", "busy", "analysis capacity is busy; retry shortly")
     try:
         scenes, search = _discover(b, start, end, max_scenes, stac, inventory)
-        groups = list(same_pass_groups(scenes).values())
-        groups.sort(key=lambda g: g[0].datetime, reverse=True)
-        groups = groups[:max_scenes]
-        obs, notes = [], []
+        groups = _passes_newest_first(scenes, search["truncated"])
+        newest = groups[:max_scenes]
         with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-            futs = [ex.submit(_analyze_pass, b, g, reader, with_layers) for g in groups]
-            for f in as_completed(futs):
-                o, n = f.result()
-                notes += n
-                if o is not None:
-                    obs.append(o)
-        obs.sort(key=lambda o: o["acquiredAt"], reverse=True)
+            def analyse(gs: list) -> list:
+                return list(ex.map(lambda g: _analyze_pass(b, g, reader, with_layers), gs))
+
+            results = list(zip(newest, analyse(newest)))  # (pass, (observation or None, notes))
+            screened: list = []  # (pass, imaged share, notes) for older passes judged from the cloud mask
+            waiting = groups[max_scenes:]
+            provider_down = any(_read_failed(n) for _, (_, n) in results) and not any(o for _, (o, _) in results)
+            if not provider_down and not any(_usable(o) or _refused_for_shape(o) for _, (o, _) in results):
+                # None of the newest passes is clear (common in winter). Look further back in small batches: read
+                # only the cloud mask of each older pass and analyse those that are clear enough, until one is usable.
+                if search["truncated"] and search["adapter"] != S3Inventory.name and time.perf_counter() - t0 < LOOK_BACK_UNTIL_S:
+                    try:  # not with the S3 fallback, which needs one request per image
+                        scenes, search = _discover(b, start, end, MAX_SEARCH_ITEMS // 3, stac, inventory, fallback=False)
+                        done = {_pass_key(g) for g in newest}
+                        waiting = [g for g in _passes_newest_first(scenes, search["truncated"]) if _pass_key(g) not in done]
+                    except ProviderError:
+                        pass  # keep the first answer, which is marked as cut off
+                analysed = 0
+                while waiting and len(screened) + analysed < MAX_SCREENED_PASSES and time.perf_counter() - t0 < LOOK_BACK_UNTIL_S:
+                    size = min(WORKERS, MAX_SCREENED_PASSES - len(screened) - analysed)
+                    batch, waiting = waiting[:size], waiting[size:]
+                    clear, read = [], False
+                    for g, (imaged, valid, n) in zip(batch, list(ex.map(lambda g: _screen_pass(b, g, reader), batch))):
+                        read = read or imaged > NOT_IMAGED or not _read_failed(n)
+                        if valid >= GATE_MIN_VALID_AREA_FRACTION:
+                            clear.append(g)
+                        else:
+                            screened.append((g, imaged, n))
+                    now, later = clear[: MAX_LOOK_BACK_ANALYSES - analysed], clear[MAX_LOOK_BACK_ANALYSES - analysed:]
+                    analysed += len(now)
+                    waiting = later + waiting
+                    fresh = list(zip(now, analyse(now)))
+                    results += fresh
+                    if not read or later or any(_usable(o) for _, (o, _) in fresh):
+                        break  # the provider stopped answering, the limit is reached, or a clear image was found
     finally:
         _ANALYSIS_SLOTS.release()
-    latest = next((o for o in obs if any(i["status"] == "ok" for i in o["indices"])), None)
+    tally = _PassTally(search)
+    for g, (o, n) in results:
+        tally.add(g, _imaged(o), n, o)
+    for g, imaged, n in screened:
+        tally.add(g, imaged, n)
+    tally.not_reached(len(waiting))
+    obs = sorted((o for _, (o, _) in results if o is not None), key=lambda o: o["acquiredAt"], reverse=True)
+    latest = next((o for o in obs if _usable(o)), None)
     return {
         "schema": "dala.observations.v2",
         "fieldAreaHa": b.area_ha,
         "observations": obs,
         "latestUsableSceneId": latest["sceneId"] if latest else None,
-        "status": "ok" if latest else ("no_clear_scene" if obs else "no_scene"),
-        "search": {**search, "from": start, "to": end, "passesAnalysed": len(groups), "notes": notes},
+        "status": "ok" if latest else tally.status_without_clear_pass(),
+        "search": {**search, "from": start, "to": end, "passesAnalysed": len(results), **tally.report(),
+                   "newerPassesUnread": tally.unread_after(latest["acquiredAt"]) if latest else 0,
+                   "notes": [x for n in [*(n for _, (_, n) in results), *(n for *_, n in screened)] for x in n]},
         "engineVersion": ENGINE_VERSION,
         "timing": {"seconds": time.perf_counter() - t0},
     }
@@ -194,6 +356,11 @@ def field_history(boundary_geojson: dict, start: str, end: str, years_back: int 
     b = parse_boundary(boundary_geojson)
     seasons = []
     reps = {}
+    failed_in_a_row = 0
+
+    def stopped() -> bool:
+        return failed_in_a_row >= MAX_FAILED_READS or time.perf_counter() - t0 > HISTORY_UNTIL_S
+
     if not _ANALYSIS_SLOTS.acquire(timeout=20):
         raise ProviderError("dala", "busy", "analysis capacity is busy; retry shortly")
     try:
@@ -202,6 +369,10 @@ def field_history(boundary_geojson: dict, start: str, end: str, years_back: int 
             if dt.date.fromisoformat(s) < dt.date(2017, 1, 1):
                 break
             entry = {"year": dt.date.fromisoformat(e).year, "from": s, "to": e, "observations": [], "status": "ok"}
+            if stopped():
+                entry.update(status="unavailable", reason="not_checked", summary=history.season_summary([]))
+                seasons.append(entry)
+                continue
             try:
                 scenes, _search = _discover(b, s, e, scenes_per_season * 2, stac, inventory)
             except ProviderError as err:
@@ -211,24 +382,60 @@ def field_history(boundary_geojson: dict, start: str, end: str, years_back: int 
             groups = list(same_pass_groups(scenes).values())
             groups.sort(key=lambda g: (min((x.cloud_cover if x.cloud_cover is not None else 100) for x in g), g[0].datetime))
             best_arrays = None
-            for g in groups[: scenes_per_season]:
-                scene = g[0]
-                try:
-                    sa, poly = read_scene(scene, b, reader) if reader else read_scene(scene, b)
-                    o = analyze_arrays(scene, b, sa, poly, with_layers=False)
-                except (ReadError, MetadataError) as err:
-                    entry["observations"].append({"sceneId": scene.id, "status": "unavailable", "reason": err.code})
+            tally = _PassTally(_search)
+            tried = reached = opened = 0
+            for g in groups:
+                if tried == scenes_per_season:
+                    break
+                reached += 1
+                seen, notes = None, []
+                cut = False
+                for scene in g:  # normally one read: a further tile of the pass only if this one misses part of the field
+                    cut = opened >= 2 * scenes_per_season or stopped()
+                    if cut:
+                        break
+                    try:
+                        sa, poly = read_scene(scene, b, reader) if reader else read_scene(scene, b)
+                        o = analyze_arrays(scene, b, sa, poly, with_layers=False)
+                    except (ReadError, MetadataError) as err:
+                        notes.append({"id": scene.id, "reason": err.code})
+                        if err.code not in _HARMLESS_NOTES:
+                            opened += 1
+                            failed_in_a_row += 1
+                        continue
+                    opened += 1
+                    failed_in_a_row = 0
+                    cov = _imaged(o)
+                    if cov > NOT_IMAGED and (seen is None or cov > seen[0]):
+                        seen = (cov, o, (scene, sa, poly))
+                    if cov >= FULLY_IMAGED:
+                        break
+                if cut and seen is None and not _read_failed(notes):
+                    reached -= 1  # nothing is known about this pass
+                    break
+                if cut:
+                    notes.append({"id": g[0].id, "reason": "other_tile_not_read"})
+                tally.add(g, seen[0] if seen else 0.0, notes, seen[1] if seen else None)
+                if seen is None and not _read_failed(notes):
+                    continue  # no tile of this pass shows the field
+                tried += 1
+                entry["observations"] += [{"sceneId": n["id"], "status": "unavailable", "reason": n["reason"]} for n in notes if n["reason"] not in _HARMLESS_NOTES]
+                if seen is None:
                     continue
+                _, o, arrays = seen
                 entry["observations"].append({k2: o[k2] for k2 in ("sceneId", "acquiredAt", "quality", "indices", "mgrsTile")})
                 ndvi = next(i for i in o["indices"] if i["name"] == "NDVI")
                 score = ndvi["support"]["validAreaFraction"]
                 if best_arrays is None or score > best_arrays[0]:
-                    best_arrays = (score, (scene, sa, poly))
+                    best_arrays = (score, arrays)
+            tally.not_reached(len(groups) - reached)
             entry["summary"] = history.season_summary([x for x in entry["observations"] if "indices" in x])
-            if not groups:
-                entry.update(status="no_scene", reason="The scene archive has no items for this window (Earth Search sentinel-2-c1-l2a has gaps, e.g. 2022 for some tiles).")
+            entry["passes"] = tally.report()
+            status = tally.status_without_clear_pass()
+            if status == "no_scene":
+                entry.update(status="no_scene", reason="The scene archive has no image of this field for this window (Earth Search sentinel-2-c1-l2a has gaps, e.g. 2022 for some tiles).")
             elif not any(v["n"] for v in entry["summary"].values()):
-                entry.update(status="no_clear_scene", reason="No analysed scene passed the quality gates.")
+                entry.update(status=status, reason=f"No clear image was found; {tally.checked} of {tally.found} passes were fully checked.")
             if best_arrays:
                 reps[entry["year"]] = best_arrays[1]
             seasons.append(entry)

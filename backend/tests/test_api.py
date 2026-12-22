@@ -128,3 +128,20 @@ def test_csv_exports(client):
         assert len(r.text.splitlines()) > 3
 
 
+
+
+@pytest.mark.parametrize("months", [18, 24, 6])
+def test_forecast_peaks_belong_to_the_next_12_months(client, months):
+    """The page says "over the next 12 months ... the busiest winter month is ...". With an 18-month forecast it
+    named December of the following year, outside those 12 months (live test of 2026-12-22, finding 7)."""
+    got = client.get("/api/v1/electricity/forecast", params={"months": months}).json()["data"]
+    window = [r for r in got["rows"] if r["period"] == "Forecast"][:12]
+    by_month = {r["month"]: r["value_twh"] for r in window}
+    winter = {m: v for m, v in by_month.items() if m[5:] in ("12", "01", "02")}
+    summer = {m: v for m, v in by_month.items() if m[5:] in ("06", "07", "08")}
+    if winter:
+        assert got["winter_peak_month"] == max(winter, key=winter.get)
+        assert got["winter_peak_twh"] == pytest.approx(max(winter.values()), abs=0.006)
+    if summer:
+        assert got["summer_peak_month"] == max(summer, key=summer.get)
+    assert got["winter_peak_month"] in by_month and got["summer_peak_month"] in by_month

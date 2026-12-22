@@ -1,0 +1,17 @@
+/* The website's design, with two changes for a phone app: there is no site header, and the screen must keep
+   clear of the iPhone's status bar and home indicator. */
+@import "../../app/globals.css";
+@source "../../features/my-land";
+@source "../../components/ui";
+
+:root {
+  --nav-h: env(safe-area-inset-top, 0px);
+}
+/* Everything that covers the screen: My Land itself, and the dialogs, which are attached to <body>. */
+.land-root,
+.fixed.inset-0 {
+  top: env(safe-area-inset-top, 0px);
+  right: env(safe-area-inset-right, 0px);
+  bottom: env(safe-area-inset-bottom, 0px);
+  left: env(safe-area-inset-left, 0px);
+}

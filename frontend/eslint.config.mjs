@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
+    "farmer-app/.next/**",
+    "farmer-app/out/**",
+    "farmer-app/next-env.d.ts",
     "build/**",
     "next-env.d.ts",
   ]),

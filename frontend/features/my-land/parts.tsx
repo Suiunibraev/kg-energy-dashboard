@@ -94,14 +94,15 @@ export function Dialog({ title, children, onClose, labelledBy }: { title: string
   }, []);
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/70 backdrop-blur-sm sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} className="panel ticks w-full max-w-[460px] bg-surface p-5 land-pop">
-        <div className="flex items-start justify-between gap-4">
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} className="panel ticks flex max-h-full w-full max-w-[460px] flex-col bg-surface p-5 land-pop">
+        <div className="flex shrink-0 items-start justify-between gap-4">
           <h2 id={id} className="text-[17px] tracking-[-0.01em]">{title}</h2>
           <button type="button" onClick={onClose} className="-mr-1 -mt-1 flex h-8 w-8 items-center justify-center text-muted hover:text-fg" aria-label={t.common.close}>
             <X size={16} />
           </button>
         </div>
-        <div className="mt-3">{children}</div>
+        {/* Only this part scrolls when the screen is low, so the title and the close button stay in reach. */}
+        <div className="-mx-1 mt-3 min-h-0 overflow-y-auto px-1 pb-1">{children}</div>
       </div>
     </div>
   );
@@ -220,18 +221,20 @@ export function FieldForm({ initial, farms, onSubmit, onCancel, submitLabel, bus
   const [v, setV] = useState(initial);
   const id = useId();
   const set = <K extends keyof FieldFormValues>(k: K, val: FieldFormValues[K]) => setV((s) => ({ ...s, [k]: val }));
-  const newFarm = v.farmId === NEW_FARM;
+  // the chosen farm can be deleted in another tab while the form is open
+  const farmId = v.farmId === NEW_FARM || farms.some((f) => f.id === v.farmId) ? v.farmId : farms[0]?.id ?? NEW_FARM;
+  const newFarm = farmId === NEW_FARM;
   return (
     <form
       className="grid gap-3.5"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit(v);
+        onSubmit({ ...v, farmId });
       }}
     >
       <Row label={t.form.farm} htmlFor={`${id}-farm`}>
         <div className="relative">
-          <select id={`${id}-farm`} className="land-input appearance-none pr-8" value={v.farmId} onChange={(e) => set("farmId", e.target.value)}>
+          <select id={`${id}-farm`} className="land-input appearance-none pr-8" value={farmId} onChange={(e) => set("farmId", e.target.value)}>
             {farms.map((f) => (
               <option key={f.id} value={f.id}>{f.name}</option>
             ))}

@@ -105,8 +105,9 @@ def forecast(scenario: str = Query("Normal year"), months: int = Query(18, ge=1,
     check_scenario(scenario)
     nb = datasets.national_bundle()
     f = datasets.forecast(scenario, months)
-    peaks = peak_demand_summary(f)
     future = f[f["period"].eq("Forecast")]
+    # Shown beside the 12-month total, so the busiest months come from the same 12 months.
+    peaks = peak_demand_summary(future.head(ASSESSMENT_WINDOW_MONTHS))
     latest_year = int(nb.national["year"].max())
     return Forecast(
         meta=meta(

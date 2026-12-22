@@ -1,6 +1,6 @@
 # Development status
 
-*Updated 2026-12-22 against `main` at `18f664f`.* The per-phase summary below is current. The detailed
+*Updated 2026-12-22 against `main` at `4635cb5`.* The per-phase summary below is current. The detailed
 feature tables for Phases 0 and 1 further down are a **record of 2026-12-18** (branch `feature/my-land`
 at `8f72ee4`, before it merged) and are kept as written; their "re-test pending", "not merged" and
 "NOT STARTED" notes are superseded by the summary and by the later entries in `docs/TESTING.md`.
@@ -22,7 +22,7 @@ withheld since the 2026-12-22 station check (KNOWN_ISSUES WX-12).
 | 1 My Land | Field drawing, editing, measurement, farms, import and export, browser storage (PRs #9, #10) | IMPLEMENTED, TESTED | frontend unit tests; `my-land` browser suite 22/22 on `d0a575e` (Chromium, synthetic tiles) | Real imagery, search and physical phones untested; imagery licence decision (K-01) |
 | 2 Satellite analysis | Sentinel-2 L2A NDVI and NDMI per field with masks and quality gates (PRs #11, #12) | IMPLEMENTED, TESTED | `backend/tests/test_fa_*.py`; spatial audit on a pinned real scene (`docs/reports/fieldanalysis/`) | Deployed timing, tile seams, ground comparison |
 | 3 History | Same calendar window in up to 6 earlier years, common-mask change, Theil–Sen trend | IMPLEMENTED, TESTED | same suites | Links to river-flow analysis; land cover |
-| 4 Weather and water balance | ECMWF open-data weather tiles with Open-Meteo as fallback (PR #29), ERA5 baseline tiles (PR #32), own FAO-56 ET₀, dry-period percentile, SoilGrids prior, root-zone balance with scenarios (`dala.waterbalance.v2`) | IMPLEMENTED, TESTED | FAO-56 examples, independent oracle (`scripts/fieldanalysis/audit/`), reviewer cases | The tile workflows have not run yet, so production still uses Open-Meteo; no field pilot; winter wheat and GDD staging; the constrained scheduler is experimental and off |
+| 4 Weather and water balance | ECMWF open-data weather tiles with Open-Meteo as fallback (PR #29), ERA5 baseline tiles (PR #32), own FAO-56 ET₀, dry-period percentile, SoilGrids prior, root-zone balance with scenarios (`dala.waterbalance.v2`) | IMPLEMENTED, TESTED | FAO-56 examples, independent oracle (`scripts/fieldanalysis/audit/`), reviewer cases | Production uses the ECMWF tiles; the ERA5 baseline is not built yet; soil requests can time out (KNOWN_ISSUES LT-02); no field pilot; winter wheat and GDD staging; the constrained scheduler is experimental and off |
 | 5 Accounts and cloud copy | OIDC verification, PostgreSQL/PostGIS store with row-level security, opt-in copy with undo (PR #13) | IMPLEMENTED behind a development flag, off by default | `backend/tests/test_land_sync.py` (needs a local PostgreSQL; otherwise skipped) | Not deployable: no provider, database or privacy policy (P5-01) |
 | 6 Languages | English, Russian, Kyrgyz for My Land and field analysis; locale numbers and dates; data saver (PR #14) | IMPLEMENTED, TESTED | `frontend/lib/i18n/__tests__`, `i18n` and `a11y` browser suites | Russian and Kyrgyz unreviewed (P6-01); other pages English only; Safari and screen readers |
 | 7 Evaluation | Offline pipeline: audit, leakage-safe splits, baselines, metrics (PR #16) | IMPLEMENTED, TESTED on synthetic data only | `backend/tests/test_evaluation*.py` | No ground truth, no trained model, no accuracy result |

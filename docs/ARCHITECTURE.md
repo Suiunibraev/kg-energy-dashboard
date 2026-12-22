@@ -209,7 +209,7 @@ numerical modules (§15.1). Routes are POST (one GET status route), so coordinat
 **Account store.** `backend/app/api/land.py` → `land/auth.py` (OIDC token verification) → `land/store.py`
 (PostgreSQL with row-level security). Every route answers 503 unless the server is configured (§15.2).
 
-CORS allows GET and POST (`backend/app/main.py`). Details of every route: `docs/API_REFERENCE.md`.
+CORS allows GET and POST (`backend/app/main.py`), and always accepts the iPhone app's origin `capacitor://localhost` ([`MOBILE_APP.md`](MOBILE_APP.md)). Details of every route: `docs/API_REFERENCE.md`.
 
 ## 6. Geo rendering architecture
 
@@ -729,6 +729,10 @@ observation schema `dala.observation.v2`; water-balance schema `PLAN_SCHEMA` in 
 equal `BALANCE_SCHEMA` in `frontend/lib/land/analysis/payload.ts` (currently `dala.waterbalance.v2`;
 enforced by `backend/tests/test_schema_contract.py`). The page shows a "different version" message for
 any other water-balance version instead of rendering it.
+
+Ranges (`ranges.py`, `dala.ranges.v1`, versioned on its own) repeat the finished plan's balance 4000 times with numpy, only
+when a request asks: a little processor time and memory, more for a whole season, and no network. One range is
+computed at a time per process; it starts after the balance has given its place back, and a request that waits more than 5 s, or finds 25 before it, gets its balance without a range. A failure never removes the base result.
 
 The constrained irrigation scheduler (`scheduler.py`) is experimental and runs only when the server sets
 `DALA_EXPERIMENTAL_OPTIMIZER=1`. The status route reports `experimentalOptimizer`.

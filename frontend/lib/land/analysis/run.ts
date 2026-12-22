@@ -11,7 +11,8 @@
  */
 import type { Field, FieldMeasurement } from "../types";
 import { AnalysisError, postJson, type Fetcher } from "./client";
-import { BALANCE_SCHEMA, coarsePoint, inputsHash, manualLayers, observationRequest, PayloadError, waterBalanceRequest } from "./payload";
+import { BALANCE_SCHEMA, coarsePoint, inputsHash, storedInputs, manualLayers, observationRequest, PayloadError, waterBalanceRequest } from "./payload";
+import { postBalance, rangesOption } from "./ranges";
 import type { AnalysisInputs, AnalysisResult, HistoryResponse, ObservationsResponse, Section, SoilLayerIn, SoilResponse, WaterBalanceResponse, WeatherResponse } from "./types";
 
 export interface RunDeps {
@@ -21,7 +22,7 @@ export interface RunDeps {
   /** Called as sections finish (for progressive display). */
   onSection?: (name: SectionName, s: Section<unknown>) => void;
 }
-export type SectionName = keyof Omit<AnalysisResult, "fieldId" | "inputsHash" | "createdAt" | "balanceSent">;
+export type SectionName = keyof Omit<AnalysisResult, "fieldId" | "inputsHash" | "inputs" | "createdAt" | "balanceSent">;
 
 /** Kyrgyzstan uses UTC+6 all year (no daylight saving). */
 export const BISHKEK_OFFSET_MS = 6 * 3600 * 1000;
@@ -188,8 +189,9 @@ export async function runAnalysis(field: Field, m: FieldMeasurement, inputs: Ana
       const wd = weather.data;
       balance = await sec("balance", async () => {
         const request = waterBalanceRequest(inputs, wd, layers, m.areaHa);
-        const data = checkBalance(await postJson("/water-balance", request, opts));
-        balanceSent = { issuedAt: (deps.now?.() ?? new Date()).toISOString(), request };
+        const answer = await postBalance(request, rangesOption(inputs, soil.status === "ok" ? soil.data : null), opts);
+        const data = checkBalance(answer.data);
+        balanceSent = { issuedAt: (deps.now?.() ?? new Date()).toISOString(), request: answer.sent };
         return data;
       });
     }
@@ -201,6 +203,7 @@ export async function runAnalysis(field: Field, m: FieldMeasurement, inputs: Ana
   return {
     fieldId: field.id,
     inputsHash: inputsHash(field, inputs),
+    inputs: storedInputs(inputs),
     createdAt: now.toISOString(),
     observations: sat.observations, history: sat.history,
     weather: wat.weather, soil: wat.soil, balance: wat.balance,

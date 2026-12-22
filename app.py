@@ -552,7 +552,7 @@ elif page == "Electricity":
         horizon = st.slider("Months ahead", 6, 36, 18, step=6)
         chart_forecast = forecast_from_month(national_df, months=horizon, scenario=DEFAULT_SCENARIO)
         next_year = chart_forecast[chart_forecast["period"].eq("Forecast")].head(ASSESSMENT_MONTHS)
-        chart_peaks = peak_demand_summary(chart_forecast)
+        chart_peaks = peak_demand_summary(next_year)  # the same 12 months as the total beside them
         peak_cols = st.columns(3)
         peak_cols[0].metric("Busiest winter month", f"{chart_peaks['winter_peak_twh']:.2f} TWh")
         peak_cols[1].metric("Busiest summer month", f"{chart_peaks['summer_peak_twh']:.2f} TWh")

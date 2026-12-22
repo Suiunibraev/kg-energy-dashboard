@@ -31,7 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Label } from "@/components/ui";
 import { formatAreaAuto, formatLngLat } from "@/lib/land/format";
 import { measureLine, measurePolygon, validateBoundary } from "@/lib/land/geometry";
-import { downloadText, exportFileName, fieldsToFeatureCollection, GeoJsonImportError, IMPORT_MAX_BYTES, parseGeoJsonImport, type ImportResult } from "@/lib/land/geojson";
+import { exportFileName, fieldsToFeatureCollection, GeoJsonImportError, IMPORT_MAX_BYTES, parseGeoJsonImport, saveText, type ImportResult } from "@/lib/land/geojson";
 import type { ImportTarget } from "@/lib/land/repository";
 import { farmGroup, uniqueCandidates } from "@/lib/land/storage/batch";
 import { requestPersistentStorage } from "@/lib/land/storage";
@@ -40,7 +40,7 @@ import { type CropType, type Farm, type Field, type FieldMeasurement, type LngLa
 import type { BasemapId, DrawMode, LandMapHandle, MapView } from "./map/LandMap";
 import { AnalysisPanel } from "./analysis/AnalysisPanel";
 import { CloudSyncButton } from "./sync/CloudSync";
-import { getAnalysisStore } from "@/lib/land/analysis/store";
+import { answersInTime, getAnalysisStore } from "@/lib/land/analysis/store";
 import { DRAFT_FIELD_ID } from "./map/constants";
 import type { PlaceResult } from "./map/search";
 import { ActionButton, AreaHeadline, ConfirmDialog, DeviceNotice, Dialog, emptyForm, FieldForm, IconButton, IssueList, MeasureTable, NEW_FARM, PlaceSearch, totalArea, type FieldFormValues } from "./parts";
@@ -188,6 +188,7 @@ export function MyLandWorkspace() {
   // values they compare against must be current at call time).
   const panelRef = useRef(panel);
   const savingBoundary = useRef(false);
+  const exporting = useRef(false);
   useEffect(() => {
     panelRef.current = panel;
   }, [panel]);
@@ -195,6 +196,8 @@ export function MyLandWorkspace() {
   const selectedId = panel.kind === "details" || panel.kind === "edit-details" || panel.kind === "edit-boundary" ? panel.id : null;
   const editingId = panel.kind === "edit-boundary" ? panel.id : null;
   const selected = selectedId ? fields.find((f) => f.id === selectedId) ?? null : null;
+  // on phones the sheet unmounts its content when closed; a half-filled form must survive that
+  const formOpen = panel.kind === "register" || panel.kind === "edit-details";
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
     const id = Date.now() + Math.random();
@@ -243,11 +246,27 @@ export function MyLandWorkspace() {
   const onSelect = useCallback(
     (id: string | null) => {
       if (mode !== "idle" || panel.kind === "register" || panel.kind === "edit-boundary") return;
+      // Opening another field would drop what has been typed into the form (K-22).
+      if (panel.kind === "edit-details") {
+        if (id && id !== panel.id) toast(t.toast.finishEditingFirst, "warn");
+        return;
+      }
       setPanel(id ? { kind: "details", id } : { kind: "none" });
       if (id) setSheetOpen(true);
     },
-    [mode, panel.kind],
+    [mode, panel, toast, t],
   );
+
+  // The open field was deleted in another tab: close what was showing it, and say so.
+  useEffect(() => {
+    const p = panelRef.current;
+    if (!land.remoteRev || !("id" in p) || fields.some((f) => f.id === p.id)) return;
+    if (p.kind === "edit-boundary") map.current?.cancel();
+    setPanel({ kind: "none" });
+    toast(t.toast.deletedElsewhere, "warn");
+    // only a change from another tab: this tab's own deletions close their panel themselves
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [land.remoteRev]);
 
   /* ── actions ── */
   const startDraw = () => {
@@ -404,7 +423,7 @@ export function MyLandWorkspace() {
       label: t.confirm.deleteFieldAction,
       run: async () => {
         await actions.deleteField(f.id);
-        await getAnalysisStore().remove(f.id).catch(() => undefined);
+        await answersInTime(getAnalysisStore().remove(f.id)).catch(() => undefined);
         setPanel({ kind: "none" });
         toast(t.toast.deletedField(f.name));
       },
@@ -420,7 +439,7 @@ export function MyLandWorkspace() {
       run: async () => {
         await actions.deleteFarm(farm.id);
         const store = getAnalysisStore();
-        await Promise.all(ids.map((id) => store.remove(id).catch(() => undefined)));
+        await Promise.all(ids.map((id) => answersInTime(store.remove(id)).catch(() => undefined)));
         setPanel({ kind: "none" });
         toast(t.toast.deletedFarm(farm.name));
       },
@@ -444,16 +463,23 @@ export function MyLandWorkspace() {
     }
   };
 
-  const exportFields = (list: Field[], prefix: string) => {
-    if (!list.length) return;
+  const exportFields = async (list: Field[], prefix: string) => {
+    if (!list.length || exporting.current) return;
     const fc = fieldsToFeatureCollection(list, farms, {
       measure: (g) => {
         const m = measurePolygon(g);
         return { areaHa: m.areaHa, perimeterM: m.perimeterM };
       },
     });
-    downloadText(exportFileName(prefix), JSON.stringify(fc, null, 2));
-    toast(t.toast.exported(list.length));
+    // In the app the share window stays open for a while; a second export would remove the file it is sharing.
+    exporting.current = true;
+    try {
+      if (await saveText(exportFileName(prefix), JSON.stringify(fc, null, 2))) toast(t.toast.exported(list.length));
+    } catch {
+      toast(t.toast.exportFailed, "error");
+    } finally {
+      exporting.current = false;
+    }
   };
 
   const onImportFile = async (file: File) => {
@@ -540,7 +566,7 @@ export function MyLandWorkspace() {
       loading={land.status === "loading"}
       error={land.error}
       persistent={land.persistent}
-      busy={mode !== "idle" || panel.kind === "register" || panel.kind === "edit-boundary"}
+      busy={mode !== "idle" || panel.kind === "register" || panel.kind === "edit-boundary" || panel.kind === "edit-details"}
       onAdd={startDraw}
       onImport={() => fileInput.current?.click()}
       onExportAll={() => exportFields(fields, "dala-fields")}
@@ -559,6 +585,7 @@ export function MyLandWorkspace() {
           <div>
             <Label className="text-agri">{t.draw.heading}</Label>
             <p className="t-body mt-2 text-[13px]">{desktop ? t.draw.desktopHelp : t.draw.touchHelp}</p>
+            {desktop && <p className="t-body mt-2 text-[12px]">{t.draw.keyboardHelp}</p>}
           </div>
           <p className="text-[11.5px] leading-relaxed text-faint">{t.draw.crossingNote}</p>
           <AreaHeadline m={liveMeasure.m} label={t.draw.liveArea} pending={liveMeasure.lineM !== null ? t.draw.edgeSoFar(fmt(Math.round(liveMeasure.lineM), 0)) : t.draw.placeThree} />
@@ -658,6 +685,7 @@ export function MyLandWorkspace() {
       onUndo={() => map.current?.undo()}
       onRedo={() => map.current?.redo()}
       onFinish={() => (mode === "drawing" ? map.current?.finishDrawing() : panel.kind === "edit-boundary" ? saveBoundary() : finishDraftEdit())}
+      onAddCorner={() => map.current?.addCornerAtCentre()}
       onDeleteVertex={() => {
         if (!map.current?.deleteActiveVertex()) toast(t.toast.selectCorner, "warn");
       }}
@@ -693,6 +721,8 @@ export function MyLandWorkspace() {
               showBoundaries={showBoundaries}
               showLabels={basemap === "satellite" ? showLabels : true}
               padding={padding}
+              reducedMotion={reducedMotion}
+              onPointRefused={() => toast(t.draw.pointRefused, "warn")}
               onSelect={onSelect}
               onModeChange={onModeChange}
               onDraftChange={onDraftChange}
@@ -804,9 +834,12 @@ export function MyLandWorkspace() {
           {toolbar}
 
           {/* mobile: bottom sheet */}
-          {!desktop && mode === "idle" && panel.kind !== "edit-boundary" && (
+          {!desktop && (mode === "idle" || panel.kind === "register") && panel.kind !== "edit-boundary" && (
+            // hidden, not removed, while a new boundary is adjusted: the form below keeps what was typed
+            <div hidden={mode !== "idle"}>
             <MobileSheet
               open={sheetOpen}
+              keepMounted={formOpen}
               onToggle={() => setSheetOpen((o) => !o)}
               summary={
                 panel.kind === "none" || !right ? (
@@ -832,6 +865,7 @@ export function MyLandWorkspace() {
                 </div>
               )}
             </MobileSheet>
+            </div>
           )}
 
           <div className="pointer-events-none absolute bottom-12 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
@@ -873,7 +907,8 @@ export function MyLandWorkspace() {
             }}
           />
         )}
-        {importState && <ImportDialog state={importState} fields={fields} farms={farms} busy={busy} onClose={() => setImportState(null)} onImport={runImport} />}
+        {/* not before the stored farms and fields are read: the dialog picks the farm and finds duplicates from them */}
+        {importState && land.status !== "loading" && <ImportDialog state={importState} fields={fields} farms={farms} busy={busy} onClose={() => setImportState(null)} onImport={runImport} />}
       </div>
     </MotionConfig>
   );
@@ -996,7 +1031,7 @@ function FarmGroup({ farm, fields, measurements, selectedId, disabled, onOpen, o
           <>
             <div className="min-w-0 flex-1">
               <span className="block truncate text-[13px]">{farm.name}</span>
-              <span className="t-num block text-[10.5px] text-faint">{t.myLand.fieldCount(fields.length)} · {formatAreaAuto(area)}</span>
+              <span className="t-num block text-[10.5px] text-muted">{t.myLand.fieldCount(fields.length)} · {formatAreaAuto(area)}</span>
             </div>
             <IconButton label={t.myLand.renameFarm(farm.name)} onClick={() => { setName(farm.name); setRenaming(true); }} disabled={disabled}><Pencil size={13} /></IconButton>
             <IconButton label={t.myLand.deleteFarmLabel(farm.name)} onClick={() => onDelete(farm)} disabled={disabled}><Trash2 size={13} /></IconButton>
@@ -1016,7 +1051,7 @@ function FarmGroup({ farm, fields, measurements, selectedId, disabled, onOpen, o
                   <span className={`h-2 w-2 shrink-0 rotate-45 ${sel ? "bg-agri" : "border border-agri/70"}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] text-fg">{f.name}</span>
-                    <span className="block truncate text-[11px] text-faint">{t.labels.crop[f.crop]} · {t.labels.landClass[f.landClass]}</span>
+                    <span className="block truncate text-[11px] text-muted">{t.labels.crop[f.crop]} · {t.labels.landClass[f.landClass]}</span>
                   </span>
                   <span className="t-num shrink-0 text-[12px] text-muted">{m ? formatAreaAuto(m.areaM2) : "—"}</span>
                 </button>
@@ -1120,7 +1155,7 @@ function FieldDetails({ field, farm, m, editingBoundary, issues, onClose, onZoom
 
 /* ───────────────────────── drawing toolbar ───────────────────────── */
 
-function DrawToolbar({ centerLeft, mode, desktop, vertices, area, canUndo, canRedo, onUndo, onRedo, onFinish, onCancel, onDeleteVertex }: {
+function DrawToolbar({ centerLeft, mode, desktop, vertices, area, canUndo, canRedo, onUndo, onRedo, onFinish, onCancel, onDeleteVertex, onAddCorner }: {
   centerLeft: string;
   mode: DrawMode;
   desktop: boolean;
@@ -1133,6 +1168,7 @@ function DrawToolbar({ centerLeft, mode, desktop, vertices, area, canUndo, canRe
   onFinish: () => void;
   onCancel: () => void;
   onDeleteVertex: () => void;
+  onAddCorner: () => void;
 }) {
   const { t } = useI18n();
   const size = desktop ? "md" : "lg";
@@ -1151,6 +1187,11 @@ function DrawToolbar({ centerLeft, mode, desktop, vertices, area, canUndo, canRe
       </span>
       <IconButton size={size} label={t.draw.undo} onClick={onUndo} disabled={!canUndo}><Undo2 size={16} /></IconButton>
       <IconButton size={size} label={t.draw.redo} onClick={onRedo} disabled={!canRedo}><Redo2 size={16} /></IconButton>
+      {mode === "drawing" && desktop && (
+        <span data-add-corner>
+          <IconButton size={size} label={t.draw.addCorner} onClick={onAddCorner}><Plus size={16} /></IconButton>
+        </span>
+      )}
       {mode === "editing" && (
         <IconButton size={size} label={t.draw.deleteCorner} onClick={onDeleteVertex}><Trash2 size={15} /></IconButton>
       )}
@@ -1164,7 +1205,7 @@ function DrawToolbar({ centerLeft, mode, desktop, vertices, area, canUndo, canRe
 
 /* ───────────────────────── mobile sheet ───────────────────────── */
 
-function MobileSheet({ open, onToggle, summary, children }: { open: boolean; onToggle: () => void; summary: React.ReactNode; children: React.ReactNode }) {
+function MobileSheet({ open, keepMounted, onToggle, summary, children }: { open: boolean; keepMounted: boolean; onToggle: () => void; summary: React.ReactNode; children: React.ReactNode }) {
   // A tap that finishes a drawing is followed by the browser's compatibility "click" at the same
   // spot. The sheet opens under the finger at that moment, so that click would land on the handle
   // and close it again. Ignore handle clicks right after the sheet appears or changes state.
@@ -1179,7 +1220,7 @@ function MobileSheet({ open, onToggle, summary, children }: { open: boolean; onT
   };
   return (
     <motion.div
-      className="land-panel absolute inset-x-0 bottom-0 z-20 flex max-h-[72%] flex-col !border-x-0 !border-b-0"
+      className="land-panel land-sheet absolute inset-x-0 bottom-0 z-20 bg-ink flex max-h-[72%] flex-col !border-x-0 !border-b-0"
       initial={false}
       animate={{ height: open ? "72%" : "auto" }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
@@ -1191,7 +1232,7 @@ function MobileSheet({ open, onToggle, summary, children }: { open: boolean; onT
         <ChevronUp size={14} className={`mt-1 text-faint transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       <div className="px-4 pb-3">{summary}</div>
-      {open && <div className="scroll-y min-h-0 flex-1 border-t border-line">{children}</div>}
+      {(open || keepMounted) && <div hidden={!open} className="scroll-y min-h-0 flex-1 border-t border-line">{children}</div>}
     </motion.div>
   );
 }

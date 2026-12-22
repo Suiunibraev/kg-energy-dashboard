@@ -16,7 +16,9 @@ def _list(name: str, default: str) -> list[str]:
 
 class Settings:
     api_prefix = "/api/v1"
-    cors_origins = _list("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+    # The iPhone app (mobile/) serves its own files from capacitor://localhost. Always allowed, so a deployment's
+    # CORS_ORIGINS setting cannot leave the app without analysis.
+    cors_origins = _list("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000") + ["capacitor://localhost"]
     cors_origin_regex = os.getenv("CORS_ORIGIN_REGEX", r"https://.*\.vercel\.app")
     national_ttl_seconds = int(os.getenv("NATIONAL_CACHE_TTL", "3600"))
     water_ttl_seconds = int(os.getenv("WATER_CACHE_TTL", "21600"))

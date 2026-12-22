@@ -142,6 +142,21 @@ export function downloadText(filename: string, text: string, mime = "application
   }
 }
 
+/** Hands a file to the farmer. Resolves false if they backed out; rejects if it could not be saved. */
+export type FileSaver = (filename: string, text: string) => Promise<boolean>;
+let saver: FileSaver | null = null;
+
+/** The phone app sets its own way to save a file, because a download link does nothing there. */
+export function setFileSaver(next: FileSaver | null): void {
+  saver = next;
+}
+
+export async function saveText(filename: string, text: string): Promise<boolean> {
+  if (saver) return saver(filename, text);
+  downloadText(filename, text);
+  return true;
+}
+
 /* ─────────────── Import ─────────────── */
 
 /** Attributes recognised in imported feature properties; only valid values are kept. */

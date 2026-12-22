@@ -28,14 +28,14 @@ the original proposal for accounts, and §6.2a describes what is IMPLEMENTED beh
 
 ### CORS
 
-`CORSMiddleware(allow_origins=settings.cors_origins, allow_origin_regex=settings.cors_origin_regex or None, allow_methods=["GET"], allow_headers=["*"])` (`backend/app/main.py`).
+`CORSMiddleware(allow_origins=settings.cors_origins, allow_origin_regex=settings.cors_origin_regex or None, allow_methods=["GET", "POST"], allow_headers=["*"])` (`backend/app/main.py`).
 
 | Env var | Default in code (`backend/app/core/config.py`) | Effect |
 | --- | --- | --- |
-| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` (comma-split by `_list`) | Exact allowed origins |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` (comma-split by `_list`) | Exact allowed origins. `capacitor://localhost`, the farmer app's origin, is always added (`docs/MOBILE_APP.md`) |
 | `CORS_ORIGIN_REGEX` | `https://.*\.vercel\.app` | Any `*.vercel.app` origin is allowed (checked: `Origin: https://foo.vercel.app` gets `access-control-allow-origin`; `https://evil.example` gets none) |
 
-A preflight for `POST` returns 400 "Disallowed CORS method". In production the browser normally calls the API same-origin via the Next.js rewrite (`frontend/next.config.ts`), so CORS only matters if `NEXT_PUBLIC_API_URL` is set.
+A preflight for `PATCH` or `DELETE` returns 400 "Disallowed CORS method". In production the browser normally calls the API same-origin via the Next.js rewrite (`frontend/next.config.ts`), so CORS only matters if `NEXT_PUBLIC_API_URL` is set, as it always is in the farmer app.
 
 ### Caching (server side)
 
@@ -137,7 +137,7 @@ Frontend usage was found by grepping `frontend/` (excluding My Land files). Hook
 | `months` | int | `18` | 1–60 inclusive (else 422) |
 - Purpose: estimated monthly history (≤10 years ×12 months) + forecast starting the current month.
 - `data: ForecastData`: `scenario: str`, `months: int`, `rows: list[ForecastRow{month: "YYYY-MM", value_twh: float, lower_twh: float|null, upper_twh: float|null, period: "Estimated history"|"Forecast"}]`, `forecast_period: str`, `winter_peak_twh: float`, `winter_peak_month: str|null`, `summer_peak_twh: float`, `summer_peak_month: str|null`, `next_12_months_twh: float`, `range_z: float` (=1.64).
-- Notes: `rows` includes history rows (e.g. 120 history + `months` forecast). `next_12_months_twh` = sum of the first ≤12 forecast rows **of this request** — when `months < 12` it sums fewer months (observed: `months=3` → 5.431 TWh). If no Dec/Jan/Feb (or Jun/Jul/Aug) month is in the horizon, `peak_demand_summary` falls back to the overall max (winter) / **min** (summer) month (observed: `summer_peak_month: "2027-02"` for a Dec–Feb horizon).
+- Notes: `rows` includes history rows (e.g. 120 history + `months` forecast). `next_12_months_twh` = sum of the first ≤12 forecast rows **of this request** — when `months < 12` it sums fewer months (observed: `months=3` → 5.431 TWh). Since 2026-12-22 the peaks come from the same first ≤12 forecast rows, not from the history rows or the whole horizon. If no Dec/Jan/Feb (or Jun/Jul/Aug) month is among them, `peak_demand_summary` falls back to the overall max (winter) / **min** (summer) month (observed: `summer_peak_month: "2027-02"` for a Dec–Feb horizon).
 - Frontend: `useForecast(months?)` (scenario + `horizon` from the store; horizon slider 6–36 step 6 in `features/analytics/Analytics.tsx`) in `ElectricityPage.tsx`, `analyses.tsx`.
 
 ### GET `/api/v1/electricity/risk` → `Risk` (`electricity.py::risk`)
@@ -279,8 +279,8 @@ Boundary: GeoJSON Polygon (WGS 84, lon/lat), 100 m²–500 ha, ≤ 2000 vertices
 | Method and path | Request | Response schema | Notes |
 | --- | --- | --- | --- |
 | `GET /api/v1/fields/analysis/status` | — | engine version, `waterBalanceSchema`, `rasterReady` (bool: `import rasterio` succeeds in this process, cached; since PR #24. Not proof that a scene can be read: the full read check runs at image build time), `weatherSource` (setting: `ecmwf`, `openmeteo` or `invalid_setting`) and `weatherLast` (what this process's last weather request used: `source` ecmwf/openmeteo/none, `run`, `fallbackReason`, `openMeteoReason`, `at`; `{}` before the first request) (2026-12-20), providers, limits | no network calls |
-| `POST …/observations` | `{boundary, from, to, maxScenes? (1–8, default 6), layers? (bool)}` | `dala.observations.v2`: `observations[]` (`dala.observation.v2`), `latestUsableSceneId`, `status` ok/no_clear_scene/no_scene, `search` | ≤ 120-day window, from 2017. Per index: `name`, `resolutionM`, `status` ok/unavailable, `reasons[]`, `stats` (mean, std, median, p10, p90, min, max) or null, `support` (pixelCount, validAreaFraction, effectiveCount, interiorAreaFraction, shiftSpread, interiorMinusAll), `layer` (PNG data URL + lon/lat corners + scale) |
-| `POST …/history` | `{boundary, from, to, yearsBack? (1–6, default 3), scenesPerSeason? (1–3)}` | `dala.history.v1`: `seasons[]` with status and summary, `changesVsCurrent[]` (common mask), `trend` | window ≤ 62 days |
+| `POST …/observations` | `{boundary, from, to, maxScenes? (1–8, default 6), layers? (bool)}` | `dala.observations.v2`: `observations[]` (`dala.observation.v2`), `latestUsableSceneId`, `status` ok/no_clear_scene/no_scene, and since 2026-12-22 no_clear_scene_in_checked_passes, clear_scene_not_measurable (clear, but refused by another gate), scenes_unreadable, unavailable (nothing could be checked); "none" is claimed only when every pass was checked, `search` (adds `passesFound`, `passesChecked`, `allPassesChecked`, `truncated`, `newerPassesUnread`: passes that could not be read and are newer than the image shown or carry no time) | ≤ 120-day window, from 2017. Per index: `name`, `resolutionM`, `status` ok/unavailable, `reasons[]`, `stats` (mean, std, median, p10, p90, min, max) or null, `support` (pixelCount, validAreaFraction, effectiveCount, interiorAreaFraction, shiftSpread, interiorMinusAll), `layer` (PNG data URL + lon/lat corners + scale) |
+| `POST …/history` | `{boundary, from, to, yearsBack? (1–6, default 3), scenesPerSeason? (1–3)}` | `dala.history.v1`: `seasons[]` with status (same values as `/observations`), `passes` {`passesFound`, `passesChecked`, `allPassesChecked`} (since 2026-12-22) and summary, `changesVsCurrent[]` (common mask), `trend` | window ≤ 62 days |
 | `POST …/weather` | `{lat, lon, pastDays? (≤ 92), forecastDays? (≤ 16), fieldElevationM?}` | `dala.weather.v1`: days (kind reanalysis/model_past/today_partial/forecast, own and provider ET₀), indicators P7/P30/CWB30, baseline, notice, flags. `baseline.status` is `ok`, `unavailable` or `withheld`. **Today a complete window always gives `withheld`** with `reason` `precipitation_sources_differ`, `comparable` false, `currentSource` (`ecmwf-ifs` or `open-meteo-forecast`) and `baselineSource` (`era5`), no percentiles, and `notice` null (KNOWN_ISSUES WX-12). The percentile fields below exist only with `status` `ok`, which then also has `comparable` true; the page ranks nothing without it. Since 2026-12-20, from ECMWF tiles when available: `issueTime` (model run, ISO UTC), `storeGeneratedAt`, per day `run`, `lead_start_h`, `precip_resolution_mm`; `et0_provider_mm` is null; `indicators.cwbEt0` (`provider`/`dala`); `baseline.cwb30PercentileReason`; with the ERA5 baseline tiles also `baseline.cwb30CompareMm` (P − ET₀ at grid height, the value ranked by `cwb30Percentile`), `baseline.attribution`, `baseline.licence`, `baseline.licenceUrl` and `baseline.citation` (licence fields also on the Open-Meteo archive baseline, without a citation), and `baseline.fallbackFrom` {source "era5", reason} when Open-Meteo's archive was used instead (only if that archive is itself listed as comparable; otherwise `unavailable` with the tiles' reason); `baseline.cwb30PercentileReason` may also be `current_window_incomplete`, `grid_elevation_missing` or `insufficient_baseline_years`, and `baseline.percentileReason` `insufficient_baseline_years` (both percentiles null below 20 baseline years, on every path); `source.attribution`; `fallbackFrom` {source, reason} when Open-Meteo answered instead; `grid.fieldElevationM` and `grid.elevationCorrection` (lapse-rate adjustment to the field's height), `source.elevationAttribution`; flags `forecast_shorter_than_requested`, `past_days_from_longer_leads`, `large_elevation_correction`, `elevation_correction_unavailable` | point rounded to 0.01° on the server too |
 | `POST …/soil` | `{lat, lon}` | `dala.soil.v1`: SoilGrids rows, layers `fc33`/`fc10`, caveats | |
 | `POST …/water-balance` | `{crop, plantingDate, today, areaHa, weather[] (≤ 200 days), layers[] (1–10), initialKind depletion/theta/unknown, initialDate?, initialDepletionMm?, initialTheta?, efficiency?, flowLps?, rainFed?, runoffFraction?, capillaryRiseMm?, rootDepthMaxM?, stageOverride?, kcClimateAdjust?, userRain?, irrigationLog?, schedules? (≤ 5), refillTargetFractionOfRaw?, maxNetPerEventMm?, rotationDates?, sensitivity?}` | `dala.waterbalance.v2`: `initialStates` (recorded or wet/intermediate/dry) → `branches` (no_additional_irrigation, your_plan, refill_at_raw, refill_on_rotation_days) with daily rows and totals, `singlePrescriptionAllowed`, `sensitivity` | pure computation, no provider calls |
@@ -303,6 +303,19 @@ Experimental, since 2026-12-22: `winterWheat` in the water-balance request, with
 
 Example and field-by-field detail: the pydantic models in `backend/app/api/fields.py` and
 `backend/tests/test_fa_service.py` (API tests).
+
+**Ranges (optional, added 2026-12-22).** `/water-balance` accepts `ranges: {soilMap: [{topM, bottomM, fc, wp, stones}] | null}`,
+each of `fc`, `wp`, `stones` three fractions: low, middle and high map value (SoilGrids Q0.05, mean, Q0.95, fine earth), for
+the same layers as `layers`; `null` means the soil values are the grower's own. The answer then has a `ranges` block:
+
+- `{schema: "dala.ranges.v1", status: "ok", runs, shortage: {verdict, earliest, latest, best, days, lean, likelyToday}, refill: {date, netMm: {low, best, high}, volumeM3: {low, best, high} | null, moreThanOneDay, afterRecovery} | null, basis: {percentiles: [10, 90], calibrated: false, soil: "map" | "own"}}`.
+  `verdict` is `none_in_window`, `open_ended`, `between`, `one_day` or `cannot_tell`; a `null` date means "not within the projected days".
+  `lean` is `earlier`, `later` or null: where more than half of the runs fell relative to `best`. `likelyToday`: more than half of the runs are short today. `afterRecovery`: in the planner's balance the first shortage ends before `refill.date` (rain, recorded water), so the amount is for a later one. `moreThanOneDay` is `yes` (the stated flow or limit cannot deliver even the low end in one day), `maybe` (not the high end) or `no`.
+- or `{schema, status: "unavailable", reason}` with `plan_<status>`, `start_unknown`, `crop_not_covered`, `soil_capacity_implausible`,
+  `soil_map_invalid`, `soil_map_mismatch`, `no_projection`, `too_few_possible_cases`, `busy` (25 ranges already running or waiting, or a wait of more than 5 s; the balance is still sent) or `internal_error`.
+
+Nothing else in the answer changes, and without the option the answer is as before. A backend from before this option refuses
+it (422, `extra_forbidden`); the page then asks again without it. Definitions: MATHEMATICS §15.13.
 
 ### 6.2 Phase 5 — accounts and server storage (PROPOSED)
 

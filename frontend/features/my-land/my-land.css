@@ -87,6 +87,12 @@
   }
 }
 
+/* Faint text on these panels was 3.0 to 4.2:1 (KNOWN_ISSUES K-08). This shade is 4.7:1 on the palest a panel can be.
+   On <html> so that dialogs outside the workspace get it too. */
+html:has(.land-root) {
+  --color-faint: #8796ab;
+}
+
 /* the workspace is a fixed app surface: no page scroll behind it */
 html:has(.land-root) {
   overflow: hidden;

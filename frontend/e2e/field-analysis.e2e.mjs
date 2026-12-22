@@ -133,7 +133,13 @@ async function importFields(page) {
   const dlg = page.getByRole("dialog");
   await dlg.waitFor();
   await dlg.getByRole("button", { name: /^Import/ }).click();
-  await dlg.waitFor({ state: "detached" });
+  await dlg.waitFor({ state: "detached" }).catch(async (e) => {
+    // T-12: say what the dialog held, so that a stuck import can be told from a lost click
+    const seen = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].map((d) => ({ text: d.innerText.slice(0, 200), disabled: [...d.querySelectorAll("button")].map((b) => b.disabled) })));
+    console.log(`[import] dialog still open: ${JSON.stringify(seen)}`);
+    console.log(`[import] messages: ${JSON.stringify(await page.locator('[aria-live="polite"]').allInnerTexts())}`);
+    throw e;
+  });
 }
 
 async function openField(page, name) {
@@ -234,7 +240,7 @@ await check(3, "Persist, reload, stale on input change", async (t) => {
 
   await panel.locator('input[type="date"]').first().fill("2025-05-10");
   await panel.getByText(/Inputs changed since the last analysis/).waitFor();
-  t.ok(await panel.getByText(/^Analysed /).count() === 0, "stale results hidden");
+  t.ok(await panel.getByText(/^Analysed /).count() === 1 && await panel.getByText(/does not include the changes you just made/).count() === 1, "the earlier result stays, marked with its date");
   t.ok(apiLog.length === before, "editing inputs sends nothing");
   await panel.locator('input[type="date"]').first().fill("2025-05-01");
   await panel.getByText(/^Analysed /).waitFor();
@@ -337,6 +343,12 @@ await check(6, "Phone layout", async (t) => {
   const { page: p, errors: errs } = await newPage(mctx);
   await importFields(p);
   const sheet = p.getByRole("region", { name: "My Land panel" });
+  // Live test of 2026-12-22, finding 9: the map credits lay behind the sheet and showed through its text.
+  await sheet.getByRole("button", { name: "Expand panel" }).waitFor();
+  const credits = await p.locator(".maplibregl-ctrl-attrib").boundingBox();
+  const collapsed = await sheet.boundingBox();
+  t.ok(credits && collapsed && credits.y + credits.height <= collapsed.y + 1, `map credits above the collapsed sheet (${Math.round(credits?.y + credits?.height)} <= ${Math.round(collapsed?.y)})`);
+  t.ok(await sheet.evaluate((el) => /^rgb\(/.test(getComputedStyle(el).backgroundColor)), "the sheet is opaque");
   if (await sheet.getByRole("button", { name: "Expand panel" }).count()) await sheet.getByRole("button", { name: "Expand panel" }).click();
   const det = await openField(p, "Demo maize plot");
   if (!(await det.getByRole("button", { name: "Analyze field" }).isVisible()) && (await sheet.getByRole("button", { name: "Expand panel" }).count())) await sheet.getByRole("button", { name: "Expand panel" }).click();
@@ -360,6 +372,253 @@ await check(6, "Phone layout", async (t) => {
   t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
   await mctx.close();
 });
+
+/** Keeps the store of saved analyses busy with another transaction, so that everything else waits, until releaseStore. */
+const holdStore = (p) => p.evaluate(() => new Promise((ready, fail) => {
+  const open = indexedDB.open("dala-analysis", 1);
+  open.onupgradeneeded = () => open.result.createObjectStore("byField", { keyPath: "fieldId" });
+  open.onerror = () => fail(open.error);
+  open.onsuccess = () => {
+    const tx = open.result.transaction("byField", "readwrite");
+    window.__storeBusy = true;
+    window.__releaseStore = false;
+    tx.oncomplete = () => { window.__storeBusy = false; open.result.close(); };
+    const spin = () => { if (!window.__releaseStore) tx.objectStore("byField").count().onsuccess = spin; };
+    spin();
+    ready();
+  };
+}));
+const releaseStore = async (p) => {
+  await p.evaluate(() => { window.__releaseStore = true; });
+  await p.waitForFunction(() => window.__storeBusy === false);
+};
+const savedAnalyses = (p) => p.evaluate(() => new Promise((done, fail) => {
+  const open = indexedDB.open("dala-analysis", 1);
+  open.onerror = () => fail(open.error);
+  open.onsuccess = () => {
+    const all = open.result.transaction("byField").objectStore("byField").getAll();
+    all.onsuccess = () => { open.result.close(); done(all.result); };
+  };
+}));
+
+/* Live test of 2026-12-22, findings 3 and 8: an efficiency of 7 was sent and came back as "The request was not
+   accepted"; and every empty number box was announced as "Not a number". */
+await check(9, "A wrong value is named in the form and nothing is sent", async (t) => {
+  const vctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
+  await stub(vctx);
+  const { page: p, errors: errs } = await newPage(vctx);
+  try {
+    await importFields(p);
+    const det = await openField(p, "Demo maize plot");
+    // Slow device storage: what was typed before the saved inputs arrived used to be replaced by them without a word
+    // (seen as a random failure of this check in CI).
+    await holdStore(p);
+    await det.getByRole("button", { name: "Analyze field" }).click();
+    const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+    await panel.waitFor();
+    const before = apiLog.length;
+    const eff = panel.getByRole("textbox", { name: /^Irrigation efficiency/ });
+    const typed = eff.fill("0.55"); // goes in at once if the form is open, else as soon as it unlocks
+    await p.waitForTimeout(500);
+    await releaseStore(p);
+    await typed;
+    await p.waitForTimeout(500);
+    t.ok(await eff.inputValue() === "0.55", `typed value kept after the saved inputs loaded (${await eff.inputValue()})`);
+    const names = await panel.getByRole("textbox").evaluateAll((els) => els.map((e) => [...(e.labels ?? [])].map((l) => l.textContent).join(" ")));
+    t.ok(names.length > 2 && names.every((n) => !/not a number/i.test(n)), "empty boxes are not named as wrong");
+    const analyze = panel.getByRole("button", { name: "Analyze field" });
+    const consent = p.getByRole("alertdialog");
+    for (const [value, message] of [["7", "Enter a value from 0.1 to 1."], ["0.09", "Enter a value from 0.1 to 1."], ["0,7x", /Not a number/]]) {
+      await eff.fill(value);
+      await panel.getByText(message).waitFor();
+      t.ok(await eff.getAttribute("aria-invalid") === "true", `${value} marked`);
+      t.ok(await eff.evaluate((el) => !!document.getElementById(el.getAttribute("aria-describedby"))), `${value}: box linked to its message`);
+      await analyze.click();
+      await panel.getByText("This analysis was not started: correct the marked values in the form first.").waitFor();
+      t.ok(await consent.count() === 0 && await eff.evaluate((el) => el === document.activeElement), `${value}: not started, box focused`);
+    }
+    await eff.fill("0.7");
+    const depths = panel.getByRole("textbox", { name: "Net depth in mm", exact: true });
+    for (let i = 0; i < 2; i += 1) await panel.getByRole("button", { name: /Add a watering/ }).click();
+    await depths.first().fill("301");
+    await panel.getByText("Enter a value from 0 to 300.").waitFor();
+    await depths.first().fill("200");
+    await depths.last().fill("101");
+    await panel.getByText("The waterings on this day add up to more than 300 mm.").first().waitFor();
+    t.ok(await panel.locator('input[aria-invalid="true"]').count() === 2, "two waterings on one day are added up");
+    await depths.last().fill("100");
+    await analyze.scrollIntoViewIfNeeded();
+    t.ok(await panel.locator('input[aria-invalid="true"]').count() === 0, "300 mm on one day is accepted");
+    await panel.locator("select").filter({ hasText: "SoilGrids" }).selectOption("manual");
+    await eff.fill("1");
+    t.ok(await panel.locator('input[aria-invalid="true"]').count() === 0, "the limit itself is accepted");
+    await panel.getByRole("textbox", { name: /^Wilting point/ }).fill("0.3");
+    await panel.getByText("Must be lower than the field capacity.").waitFor();
+    await panel.getByRole("textbox", { name: /^Wilting point/ }).fill("0.29");
+    await analyze.click();
+    await consent.waitFor();
+    t.ok(true, "corrected form can be analyzed");
+    t.ok(apiLog.length === before, "nothing was sent");
+    t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  } finally {
+    await vctx.close();
+  }
+});
+
+/* Review of PR 41 at e997975 (F2): the form is locked until the saved inputs are read, so storage that never answers
+   locked it for good without a word. */
+await check(10, "Storage that never answers: the form unlocks and says so, and a result is shown", async (t) => {
+  const sctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
+  await stub(sctx);
+  await sctx.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (name, ...rest) {
+      if (name !== "dala-analysis") return open.call(this, name, ...rest);
+      return Object.assign(Object.create(IDBOpenDBRequest.prototype), { addEventListener() {} }); // a request that never answers
+    };
+  });
+  const { page: p, errors: errs } = await newPage(sctx);
+  try {
+    await importFields(p);
+    const det = await openField(p, "Demo maize plot");
+    await det.getByRole("button", { name: "Analyze field" }).click();
+    const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+    const eff = panel.getByRole("textbox", { name: /^Irrigation efficiency/ });
+    await eff.waitFor();
+    t.ok(await eff.isDisabled(), "locked while waiting");
+    await panel.getByText(/Stored analyses could not be read on this device/).waitFor({ timeout: 20000 });
+    await eff.fill("0.55");
+    t.ok(await eff.inputValue() === "0.55", "usable afterwards");
+    await panel.getByRole("button", { name: "Analyze field" }).click();
+    const c = p.getByRole("alertdialog");
+    await c.getByRole("checkbox").check();
+    await c.getByRole("button", { name: "Send and analyze" }).click();
+    await panel.getByText(/This result could not be saved on this device/).waitFor();
+    await panel.getByText("Latest clear satellite pass").first().waitFor();
+    t.ok(await panel.getByRole("button", { name: "Analyze again" }).isEnabled(), "the run ends and the result is shown");
+    t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  } finally {
+    await sctx.close();
+  }
+});
+
+/* Re-review of PR 41 at 551e578 (R1, R2): storage that is slow, not silent. */
+const UNREAD = /Stored analyses could not be read on this device/, UNSAVED = /This result could not be saved on this device/, KEPT = /Entries saved earlier for this field were found/;
+async function slowStorage(t, steps) {
+  const lctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
+  await stub(lctx);
+  const { page: p, errors: errs } = await newPage(lctx);
+  try {
+    await importFields(p);
+    const det = await openField(p, "Demo maize plot");
+    const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+    const eff = panel.getByRole("textbox", { name: /^Irrigation efficiency/ });
+    const open = async () => { await det.getByRole("button", { name: "Analyze field" }).click(); await panel.waitFor(); };
+    const close = async () => { await panel.getByRole("button", { name: "Close analysis" }).click(); await panel.waitFor({ state: "detached" }); };
+    const fill = async () => { // efficiency 0.7 and a watering of 42 mm
+      await eff.fill("0.7");
+      await panel.getByRole("button", { name: /Add a watering/ }).click();
+      await panel.getByRole("textbox", { name: "Net depth in mm", exact: true }).fill("42");
+    };
+    const analyze = async () => {
+      await panel.getByRole("button", { name: /^Analyze/ }).click();
+      const c = p.getByRole("alertdialog");
+      await c.getByRole("checkbox").check();
+      await c.getByRole("button", { name: "Send and analyze" }).click();
+    };
+    const finished = () => panel.getByRole("button", { name: "Analyze again" }).waitFor();
+    await steps({ p, panel, eff, open, close, fill, analyze, finished });
+    t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  } finally {
+    await lctx.close();
+  }
+}
+
+await check(11, "Slow storage: saved waterings the form has not read are never overwritten", (t) => slowStorage(t, async ({ p, panel, eff, open, close, fill, analyze, finished }) => {
+  await open();
+  await fill();
+  await analyze();
+  await finished();
+  const first = await savedAnalyses(p);
+  t.ok(first.length === 1 && first[0].inputs.efficiency === 0.7 && first[0].inputs.irrigationLog[0].netMm === 42, "saved: efficiency 0.7 and 42 mm");
+  await close();
+  for (const [when, early] of [["after the analysis", false], ["before the analysis", true]]) {
+    await holdStore(p);
+    await open();
+    await panel.getByText(UNREAD).waitFor();
+    await eff.fill("0.55");
+    if (early) await releaseStore(p);
+    await analyze();
+    await finished();
+    if (!early) await releaseStore(p);
+    await p.waitForTimeout(1000);
+    t.ok(JSON.stringify(await savedAnalyses(p)) === JSON.stringify(first), `storage answers ${when}: the saved record is unchanged`);
+    t.ok(await panel.getByText(KEPT).count() === 1 && await eff.inputValue() === "0.55", `storage answers ${when}: the page says so and keeps the form`);
+    await close();
+  }
+  await open();
+  await p.waitForTimeout(500);
+  t.ok(await eff.inputValue() === "0.7", "the saved entries are shown when the form is opened again");
+}));
+
+await check(12, "Slow storage: a late save is not called lost, and a late read fills an untouched form", (t) => slowStorage(t, async ({ p, panel, eff, open, close, fill, analyze, finished }) => {
+  await open();
+  await fill();
+  await holdStore(p);
+  await analyze();
+  await panel.getByText(UNSAVED).waitFor();
+  await releaseStore(p);
+  await finished();
+  await p.waitForTimeout(1000);
+  t.ok(await panel.getByText(UNSAVED).count() === 0 && (await savedAnalyses(p))[0]?.inputs.efficiency === 0.7, "saved late, and the message is taken back");
+  await close();
+  await holdStore(p);
+  await open();
+  await panel.getByText(UNREAD).waitFor();
+  t.ok(await eff.inputValue() === "", "opened without the saved values");
+  await releaseStore(p);
+  await p.waitForTimeout(1000);
+  t.ok(await panel.getByText(UNREAD).count() === 0 && await eff.inputValue() === "0.7", "the saved values are loaded when they arrive");
+}));
+
+/* Re-check of PR 41 at ccfb7a1 (R4): a first save still waiting for slow storage must not outlive the field. */
+await check(14, "Slow storage: deleting the field also removes an analysis that was still being saved", (t) => slowStorage(t, async ({ p, panel, open, close, analyze, finished }) => {
+  await open(); // creates the store, which holdStore needs
+  await close();
+  await holdStore(p);
+  await open();
+  await panel.getByText(UNREAD).waitFor();
+  await analyze();
+  await panel.getByText(UNSAVED).waitFor();
+  await finished();
+  await close();
+  await p.locator('section[aria-label="Field Demo maize plot"]').getByRole("button", { name: "Delete field" }).click();
+  await p.getByRole("dialog").getByRole("button", { name: "Delete field" }).click();
+  await p.locator('section[aria-label="Field Demo maize plot"]').waitFor({ state: "detached" });
+  await releaseStore(p);
+  await p.waitForTimeout(1000);
+  const left = await savedAnalyses(p);
+  t.ok(left.length === 0, `analyses left on the device: ${left.length}`);
+}));
+
+await check(15, "Slow storage: of two analyses run while it is busy, the last one is saved", (t) => slowStorage(t, async ({ p, panel, eff, open, close, analyze, finished }) => {
+  await open(); // creates the store, which holdStore needs
+  await close();
+  await holdStore(p);
+  await open();
+  await panel.getByText(UNREAD).waitFor();
+  for (const v of ["0.55", "0.65"]) {
+    await eff.fill(v);
+    await analyze();
+    await panel.getByText(UNSAVED).waitFor();
+    await finished();
+  }
+  await releaseStore(p);
+  await p.waitForTimeout(1000);
+  const saved = await savedAnalyses(p);
+  t.ok(saved.length === 1 && saved[0].inputs.efficiency === 0.65, `saved efficiency: ${saved[0]?.inputs.efficiency}`);
+  t.ok(await panel.getByText(KEPT).count() === 0, "its own first save is not called an earlier entry");
+}));
 
 /* Review of PR 32 at 92523a1 (m3, m4): an ERA5 past-years baseline shows the water-balance rank and a licence
    link. The fixture backend's weather answer is patched with a SYNTHETIC baseline (no real ERA5 values). */
@@ -394,6 +653,110 @@ await check(8, "ERA5 baseline: water-balance rank and licence link shown", async
     t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
   } finally {
     await ectx.close();
+  }
+});
+
+/* Ranges for the date and the amount. The backend's own answer decides which wording is expected, so this checks
+   that the page shows what the model returned. The refusal in the last part is what a backend from before the
+   ranges answers to an option it does not know (HTTP 422, extra_forbidden). */
+await check(13, "Ranges: cannot tell yet, a range with best estimate, three languages, and an old backend", async (t) => {
+  const rctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
+  await stub(rctx);
+  let oldBackend = false;
+  const answers = [];
+  await rctx.route("**/api/v1/fields/analysis/water-balance", async (r) => {
+    const asked = JSON.parse(r.request().postData());
+    if (oldBackend && "ranges" in asked) {
+      answers.push({ refused: true });
+      return r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: [{ type: "extra_forbidden", loc: ["body", "ranges"], msg: "Extra inputs are not permitted" }] }) });
+    }
+    const res = await r.fetch();
+    answers.push({ asked, body: await res.json() });
+    await r.fulfill({ response: res });
+  });
+  const { page: p, errors: errs } = await newPage(rctx);
+  try {
+    await importFields(p);
+    const det = await openField(p, "Demo maize plot");
+    await det.getByRole("button", { name: "Analyze field" }).click();
+    const panel = p.getByRole("dialog", { name: /Demo maize plot/ });
+    const balance = panel.locator('section[aria-label^="Root-zone water"]');
+    const analyze = async () => {
+      answers.length = 0;
+      await panel.getByRole("button", { name: /^Analyze/ }).click();
+      const c = p.getByRole("alertdialog");
+      await c.getByRole("checkbox").check();
+      await c.getByRole("button", { name: "Send and analyze" }).click();
+      await panel.getByText(/^Analysed /).waitFor({ timeout: 60000 });
+      return (await balance.evaluate((el) => el.textContent)).replace(/[\u00a0\u202f]/g, " ");
+    };
+    // Shown once storage was read. Reading it replaces the form, so an entry made before then is lost.
+    await panel.getByText("This field is sent for analysis only after you agree.").waitFor();
+    await panel.getByLabel("Soil water at the start").selectOption("depletion");
+    await panel.getByLabel(/^Irrigation efficiency/).fill("0.6");
+
+    let txt = await analyze();
+    let r = answers.at(-1).body.ranges;
+    t.ok(answers.length === 1 && answers[0].asked.ranges.soilMap.length > 0, "asked once, with the soil map's low and high values");
+    t.ok(r?.shortage?.verdict === "cannot_tell", `maize, last full 20 days ago: ${r?.shortage?.verdict ?? r?.reason}`);
+    t.ok(/DALA cannot tell yet when the crop will run short/.test(txt) && /any day from today to 23 August/.test(txt), "says it cannot tell yet");
+    t.ok(/same probe a day or two after a full watering/.test(txt), "names the paired measurement");
+    t.ok(!(await balance.locator("table").isVisible()), "single-estimate table folded away");
+    t.ok(!/would (most )?improve this estimate/i.test(txt), "no second, different measurement advice");
+    const chart = () => balance.locator('svg[role="img"]').first().getAttribute("aria-label");
+    t.ok(!/stress line/.test(await chart()), "chart description gives no single date");
+    await scrollToSection(p, "Root-zone water");
+    await shot(p, "ranges-cannot-tell.png");
+    await balance.getByText("Show the single-estimate calculation").click();
+    t.ok(await balance.locator("table").isVisible(), "table opens on request");
+
+    await panel.getByRole("button", { name: "+ Add a watering" }).click(); // today
+    await panel.getByLabel("Net depth in mm", { exact: true }).first().fill("5");
+    txt = await analyze();
+    r = answers.at(-1).body.ranges;
+    t.ok(r?.shortage?.verdict === "cannot_tell" && !(await balance.locator("table").isVisible()) && await balance.getByTestId("applied-today").isVisible(), `5 mm recorded today (${r?.shortage?.verdict}): stays visible beside the closed table`);
+    await panel.getByRole("button", { name: "Remove" }).click();
+
+    await panel.getByLabel("Crop model").selectOption("potato");
+    await panel.getByLabel("On date").fill("2025-08-16");
+    await panel.getByLabel(/^Depletion/).fill("40");
+    txt = await analyze();
+    r = answers.at(-1).body.ranges;
+    t.ok(r?.shortage?.verdict === "between" && r.refill?.volumeM3, `potato, 40 mm short today: ${r?.shortage?.verdict ?? r?.reason}`);
+    const { earliest, latest, best: bestDay } = r.shortage; // the page must show the backend's dates, whatever they are
+    const shown = (iso, months) => (months ? `${Number(iso.slice(8))} ${months}` : iso.split("-").reverse().join("."));
+    t.ok([earliest, latest, bestDay].every((d) => d?.startsWith("2025-08-")) && txt.includes(`could start running short between ${shown(earliest, "August")} and ${shown(latest, "August")}. Best estimate: ${shown(bestDay, "August")}.`), `date range ${earliest} to ${latest}, best estimate ${bestDay}`);
+    const m = /would take about ([\d,]+) to ([\d,]+) m³\. Best estimate: ([\d,]+) m³/.exec(txt);
+    const [lo, hi, best] = (m ?? []).slice(1).map((x) => Number(x.replaceAll(",", "")));
+    const v = r.refill?.volumeM3 ?? {};
+    t.ok(m && lo <= v.low && hi >= v.high && Math.abs(best - v.best) <= 0.06 * v.best && lo > 0.8 * v.low && hi < 1.2 * v.high, `amount shown ${lo} to ${hi}, best ${best} m³`);
+    t.ok(await balance.locator("table").isVisible() && /single estimates, not ranges/.test(txt), "table shown and labelled as single estimates");
+    // The saved forecast file must hold the request that was answered, ranges option included (pilot.py snapshot --forecast).
+    await panel.getByText("Keep this forecast for a field trial").click();
+    const [dl] = await Promise.all([p.waitForEvent("download"), panel.getByRole("button", { name: "Save forecast file" }).click()]);
+    const file = path.join(TMP, "forecast-ranges.json");
+    await dl.saveAs(file);
+    const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+    t.ok(kept.request.ranges?.soilMap?.length > 0 && JSON.stringify(kept.request) === JSON.stringify(answers.at(-1).asked) && kept.response.ranges?.status === "ok", "forecast file holds the request sent, with the ranges option");
+    await scrollToSection(p, "Root-zone water");
+    await shot(p, "ranges-between.png");
+
+    for (const [lang, needles] of [["ru", [`с ${shown(earliest, "августа")} по ${shown(latest, "августа")}`, `Лучшая оценка: ${shown(bestDay, "августа")}`]], ["ky", [`${shown(earliest)} – ${shown(latest)}`, `Эң жакшы баалоо: ${shown(bestDay)}`]]]) {
+      await panel.getByTestId("language-switcher").selectOption(lang);
+      const s = (await panel.evaluate((el) => el.textContent)).replace(/[\u00a0\u202f]/g, " ");
+      t.ok(needles.every((x) => s.includes(x)), `${lang}: range and best estimate`);
+    }
+    await panel.getByTestId("language-switcher").selectOption("en");
+
+    oldBackend = true;
+    await panel.getByLabel(/^Depletion/).fill("41"); // an edit, so that a new result is needed
+    txt = await analyze();
+    t.ok(answers.length === 2 && answers[0].refused && !("ranges" in answers[1].asked), "old backend: asked again without the option");
+    t.ok(/projected to (be short of water by the end of today|start running short)/.test(txt) && !/Best estimate/.test(txt), "old backend: the balance as before, no range");
+    t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  } finally {
+    await p.screenshot({ path: path.join(SHOTS, "check13-final-state.png"), timeout: 5000 }).catch(() => {});
+    await rctx.close();
   }
 });
 

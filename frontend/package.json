@@ -9,9 +9,14 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:e2e:smoke": "node e2e/run-smoke.mjs"
+    "test:e2e:smoke": "node e2e/run-smoke.mjs",
+    "build:farmer-app": "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://kg-energy-api.onrender.com} next build farmer-app && node farmer-app/pack.mjs",
+    "test:e2e:farmer-app": "node e2e/farmer-app.e2e.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3",
     "@gsap/react": "^2.1.2",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",

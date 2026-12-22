@@ -16,6 +16,8 @@
 # next.js
 /.next/
 /out/
+/farmer-app/.next/
+/farmer-app/out/
 
 # production
 /build

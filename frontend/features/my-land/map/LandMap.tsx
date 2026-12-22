@@ -63,7 +63,10 @@ export type { BasemapId } from "./basemaps";
 // survive bundling. Point it at the packaged worker; Turbopack emits it as a static asset
 // (`new URL(..., import.meta.url)` is an asset reference, see next/dist/docs lazy-loading.md).
 if (typeof window !== "undefined") {
-  setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
+  // A full address: Turbopack gives a path, and MapLibre resolves a path against the bundle's file:// address when
+  // the page's origin does not compare equal, which may happen at the phone app's capacitor://localhost.
+  const worker = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url);
+  setWorkerUrl(new URL(worker.href, window.location.href).href);
 }
 
 /* ───────────────────────────── public contract ───────────────────────────── */
@@ -97,6 +100,8 @@ export interface LandMapHandle {
   startDrawing(): void;
   /** Extension: finish the polygon being drawn (same as Enter / clicking the first vertex). */
   finishDrawing(): void;
+  /** Place a corner in the middle of the visible map, where the crosshair is (keyboard drawing). */
+  addCornerAtCentre(): void;
   startEditing(fieldId: string): void;
   finishEditing(): PolygonGeometry | null;
   cancel(): void;
@@ -125,6 +130,10 @@ export interface LandMapProps {
   /** Satellite: EOX labels overlay (default off). Standard map: its own place labels (default on). */
   showLabels?: boolean;
   padding?: Padding;
+  /** The site's reduced-motion setting: the camera jumps instead of flying. MapLibre reads the system one itself. */
+  reducedMotion?: boolean;
+  /** A click that would make the edges of the field cross was not added. */
+  onPointRefused?(): void;
   onSelect(id: string | null): void;
   onModeChange(mode: DrawMode): void;
   onDraftChange(g: PolygonGeometry | null, info: DraftInfo): void;
@@ -300,6 +309,7 @@ class LandMapController {
   private searchMarker: Marker | null = null;
   private userMarker: Marker | null = null;
   private viewFrame = 0;
+  private crosshair: HTMLDivElement | null = null;
   private pointerFrame = 0;
   private pendingPointer: LngLat | null = null;
   private mql: MediaQueryList | null = null;
@@ -360,6 +370,12 @@ class LandMapController {
     map.on("webglcontextrestored", this.onContextRestored);
     map.getCanvas().addEventListener("mouseleave", this.onMouseLeave);
     map.getCanvas().addEventListener("pointerdown", this.onPointerDown, true);
+    map.getCanvas().addEventListener("keydown", this.onCanvasKeyDown);
+    this.crosshair = document.createElement("div");
+    this.crosshair.className = "land-crosshair";
+    this.crosshair.dataset.crosshair = "";
+    this.crosshair.setAttribute("aria-hidden", "true");
+    container.appendChild(this.crosshair);
     document.addEventListener("keydown", this.onKeyDown);
     this.mql?.addEventListener?.("change", this.onCoarseChange);
   }
@@ -378,6 +394,7 @@ class LandMapController {
     if (map) {
       map.getCanvas().removeEventListener("mouseleave", this.onMouseLeave);
       map.getCanvas().removeEventListener("pointerdown", this.onPointerDown, true);
+      map.getCanvas().removeEventListener("keydown", this.onCanvasKeyDown);
     }
     try {
       this.draw?.stop();
@@ -608,7 +625,11 @@ class LandMapController {
       // preview is not validated so the cursor keeps following the pointer.
       validation: (feature, ctx) => {
         const t = ctx.updateType as string;
-        if (t === "commit" || t === "finish") return ValidateNotSelfIntersecting(feature);
+        if (t === "commit" || t === "finish") {
+          const result = ValidateNotSelfIntersecting(feature);
+          if (!result.valid) this.props().onPointRefused?.();
+          return result;
+        }
         return { valid: true };
       },
     });
@@ -866,6 +887,38 @@ class LandMapController {
     // Terra Draw's polygon mode closes on its configured key (Enter), listened to on the canvas.
     this.map.getCanvas().dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   }
+
+  addCornerAtCentre() {
+    const map = this.map;
+    if (this.mode !== "drawing" || !map) return;
+    // Terra Draw takes corners from pointer events on the canvas only, so send it the ones a click would.
+    const canvas = map.getCanvas();
+    const box = canvas.getBoundingClientRect();
+    const at = map.project(map.getCenter());
+    const init: PointerEventInit = {
+      bubbles: true,
+      clientX: box.left + at.x,
+      clientY: box.top + at.y,
+      pointerId: 1,
+      isPrimary: true,
+      pointerType: this.coarse ? "touch" : "mouse",
+    };
+    canvas.dispatchEvent(new PointerEvent("pointermove", { ...init, button: -1 }));
+    canvas.dispatchEvent(new PointerEvent("pointerdown", { ...init, button: 0, buttons: 1 }));
+    canvas.dispatchEvent(new PointerEvent("pointerup", { ...init, button: 0 }));
+  }
+
+  /** While drawing, the arrow keys move in small steps: MapLibre's own 100 px is too coarse for a corner. */
+  private onCanvasKeyDown = (e: KeyboardEvent) => {
+    if (this.mode !== "drawing" || !this.map || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const step: Record<string, [number, number]> = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] };
+    const by = step[e.key];
+    if (!by && e.key !== " ") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (by) this.map.panBy(by, { duration: 0 });
+    else if (!e.repeat) this.addCornerAtCentre();
+  };
 
   startEditing(fieldId: string) {
     const draw = this.draw;
@@ -1177,6 +1230,10 @@ class LandMapController {
     const zoom = map.getZoom();
     // MapLibre zoom is defined on a 512 px world: m/px = C·cos(φ) / (512·2^z)
     const metersPerPixel = (40075016.686 * Math.cos((c.lat * Math.PI) / 180)) / (512 * Math.pow(2, zoom));
+    if (this.crosshair) {
+      const at = map.project(c);
+      this.crosshair.style.transform = `translate(${at.x}px, ${at.y}px)`;
+    }
     this.props().onView({ center: [c.lng, c.lat], zoom, bearing: map.getBearing(), metersPerPixel });
   }
 
@@ -1222,13 +1279,17 @@ class LandMapController {
 
   /* ── camera ── */
 
+  private motion() {
+    return this.props().reducedMotion ? { animate: false } : {};
+  }
+
   flyTo(lngLat: LngLat, zoom?: number) {
     // No padding here: the panel padding is already on the transform (see extraPadding). Passing
     // it again made later fitBounds calls double it (QA-2: "Show all" after a search).
     this.map?.flyTo({
       center: lngLat,
       zoom: zoom ?? Math.max(this.map.getZoom(), 14),
-      essential: true,
+      ...this.motion(),
     });
   }
 
@@ -1242,7 +1303,7 @@ class LandMapController {
         [w === e ? w - pad : w, s === n ? s - pad : s],
         [w === e ? e + pad : e, s === n ? n + pad : n],
       ],
-      { padding: this.extraPadding(extra), maxZoom: 18, essential: true },
+      { padding: this.extraPadding(extra), maxZoom: 18, ...this.motion() },
     );
   }
 
@@ -1258,18 +1319,18 @@ class LandMapController {
         [KG_BBOX[0], KG_BBOX[1]],
         [KG_BBOX[2], KG_BBOX[3]],
       ],
-      { padding: this.extraPadding(24), bearing: 0, essential: true },
+      { padding: this.extraPadding(24), bearing: 0, ...this.motion() },
     );
   }
 
   resetNorth() {
-    this.map?.resetNorth({ essential: true });
+    this.map?.resetNorth(this.motion());
   }
   zoomIn() {
-    this.map?.zoomIn();
+    this.map?.zoomIn(this.motion());
   }
   zoomOut() {
-    this.map?.zoomOut();
+    this.map?.zoomOut(this.motion());
   }
 
   setMarker(lngLat: LngLat | null, label?: string) {
@@ -1356,6 +1417,7 @@ export const LandMap = forwardRef<LandMapHandle, LandMapProps>(function LandMap(
     (): LandMapHandle => ({
       startDrawing: () => ctrlRef.current?.startDrawing(),
       finishDrawing: () => ctrlRef.current?.finishDrawing(),
+      addCornerAtCentre: () => ctrlRef.current?.addCornerAtCentre(),
       startEditing: (id) => ctrlRef.current?.startEditing(id),
       finishEditing: () => ctrlRef.current?.finishEditing() ?? null,
       cancel: () => ctrlRef.current?.cancel(),
