@@ -197,10 +197,19 @@ def test_history_passes_beside_the_field_do_not_use_up_the_images_of_a_season():
     assert s["status"] == "ok" and s["passes"] == {"passesFound": 3, "passesChecked": 3, "allPassesChecked": True}
 
 
-def test_unreadable_is_not_said_of_images_that_were_read():
-    """One tile of each pass was read and cloudy, the other failed: checked in part, not unreadable."""
+def test_a_failed_tile_beside_one_that_shows_the_whole_field_does_not_matter():
     r = run(Tiles(3), TileReader(broken={f"P{n:02d}b" for n in range(3)}))
-    assert r["status"] == "no_clear_scene_in_checked_passes"
+    assert r["status"] == "no_clear_scene" and r["search"]["passesChecked"] == 3
+    r = run(Tiles(3), TileReader(broken={"P00b"}, clear={"P01a"}))
+    assert r["latestUsableSceneId"].startswith("P01") and r["search"]["newerPassesUnread"] == 0
+
+
+def test_unreadable_is_not_said_of_images_that_were_read():
+    """One tile of each pass showed half of the field, the other failed: checked in part, not unreadable."""
+    half = TileReader(broken={f"P{n:02d}b" for n in range(3)}, empty={f"P{n:02d}a" for n in range(3)})
+    half.nodata = SyntheticReader(nodata_box=(0, 0, 470200, 1e7), cloud_box=(470200, 0, 1e7, 1e7))
+    r = run(Tiles(3), half)
+    assert r["status"] == "no_clear_scene_in_checked_passes" and r["search"]["passesChecked"] == 0
 
 
 def test_an_image_without_data_over_the_field_is_not_an_image_of_it():
@@ -265,3 +274,63 @@ def test_an_image_without_a_time_is_rejected_not_an_error():
             return [*super().search(*a, **k), {"id": "x", "properties": {"proj:epsg": 32643}}]
     r = run(Undated(3), Reader())
     assert r["status"] == "no_clear_scene_in_checked_passes" and len(r["search"]["rejected"]) == 1
+
+
+def test_refused_images_are_counted_by_pass():
+    def item(minute, second="31", **props):
+        return {"id": f"R{minute}{second}", "properties": {"datetime": f"2025-07-05T05:{minute}:{second}Z", "platform": "sentinel-2a", **props}}
+
+    class WithRefused(Stac):
+        extra: list = []
+
+        def search(self, *a, **k):
+            return [*super().search(*a, **k), *self.extra]
+
+    def unread(*extra):
+        stac = WithRefused(3)
+        stac.extra = list(extra)
+        return run(stac, Reader(clear={0}))["search"]["newerPassesUnread"]  # P00 is shown: 2025-07-05T05:57:31Z
+
+    assert unread(item("57", "49", **{"s2:datatake_id": "DT_2025-07-05T05:57"})) == 0  # another tile of the pass shown
+    assert unread(item("58", "10"), item("58", "25")) == 1  # two tiles of one newer pass
+    assert unread(item("40")) == 0  # older
+    assert unread({"id": "undated", "properties": None}) == 1  # may be newer
+
+
+def test_a_field_too_narrow_for_the_pixels_is_not_called_cloudy():
+    strip = utm_square_lonlat(470003, 4740003, 12, 200)
+    reader = Reader(clear=set(range(16)))
+    r = service.observations(strip, START, END, 6, stac=Stac(16), inventory=NoInventory(), reader=reader)
+    assert r["status"] == "clear_scene_not_measurable" and r["latestUsableSceneId"] is None
+    assert {n for n, _ in reader.reads} == set(range(6))  # no other date can help
+    s = service.field_history(strip, "2025-06-01", END, 1, 2, stac=Stac(2), inventory=NoInventory(), reader=reader)["seasons"][0]
+    assert s["status"] == "clear_scene_not_measurable"
+
+
+def test_history_stops_when_the_provider_does_not_answer():
+    down = TileReader(broken={f"P{n:02d}{t}" for n in range(9) for t in "ab"})
+    r = service.field_history(FIELD, "2025-06-01", END, 3, 2, stac=Tiles(4), inventory=NoInventory(), reader=down)
+    assert len(down.reads) == service.MAX_FAILED_READS
+    assert [s["status"] for s in r["seasons"]] == ["scenes_unreadable"] + ["unavailable"] * 3
+
+
+def test_history_stops_at_its_time_limit(monkeypatch):
+    clock = iter([0.0] + [1.0] * 4 + [service.HISTORY_UNTIL_S + 1.0] * 50)
+    monkeypatch.setattr(service.time, "perf_counter", lambda: next(clock))
+    r = service.field_history(FIELD, "2025-06-01", END, 2, 2, stac=Stac(4), inventory=NoInventory(), reader=Reader())
+    assert [s["status"] for s in r["seasons"]] == ["no_clear_scene_in_checked_passes", "unavailable", "unavailable"]
+
+
+def test_history_opens_at_most_twice_the_images_asked_for():
+    empty = TileReader(empty={f"P{n:02d}{t}" for n in range(9) for t in "ab"})
+    s = service.field_history(FIELD, "2025-06-01", END, 1, 2, stac=Tiles(6), inventory=NoInventory(), reader=empty)["seasons"]
+    assert len(empty.reads) == 2 * 4 * 5  # two seasons, four images of five bands
+    assert s[0]["status"] == "unavailable"  # nothing was seen, and not everything was opened
+
+
+def test_the_repeated_search_respects_the_time_limit(monkeypatch):
+    clock = iter([0.0] + [service.LOOK_BACK_UNTIL_S] * 50)
+    monkeypatch.setattr(service.time, "perf_counter", lambda: next(clock))
+    stac = Stac(40)
+    run(stac, Reader())
+    assert stac.limits == [18]

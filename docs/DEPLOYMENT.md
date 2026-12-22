@@ -7,9 +7,9 @@ frontend. Render is understood to do the same for the API; its deployed commit w
 
 ## Live-test fixes (Entry L1, draft, not merged)
 
-Page and backend change, in either order: no schema name or engine version changes, only added fields and two added status values.
+Page and backend change, in either order: no schema name or engine version changes, only added fields and status values.
 An old page shows a new status as plain words ("no clear scene in checked passes"); a new page that gets an old answer without
-counts says that not every pass may have been checked. The tested pairs are in REVIEW_HANDOFF Entry L1. After the merge, on
+counts says that there may be images that were not checked. The tested pairs are in REVIEW_HANDOFF Entry L1. After the merge, on
 production with a fictional field: run one analysis and read `search.passesFound`, `passesChecked` and `allPassesChecked`, and time
 `/soil` three times (KNOWN_ISSUES LT-02). Rollback: revert the merge; nothing is stored on the server.
 

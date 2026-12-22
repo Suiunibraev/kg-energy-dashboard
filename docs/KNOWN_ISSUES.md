@@ -442,15 +442,19 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
 - **Fix:** if none of the newest passes is usable, older ones are looked at in batches of four, newest first: the 20 m cloud mask
   of each, then the full analysis of those that are clear enough, until one gives a usable image. `no_clear_scene` needs
   every pass found to be read, a search that was not cut off and no unreadable image. Otherwise the status is
-  `no_clear_scene_in_checked_passes`, or `scenes_unreadable` when images failed to read and none showed the field. `search` and each season
-  carry the counts. If a pass newer than the image shown could not be read, the page says so (`newerPassesUnread`).
+  `no_clear_scene_in_checked_passes`, or `scenes_unreadable` when images failed to read and none showed the field. A clear image refused by the other
+  quality gates gives `clear_scene_not_measurable` (it was called "none clear" before); a field too small or narrow for the pixels starts
+  no look-back. `search` and each season carry the counts. If a pass newer than the image shown could not be read, the page says so (`newerPassesUnread`).
   `/history` opens a further tile of a pass only when the first misses part of the field, and says how many of how many it checked.
+  It opens at most twice the images asked for per season and stops after four failed reads in a row or 80 s; seasons not
+  reached are `unavailable`.
 - **Cost:** nothing more when a newest pass is clear. Otherwise at most one more search, the masks of 24 older passes (one read per
-  overlapping tile until one covers the field) and 4 full analyses of five reads per tile. No batch starts after 45 s, a batch in which
+  overlapping tile until one covers the field) and 4 full analyses of five reads per tile. No search or batch starts after 45 s, a batch in which
   nothing could be read ends the look-back, and there is none when the newest passes already failed to read. One live run from the
   container: 6.2 s against 4.7 s before (measured before the batches were added).
 - **Remaining limits, all stated in the answer:** at most about 30 passes are judged (the page asks for 45 days; a 120-day window can
-  hold about 59); a cut-off S3 fallback is not searched again. A read that has already started is not interrupted, so a stalled
+  hold about 59); a cut-off S3 fallback is not searched again. A field half outside the satellite's swath is still told that no image was
+  clear enough. A read that has already started is not interrupted, so a stalled
   provider can still hold one of the two analysis slots after the page has given up (90 s). Memory on Render was not measured.
 
 ### LT-02 · Medium · Soil data is slow and sometimes fails
@@ -499,6 +503,12 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
 ### LT-10 · Low (UX) · Seen in the same test, not changed
 - Navigation labels wrap to two lines at 1024 px, the phone sheet repeats "My Land" and "Add field", and the Methodology source
   table does not list the field-analysis sources. **Status:** Open.
+
+### LT-11 · Low (testing) · The My Land suite read the map while it was still moving, once
+- **Description:** on 2026-12-22 `my-land.e2e.mjs` check 8 failed once ("map focused: … zoom 10.6", expected above 13) while two other test
+  suites were running on the same four cores; the next run on its own passed 22/22 (zoom 16.2). `settle()` treats a map that did not
+  change for 0.8 s as still, so a stalled frame loop can end the wait early. That is the likely cause from the code, not reproduced on
+  purpose. This suite does not run in CI. **Proposed solution:** wait for MapLibre's own `isMoving()` to be false. **Status:** Open.
 
 ## 3. Pre-existing issues (water and electricity analytics, backend, process)
 

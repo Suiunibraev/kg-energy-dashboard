@@ -64,6 +64,16 @@ in the next commit; 10 of the new pass-search tests fail on `ade0bf1`.
 | Medium (security): an outage or slow provider held an analysis slot about four times longer; the repeated search could fall back to 60 single requests | Batches, 45 s limit, stop on failure, no fallback on the repeated search |
 | Low: a total shown for a cut-off search; "Nothing was sent"; cost stated in passes, not reads; an image without a time caused an error | Corrected |
 
+**Pre-check of `6ab4429`, round 2 (reviewer role).** Its 1000 random archives found no false "none", no lost pass and no broken bound; history
+for a normal season equals `main`. Fixed afterwards, with 7 tests that fail on `6ab4429`:
+
+| Finding | Outcome |
+| --- | --- |
+| Medium: a field too narrow for the pixels was told that no image was clear, and older images were read in vain | `clear_scene_not_measurable`, no look-back |
+| Medium: `/history` made up to four times as many failing reads in an outage | Stops after four failed reads in a row, 80 s, or twice the images asked for |
+| Medium-low: the warning about unread newer images could be wrong or missing | Counted by pass; a failed tile beside one that shows the whole field is ignored; undated images count |
+| Low: the repeated search ignored the time limit; wording | Fixed. A catalogue image from an unexpected host still fails the whole search, as on `main` |
+
 **For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are the masks of 24 older passes and 4 further
 analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` still opens only 2 or 3 images
 per season and says so: is that enough? (4) The new Russian and Kyrgyz sentences are unreviewed drafts.
