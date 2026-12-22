@@ -92,16 +92,20 @@ an export reaches a stand-in for the phone's share window, is reported as done o
 every file the page asks for is in the package. The server sends `.mjs` files without a script type, as Capacitor may.
 It runs in the CI browser job. With the map's worker file removed it fails on both engines.
 
-| Suite, on this branch | Result |
+Results on `edc55ab`, which contains #43, #41 and #47 (`b01b78d`):
+
+| Suite | Result |
 | --- | --- |
-| Backend | 699 passed, 6 skipped |
-| Shared analytics | 29 passed |
-| Frontend unit, lint, type check, website build | 327 passed, 3 skipped; clean |
-| Website suites: My Land, accessibility, field analysis | 22/22 and all pass on Chromium; 8/8 on Chromium and on Playwright WebKit |
-| Farmer app files | 7/7 on Chromium and on Playwright WebKit; the first six checks passed ten runs each on `50fb3e5` |
+| Backend | 1204 passed, 6 skipped |
+| Shared analytics | 39 passed |
+| Frontend unit, lint, type check, website build | 447 passed, 3 skipped; clean |
+| Website: My Land | 46/46 on Chromium |
+| Website: field analysis | 15/15 on Chromium and on Playwright WebKit |
+| Website: stage, accessibility, i18n | pass on Chromium |
+| Farmer app files | 8/8 on Chromium and on Playwright WebKit |
 
 Not run: anything in Xcode or on a phone; drawing a field by touch in the packaged files (they are imported here); the
-i18n, stress and stage suites.
+stress suite.
 
 ## PR #16 review round 2 (2026-12-19)
 
