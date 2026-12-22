@@ -37,6 +37,9 @@ describe("no clear satellite image", () => {
     it(`${L.locale}: an answer without counts is not taken as "none" when it reports unread images`, () => {
       expect(noClearImageText(obs("no_scene", { found: 3, passesAnalysed: 3, notes: [{ reason: "read_failed" }] }), L)).toBe(L.t.reasons.scenes_unreadable);
       expect(noClearImageText(obs("no_scene", { found: 3, passesAnalysed: 3, notes: [{ reason: "outside_tile" }] }), L)).toBe(L.t.reasons.no_scene);
+      expect(noClearImageText(obs("no_scene", { found: 9, passesAnalysed: 6, notes: [{ reason: "outside_tile" }] }), L)).toBe(L.t.reasons.no_clear_scene_in_checked_passes);
+      expect(noClearImageText(obs("no_scene", { found: 3, passesAnalysed: 3, rejected: [{}], notes: [{ reason: "outside_tile" }] }), L)).toBe(L.t.reasons.scenes_unreadable);
+      expect(noClearImageText(obs("clear_scene_not_measurable", { found: 20, passesAnalysed: 6, passesFound: 17, passesChecked: 1, allPassesChecked: false }), L)).toMatch(/17/);
       expect(noClearImageText(obs("no_scene", { found: 0, passesAnalysed: 0 }), L)).toBe(L.t.reasons.no_scene);
       expect(noClearImageText(obs("no_clear_scene", { found: 6, passesAnalysed: 6, notes: [{ reason: "read_failed" }] }), L)).toBe(L.t.reasons.no_clear_scene_in_checked_passes);
       expect(noClearImageText(obs("no_clear_scene", { found: 6, passesAnalysed: 6, rejected: [{}] }), L)).toBe(L.t.reasons.no_clear_scene_in_checked_passes);

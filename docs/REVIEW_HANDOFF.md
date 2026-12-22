@@ -65,11 +65,11 @@ ECMWF tiles) describes the design and stays; HANDOFF says no tiles exist yet.
 
 **Not checked:** an analysis on production after the merges; a real phone; either weather workflow (no run exists yet).
 
-## Entry L1 — 2026-12-22, nine problems found by the live test, fixed (draft, not merged)
+## Entry L1 (PR #41) — 2026-12-22, nine problems found by the live test, fixed (draft, not merged)
 
 | | |
 | --- | --- |
-| Branch and base | `claude/project-thread-yl8qtc` on `main` `6c8cd30`. No dependency on another pull request; PR #35 (ERA5 build) touches other code and can merge before or after |
+| Branch and base | `claude/project-thread-yl8qtc`, cut from `main` `6c8cd30`, with `main` `bb48d7e` (#35) merged in. No dependency on another pull request |
 | Request | The owner asked to test the live site ("test everything and verify it all works"); this pull request fixes what that found. The problems are KNOWN_ISSUES LT-01 to LT-09 |
 | Backend | `fieldanalysis/service.py` (which passes are read, statuses, counts), `satellite.py` (`read_mask_fractions`), `soil.py` (one statistic), `api/electricity.py` (peaks), `energy_dashboard/policy.py` (scenario text), `app.py` |
 | Frontend | `AnalysisPanel.tsx`, `payload.ts` (`INPUT_LIMITS`), `explain.ts`, three languages, `scene/Markers.tsx` with `lib/declutter.ts`, Overview, Water page, phone sheet |
@@ -110,6 +110,19 @@ for a normal season equals `main`. Fixed afterwards, with 7 tests that fail on `
 | Medium: `/history` made up to four times as many failing reads in an outage | Stops after four failed reads in a row, 80 s, or twice the images asked for |
 | Medium-low: the warning about unread newer images could be wrong or missing | Counted by pass; a failed tile beside one that shows the whole field is ignored; undated images count |
 | Low: the repeated search ignored the time limit; wording | Fixed. A catalogue image from an unexpected host still fails the whole search, as on `main` |
+
+**Pre-check of `238646b`, round 3 (reviewer role).** Nothing serious; 1200 random archives without a false status, history of a normal season
+byte-identical to `main`. Five small points fixed afterwards: cloud over part of a very small field was blamed on the field; the
+counts were missing beside `clear_scene_not_measurable`; an old answer with unchecked images could say "no image"; the `/history` limits now
+hold between the tiles of a pass; a newer pass shown only in part could miss the warning. No fourth round was run, so these last fixes
+are covered by their tests only.
+
+**Results.** Full run on `238646b` (Chromium, fixtures): backend 695 passed, 5 skipped (psycopg and eccodes not installed); shared analytics 33;
+frontend unit 351 passed, 3 skipped; type check, lint and build clean; `field-analysis` 9/9, `i18n` 12/12, `a11y` and `stress` passed,
+`stage` 9/9, `my-land` 22/22. An earlier `my-land` run failed once on check 8 while other suites were running (LT-11). After
+round 3 and with `main` `bb48d7e` (#35) merged in: backend 737 passed, 6 skipped; analytics 33; frontend unit 351 passed, 3 skipped; type check,
+lint, build clean; `field-analysis` 9/9. The other browser suites were not rerun, because only the satellite service and one text
+function had changed. CI also runs `field-analysis` and `stage` in Chromium and Playwright WebKit.
 
 **For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are the masks of 24 older passes and 4 further
 analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` still opens only 2 or 3 images

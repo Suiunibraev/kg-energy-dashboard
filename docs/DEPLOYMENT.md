@@ -1,6 +1,6 @@
 # Deployment
 
-*Updated 2026-12-22 against `main` at `6c8cd30`.* Nothing here touches the Streamlit deployment; `app.py`
+*Updated 2026-12-22 against `main` at `bb48d7e`.* Nothing here touches the Streamlit deployment; `app.py`
 keeps working as before. Nothing is deployed without the owner's authorization. Vercel builds production
 from `main` automatically (observed below), so **a merge to `main` is a production release** of the
 frontend. Render is understood to do the same for the API; its deployed commit was not read.

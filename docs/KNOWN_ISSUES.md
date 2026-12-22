@@ -458,12 +458,13 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
 - **Fix:** if none of the newest passes is usable, older ones are looked at in batches of four, newest first: the 20 m cloud mask
   of each, then the full analysis of those that are clear enough, until one gives a usable image. `no_clear_scene` needs
   every pass found to be read, a search that was not cut off and no unreadable image. Otherwise the status is
-  `no_clear_scene_in_checked_passes`, or `scenes_unreadable` when images failed to read and none showed the field. A clear image refused by the other
+  `no_clear_scene_in_checked_passes`, or `scenes_unreadable` when images failed to read and none showed the field. An image that shows the whole field clearly but is refused by the other
   quality gates gives `clear_scene_not_measurable` (it was called "none clear" before); a field too small or narrow for the pixels starts
   no look-back. `search` and each season carry the counts. If a pass newer than the image shown could not be read, the page says so (`newerPassesUnread`).
   `/history` opens a further tile of a pass only when the first misses part of the field, and says how many of how many it checked.
-  It opens at most twice the images asked for per season and stops after four failed reads in a row or 80 s; seasons not
-  reached are `unavailable`.
+  It opens at most twice the images asked for per season and stops after four failed reads in a row or 80 s. Seasons not
+  reached are `unavailable`, also when only the current season's images fail to read: the price of not pressing a provider that
+  does not answer.
 - **Cost:** nothing more when a newest pass is clear. Otherwise at most one more search, the masks of 24 older passes (one read per
   overlapping tile until one covers the field) and 4 full analyses of five reads per tile. No search or batch starts after 45 s, a batch in which
   nothing could be read ends the look-back, and there is none when the newest passes already failed to read. One live run from the

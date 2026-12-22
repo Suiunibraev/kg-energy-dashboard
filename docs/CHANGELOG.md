@@ -19,7 +19,7 @@ and labelled as such.
 - **Changed:** status documents only. No code. **Open:** the first run of `weather-ingest` and of `weather-baseline`.
   Details: REVIEW_HANDOFF Entry T5.
 
-## 2026-12-22 · Nine problems found by the live test, fixed (draft PR, not merged)
+## 2026-12-22 · Nine problems found by the live test, fixed (draft PR #41, not merged)
 
 Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1.
 
