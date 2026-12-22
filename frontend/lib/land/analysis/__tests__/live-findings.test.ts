@@ -36,18 +36,19 @@ describe("no clear satellite image", () => {
     });
     it(`${L.locale}: an answer without counts is not taken as "none" when it reports unread images`, () => {
       expect(noClearImageText(obs("no_scene", { found: 3, passesAnalysed: 3, notes: [{ reason: "read_failed" }] }), L)).toBe(L.t.reasons.scenes_unreadable);
+      expect(noClearImageText(obs("no_scene", { found: 3, passesAnalysed: 3, notes: [{ reason: "outside_tile" }] }), L)).toBe(L.t.reasons.no_scene);
       expect(noClearImageText(obs("no_scene", { found: 0, passesAnalysed: 0 }), L)).toBe(L.t.reasons.no_scene);
       expect(noClearImageText(obs("no_clear_scene", { found: 6, passesAnalysed: 6, notes: [{ reason: "read_failed" }] }), L)).toBe(L.t.reasons.no_clear_scene_in_checked_passes);
       expect(noClearImageText(obs("no_clear_scene", { found: 6, passesAnalysed: 6, rejected: [{}] }), L)).toBe(L.t.reasons.no_clear_scene_in_checked_passes);
       expect(noClearImageText(obs("no_clear_scene", { found: 6, passesAnalysed: 6, notes: [{ reason: "same_pass_other_tile_less_coverage" }] }), L)).toBe(L.t.reasons.no_clear_scene);
     });
     it(`${L.locale}: names newer passes that could not be read`, () => {
-      expect(newerUnreadText(obs("ok", { newerPassesUnread: 2 }), L)).toContain("2");
+      expect(newerUnreadText(obs("ok", { newerPassesUnread: 2 }), L)).toBe(L.t.results.newerUnread);
       expect(newerUnreadText(obs("ok", { newerPassesUnread: 0 }), L)).toBe("");
       expect(newerUnreadText(obs("ok", {}), L)).toBe("");
     });
     it(`${L.locale}: every new status has its own text`, () => {
-      expect(L.t.reasons.scenes_unreadable).toBeTruthy();
+      for (const code of ["scenes_unreadable", "clear_scene_not_measurable", "unavailable"] as const) expect(L.t.reasons[code]).toBeTruthy();
       expect(noClearImageText(obs("scenes_unreadable", { found: 3, passesFound: 3, passesChecked: 0, allPassesChecked: false }), L)).toContain(L.t.reasons.scenes_unreadable);
     });
   }

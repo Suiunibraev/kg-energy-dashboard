@@ -67,9 +67,9 @@ class SceneRef:
 
 def parse_item(item: dict) -> SceneRef:
     """STAC item -> SceneRef, validating band metadata (raises MetadataError on ambiguity)."""
-    props = item.get("properties", {})
+    props = item.get("properties") or {}
     baseline = props.get("s2:processing_baseline")
-    if not item.get("id") or not props.get("datetime"):
+    if not item.get("id") or not isinstance(props.get("datetime"), str):
         raise MetadataError("ambiguous_metadata", "missing id or acquisition time")
     epsg = props.get("proj:epsg")
     if epsg is None:

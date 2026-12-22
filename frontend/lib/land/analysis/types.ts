@@ -73,7 +73,7 @@ export interface ObservationV2 {
 
 /** How many passes over the field exist in the window and how many were judged (services from 2026-12-22 on). */
 export interface PassCounts { passesFound: number; passesChecked: number; allPassesChecked: boolean }
-export type NoClearStatus = "no_clear_scene" | "no_clear_scene_in_checked_passes" | "scenes_unreadable";
+export type NoClearStatus = "no_clear_scene" | "no_clear_scene_in_checked_passes" | "clear_scene_not_measurable" | "scenes_unreadable" | "unavailable";
 
 export interface ObservationsResponse {
   schema: "dala.observations.v2";
@@ -89,7 +89,7 @@ export interface SeasonEntry {
   year: number;
   from: string;
   to: string;
-  status: "ok" | "unavailable" | "no_scene" | NoClearStatus;
+  status: "ok" | "no_scene" | NoClearStatus;
   passes?: PassCounts;
   reason?: string;
   summary: Record<IndexName, { n: number; median: number | null; mad: number | null; sceneMeans: number[] }>;

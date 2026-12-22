@@ -43,7 +43,10 @@ export function noClearImageText(d: Pick<ObservationsResponse, "status" | "searc
   const s = d.search;
   if (s.allPassesChecked === undefined) {
     const partial = s.found > s.passesAnalysed || !!s.rejected?.length || !!s.notes?.some((n) => !HARMLESS_NOTES.includes(n.reason));
-    if (d.status === "no_scene") return reasonText(s.found > 0 ? "scenes_unreadable" : "no_scene", L);
+    if (d.status === "no_scene") {
+      const beside = !!s.notes?.length && s.notes.every((n) => HARMLESS_NOTES.includes(n.reason));
+      return reasonText(s.found > 0 && !beside ? "scenes_unreadable" : "no_scene", L);
+    }
     return reasonText(d.status === "no_clear_scene" && partial ? "no_clear_scene_in_checked_passes" : d.status, L);
   }
   const text = reasonText(d.status, L);
@@ -52,10 +55,9 @@ export function noClearImageText(d: Pick<ObservationsResponse, "status" | "searc
   return partial ? `${text} ${L.t.results.passesChecked(s.passesChecked!, s.passesFound!)}` : text;
 }
 
-/** Shown beside the latest clear image when a newer pass could not be read. */
+/** Shown beside the latest clear image when an image that is newer, or does not say when it was taken, could not be read. */
 export function newerUnreadText(d: Pick<ObservationsResponse, "search">, L: Lang = EN): string {
-  const n = d.search.newerPassesUnread ?? 0;
-  return n > 0 ? L.t.results.newerUnread(n) : "";
+  return (d.search.newerPassesUnread ?? 0) > 0 ? L.t.results.newerUnread : "";
 }
 
 /** The same rule for an earlier season, where only the least cloudy passes are read. */
