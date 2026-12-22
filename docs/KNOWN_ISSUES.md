@@ -586,6 +586,38 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Update 2026-12-20 (PR #19):** cause found. The map is WebGL drawn in software on the runner; the phone context rendered at pixel ratio 2.6 and the first page stayed open, so screenshots took 9 to 16 s and some clicks up to 19.7 s against a 20 s limit (2 of 6 runs of unchanged code failed). Fixed in the suite: phone context at pixel ratio 1, first page closed after check 4, step limit 60 s. After the fix the slowest step in 12 hosted runs was 11.0 s and all 12 passed. No assertion changed. Details: REVIEW_HANDOFF Entry T3. **Status:** Fixed in PR #19, pending merge; keep watching the failure rate.
 - **Update 2026-12-20:** PR #19 merged. Status: Resolved, with the failure rate still to be watched (`docs/TARGET_ENVIRONMENT.md` asks for 20 consecutive green runs before any required check).
 
+### T-08 · Medium (process) · Browser suites chose a file before the page had hydrated
+- **Description:** on 2026-12-20 the Chromium browser job failed on PR #27's head `b517ade` (run 50642196394,
+  attempt 1, job 156264673630): field-analysis checks 1 to 4 timed out, the first one waiting for the import
+  dialog; checks 5 to 7 passed. That head's `frontend/` is identical to `main` `26ec3a9`, and the same job passed
+  on four sibling heads, so the pull request did not cause it. **Most likely cause (inferred, not observed on
+  the runner):** `/my-land` is rendered on the server, so the hidden file input exists before React attaches
+  its change handler. The suites called `setInputFiles` right after `DOMContentLoaded`; a file set before
+  hydration fires an event nobody handles, the dialog never opens, and the checks that share the page fail
+  after it. This fits the log (the first failure is the dialog after `setInputFiles` on the first page; checks 5
+  and 6 open new pages and pass) and was reproduced locally only under an artificial delay: with every app
+  script delayed by 1.5 s the unfixed suite fails 0/7, checks 1 to 4 with the same messages as the job (locally
+  every new page is slow, so 5 and 6 fail too; on the runner only the first, cold load lost the race). The job
+  log has no hydration timing, the run's screenshots could not be downloaded, and a page error on the first load
+  was not ruled out (the suite does not print page errors for a failed check).
+- **Fix:** `frontend/e2e/lib/choose-file.mjs` waits until React has attached its props to the input, then sets
+  the file, and prints how long it waited (0.16 to 0.22 s in the local container, 1.6 s with the 1.5 s delay);
+  all five suites use it. `frontend/lib/e2eChooseFile.test.ts` (unit
+  tests, in CI) fails if a suite calls `setInputFiles` directly. `E2E_SLOW_JS_MS=1500 npm run test:e2e:smoke`
+  reproduces the slow case (7/7 with the wait). Not a product defect a person can reach: the import button only
+  works after hydration.
+- **Re-run:** after the local reproduction, the integrating thread re-ran the failed job once (attempt 2, job
+  156272644571, same commit): it passed. So one failure in two attempts on `b517ade`; the rate on GitHub's
+  runners is otherwise unmeasured.
+- **Fresh-thread review of `316d84b` (2026-12-20): no blocking finding.** It reproduced the failure on `main` with
+  its own 1.5 s hold on the app's scripts (0/7 on Chromium and on Playwright WebKit) and 7/7 with the fix; CPU
+  throttling ×8 did not reproduce it. So the trigger is the app's scripts arriving late after
+  `DOMContentLoaded`, not a slow CPU. React replays a change event once `hydrateRoot` has run, so the risky
+  window ends before the input gets its props: the time `chooseFile` prints is an upper bound on that window,
+  not a measure of how close a run came. Figures from the runner's logs on this pull request: Chromium 0.15 to
+  0.26 s; WebKit's first load 2.9 s and 5.1 s (two runs).
+- **Status:** Fix applied, reviewed. The failure rate on GitHub's runners is still unmeasured.
+
 ### T-06 · Low (process) · Language suite check 6b failed once in two runs
 - **Description:** on 2026-12-20 (`cd58552`, whose page is identical to `main` `b40ddbb`), `i18n.e2e.mjs`
   check 6b failed with "Russian shows 12,5" and passed on the next run of the same build. The check reads

@@ -23,6 +23,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { chooseFile, slowScripts } from "./lib/choose-file.mjs";
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -80,6 +81,7 @@ if (LOCAL_ONLY && !isLoopback(BASE)) {
 }
 const blocked = [];
 async function stub(ctx) {
+  await slowScripts(ctx); // E2E_SLOW_JS_MS only; see lib/choose-file.mjs
   if (LOCAL_ONLY) {
     // Registered first, so the specific stubs below take priority over it.
     await ctx.route((u) => /^https?:$/.test(u.protocol) && !isLoopback(u.href), (r) => {
@@ -127,7 +129,7 @@ async function scrollToSection(page, prefix) {
 
 async function importFields(page) {
   await page.goto(BASE + "/my-land", { waitUntil: "domcontentloaded" });
-  await page.locator('input[type="file"]').setInputFiles(IMPORT);
+  await chooseFile(page, IMPORT);
   const dlg = page.getByRole("dialog");
   await dlg.waitFor();
   await dlg.getByRole("button", { name: /^Import/ }).click();

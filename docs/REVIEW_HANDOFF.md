@@ -917,6 +917,131 @@ may read first? (2) Should a missing WebKit be MISSING, not WARNING? (3) Is 20 r
 
 **Deployment.** None. Owner steps are in `docs/TARGET_ENVIRONMENT.md` ("Manual steps for the owner").
 
+## Entry T4 — 2026-12-20, browser suites chose a file before hydration (KNOWN_ISSUES T-08)
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-93x9ja` (draft), cut from `main` `26ec3a9`. No dependency on the open pull requests #25 to #29; it touches no file they touch except the append-only documents, where its entries are placed apart from theirs |
+| Changed | `frontend/e2e/lib/choose-file.mjs` (new), `frontend/lib/e2eChooseFile.test.ts` (new), the five suites that import a file (`field-analysis`, `a11y`, `stress`, `i18n`, `my-land`), `frontend/e2e/run-smoke.mjs` (passes `E2E_SLOW_JS_MS` through), documents |
+| Maths | none |
+| Product code | none. Tests only; nothing to deploy |
+
+**Request.** The owner asked for the open pull requests to be made merge-ready by one integrating thread. After
+the refresh, CI's Chromium browser job failed on PR #27's head `b517ade` (run 50642196394, job 156264673630):
+checks 1 to 4 timed out, 5 to 7 passed. Project rule: "flake" is not a cause; find it, and never re-run until green.
+
+**What the evidence shows.**
+- `git diff origin/main b517ade -- frontend` is empty, and the same job passed on `6b6d30f` (#26), `f474c89`
+  (#25), `fa41ef6` (#28) and `dcb17d5` (#29), whose suites and (for #26 and #29) frontends are the same. The
+  refresh of #27 merged `main` in and otherwise changed documents only; no frontend file differs from `main`.
+  So the failure is not caused by #27.
+- The job log's first failure is `importFields`: `getByRole('dialog')` never became visible after
+  `setInputFiles`. Checks 2 to 4 reuse that page and fail after it; check 5 opens a new page.
+- `/my-land` is server-rendered, so the hidden file input is in the HTML before hydration. A throwaway script
+  (not in the repository; the figures cannot be reproduced from the commit, the suite run below can) against a local production build: without delay the input has React's props 290 ms after navigation and the
+  dialog opens; with the app's scripts delayed 1.5 s, the input has no React props at `DOMContentLoaded`, the
+  file is set, and no dialog opens within 15 s although the input is hydrated by then; waiting for the props
+  first, the dialog opens (1.8 s).
+
+**Fix.** `chooseFile(page, file)` waits for the input to be attached and for a `__reactProps…` key on it (React
+sets it when it attaches the element's handlers), then calls `setInputFiles`. The 11 call sites use it.
+
+**Reproduce.** `cd frontend && npm run build && E2E_SLOW_JS_MS=1500 npm run test:e2e:smoke`: 7/7. Replace
+`chooseFile(page, IMPORT)` in `field-analysis.e2e.mjs` with the old `setInputFiles` line and run it again: 0/7,
+checks 1 to 4 with the same messages as the CI job.
+
+**Results (container, Chromium unless stated, fixture backend, on this branch).** Field-analysis 7/7, and 7/7 with
+`E2E_SLOW_JS_MS=1500`; Playwright WebKit (not Safari) 7/7; a11y pass; stress pass; i18n 12/12 (one run; T-06 is
+intermittent and is not addressed here); my-land 22/22 (`QA_NO_SHIM=1`). Lint clean.
+After the pre-check review (below): unit tests 297 passed, 3 skipped; type check and lint clean; field-analysis
+7/7 and 7/7 slowed, re-run on the final helper. Backend not rerun locally (no backend file changed); CI runs it.
+
+**Limits and questions for the reviewer.**
+1. `__reactProps` is a React internal. If a React upgrade renames it, `chooseFile` fails with an error that
+   names hydration and the key, instead of passing wrongly. Is a visible "ready" marker in the page preferable?
+2. The cause is inferred: it fits the log and the local run under an artificial delay, but hydration was not
+   timed on the runner and a page error on the first load was not ruled out. One failure in two attempts was
+   seen on `b517ade` (the integrating thread re-ran the failed job once, after reproducing the race locally;
+   attempt 2, job 156272644571, passed). `chooseFile` now prints its wait so later job logs give the timing.
+3. Other first actions after `DOMContentLoaded` (clicks on server-rendered buttons) could lose the same race.
+   Playwright's click retries do not help if the click lands before the handler exists. Not audited here.
+
+**Pre-check by the `dala-reviewer` role on `411d9f7` (2026-12-20; same model, not external validation; it ran no
+browser suite).** Fix judged sound and tests-only. Findings and outcome:
+
+| Finding | Outcome |
+| --- | --- |
+| F1 Medium: the cause was written as fact; it is inferred from a local simulation (0/7 locally against 3/7 in CI) | Reworded in KNOWN_ISSUES, CHANGELOG, TESTING and here; `chooseFile` prints its wait so job logs give the missing timing |
+| F2 Medium: the re-run of the failed job was not recorded here | Recorded (attempt 2 passed; who and when) |
+| F3 Medium: nothing in CI failed without the fix | `frontend/lib/e2eChooseFile.test.ts`: fails on a raw `setInputFiles` in any suite (seen failing with a scratch suite file) |
+| F4 Low: `E2E_SLOW_JS_MS=abc` was ignored silently, and other suites would ignore the option | `slowScriptsMs` refuses anything but a positive whole number (unit-tested); the runner refuses the option for other suites (seen: exit with the reason for `a11y.e2e.mjs`); a line is printed when the delay is on |
+| F5 Low: "clear message" overstated; figures from a script not in the repository | The helper now raises an error naming hydration; the text says the script is not in the repository |
+| F6 Low: suites not rerun locally | Unit tests, type check and lint rerun; CI covers the backend |
+| F7 Note: #27 cites T-08, which exists only here | #27's text names this branch as the place; if #27 merges first the reference waits for this one |
+
+Not audited: other first actions after `DOMContentLoaded` in the suites (including `stage.e2e.mjs` in #28).
+
+**Fresh-thread review of `316d84b` (2026-12-20, posted on the pull request; separate-context review, not external
+validation): fix sound, no blocking finding.** It reproduced the failure on `main` with its own script delay
+(Chromium 0/7, WebKit 0/7) and saw 7/7 with the fix. Two wording points, both applied in the helper comment,
+KNOWN_ISSUES T-08 and here: (F1) the wait `chooseFile` prints is an upper bound on the risky window, not a
+near-miss measure, because React replays a change event once `hydrateRoot` has run; (F2) the trigger is the
+app's scripts arriving late, not a slow CPU (CPU throttling ×8 did not reproduce it). Where this entry says "slow
+runner" above, read it that way. It did not check the merge rehearsal below.
+
+### Merge rehearsal of the open pull requests #25 to #32 (integration thread, 2026-12-20, `main` `26ec3a9`)
+
+Recorded here because this branch belongs to the integrating thread. The owner asked for one thread to make the
+open pull requests merge-ready. Each of #25 to #28 had `main` merged in (no rebase, no force-push) and its log
+entries placed below a different existing entry, so that no two insert at the same place; #29's misplaced
+KNOWN_ISSUES note and a duplicated id (T-06, now T-07 on #28) were corrected; #27's and #31's entries were moved
+once more when #29 and #31 arrived.
+
+| PR | Head tested | Base | Content |
+| --- | --- | --- | --- |
+| #29 | `05964f8` | `main` | ECMWF weather tiles, production check records |
+| #32 | `f8cbb97` (first rehearsed at `92523a1`) | #29's branch (retarget to `main` after #29 merges) | ERA5 past-years baseline; contains #29. Arrived last |
+| #26 | `6b6d30f` | `main` | P7-11 irrigation after a forecast |
+| #31 | `7a8413a` | #26's branch (retarget to `main` after #26 merges) | P7-13 follow-up; contains #26 |
+| #27 | `c68a70e` | `main` | mathematics verification, engine 0.2.1 |
+| #25 | `f474c89` | `main` | "by DALA" name |
+| #28 | `257f6df` (earlier passes at `b89dee2`) | `main` | 3D stage only with a slot (T-05), story scroll loop (T-07) |
+| #30 | `4acee7b` | `main` | this entry's fix (T-08) |
+
+- **Simulated:** `merge_check.py --order 29,26,31,27,25,28,30` on those heads: clean, result tree `21ccd09`; with
+  #32, `--order 29,32,26,31,27,25,28,30`: clean, result tree `2af1fd8`. With `git merge-tree`, for the eight
+  branches: all 56 ordered pairs and 62 full orders (one order, its reverse, 60 random) merge without conflict
+  and give that same tree. The only required orders are #26 before #31 and #29 before #32.
+- **Tested on the simulated result of the seven (`21ccd09`):** backend 533 passed, 5 skipped (psycopg 1, eccodes 4: not installed); shared
+  analytics 29 passed; `verify.py --quick` 278 checks, 0 failed; frontend unit 303 passed, 3 skipped; lint, type
+  check, production build clean; `check_docs.py` 0 broken links; no duplicated heading or issue id in the logs.
+  Browser, fixture backend: field-analysis 7/7 on Chromium and on Playwright WebKit (not Safari), stage 8/8, a11y
+  pass, stress pass, i18n 11/12 then 12/12 on a second run (check 6b, "Russian shows 12,5": KNOWN_ISSUES T-06, open,
+  also seen on `main`), my-land 22/22 (`QA_NO_SHIM=1`).
+- **Tested on the simulated result of the eight (`2af1fd8`):** backend 615 passed, 5 skipped; shared analytics 29
+  passed; `verify.py --quick` 278 checks, 0 failed; frontend unit 303 passed, 3 skipped; lint, type check, build
+  clean; `check_docs.py` 0 broken links; field-analysis 7/7, stage 8/8, i18n 12/12 (Chromium). Not rerun with #32:
+  a11y, stress, my-land, WebKit.
+- **Repeated with #32 at its final head `f8cbb97` and #30 at `316d84b`** (other heads as in the table): same
+  `merge_check.py` order clean, result tree `99bf482`; 56 ordered pairs and 62 full orders without conflict, one
+  tree. On it: backend 655 passed, 5 skipped; shared analytics 29; `verify.py --quick` 278 checks, 0 failed;
+  frontend unit 316 passed, 3 skipped; lint, type check, build clean; field-analysis 8/8, stage 8/8, i18n 12/12,
+  a11y pass (Chromium). Not rerun on this last result: stress, my-land, WebKit.
+- **Final pass, #28 at `257f6df` (its review fixes), #32 at `f8cbb97`, #30 at `8bab119`** (other heads as in the
+  table): `merge_check.py` order clean, result tree `885de04`; 56 ordered pairs and 62 full orders without
+  conflict, one tree. On it: backend 655 passed, 5 skipped; shared analytics 29; `verify.py --quick` 278 checks,
+  0 failed; frontend unit 320 passed, 3 skipped; lint, type check, build clean; `check_docs.py` 0 broken links.
+  Browser, fixture backend: field-analysis 8/8 on Chromium and on Playwright WebKit, stage 8/8 on both, i18n 12/12,
+  a11y pass, stress pass, my-land 22/22 (`QA_NO_SHIM=1`). CI green on all eight heads (read 19:05 UTC). This
+  entry's own commit follows `8bab119` and changes this file only.
+- **CI:** all five jobs green on each of the eight heads above, `f8cbb97` included (read 2026-12-20, 17:58 UTC). On #27's
+  earlier head `b517ade` the Chromium job failed once and passed on one re-run (T-08, this entry).
+- **Not checked:** any deployed environment; a real phone; the ECMWF ingest job itself (needs `eccodes`); the
+  failure rate of T-06 and T-08 on GitHub's runners. This entry's own commit comes after `4acee7b` and changes
+  documents only.
+- **After each merge:** nothing needs a refresh as long as the heads above do not move. After all have merged,
+  update HANDOFF "Current state", ROADMAP and DEVELOPMENT_STATUS (they still say "open" and "draft").
+
 ## Entry D1 — 2026-12-20, documentation audit: every document and instruction file checked against `main`
 
 Placed below Entry E1 on purpose, to keep clear of other open changes at the top of this file.

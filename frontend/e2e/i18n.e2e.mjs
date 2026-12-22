@@ -19,6 +19,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { chooseFile } from "./lib/choose-file.mjs";
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -100,7 +101,7 @@ const switcher = (page) => page.getByTestId("language-switcher").first();
 const htmlLang = (page) => page.evaluate(() => document.documentElement.lang);
 
 async function importFields(page, buttonName) {
-  await page.locator('input[type="file"]').setInputFiles(IMPORT);
+  await chooseFile(page, IMPORT);
   const dlg = page.getByRole("dialog");
   await dlg.waitFor();
   const title = await dlg.locator("h2").innerText();
@@ -347,7 +348,7 @@ await check(8, "No horizontal overflow or clipped buttons at 320/375/390/768/144
       await p.waitForSelector('[data-testid="language-switcher"]');
       await p.waitForFunction((l) => document.documentElement.lang === l, loc);
       if (w < 1024) {
-        await p.locator('input[type="file"]').setInputFiles(IMPORT);
+        await chooseFile(p, IMPORT);
         const dlg = p.getByRole("dialog");
         await dlg.waitFor();
         await dlg.locator("button.border-agri, button").last().click();
@@ -412,7 +413,7 @@ await check(11, "Phone (390 px) analysis panel in Kyrgyz: inputs fit, consent fi
   await p.addInitScript(() => localStorage.setItem("dala.locale", "ky"));
   await p.goto(BASE + "/my-land", { waitUntil: "domcontentloaded" });
   await p.waitForFunction(() => document.documentElement.lang === "ky");
-  await p.locator('input[type="file"]').setInputFiles(IMPORT);
+  await chooseFile(p, IMPORT);
   const dlg = p.getByRole("dialog");
   await dlg.waitFor();
   await dlg.getByRole("button", { name: /талааны импорттоо/ }).click();

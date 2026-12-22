@@ -26,6 +26,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { chooseFile } from "./lib/choose-file.mjs";
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -1011,7 +1012,7 @@ await check(12, "Export: selected field + Export all are valid GeoJSON", async (
   assertFc(t, all.json, "all", 1);
   state.exportAllFile = all.file;
   const prior = await totalRegistered(page);
-  await page.locator('input[type="file"]').setInputFiles(all.file);
+  await chooseFile(page, all.file);
   const dup = page.getByRole("dialog");
   await dup.waitFor();
   t.ok(/1 duplicate field skipped/.test(await dup.innerText()), "duplicate warning");
@@ -1024,7 +1025,7 @@ await check(12, "Export: selected field + Export all are valid GeoJSON", async (
 /* 13 ─ import */
 await check(13, "Import: 2 valid + 1 skipped into a new farm; invalid JSON → error toast", async (t) => {
   await page.getByRole("button", { name: "Close field panel" }).click().catch(() => {});
-  await page.locator('input[type="file"]').setInputFiles(IMPORT_FILE);
+  await chooseFile(page, IMPORT_FILE);
   const dlg = page.getByRole("dialog");
   await dlg.waitFor();
   const txt = (await dlg.innerText()).replace(/\s+/g, " ");
@@ -1064,7 +1065,7 @@ await check(13, "Import: 2 valid + 1 skipped into a new farm; invalid JSON → e
     const restored = await clean.newPage();
     await restored.goto(BASE + "/my-land", { waitUntil: "domcontentloaded" });
     await waitMapReady(restored);
-    await restored.locator('input[type="file"]').setInputFiles(backup.file);
+    await chooseFile(restored, backup.file);
     const preview = restored.getByRole("dialog");
     await preview.waitFor();
     t.ok(await preview.getByLabel("Add to farm").inputValue() === "__keep_farms__", "preserves groups by default");
@@ -1088,7 +1089,7 @@ await check(13, "Import: 2 valid + 1 skipped into a new farm; invalid JSON → e
   await sleep(800);
   await shot(page, "08-saved-farm-management.png", { fixed: true });
   // invalid JSON
-  await page.locator('input[type="file"]').setInputFiles(BAD_FILE);
+  await chooseFile(page, BAD_FILE);
   const toast = page.getByText("The file is not valid JSON, so it cannot be read as GeoJSON.");
   await toast.waitFor({ timeout: 4000 });
   t.ok(true, "invalid JSON → error toast");
@@ -1260,7 +1261,7 @@ await check(18, "Keyboard & accessibility spot checks", async (t) => {
   t.ok(true, "Escape closes confirm dialog");
   t.ok(await left.getByText("Test farm A").isVisible(), "farm not deleted by Escape");
   // import dialog + Escape
-  await page.locator('input[type="file"]').setInputFiles(IMPORT_FILE);
+  await chooseFile(page, IMPORT_FILE);
   await page.getByRole("dialog").waitFor();
   t.ok(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')), "import dialog: initial focus inside");
   await page.keyboard.press("Escape");

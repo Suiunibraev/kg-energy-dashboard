@@ -13,6 +13,7 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { chooseFile } from "./lib/choose-file.mjs";
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -64,7 +65,7 @@ for (const [locale, viewport, label] of [["en", { width: 1440, height: 900 }, "d
   await page.waitForFunction((l) => document.documentElement.lang === l, locale);
   await page.waitForTimeout(1500);
   await scan(page, `${locale} ${label}: My Land empty`);
-  await page.locator('input[type="file"]').setInputFiles(IMPORT);
+  await chooseFile(page, IMPORT);
   const dlg = page.getByRole("dialog");
   await dlg.waitFor();
   await scan(page, `${locale} ${label}: import dialog`);

@@ -13,6 +13,7 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { chooseFile } from "./lib/choose-file.mjs";
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -79,7 +80,7 @@ async function heapMb() {
 }
 
 await page.goto(BASE + "/my-land", { waitUntil: "domcontentloaded" });
-await page.locator('input[type="file"]').setInputFiles(IMPORT);
+await chooseFile(page, IMPORT);
 const dlg = page.getByRole("dialog");
 await dlg.waitFor();
 await dlg.getByRole("button", { name: /^Import/ }).click();
