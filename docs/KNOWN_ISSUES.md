@@ -1,6 +1,7 @@
 # Known issues
 
-*Header updated 2026-12-20 against `main` at `e49a6f6`.* The file began on 2026-12-18 for branch
+*Header updated 2026-12-22 against `main` at `18f664f`.* PRs #25 to #32 merged on 2026-12-22: an entry
+that calls one of them a draft, a branch or "pending merge" was written before that. The file began on 2026-12-18 for branch
 `feature/my-land`; each later pull request appended a section. Everything described here is on `main`
 unless a section names an open pull request. Entries are kept after they are resolved, with the
 resolution added, and section numbers are not reordered because other documents cite the ids.
@@ -247,7 +248,7 @@ that pull request changed documents and `.env.example` only.
 - **Description:** `frontend/e2e/a11y.e2e.mjs` loads `axe-core` and `frontend/e2e/my-land.e2e.mjs` loads `sharp`. Neither is in `frontend/package.json`; both are present only because other packages depend on them (`axe-core` 4.14.1 through the lint plugins, `sharp` through Next.js). An upgrade of those packages could remove them and break the suites without any change to DALA's code. **Proposed solution:** add both as pinned dev dependencies. **Status:** Open.
 
 ### DOC-03 · Low (product) · The site did not carry the DALA name
-- **Description:** before branch `claude/project-thread-io66sq`, the browser title was "Kyrgyzstan · Water & Energy Intelligence" (`frontend/app/layout.tsx`), the API title was "Kyrgyzstan Water & Energy Intelligence API" (`backend/app/main.py`) and the home link's label used the same name (`frontend/components/nav/SiteNav.tsx`). Only the My Land workspace said DALA. **Proposed solution:** the owner decides the public name and where it appears; then one change with its translations. **Status:** Fixed on branch `claude/project-thread-io66sq` (draft, not merged, not deployed). The owner chose on 2026-12-20 to keep the name and add "by DALA" (DECISIONS D-BRAND-01). No new Russian or Kyrgyz text was needed: the header, home page and browser titles exist in English only, which remains a gap for Russian and Kyrgyz readers outside My Land.
+- **Description:** before branch `claude/project-thread-io66sq`, the browser title was "Kyrgyzstan · Water & Energy Intelligence" (`frontend/app/layout.tsx`), the API title was "Kyrgyzstan Water & Energy Intelligence API" (`backend/app/main.py`) and the home link's label used the same name (`frontend/components/nav/SiteNav.tsx`). Only the My Land workspace said DALA. **Proposed solution:** the owner decides the public name and where it appears; then one change with its translations. **Status:** Fixed on branch `claude/project-thread-io66sq` (PR #25, merged 2026-12-22; the live home page contains "by DALA"). The owner chose on 2026-12-20 to keep the name and add "by DALA" (DECISIONS D-BRAND-01). No new Russian or Kyrgyz text was needed: the header, home page and browser titles exist in English only, which remains a gap for Russian and Kyrgyz readers outside My Land.
 
 ### DOC-04 · Low (process) · The satellite path has not been exercised on production
 - **Description:** on 2026-12-20 production reported engine `dala-fa-0.2.0` and the page loaded, which shows `shapely` and `pyproj` built on Render. `rasterio` is imported only when a scene is read, and no analysis was run on production, so whether satellite reads work and how long they take on the deployed stack is unverified (see also FA-06, ENV-04). **Proposed solution:** with the owner's agreement, run one analysis of a fictional field on production and record the timings. **Status:** Done 2026-12-20 (owner approved): the run found PROD-01 and PROD-02 below. Timings of a working satellite read on production are still to be taken after PROD-01's fix is deployed.
@@ -302,6 +303,8 @@ REVIEW_HANDOFF Entry F1.
   2026-12-20, 70 days, no missing values; that run covered the calculation only: upload, asset names,
   pruning and the backend reading a real release have not run). Not LIVE VERIFIED: the workflow runs only after the merge, and
   its first run must be started by hand (docs/DEPLOYMENT.md). **Status:** Fix implemented, not deployed.
+  *Update 2026-12-22:* PR #29 merged and the backend reports `"weatherSource":"ecmwf"`, but `weather-ingest` has not run
+  yet, so there are no tiles and weather still comes from Open-Meteo. **Status:** Deployed, waiting for the first ingest.
 
 ### WX-01 · Medium · ECMWF daily precipitation has a packing resolution of about 0.2 mm (up to 1 mm)
 - **Description:** ECMWF open data packs accumulated precipitation in as few as 12 bits, so a field's

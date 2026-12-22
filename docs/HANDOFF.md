@@ -1,19 +1,27 @@
 # DALA handoff
 
-## Current state (2026-12-20, `main` at `26ec3a9`)
+## Current state (2026-12-22, `main` at `18f664f`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
-describes the pull request when the section was written. As of 2026-12-20:
+describes the pull request when the section was written. As of 2026-12-22 no pull request from that
+series is open:
 
 | Pull requests | State |
 | --- | --- |
 | #3–#17 (version 2 site, My Land, field analysis and its audit fixes, accounts behind a flag, languages, pilot capture, evaluation pipeline, engineering tooling) | **merged** to `main` |
 | #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 and #21 (documentation audit and its follow-up) | **merged** to `main` on 2026-12-20 |
 | #22 (recurring mistakes, self-review loop, link check), #23 (pilot plan), #24 (satellite reads fixed on production) | **merged** to `main` on 2026-12-20 |
-| #25 (public name), #26 (P7-11), #27 (maths verification), #28 (hidden 3D scene, T-05), #29 (this record) | open drafts on 2026-12-20, each refreshed on `main` `26ec3a9`; their log entries are placed so that they merge in any order without conflict (rehearsed: #29, #26, #27, #25, #28). Check GitHub for later changes |
+| #25 (public name), #26 (P7-11), #27 (maths verification, engine 0.2.1), #28 (hidden 3D scene, T-05 and T-07), #29 (ECMWF weather), #30 (browser suites and hydration, T-08), #31 (P7-13), #32 (ERA5 baseline) | **merged** to `main` on 2026-12-22 by the owner. The result is identical to the tree that was tested before the merges (REVIEW_HANDOFF Entry T5) |
 
-The sections below that say "draft" for #18 and #19 were written before they merged.
+The sections below that say "draft" or "not merged" for #18 to #32 were written before they merged.
+
+**Production, 2026-12-22 after the eight merges (read-only checks, 03:13 UTC, while the last deploys were still
+running).** `/api/v1/fields/analysis/status` reports `"engineVersion":"dala-fa-0.2.1"`, `"rasterReady":true` and
+`"weatherSource":"ecmwf"`; `/`, `/my-land` and `/methodology` answer 200. No analysis was run, so the new weather path
+is not LIVE VERIFIED. **Still to do for weather:** neither `weather-ingest` nor `weather-baseline` has ever run, so
+there are no tiles and the backend falls back to Open-Meteo. `weather-ingest` starts by itself at 21:40 UTC or by
+hand; `weather-baseline` needs the owner's `CDS_API_KEY` secret (`docs/DEPLOYMENT.md`).
 
 **Production, 2026-12-20 after #24 merged (Render deploy of `26ec3a9`, live about 80 s after the merge).**
 `/api/v1/fields/analysis/status` reports `"rasterReady":true`. One analysis of the fictional field

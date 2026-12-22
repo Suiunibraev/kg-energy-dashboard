@@ -1,6 +1,6 @@
 # Development status
 
-*Updated 2026-12-20 against `main` at `e49a6f6`.* The per-phase summary below is current. The detailed
+*Updated 2026-12-22 against `main` at `18f664f`.* The per-phase summary below is current. The detailed
 feature tables for Phases 0 and 1 further down are a **record of 2026-12-18** (branch `feature/my-land`
 at `8f72ee4`, before it merged) and are kept as written; their "re-test pending", "not merged" and
 "NOT STARTED" notes are superseded by the summary and by the later entries in `docs/TESTING.md`.
@@ -11,7 +11,7 @@ FIELD VALIDATED (compared with independent real-world observations), PLANNED. Th
 an older set (NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, BLOCKED) where VERIFIED means an automated
 test run or recorded check is cited.
 
-## Summary (2026-12-20)
+## Summary (2026-12-22)
 
 Nothing is FIELD VALIDATED. All phases below are on `main`.
 
@@ -21,12 +21,16 @@ Nothing is FIELD VALIDATED. All phases below are on `main`.
 | 1 My Land | Field drawing, editing, measurement, farms, import and export, browser storage (PRs #9, #10) | IMPLEMENTED, TESTED | frontend unit tests; `my-land` browser suite 22/22 on `d0a575e` (Chromium, synthetic tiles) | Real imagery, search and physical phones untested; imagery licence decision (K-01) |
 | 2 Satellite analysis | Sentinel-2 L2A NDVI and NDMI per field with masks and quality gates (PRs #11, #12) | IMPLEMENTED, TESTED | `backend/tests/test_fa_*.py`; spatial audit on a pinned real scene (`docs/reports/fieldanalysis/`) | Deployed timing, tile seams, ground comparison |
 | 3 History | Same calendar window in up to 6 earlier years, common-mask change, Theil–Sen trend | IMPLEMENTED, TESTED | same suites | Links to river-flow analysis; land cover |
-| 4 Weather and water balance | Open-Meteo weather (ECMWF open-data tiles in draft PR #29, 2026-12-20; ERA5 baseline tiles on a follow-up branch), own FAO-56 ET₀, dry-period percentile, SoilGrids prior, root-zone balance with scenarios (`dala.waterbalance.v2`) | IMPLEMENTED, TESTED | FAO-56 examples, independent oracle (`scripts/fieldanalysis/audit/`), reviewer cases | No field pilot; winter wheat and GDD staging; the constrained scheduler is experimental and off |
+| 4 Weather and water balance | ECMWF open-data weather tiles with Open-Meteo as fallback (PR #29), ERA5 baseline tiles (PR #32), own FAO-56 ET₀, dry-period percentile, SoilGrids prior, root-zone balance with scenarios (`dala.waterbalance.v2`) | IMPLEMENTED, TESTED | FAO-56 examples, independent oracle (`scripts/fieldanalysis/audit/`), reviewer cases | The tile workflows have not run yet, so production still uses Open-Meteo; no field pilot; winter wheat and GDD staging; the constrained scheduler is experimental and off |
 | 5 Accounts and cloud copy | OIDC verification, PostgreSQL/PostGIS store with row-level security, opt-in copy with undo (PR #13) | IMPLEMENTED behind a development flag, off by default | `backend/tests/test_land_sync.py` (needs a local PostgreSQL; otherwise skipped) | Not deployable: no provider, database or privacy policy (P5-01) |
 | 6 Languages | English, Russian, Kyrgyz for My Land and field analysis; locale numbers and dates; data saver (PR #14) | IMPLEMENTED, TESTED | `frontend/lib/i18n/__tests__`, `i18n` and `a11y` browser suites | Russian and Kyrgyz unreviewed (P6-01); other pages English only; Safari and screen readers |
 | 7 Evaluation | Offline pipeline: audit, leakage-safe splits, baselines, metrics (PR #16) | IMPLEMENTED, TESTED on synthetic data only | `backend/tests/test_evaluation*.py` | No ground truth, no trained model, no accuracy result |
 | 8 Pilot capture | Protocol, consent draft, data dictionary, capture, export and delete tools, prediction snapshots (PR #15); one-season plan `docs/pilot/PILOT_PLAN.md` (PR #23, PLANNED) | IMPLEMENTED, TESTED on synthetic data only | `backend/tests/test_pilot*.py`; synthetic dry run | No field session held; nothing bought; owner decisions in the plan §8 |
 | Tooling | Eight project skills, merge rehearsal, irrigation check, browser runner, CI browser job (PR #17) | IMPLEMENTED, TESTED | `backend/tests/test_dala_*.py` | Intermittent Chromium check (T-04; fix merged as PR #19, keep watching the failure rate) |
+
+Suite sizes on `main` `18f664f` (the same tree, `d72d1df`, was tested on 2026-12-20 before the merges): backend 655
+passed and 5 skipped; shared analytics 29 passed; frontend unit tests 320 passed and 3 skipped. Details:
+REVIEW_HANDOFF Entry T5. Earlier sizes, kept as a record:
 
 Suite sizes on `89292ad` (pull request #18's head, since merged), run 2026-12-20:
 backend 409 passed and 1 skipped; shared analytics 29 passed; frontend unit tests 288 passed and

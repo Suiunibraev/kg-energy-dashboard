@@ -1,11 +1,17 @@
 # Deployment
 
-*Updated 2026-12-20 against `main` at `e49a6f6`.* Nothing here touches the Streamlit deployment; `app.py`
+*Updated 2026-12-22 against `main` at `18f664f`.* Nothing here touches the Streamlit deployment; `app.py`
 keeps working as before. Nothing is deployed without the owner's authorization. Vercel builds production
 from `main` automatically (observed below), so **a merge to `main` is a production release** of the
 frontend. Render is understood to do the same for the API; its deployed commit was not read.
 
-## What is live (observed 2026-12-20, read-only)
+## After PRs #25 to #32 merged (2026-12-22)
+
+The production status endpoint reports engine `dala-fa-0.2.1`, `"rasterReady":true` and `"weatherSource":"ecmwf"`
+(read 03:13 UTC). Remaining steps, all below: the first `weather-ingest` run (by hand, or 21:40 UTC), then one
+analysis of a fictional field; the owner's `CDS_API_KEY` secret, then the first `weather-baseline` run.
+
+## What was live on 2026-12-20 (observed read-only, before those merges)
 
 | Check | Result |
 | --- | --- |
@@ -39,7 +45,7 @@ the self-check, the build stops and the previous deploy (with the satellite faul
 Done on 2026-12-20: #24 merged as `26ec3a9`, Render deploy `dep-dcjup4tbedkc73bkkp2g` live about 80 s later,
 `"rasterReady":true`, and the analysis ran (HANDOFF "Current state").
 
-### ECMWF weather tiles (2026-12-20, this branch)
+### ECMWF weather tiles (PR #29, merged 2026-12-22)
 
 Order: the merge deploys the backend (Render) and the frontend (Vercel); the backend works before any tile
 exists, because it falls back to Open-Meteo (`fallbackFrom.reason` `unreachable`). Compatibility: the
@@ -122,7 +128,7 @@ The Render build of the new backend dependencies (rasterio, shapely, pyproj) has
 (KNOWN_ISSUES FA-06). Vercel PR previews call the production backend, so until it is v2 they show the
 version message in the water-balance section; that is expected.
 
-## Engine 0.2.1, longwave limit (2026-12-20, draft PR)
+## Engine 0.2.1, longwave limit (PR #27, merged 2026-12-22)
 
 Backend only. The response shape and `dala.waterbalance.v2` are unchanged, so either deployment order works:
 the old page reads the new backend and the new backend serves the old page. After Render deploys, `/status`
@@ -140,9 +146,9 @@ browser job against the fixture backend; a Vercel preview is for appearance only
 set for Production only, so a preview cannot reach the production API. As of 2026-12-20 it is still set
 for both (KNOWN_ISSUES ENV-01).
 
-### ERA5 past-years baseline (2026-12-20, follow-up to PR #29)
+### ERA5 past-years baseline (PR #32, merged 2026-12-22)
 
-Needs PR #29 first (it adds the ECMWF path this compares with). Until the baseline is built, the backend uses
+Until the baseline is built, the backend uses
 Open-Meteo's archive as before (`baseline.fallbackFrom.reason` `http_error` or `outside_coverage`), so the
 merge itself changes nothing visible.
 

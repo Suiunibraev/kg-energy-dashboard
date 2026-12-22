@@ -4,6 +4,14 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-22 · PRs #25 to #32 merged; status documents updated
+
+- **Merged by the owner:** public name (#25), irrigation rules in evaluation (#26, #31), mathematics verification and
+  engine 0.2.1 (#27), 3D stage and story loop (#28), ECMWF weather (#29), browser-suite hydration fix (#30), ERA5
+  baseline (#32). `main` `18f664f` is identical to the tree tested before the merges.
+- **Changed:** status documents only. No code. **Open:** the first run of `weather-ingest` and of `weather-baseline`.
+  Details: REVIEW_HANDOFF Entry T5.
+
 ## 2026-12-20 · Fixes from the fresh-thread review of PR #32 (at 92523a1)
 
 - **Fixed (M1):** an ERA5 series with impossible radiation or precipitation (wrong units or accumulation) is
