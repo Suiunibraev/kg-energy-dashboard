@@ -230,6 +230,20 @@ Import checks the latest saved fields inside the write transaction. A matching l
 The default preserves distinct source farms. It first matches local IDs, then unambiguous names and otherwise creates new farms. An explicit destination can combine groups. This approach reads all saved boundaries per batch, which is a tradeoff for small browser-local collections. No schema change or automatic cleanup of existing duplicates is involved.
 
 
+## Mathematics decisions (2026-12-20, PR #27)
+
+### D-MATH-01. Follow FAO-56 as printed, with the ASCE-EWRI lower limit on Rs/Rso — Accepted (2026-12-20)
+- **Problem:** FAO-56 prints rounded constants (4098, 5.26, 0.665e-3, 900, 0.34) and limits Rs/Rso only above; below 0.26 eq. 39 gives a negative net longwave loss.
+- **Alternatives:** unrounded physical constants; FAO-56 exactly as printed including the missing lower limit; ASCE-EWRI (2005) standardized form.
+- **Choice:** FAO-56 as printed (so DALA's ET₀ is the standard's ET₀ and comparable with Open-Meteo's and others'), plus the ASCE-EWRI limit 0.3 ≤ Rs/Rso, which keeps the empirical cloud factor inside the range it was fitted for.
+- **Limits:** results on heavily overcast days differ from a strict FAO-56 implementation by up to a few tenths of a mm/day; flagged per day.
+- **Migration:** a change of constants needs a new engine version and a note in MATHEMATICS §19.
+
+### D-MATH-02. Model upgrades wait for evidence that they help — Accepted (2026-12-20)
+- **Problem:** the owner asked for more complex mathematics; the project rule is complexity only for a measurable benefit.
+- **Choice:** the six simplifications in MATHEMATICS §19.3 are PROPOSED with their computed size. M1-P1 (K_c,ini from the wetting interval) and M1-P2 (uncertainty ranges in the response) come first, once pilot soil-moisture readings exist to show a reduction in error or a calibrated range.
+- **Why:** none of the upgrades can be shown to improve accuracy without field observations; adding them now would add untestable parameters.
+
 ## Phases 2–4 decisions (field analysis, 2026-12-18)
 
 ### D-FA-01. Sentinel-2 source: Element 84 Earth Search `sentinel-2-c1-l2a`, read on the backend — Accepted

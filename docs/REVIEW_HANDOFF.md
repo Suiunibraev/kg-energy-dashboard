@@ -218,6 +218,112 @@ reading are not independent. (2) Irrigation depth carries the area's uncertainty
 the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
 them. (4) P7-11 is handled in #26. No test applies (documents only).
 
+## Entry M1 — 2026-12-20, independent verification of the mathematics
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-d8e9rg`, base `main` `b40ddbb`. No dependency on other open work (PR #22 touches `CLAUDE.md` and docs tooling only) |
+| Owner's request | Full independent check of `docs/MATHEMATICS.md` and the scientific code: FAO-56 water balance, ET₀ and Kc, TAW/RAW, irrigation volume and efficiency, pump capacity, optimizer constraints, vegetation indices, evaluation metrics, the 240-hour baseline. Re-derive from sources, check units, compute reference values independently, never with the production helpers. Fix the doc where wrong; failing test then fix where the code is wrong. Later: "make sure the math is complex, correct, and scientifically correct", read with the rule that complexity needs a measurable benefit |
+| Changed | `backend/app/fieldanalysis/fao56.py` (Rs/Rso lower limit, flag), `__init__.py` (engine `dala-fa-0.2.1`), `scheduler.py` (comment only); tests `test_fa_math_verification.py` (new), `test_pilot.py` and `test_schema_contract.py` (version string); `scripts/fieldanalysis/independent/` (new); `docs/MATHEMATICS.md` (§11, §15.1, §15.5, §15.8, new §19); records |
+| Status | IMPLEMENTED, TESTED. Not field-validated; not deployed |
+
+### Reproduce
+
+```bash
+python scripts/fieldanalysis/independent/verify.py --out /tmp/mv     # 278 checks, 0 failed; table in /tmp/mv/results.md
+cd backend && python -m pytest -q tests/test_fa_math_verification.py  # 16 passed (14 fail on b40ddbb)
+# with b40ddbb's fao56.py and waterbalance.py: 12 failed (M1-03, M1-06, and the reference agreement test); verify.py --quick: 12 of 278 fail
+```
+
+`reference.py` imports only the standard library. A reviewer should confirm that by reading its imports, and
+check each published value in `verify.py` against https://www.fao.org/4/x0490e/ (chapter and example are named
+on every row).
+
+### Findings
+
+M1-01 to M1-05 and the rounded constants are in MATHEMATICS §19.2. Only M1-03 changes numbers: net longwave
+on days with Rs/Rso < 0.3 (heavy overcast). Source for the limit: ASCE-EWRI (2005), *The ASCE Standardized
+Reference Evapotranspiration Equation*, eq. 18 ("limited to 0.3 < Rs/Rso ≤ 1.0"; the cloud factor is then at least 0.055). Effect on
+synthetic overcast days 0.15–0.30 mm/d of ET₀; no recorded fixture day reaches the limit, so every recorded
+result and every earlier audit output is unchanged. Proposals M1-P1 to M1-P6 (MATHEMATICS §19.3) are not
+implemented (DECISIONS D-MATH-02).
+
+### Tests run (working tree on `b40ddbb` plus this change)
+
+| Suite | Result |
+| --- | --- |
+| `verify.py` full | 278 checks, 0 failed (after the review fixes; 255 on `5522628`) |
+| backend `pytest` | 425 passed, 1 skipped (account store needs PostgreSQL); 423 on `c031a72`, 416 on `5522628` |
+| root `pytest tests` | 29 passed |
+| `run_audit.py`, `boundary_matrix.py`, `reviewer_cases.py`, `irrigation_check.py` | no failures; 343 boundary cases, 0 invariant failures; irrigation 100/125 m³, 12.5 h; 1 L/s infeasible (34.72 h) |
+| frontend vitest | 288 passed, 3 skipped |
+| `tsc --noEmit`, `eslint .`, `next build` | clean |
+| `npm run test:e2e:smoke` (field-analysis, fixtures) | 7/7 Chromium, 7/7 Playwright WebKit (Linux; not Safari) |
+
+Not run: `my-land`, `i18n`, `a11y`, `stress` browser suites (no frontend file changed).
+
+### Questions for the reviewer
+
+1. Is the ASCE-EWRI lower limit the right reading, or should DALA keep FAO-56's text exactly and only flag?
+2. Do the tolerances in `verify.py` each have a sufficient reason (column "Tolerance")?
+3. Is any formula in §15–§18 still without an independent reference? (Known: the history change detection and
+   the sensitivity ranking are checked only through existing tests, not re-derived.)
+
+### Separate-context review of `5522628` (2026-12-20)
+
+A Claude reviewer role run in a separate context (a pre-check, not the fresh-thread review of
+`docs/TARGET_ENVIRONMENT.md` §1.1 and not external validation) was given the PR, the request and the acceptance
+checks. It reproduced the regression (5 failed on the old `fao56.py`), 81.805 km, Annex 7 0.533 and 21.8 mm, and
+found no High defect. Outcome of each finding:
+
+| Id | Finding | Outcome |
+| --- | --- | --- |
+| M-1 (Medium) | The reference still used the old eq. 39 and `verify.py` had no overcast case, so the "independent agreement" test passed on the unfixed code | Fixed: the reference applies the ASCE-EWRI limit from the standard; 24 overcast checks and a fixture-day count added; 12 checks fail on the old `fao56.py` |
+| M-2 (Medium) | ET₀, Rs, Rnl and Rn tolerances 10–100 times the observed differences, with reasons contradicted by FAO's text | Fixed: tolerances 0.01; reasons and MATHEMATICS §19.2 "slips" corrected (Example 18's 16.3 and Example 17's 0.10 do not reach the printed results) |
+| L-1 | §19.1 understated differences against published values | Fixed: table now gives both columns (worst 0.749 mm, Example 38 day 10) |
+| L-2 | ARCHITECTURE still said `dala-fa-0.2.0` | Fixed |
+| L-3 | DEPLOYMENT did not state the stale-cache effect | Fixed |
+| L-4 | "held at 0.05": the held value is 0.055 | Fixed in code comment and docs |
+| L-5 | "physically impossible" overstated | Reworded: empirical equation outside its fitted range. "PROPOSED" kept: it is the word the repository already uses for unbuilt items (ROADMAP) |
+| L-6 | Overcast example lacked its inputs | Fixed (RH 95/70 %, u₂ 2 m/s, 800 m) |
+| L-7 | Some "independent references" are re-typed equations | Fixed: §19.1 separates independent methods from re-typed equations |
+| L-8 (pre-existing) | `daily_net_capacity_mm` returned None (no limit) for flow or efficiency 0 | Fixed as M1-06 with failing tests first |
+
+Not checked by the reviewer: the ASCE-EWRI text itself (its hosts were blocked for it; this thread read eq. 18 from
+the 2005 report PDF), the browser suites, full-mode `verify.py`. All were run by this thread (tables above).
+
+### Fresh-thread review of `c031a72` (2026-12-20)
+
+A separate fresh Claude thread reviewed PR #27 at `c031a72` (GitHub review 6430785420). It passed all six
+acceptance checks, re-derived 81.805 km, the FAO slips, Annex 7 and 21.8 mm with its own code, confirmed 12 failures
+on `b40ddbb` and byte-identical fixture ET₀. Outcome of each finding:
+
+| Id | Finding | Outcome |
+| --- | --- | --- |
+| L1 | `scheduler.enumerate_all` (the exhaustive check of the optimiser) still read flow 0 as "no pump limit": 30 mm where `optimise` raised | Reproduced (30.0). Test `test_zero_flow_is_rejected_by_the_exhaustive_oracle_too` failed first; fixed with `waterbalance.validate_supply`, called by both solvers. The hours arithmetic stays separate |
+| L2 | Pump hours 0 ("pump unavailable", valid before the PR) now raised in `optimise`; `enumerate_all` returned infeasible | Reproduced. Test `test_zero_pump_hours_means_no_irrigation_in_both_solvers` failed first; hours ≥ 0 accepted, 0 gives capacity 0, both solvers agree (infeasible on the test case) |
+| N1 | Test docstring said fcd ≥ 0.05, the docs 0.055 | Both now state that the ratio floor gives 0.055 and ASCE's separate fcd floor is 0.05 |
+| N2 | `rs_rso_below_0.3_limited` has no UI text | Left for a frontend PR with FA-22 (KNOWN_ISSUES FA-22 note) |
+
+### Deployment
+
+Backend only, no schema change, either order (DEPLOYMENT "Engine 0.2.1"). Follow-up KNOWN_ISSUES FA-22 (page
+cache key).
+
+### Refresh on `main` `26ec3a9` (after #24 merged), 2026-12-20
+
+`main` merged in, no rebase. Conflicts only in CHANGELOG, DECISIONS, HANDOFF, TESTING and this file; both sides kept,
+each entry once. This entry and the other log entries sit below #24's and the pilot plan's, so that the open
+sibling pull requests (#25 to #29) insert at different places and none conflicts after another merges. No code
+change in the refresh. On the merge result: backend 450 passed, 1 skipped (psycopg absent); root 29 passed;
+`verify.py --quick` 278 checks, 0 failed; `check_docs.py` 0 broken links; `validate_skills.py` 0 problems.
+Frontend suites not rerun locally for this branch alone (no frontend file differs from `main`); CI runs them.
+#24's tests do not assert the engine version, so 0.2.1 here and `rasterReady` there do not interact.
+Later the same day PR #29 grew a decision section at the end of DECISIONS, so this branch's "Mathematics decisions"
+section was moved up, before "Phases 2–4 decisions", to keep the two from colliding (documents only, `b517ade` + 1).
+CI on `b517ade`: the Chromium browser job failed once (checks 1 to 4) and passed when re-run once; the cause is a
+test race on `main`, not this branch (KNOWN_ISSUES T-08 in the pull request from `claude/project-thread-93x9ja`).
+
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
 | | |

@@ -14,6 +14,13 @@ field-analysis 7/7, a11y all pass, stress pass, my-land 22/22 (`QA_NO_SHIM=1`), 
 all jobs green (field-analysis on Chromium and Playwright WebKit among them), including the new `backend-image` (red on `ee89aae`, before the fix, as intended). Production
 requests and the page run are in REVIEW_HANDOFF Entry F1.
 
+## Independent mathematics verification (2026-12-20)
+
+`python scripts/fieldanalysis/independent/verify.py --out docs/reports/math-verification-2026-12-20` → 278 checks,
+0 failed (3 000 random balance sequences, 86 400-step Ra integration). `cd backend && python -m pytest -q
+tests/test_fa_math_verification.py` → 16 passed (14 fail with `b40ddbb`'s `fao56.py` and `waterbalance.py`). Full results of the
+suites on the PR head are in REVIEW_HANDOFF Entry M1.
+
 ## PR #16 review round 2 (2026-12-19)
 
 `cd backend && python -m pytest -q tests/test_evaluation_review4.py` → 20 passed (16 failed on `5377419`). Evaluation

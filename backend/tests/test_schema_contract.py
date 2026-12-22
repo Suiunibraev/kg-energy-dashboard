@@ -32,4 +32,4 @@ def test_status_reports_the_schema_for_rollout_checks():
     r = TestClient(app).get("/api/v1/fields/analysis/status")
     assert r.status_code == 200
     assert r.json()["waterBalanceSchema"] == planner.PLAN_SCHEMA
-    assert r.json()["engineVersion"] == "dala-fa-0.2.0"
+    assert r.json()["engineVersion"] == "dala-fa-0.2.1"

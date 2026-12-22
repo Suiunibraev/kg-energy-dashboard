@@ -46,6 +46,13 @@ KNOWN_ISSUES P7-11 (irrigation after the issue time is scored as forecast error)
 the plan are proposals; record the owner's accepted values in `DECISIONS.md` before the first reading. See
 REVIEW_HANDOFF Entry P1.
 
+## Mathematics verification (2026-12-20, branch `claude/project-thread-d8e9rg`, draft)
+
+Every formula in MATHEMATICS §11 and §15–§18 was checked against FAO-56 and separate reference code
+(`scripts/fieldanalysis/independent/`, 278 checks). One product fix (overcast-day longwave, engine 0.2.1), four
+document corrections, six proposals (MATHEMATICS §19). Run `verify.py` after any change to the scientific code.
+See REVIEW_HANDOFF Entry M1.
+
 ## Browser job in CI (2026-12-20, PR #19, draft)
 
 The intermittent Chromium failure (T-04) was slow software rendering against a 20 s step limit, not a product

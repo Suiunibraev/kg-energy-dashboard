@@ -38,7 +38,9 @@ import math
 import time
 from dataclasses import dataclass, field
 
-from .waterbalance import BalanceParams, DayInput, DayResult, daily_net_capacity_mm, irrigation_amount, raw_mm, simulate, taw_mm
+from .waterbalance import (
+    BalanceParams, DayInput, DayResult, daily_net_capacity_mm, irrigation_amount, raw_mm, simulate, taw_mm, validate_supply,
+)
 
 SCHEDULER_SCHEMA = "dala.scheduler.v1"
 EPS = 1e-9
@@ -53,7 +55,7 @@ class SchedulerConfig:
     flow_l_s: float | None = None
     area_ha: float = 1.0
     max_pump_hours_per_day: float = 24.0
-    terminal_max_mm: float | None = None  # None = min(d0, RAW on the last day)
+    terminal_max_mm: float | None = None  # None = min(max(d0, Kc*ET0 on the last day), RAW on the last day); see default_terminal
     max_states: int = 50_000
     time_limit_s: float = 5.0
     hard_cap_mm: float = 300.0  # upper bound of the action grid when nothing else limits it
@@ -170,8 +172,11 @@ def enumerate_all(days: list[DayInput], params: BalanceParams, d0: float, zr0: f
         cap = cfg.hard_cap_mm if cfg.max_net_per_event_mm is None else min(cfg.hard_cap_mm, cfg.max_net_per_event_mm)
         return [k * cfg.step_mm for k in range(int(math.floor(cap / cfg.step_mm + EPS)) + 1)]
 
+    # Same input rules as the optimiser (a stated zero flow is an error, not "no limit"; review L1, PR #27).
+    supply_known = validate_supply(cfg.area_ha, cfg.efficiency, cfg.flow_l_s, cfg.max_pump_hours_per_day)
+
     def hours_ok(day: DayInput, a: float) -> bool:
-        if not (cfg.flow_l_s and cfg.efficiency) or a <= 0:
+        if not supply_known or a <= 0:
             return True
         h = irrigation_amount(day.irrigation_net + a, cfg.area_ha, cfg.efficiency, cfg.flow_l_s).hours
         return h is not None and h <= cfg.max_pump_hours_per_day + 1e-9

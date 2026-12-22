@@ -10,7 +10,9 @@ root-zone water balance. Section 15 is IMPLEMENTED and TESTED against published 
 and recorded data; it is NOT field-validated. Section 16 covers number entry and display in other
 languages, §17 the pilot unit conversions and §18 forecast evaluation (the sections appear in the order
 15, 17, 18, 16 because each was appended by a separate pull request; the numbers are kept so that
-references elsewhere stay valid).
+references elsewhere stay valid). §19 (2026-12-20) records an independent verification of §11 and
+§15–§18 against FAO-56 and separate reference code, the corrections it made, and where the models are
+simpler than the science allows.
 
 Status: everything in this document is IMPLEMENTED. Numbers quoted as "observed" come from test runs or
 from the specialist and review notes of 2026-12-18; none are estimates.
@@ -268,7 +270,7 @@ Validation: `tests/test_water.py::test_carryover_link_pairs_previous_summer` (la
 
 A field boundary is stored as a GeoJSON polygon whose vertices are longitude/latitude pairs on the WGS 84
 ellipsoid (semi-major axis $a = 6\,378\,137$ m, flattening $f = 1/298.257223563$). Degrees are angles,
-not lengths. One degree of longitude is 111.3 km at the equator and 81.7 km at 42.8° N (Bishkek), so
+not lengths. One degree of longitude is 111.3 km at the equator and 81.8 km at 42.8° N (Bishkek), so
 applying the planar "shoelace" formula to raw degrees gives meaningless numbers. Every area and length
 in My Land is therefore computed **on the ellipsoid**. Polygon edges are taken to be **geodesics**
 (shortest paths on the ellipsoid).
@@ -542,7 +544,8 @@ is rejected (`MetadataError missing_offset`) rather than guessed.
 
 - NDVI = (ρ_B08 − ρ_B04) / (ρ_B08 + ρ_B04), 10 m grid.
 - NDMI = (ρ_B8A − ρ_B11) / (ρ_B8A + ρ_B11), 20 m grid (B8A and B11 are both native 20 m; nothing is resampled).
-- A pixel is invalid if |denominator| < 0.02 (`DENOMINATOR_MIN`). Values < −0.05 or > 1.5 in either
+- A pixel is invalid if the denominator (sum of the two reflectances) is below 0.02 (`DENOMINATOR_MIN`),
+  including any negative sum. Values < −0.05 or > 1.5 in either
   reflectance are flagged as suspect and excluded.
 - Scene classification (SCL, 20 m): valid = {4 vegetation, 5 not vegetated}. Cloud/shadow
   {3, 8, 9, 10} are excluded and dilated by one 20 m pixel (`scl_valid_mask(buffer=1)`); water (6) and
@@ -602,7 +605,9 @@ ET₀ = [0.408 Δ (Rn − G) + γ (900 / (T + 273)) u₂ (es − ea)] / [Δ + γ
 
 with P from elevation (eq. 7) or measured surface pressure (hPa ÷ 10 → kPa), γ (eq. 8), es from Tmax/Tmin
 (eq. 11, 12), Δ at Tmean (eq. 13), ea by preference RHmax & RHmin (eq. 17) → dew point (eq. 14) → RHmax
-(eq. 18), Ra (eq. 21–25), Rso (eq. 37), Rns = 0.77 Rs (eq. 38), Rnl (eq. 39, σT⁴ with K = °C + 273.16),
+(eq. 18), Ra (eq. 21–25), Rso (eq. 37), Rns = 0.77 Rs (eq. 38), Rnl (eq. 39, σT⁴ with K = °C + 273.16,
+Rs/Rso limited to 0.3–1.0: FAO-56 states the upper limit, the lower one is ASCE-EWRI 2005 eq. 18, added
+2026-12-20, §19.2),
 u₂ = u_z · 4.87 / ln(67.8 z − 5.42) (eq. 47) with z = 10 m for Open-Meteo, clamped at ≥ 0.5 m/s (flag).
 Units: Open-Meteo shortwave sum is MJ/m²/day (checked from `daily_units`); wind requested in m/s.
 Range checks raise `wind_range`, `radiation_units`, `pressure_units` (40–110 kPa), `rh_range`, `tmax_lt_tmin`.
@@ -642,7 +647,8 @@ Depletion D (mm below field capacity) for each day, in this order:
 4. Stress: TAW = Σ 1000 (θFC,l − θWP,l) · thickness of layer *l* within Zr; RAW = p · TAW;
    Ks = 1 if D' ≤ RAW else (TAW − D') / (TAW − RAW) (eq. 84).
 5. ETc = Kc · ET₀; ETa = Ks · ETc, capped at TAW − D' (flag).
-6. D_end = D' + ETa, i.e. D_end = D_start − (P − RO) − I − CR + ETa + DP.
+6. D_end = D' + ETa, i.e. D_end = D_start + G − (P − RO) − I − CR + ETa + DP, where G is the
+   root-growth term of step 1 (0 with the default f_sub = 0).
 
 Every day the residual of step 6 is checked at 10⁻⁶ mm. A day with unknown ET₀ or rain stops the run
 (no invented states). Snow water equivalent is not counted as liquid input (flag). Validation: FAO-56
@@ -768,3 +774,84 @@ No equation changed. Two conversions were added at the edge of the interface:
 - **Data saver** changes which optional outputs are requested (pixel layers, history, sensitivity),
   not the water balance: the e2e run shows the same current-depletion sentence with and without it.
 
+
+## 19. Independent verification (2026-12-20)
+
+Status: TESTED. Numerical correctness only: every result below says the code computes what the cited
+equations say. None of it is evidence that the model matches a real field (nothing is FIELD VALIDATED).
+
+### 19.1 Method
+
+`scripts/fieldanalysis/independent/reference.py` re-implements each quantity from the cited source with
+the Python standard library and imports no production code (nor the earlier audit oracle). Where a second
+method exists it is used instead of repeating the production formula: Ra is integrated numerically over
+the day (86 400 steps) instead of using the sunset hour angle; Δ is a finite difference; the root-zone
+balance is written in stored water W = TAW − D instead of depletion; irrigation arithmetic uses exact
+fractions in SI base units; pixel overlaps are clipped with Sutherland–Hodgman instead of shapely; quantiles,
+Theil–Sen and the weighted statistics are written from their definitions. Published values were read from
+FAO-56 on fao.org on 2026-12-20 (chapters 3, 4, 6, 8, Annexes 7 and 8).
+`scripts/fieldanalysis/independent/verify.py` compares the two and writes the full table
+(`docs/reports/math-verification-2026-12-20/results.md`, 278 rows: quantity, source, inputs, reference,
+computed, difference, tolerance with its reason). `backend/tests/test_fa_math_verification.py` runs it on
+every test run (quick mode: 300 random sequences and 8 640 integration steps).
+
+Two kinds of reference are used and kept apart. **Independent methods** compute the same quantity another
+way (numerical Ra, finite-difference Δ, steam-table saturation pressure, the hydrostatic formula, the storage-form
+balance, exhaustive schedule search, Sutherland–Hodgman overlaps, statistics from their definitions).
+**Re-typed equations** (eq. 39, 62, 66 and the irrigation arithmetic) only show that the code implements the
+equation as written here; their independent support is the published FAO-56 examples.
+
+| Area | References | Worst difference against published values | Worst difference against reference code | Tolerance and reason |
+| --- | --- | --- | --- | --- |
+| ET₀ chain (eq. 6–47) | FAO-56 Examples 2, 8, 9, 11, 14, 17, 18; numerical Ra; finite-difference Δ; IAPWS-95; hydrostatic pressure; physical γ; log wind profile | 0.044 kPa (Example 2 P, printed 81.8); ET₀ 3.8803 vs 3.88 and 5.716 vs 5.72 | Ra 1.5e-8 MJ m⁻²; ET₀ 4.6e-5 mm/d | printed precision; ET₀, Rs, Rnl, Rn 0.01 |
+| Overcast days (M1-03) | eq. 39 with the ASCE-EWRI limit at Rs/Rso 0.05–0.9; recorded fixtures | — | Rnl ≤ 1e-6 MJ m⁻²; ET₀ 4.0e-5 mm/d | 1e-6 / 1e-4 (numerical Ra) |
+| Crop coefficient (eq. 62, 65, 66, Tables 11, 12, 22) | Example 27 (1.07, 1.30), Example 28 (0.15, 0.77, 1.19, 0.56), every season day of the three crops, table constants re-read | 0.0044 (Example 27 Mocha, printed 1.30) | 0 | 0.005 (printed 2 decimals) |
+| Root-zone balance (eq. 82–85) | Examples 36, 37 (with closed-form decay), 38; 3 000 seeded random sequences in storage form with layered soil, root growth, runoff, capillary rise and a dry subsoil | 0.749 mm (Example 38 day 10; the table prints whole mm and applies 27 mm where the exact refill is 27.46) | 8.9e-14 mm; season water budget 4.7e-13 mm | 0.8 mm for Example 38, otherwise printed precision; floating point |
+| Irrigation and pump capacity | 5 cases in exact SI fractions; 34.56 mm reviewer case; 9.56 mm fits and 9.57 mm needs 24.007 h | 0 | 2.3e-16 relative | floating point |
+| Scheduler | exhaustive search over every grid schedule, 60 seeded problems (43 feasible) | — | 0 mm; infeasible sets identical | same grid |
+| Satellite | hand NDVI; DN scaling; cloud buffer; overlaps of two polygons on 100 pixels; weighted mean, variance, n_eff, P10/P50/P90 | 0 | 8.8e-9 m² per pixel; statistics ≤ 4e-15 | floating point (UTM-sized coordinates) |
+| Statistics and evaluation | Theil–Sen, MAD, empirical percentile, bias/MAE/RMSE, RMSE² = bias² + variance, type-7 quantile from plotting positions, 240 h inclusive limit, noon rule | 0 | ≤ 3.6e-15 | floating point |
+| Constants printed in this document | authalic radius, degree lengths, acre, slope factor, demand weights, security break-points | see 19.2 | — | printed precision |
+
+The existing audits still pass on the changed code: `run_audit.py` (no failures), `boundary_matrix.py`
+(343 cases, 0 invariant failures), `reviewer_cases.py`, `irrigation_check.py` (100/125 m³, 12.5 h; 1 L/s
+infeasible at 34.72 h).
+
+### 19.2 Findings and corrections
+
+| Id | Where | Finding | Action |
+| --- | --- | --- | --- |
+| M1-01 | §11 | One degree of longitude at 42.8° N was given as 81.7 km; on the WGS 84 ellipsoid it is 81.80 km (81.7 is the equatorial length times cos φ). | Doc corrected. |
+| M1-02 | §15.1 | The doc said `|denominator| < 0.02`; the code drops any sum below 0.02, negative sums included. | Doc corrected to the code (the code's rule is the safer one). |
+| M1-03 | §15.5, `fao56.net_longwave` | FAO-56 eq. 39 limits Rs/Rso ≤ 1 only. Below Rs/Rso = 0.26 its empirical cloud factor 1.35 Rs/Rso − 0.35 is negative, so Rnl < 0 and ET₀ rises: the equation was being used outside the range it was fitted for. Example, 42.8° N, day 100, 12/5 °C, RH 95/70 %, u₂ 2 m/s, 800 m, Rs/Rso 0.1: Rnl −1.37 → +0.35 MJ m⁻² d⁻¹, ET₀ 1.08 → 0.78 mm/d (0.15–0.30 mm/d on the synthetic overcast days tried). | Code fixed: ratio limited to 0.3–1.0 as in ASCE-EWRI (2005) eq. 18 (so fcd ≥ 1.35 × 0.3 − 0.35 = 0.055; ASCE also states a separate floor fcd ≥ 0.05, which the ratio floor already exceeds), flag `rs_rso_below_0.3_limited`. Failing test first; the reference code applies the same limit from the standard and `verify.py` has 24 overcast checks, 12 of which fail on the old code. No day in the recorded fixtures (92 ERA5 summer days, 14 forecast days) reaches the limit (counted by `verify.py`), so their results are unchanged. Engine `dala-fa-0.2.1`. |
+| M1-04 | §15.8 step 6 | The identity omitted the root-growth term G. | Doc corrected. |
+| M1-05 | `scheduler.SchedulerConfig` comment | Said the default terminal limit is min(d0, RAW); the code (and §15.8a) use min(max(d0, Kc·ET₀ last day), RAW). | Comment corrected; behaviour unchanged. |
+| M1-06 | `waterbalance.daily_net_capacity_mm` | A stated flow or efficiency of 0 returned None, the value that means "unknown, no limit", so a supply that can deliver nothing was treated as unchecked. Not reachable through the API (it rejects 0) but reachable for direct callers such as the scheduler. Found by the separate-context review. | Code fixed: non-positive or non-finite inputs raise `InputError`; None still means unknown. Failing tests first. Second fresh-thread review (L1, L2): the exhaustive check `scheduler.enumerate_all` still read flow 0 as "no limit" (returned 30 mm where `optimise` raised), and pump hours 0, a valid "pump unavailable" day, had become an error. Both now go through `waterbalance.validate_supply` (hours ≥ 0; 0 gives capacity 0), so the two solvers refuse and accept the same inputs; the capacity arithmetic stays separate. Failing tests first. |
+
+Rounded constants used on purpose. FAO-56 prints rounded coefficients and the code follows the printed
+equation, not the unrounded physics: 4098 for 17.27 × 237.3 = 4098.17 (Δ 4.2e-5 relative), exponent 5.26
+for g/(L R) = 5.257 (P −0.02 % at 3 000 m), 0.665e-3 for c_p/(ελ) = 0.6647e-3, 900 for 86 400 ε/(1.01 R 208)
+= 891, 0.34 for 70/208 = 0.337, and 4.87/ln(67.8 z − 5.42) for the log profile (+0.03 %). These are the
+standard's definition of ET₀; changing them would make DALA's ET₀ differ from every other FAO-56 ET₀.
+
+Slips in the source, recorded so nobody "fixes" the code to match them: Example 18 prints N = 16.1 h and then
+"n/N = 9.25/16.3"; its printed Rs 22.07 follows from 16.1, so the 16.3 is a typo that does not reach the
+result. Example 17 prints the factor (0.34 − 0.14√ea) as 0.10 but its printed Rnl 3.11 is computed with the
+unrounded 0.1037. Annex 7 Example 7-1 prints K_c,ini = 0.57 for Figure 29, while its own printed expression
+evaluates to 0.533 (its Figure 30a value 0.75 is reproduced exactly), so its interpolated 0.63 should be 0.61.
+
+### 19.3 Where the models are simpler than the science allows
+
+Each item says what the simplification is, how large it can be (model-to-model numbers, not field
+evidence) and what would justify changing it. Only M1-03 was changed now: it keeps an empirical equation inside its fitted
+range at no cost in complexity. The rest are PROPOSED; none can be shown to improve accuracy
+without field observations, and the project rule is to add complexity only for a measurable benefit.
+
+| Id | Simplification | Size of the effect (computed) | Proposal and the evidence needed |
+| --- | --- | --- | --- |
+| M1-P1 | K_c,ini is the Table 12 value (0.30 maize and wheat, 0.50 potato) whatever the wetting frequency. FAO-56 Table 12 footnote 1 and Annex 7 make it a function of ET₀ and the wetting interval. | Annex 7 eq. 7-3, medium soil, large wettings (Figure 30b): ET₀ 4 mm/d gives 1.01, 0.77, 0.60, 0.45, 0.32 for wettings every 4, 7, 10, 14, 20 days. A maize field furrow-irrigated every 10 days (f_w 0.8) at ET₀ 4 mm/d is ≈ 0.48 instead of 0.30: (0.48 − 0.30) × 4 × 30 ≈ 22 mm more ET over the 30-day initial stage. | Compute K_c,ini from the recorded wetting interval (eq. 7-3 with f_w, eq. 60), or the dual K_cb + K_e method of chapter 7. Needs early-season soil-moisture readings from the pilot to show it reduces error. Highest expected value of the list. |
+| M1-P2 | Uncertainty reaches the user only as three named starting states and one-at-a-time sensitivity; the Monte Carlo (§15.9) is an offline script. SoilGrids Q0.05/Q0.95 are already fetched and unused. | §15.9: day-7 depletion P10–P90 spans 81–197 mm for the fictional field, wider than RAW. | Propagate soil (Q0.05–Q0.95), ET₀ and K_c and starting-state uncertainty through the balance in the response (ensemble of ~200 runs; 7-day runs are cheap) and show a range for "days until irrigation". Calibration of that range is checkable with the Phase 7 coverage metric once pilot data exist. |
+| M1-P3 | Runoff is a fixed fraction (default 0). | Not quantified here (needs rain intensity and soil infiltration data). | USDA-NRCS curve number on daily rain, if pilot fields show runoff. |
+| M1-P4 | p is not adjusted for soil texture (FAO-56 ch. 8: −5 to −10 % on clay, +5 to +10 % on sand). | RAW changes by the same 5–10 %. | Small; add with the texture class from SoilGrids if pilot readings show stress earlier or later than predicted. |
+| M1-P5 | The current depletion is never updated from measurements after the start. | — | Sequential data assimilation (for example a scalar Kalman update of D with the sensor error of §17) once sensors report regularly. |
+| M1-P6 | The evaluation converts one sensor layer to whole-root-zone depletion with the same fraction (§18). | A 10 cm sensor in a 1 m root zone is not representative after a light rain. | Several depths, depth-weighted, before any accuracy claim. |

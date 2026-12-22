@@ -385,6 +385,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 ### FA-11 · Low · Single crop coefficient only
 - **Description:** no dual Kc (no separate soil evaporation), linear root growth, runoff and capillary rise default to 0. Early-season water use after rain is therefore approximate. **Status:** Deferred.
+- **2026-12-20:** quantified in MATHEMATICS §19.3 (M1-P1): FAO-56 Annex 7 gives K_c,ini ≈ 0.48 instead of 0.30 for maize furrow-irrigated every 10 days at ET₀ 4 mm/d, about 22 mm over the initial stage. Still Deferred until pilot readings can show the benefit.
 
 ### FA-13 · Low · Example 38 gap explained (added and closed in audit 2)
 - **Description:** the engine differed from the printed FAO-56 Example 38 column by up to 0.75 mm (day 10). Cause: the table's day-10 irrigation is a full refill of the unrounded 27.46 mm depletion, printed as 27. With that, all days are within 0.505 mm (display rounding). **Status:** Resolved; check `ex38_day10_full_refill_explains_largest_gap` in `run_audit.py`.
@@ -409,6 +410,13 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 ### FA-20 · High (deployment) · New page could not read the old backend's water balance (found 2026-12-19, fixed)
 - **Description:** a v2 frontend with the v1 backend on main showed "incomplete result". **Fix:** version checked first, explained as `service_version`; v1 is never rendered; `/status` reports `waterBalanceSchema`; contract test. **Status:** Resolved (pending review). Rollout steps in `docs/DEPLOYMENT.md`.
+
+### FA-21 · Medium · Overcast days raised ET₀ through a negative net longwave term (found 2026-12-20, fixed)
+- **Description:** FAO-56 eq. 39 was applied with Rs/Rso limited above only. Below 0.26 the cloud factor is negative and Rnl < 0, which adds energy and raises ET₀ (0.15–0.30 mm/d on synthetic overcast days; MATHEMATICS §19.2, M1-03). **Fix:** Rs/Rso limited to 0.3–1.0 (ASCE-EWRI 2005 eq. 18), flag `rs_rso_below_0.3_limited`, regression tests in `backend/tests/test_fa_math_verification.py`, engine `dala-fa-0.2.1`. **Status:** Resolved (pending review).
+
+### FA-22 · Low · The page's result cache key still names engine 0.2.0
+- **Description:** `frontend/lib/land/analysis/payload.ts` builds its local cache key with `ANALYSIS_MODEL_VERSION = "dala-fa-0.2.0"`. After the backend moves to 0.2.1, a result cached on a device before the change is shown again until the field's inputs change. Only overcast days differ (FA-21). The file was left alone because other work is changing My Land at the same time. **Fix:** set the constant to the backend's engine version in the next frontend change, or read it from `/status`. **Status:** Open.
+- **Also (fresh-thread review, 2026-12-20):** the flag `rs_rso_below_0.3_limited` reaches the response in `et0_flags` but has no UI text, so a user does not see that ET₀ was limited on a heavily overcast day. Same frontend PR.
 
 ### FA-12 · Low · Container cannot reach several providers
 - **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.

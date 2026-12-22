@@ -332,12 +332,34 @@ def irrigation_amount(net_mm: float, area_ha: float, efficiency: float | None, f
     return IrrigationAmount(net_mm, gross, volume, hours, notes)
 
 
+def validate_supply(area_ha: float, efficiency: float | None, flow_l_s: float | None, hours: float = 24.0) -> bool:
+    """Check a stated water supply. Returns False when flow or efficiency is unknown (None: no pump check is
+    possible), True when the supply is fully stated and valid. Raises InputError for a stated supply that is
+    impossible: area, flow or efficiency <= 0 or non-finite, efficiency > 1, or hours < 0 or non-finite.
+    hours = 0 is valid and means the pump is not available that day (capacity 0). Shared by the scheduler
+    and its exhaustive check so both refuse the same inputs; the capacity arithmetic itself is not shared."""
+    if flow_l_s is None or efficiency is None:
+        return False
+    for v, name, allow_zero in ((area_ha, "area", False), (flow_l_s, "flow", False), (efficiency, "efficiency", False),
+                                (hours, "hours", True)):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 or (v == 0 and not allow_zero):
+            kind = "a non-negative" if allow_zero else "a positive"
+            raise InputError(name, f"{name} must be {kind} finite number, got {v!r}")
+    if efficiency > 1:
+        raise InputError("efficiency", "efficiency must be in (0, 1]")
+    return True
+
+
 def daily_net_capacity_mm(area_ha: float, efficiency: float | None, flow_l_s: float | None, hours: float = 24.0) -> float | None:
     """Largest net depth (mm) one supply at ``flow_l_s`` can put on ``area_ha`` in ``hours`` on one calendar day.
 
     net = hours x 3.6 m3/h per L/s x flow x efficiency / (area ha x 10 m3 per mm-ha). None when flow or
-    efficiency is unknown. Example: 10 L/s, efficiency 0.8, 2 ha, 24 h -> 24 x 36 x 0.8 / 20 = 34.56 mm."""
-    if not flow_l_s or not efficiency or area_ha <= 0:
+    efficiency is unknown. Example: 10 L/s, efficiency 0.8, 2 ha, 24 h -> 24 x 36 x 0.8 / 20 = 34.56 mm.
+
+    A stated supply that can deliver nothing (flow <= 0, efficiency outside (0, 1], area <= 0, non-finite) is an
+    error, not "unknown": returning None for it would let callers skip the pump check (review L-8, PR #27).
+    hours = 0 (pump unavailable) gives 0 mm (review L2, PR #27)."""
+    if not validate_supply(area_ha, efficiency, flow_l_s, hours):
         return None
     return hours * 3.6 * flow_l_s * efficiency / (area_ha * 10.0)
 

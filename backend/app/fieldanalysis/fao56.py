@@ -169,11 +169,21 @@ def net_shortwave(rs: float, albedo: float = ALBEDO_REFERENCE) -> float:
     return (1.0 - albedo) * rs
 
 
+RS_RSO_MIN = 0.3  # ASCE-EWRI (2005) eq. 18: 0.3 <= Rs/Rso <= 1.0, so the cloud factor fcd >= 0.05
+RS_RSO_MAX = 1.0  # FAO-56 eq. 39 text
+
+
 def net_longwave(tmax_c: float, tmin_c: float, ea_kpa: float, rs: float, rso: float) -> float:
-    """Eq. 39. Rs/Rso is limited to <= 1.0 as FAO-56 requires."""
+    """Eq. 39 with Rs/Rso limited to 0.3..1.0.
+
+    FAO-56 states the upper limit only. Below Rs/Rso = 0.26 the factor (1.35 Rs/Rso - 0.35) is negative,
+    which would make Rnl negative (a net longwave gain from clouds) on heavily overcast days. The
+    standardized form of the same equation, ASCE-EWRI (2005) "The ASCE Standardized Reference
+    Evapotranspiration Equation", eq. 18, limits the ratio to 0.3..1.0 (fcd >= 1.35 x 0.3 - 0.35 = 0.055); that bound is
+    applied here. Inside the range the result is exactly FAO-56 eq. 39."""
     if rso <= 0:
         raise InputError("radiation", "clear-sky radiation is zero; cannot compute Rnl")
-    ratio = min(rs / rso, 1.0)
+    ratio = min(max(rs / rso, RS_RSO_MIN), RS_RSO_MAX)
     tk4 = ((tmax_c + KELVIN_RNL) ** 4 + (tmin_c + KELVIN_RNL) ** 4) / 2.0
     return STEFAN_BOLTZMANN * tk4 * (0.34 - 0.14 * math.sqrt(ea_kpa)) * (1.35 * ratio - 0.35)
 
@@ -269,6 +279,8 @@ def et0_penman_monteith(
     rso = clear_sky_radiation(ra, elevation_m)
     if rs_mj > rso * 1.1:
         flags.append("rs_exceeds_clear_sky")
+    if rs_mj < RS_RSO_MIN * rso:
+        flags.append("rs_rso_below_0.3_limited")  # heavy overcast; cloud factor held at 0.055 (ASCE-EWRI 2005)
     rns = net_shortwave(rs_mj)
     rnl = net_longwave(tmax_c, tmin_c, ea, rs_mj, rso)
     rn = rns - rnl

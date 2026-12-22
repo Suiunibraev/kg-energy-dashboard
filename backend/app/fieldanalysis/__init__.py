@@ -6,4 +6,4 @@ logging of inputs and no clock. Provider clients live in ``providers/``; orchest
 ``service``. Explanation text is produced only in ``service`` from returned values.
 """
 
-ENGINE_VERSION = "dala-fa-0.2.0"
+ENGINE_VERSION = "dala-fa-0.2.1"  # 0.2.1: Rs/Rso lower limit 0.3 in eq. 39 (2026-12-20, REVIEW_HANDOFF M1)

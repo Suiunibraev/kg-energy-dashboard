@@ -42,6 +42,26 @@ and labelled as such.
 
 ---
 
+## 2026-12-20 · Independent verification of the mathematics (draft PR, branch `claude/project-thread-d8e9rg`)
+
+- **Status:** TESTED (numerical correctness). Not field-validated.
+- **Added:** `scripts/fieldanalysis/independent/` (`reference.py`, standard library only, no production
+  import; `verify.py`, 278 checks against FAO-56 printed examples and independent methods) and
+  `backend/tests/test_fa_math_verification.py` (runs it, plus the M1-03 regression). Full table:
+  `docs/reports/math-verification-2026-12-20/results.md`.
+- **Fixed (product):** net longwave radiation on heavily overcast days (Rs/Rso < 0.3) no longer turns
+  negative; the ratio is limited to 0.3–1.0 (ASCE-EWRI 2005 eq. 18), flag `rs_rso_below_0.3_limited`.
+  Engine `dala-fa-0.2.1`. Recorded fixtures are unchanged (no day reaches the limit).
+- **Corrected (docs):** MATHEMATICS §11 (81.8 km per degree at 42.8° N), §15.1 (denominator rule), §15.8 (identity
+  with the root-growth term), a scheduler comment. New §19: method, results, rounded FAO constants, slips
+  in the FAO examples, and six proposals where the models are simpler than the science (M1-P1 to M1-P6).
+- **Fixed after the fresh-thread review of `c031a72`:** the scheduler's exhaustive check now refuses a zero
+  flow like the optimiser does (L1), and pump hours 0 again means "pump unavailable", capacity 0 (L2); both go
+  through `waterbalance.validate_supply`.
+- Details: REVIEW_HANDOFF Entry M1.
+
+---
+
 ## 2026-12-20 · Browser test in CI: cause of the intermittent Chromium failure fixed (draft, PR #19)
 
 - **Status:** IMPLEMENTED and TESTED on GitHub's hosted runner (12 of 12 runs passed after the fix; 4 of 6 before).

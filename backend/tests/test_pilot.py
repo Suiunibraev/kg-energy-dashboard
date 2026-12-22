@@ -62,7 +62,7 @@ def test_dry_run_corrections_export_deletion(dry):
 
 def test_snapshot_freezes_version_and_inputs(dry):
     s = dry["snapshot"]
-    assert s["model_version"] == "dala-fa-0.2.0" and s["response_schema"] == "dala.waterbalance.v2"
+    assert s["model_version"] == "dala-fa-0.2.1" and s["response_schema"] == "dala.waterbalance.v2"
     assert len(s["inputs_sha256"]) == 64
 
 
