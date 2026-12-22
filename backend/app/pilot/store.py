@@ -191,8 +191,11 @@ class PilotStore:
             if (now - r.issued_at) > timedelta(hours=1) and late:
                 raise PilotError(f"snapshot recorded {now - r.issued_at} after issue and outcomes {late[:3]} already exist; it would not be a forecast")
             for s in idx["snapshot"].values():
-                if (s.field_id, s.issued_at, s.inputs_sha256) == (r.field_id, r.issued_at, r.inputs_sha256):
-                    raise PilotError(f"this forecast is already stored as {s.snapshot_id}; storing it twice would count it twice")
+                # A page file (it alone has frozen_at) comes from one field, so a second field means a mixed-up
+                # file. Forecasts made in a batch may share the issue time and inputs across fields.
+                one_file = r.frozen_at is not None and s.frozen_at is not None
+                if (s.issued_at, s.inputs_sha256) == (r.issued_at, r.inputs_sha256) and (one_file or s.field_id == r.field_id):
+                    raise PilotError(f"this forecast is already stored as {s.snapshot_id} for {s.field_id}; one forecast belongs to one field and counts once")
             if first > issue_day.isoformat():
                 w.append("snapshot has no replay days; fine, but the starting state cannot be checked")
             return w

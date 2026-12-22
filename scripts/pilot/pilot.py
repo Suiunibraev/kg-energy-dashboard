@@ -6,7 +6,7 @@ Field-team command line for pilot records (Phase 8). Offline; reads and writes l
   pilot.py audit     --store DIR                                   # data-quality summary (JSON)
   pilot.py export    --store DIR --out DIR [--synthetic]           # CSV + bundle.json, never contacts
   pilot.py delete    --store DIR --contacts FILE --participant P-XXXX
-  pilot.py snapshot  --store DIR --forecast FILE --field F-XXXX --id S-XXXX [--shown]   # file saved on the web page
+  pilot.py snapshot  --store DIR --forecast FILE --field F-XXXX --id S-XXXX --shown|--not-shown   # file saved on the web page
   pilot.py snapshot  --store DIR --request req.json --response resp.json --field F-XXXX --id S-XXXX [--shown]
 
 Records are JSON objects in the shape of docs/pilot/DATA_DICTIONARY.md. Keep the contacts file in a
@@ -33,7 +33,10 @@ def main(argv=None) -> int:
     c = sub.add_parser("export"); c.add_argument("--store", required=True); c.add_argument("--out", required=True); c.add_argument("--synthetic", action="store_true")
     d = sub.add_parser("delete"); d.add_argument("--store", required=True); d.add_argument("--contacts", required=True); d.add_argument("--participant", required=True)
     e = sub.add_parser("snapshot"); e.add_argument("--store", required=True); e.add_argument("--forecast"); e.add_argument("--request"); e.add_argument("--response")
-    e.add_argument("--field", required=True); e.add_argument("--id", required=True); e.add_argument("--shown", action="store_true")
+    e.add_argument("--field", required=True); e.add_argument("--id", required=True)
+    g = e.add_mutually_exclusive_group()
+    g.add_argument("--shown", action="store_true", help="the grower saw this forecast before the outcome")
+    g.add_argument("--not-shown", action="store_true", help="the grower did not see it (required choice with --forecast)")
     args = ap.parse_args(argv)
     store = PilotStore(args.store)
     try:
@@ -58,6 +61,9 @@ def main(argv=None) -> int:
             now, warnings = datetime.now(timezone.utc), []
             if bool(args.forecast) == bool(args.request or args.response) or bool(args.request) != bool(args.response):
                 print("refused: give --forecast, or both --request and --response", file=sys.stderr)
+                return 2
+            if args.forecast and not (args.shown or args.not_shown):
+                print("refused: say whether the grower saw this forecast, with --shown or --not-shown", file=sys.stderr)
                 return 2
             if args.forecast:
                 snap, warnings = snapshot_from_export(read_export(Path(args.forecast)), snapshot_id=args.id,

@@ -66,7 +66,9 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
   `pilot.py snapshot` IMMEDIATELY (issue time, model version, request hash). A snapshot written after
   outcomes exist is refused by the store.
   On the web page, open "Keep this forecast for a field trial" under the water result, press "Save forecast file",
-  then run `pilot.py snapshot --forecast FILE --field F-… --id S-…` the same day (within 24 hours).
+  then run `pilot.py snapshot --forecast FILE --field F-… --id S-… --shown` the same day (within 24 hours). Use
+  `--shown` if the grower saw the forecast, for example because their phone made it, and `--not-shown` if only the team
+  saw it: a grower who saw it may water differently. Save and freeze one field before the next, so files are not mixed up.
   Carry the file by cable or memory card, not by a messenger, and delete it from the phone and the computer once it
   is in the store.
 - **Soil cores.** Weigh the core wet, dry it at 105 °C for at least 24 hours, weigh it dry, and record both weights,

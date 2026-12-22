@@ -38,6 +38,13 @@ describe("forecast file (P8-11)", () => {
     expect(f.response).toEqual(balance);
     expect(forecastFileName(f)).toBe("dala-forecast-2026-07-20-maize-1.51ha.json");
   });
+  it("keeps the waterings the forecast was given", async () => {
+    const inputs = defaultInputs(field);
+    inputs.irrigationLog = [{ date: "2026-07-15", netMm: 12.5 }];
+    const { res, sent } = await run(balance, inputs);
+    expect(forecastFile(res)!.request.irrigationLog).toEqual({ "2026-07-15": 12.5 });
+    expect(JSON.stringify(forecastFile(res)!.request)).toBe(sent["water-balance"]);
+  });
   it("names and places nothing", async () => {
     const text = JSON.stringify(forecastFile((await run()).res));
     expect(text).not.toMatch(/SECRET|f-secret|coordinates|74\.6|42\.8/);

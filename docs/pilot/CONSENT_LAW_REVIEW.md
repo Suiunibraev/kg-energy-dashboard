@@ -24,8 +24,9 @@ stays open until someone qualified confirms the points below.
 | --- | --- | --- |
 | Scope | All processing of personal data. The only exemption relevant here is a person's own private or family matters; a study with growers is not one | 77 |
 | Principles | Lawful, for a stated purpose, no more than needed, accurate, not kept longer than needed, secure, and the holder must be able to show it | 78 |
+| Grounds | Consent is needed only when none of five other grounds applies: a contract with the person, a legal duty, protecting vital interests, a public or socially useful task, or legitimate interests that do not override the person's rights | 79 (1), (2) |
 | Form of consent | Any form that lets the holder **confirm that it was received**, unless a law asks for more | 79 (4) |
-| Quality of consent | Voluntary, specific, informed, conscious; the request kept apart from other requests and clear. Otherwise the consent is void | 79 (3), (4) |
+| Quality of consent | Voluntary, specific, informed, conscious; the request kept apart from other requests and clear, and not sent when one of the other grounds already applies. Otherwise the consent is void | 79 (3), (4) |
 | Withdrawal | Must be no harder than giving consent | 79 (5) |
 | Children | A legal representative consents; from 14 within the child's legal capacity | 81 |
 | Sensitive data | Health, ethnicity, religion and similar: generally prohibited | 80 |
@@ -65,14 +66,16 @@ The export also does not leave out growers who said no to point 4, so it must no
 
 ## Questions for the lawyer or the agency
 
-1. Does a student project collecting data from 2–3 growers have to do anything beyond consent and safe storage,
+1. Is consent the right ground for this pilot? If another ground in Article 79 (1) applied, such as a socially useful
+   task, a consent request could itself be void under 79 (3). The draft assumes that none does.
+2. Does a student project collecting data from 2–3 growers have to do anything beyond consent and safe storage,
    such as a registration, a record of processing or a published policy? ICNL says holder registration is no longer
    required [C3].
-2. Is a signed paper sheet, kept apart from the records, sufficient proof?
-3. What is needed if the organiser, the report's readers or the laptop are outside Kyrgyzstan?
-4. Does the research exception to deletion (Article 83) apply to a school report?
-5. Is Order No. 27 of 15 April 2025 on obtaining consent still in force, and does it set a form?
-6. Have Articles 77–90 changed since February 2026?
+3. Is a signed paper sheet, kept apart from the records, sufficient proof?
+4. What is needed if the organiser, the report's readers or the laptop are outside Kyrgyzstan?
+5. Does the research exception to deletion (Article 83) apply to a school report?
+6. Is Order No. 27 of 15 April 2025 on obtaining consent still in force, and does it set a form?
+7. Have Articles 77–90 changed since February 2026?
 
 ## Sources (read 2026-12-22)
 

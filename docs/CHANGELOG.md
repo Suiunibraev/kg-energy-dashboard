@@ -132,7 +132,8 @@ and labelled as such.
 
 - **Added (P8-11):** "Save forecast file" under the water result on My Land: the exact request and response of the
   forecast, with no field name, note, outline or point. `pilot.py snapshot --forecast FILE` reads it, with checks on
-  age, day, crop and area. The same forecast cannot be stored twice.
+  age, day, crop and area. The same file cannot be stored twice, also not under another field, and the operator must
+  say whether the grower saw it.
 - **Fixed:** the rule against late snapshots compared calendar days in different time zones, so a forecast issued just
   after midnight in Bishkek could be refused because of a reading of the same day. Both now use the Bishkek day.
 - **Added (P8-12):** a soil-moisture record can hold the weighings of a soil core instead of a sensor calibration.

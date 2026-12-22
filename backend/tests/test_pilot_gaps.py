@@ -263,8 +263,27 @@ def test_same_forecast_cannot_be_stored_twice(tmp_path):
     st = make_store(tmp_path)
     f = st.get_field("SYN-F-TEST")
     st.add(snapshot_from_export(export(), snapshot_id="SYN-S-0001", field=f, now=NOW)[0], now=NOW)
-    with pytest.raises(PilotError, match="count it twice"):
+    with pytest.raises(PilotError, match="counts once"):
         st.add(snapshot_from_export(export(), snapshot_id="SYN-S-0002", field=f, now=NOW)[0], now=NOW)
+
+
+def test_one_file_cannot_be_frozen_under_two_fields(tmp_path):
+    """Fresh-thread review of a9ee47d, M1: two potato fields of the same size, one file."""
+    st = make_store(tmp_path)
+    st.add(FieldRecord(field_id="SYN-F-OTHER", participant_id="SYN-P-TEST", crop="potato", centre_lat_2dp=42.81, centre_lon_2dp=74.64,
+                       dala_area_ha=1.0, synthetic=True))
+    for i, fid in enumerate(("SYN-F-TEST", "SYN-F-OTHER")):
+        s, _ = snapshot_from_export(export(), snapshot_id=f"SYN-S-000{i}", field=st.get_field(fid), now=NOW)
+        if i == 0:
+            assert st.add(s, now=NOW).status == "added"
+        else:
+            with pytest.raises(PilotError, match="SYN-S-0000 for SYN-F-TEST"):
+                st.add(s, now=NOW)
+
+
+def test_other_planting_date_warns(tmp_path):
+    assert "planted" in freeze(tmp_path / "a", export(), planting_date="2026-04-15")[1][0]
+    assert freeze(tmp_path / "b", export(), planting_date="2026-05-01")[1] == []
 
 
 def test_late_file_is_refused_once_a_later_reading_is_known(tmp_path):
@@ -373,7 +392,11 @@ def test_command_line_reads_the_forecast_file(tmp_path, capsys):
     f.write_text(json.dumps(ex), encoding="utf-8")
     common = ["snapshot", "--store", str(tmp_path / "store"), "--field", "SYN-F-TEST"]
     cli = _cli()
+    assert cli.main([*common, "--id", "SYN-S-0001", "--forecast", str(f)]) == 2  # did the grower see it?
+    assert "--not-shown" in capsys.readouterr().err
+    common.append("--shown")
     assert cli.main([*common, "--id", "SYN-S-0001", "--forecast", str(f)]) == 0
+    assert next(r for r in PilotStore(tmp_path / "store").records() if r.kind == "snapshot").shown_to_grower
     assert "SYN-S-0001: added" in capsys.readouterr().out
     assert cli.main([*common, "--id", "SYN-S-0002", "--forecast", str(f)]) == 1  # the same forecast again
     assert cli.main([*common, "--id", "SYN-S-0001", "--forecast", str(f)]) == 0  # the same command again
@@ -389,4 +412,4 @@ def test_command_line_reads_the_forecast_file(tmp_path, capsys):
     assert PilotStore(tmp_path / "store").get_field("SYN-F-TEST")  # nothing was deleted
     assert cli.main([*common, "--id", "SYN-S-0003"]) == 2
     assert cli.main([*common, "--id", "SYN-S-0003", "--forecast", str(f), "--request", str(f)]) == 2
-    assert cli.main([*common[:-1], "SYN-F-NONE", "--id", "SYN-S-0003", "--forecast", str(f)]) == 1
+    assert cli.main([*common[:-2], "SYN-F-NONE", "--not-shown", "--id", "SYN-S-0003", "--forecast", str(f)]) == 1

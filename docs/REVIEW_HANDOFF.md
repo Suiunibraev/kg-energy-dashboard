@@ -523,6 +523,19 @@ fresh-thread review).
 | Unknown day kinds, negative water, impossible soil, gaps in past days accepted (Low) | Fixed |
 | An analysis that runs across midnight in Bishkek cannot be frozen (Low) | Kept, because the lead days would shift; the message now says so and asks for a new run |
 
+**Fresh-thread review of `a9ee47d`** (separate thread, same model; posted on PR #37, 2026-12-22). Each finding was
+reproduced before the fix.
+
+| Finding | Outcome |
+| --- | --- |
+| M1 (medium): one file could be frozen under two fields; the planting date was not compared | Fixed: a page file is refused on any second field (snapshots made in a batch from request and response may share inputs across fields, as the synthetic evaluation data does), and a different planting date warns; `test_one_file_cannot_be_frozen_under_two_fields`, `test_other_planting_date_warns` (both fail on `a9ee47d`) |
+| L1: the page tests passed when the file lost its irrigation log | Fixed: a test with one watering, which fails under that change |
+| L2: `shown_to_grower` was silently false for page files | Fixed: `--shown` or `--not-shown` is required with `--forecast`; PROTOCOL §5 says when |
+| L3: the law review left out Article 79 (1) and the third part of 79 (3) | Added, with a question for the lawyer; read again in the same unofficial copy |
+
+After the fixes: backend 776 passed, 6 skipped; root tests 29 passed; frontend 328 passed, 3 skipped; type check, lint and
+build clean. No page code changed, so the browser suites were not rerun locally; CI runs them.
+
 **Limits.** The issue time comes from the phone's clock and the file can be edited. The 24-hour limit, the 5 % area
 warning and the 0.005 m³/m³ tolerance are judgements. Russian and Kyrgyz texts are drafts. The pilot plan is still a
 proposal.

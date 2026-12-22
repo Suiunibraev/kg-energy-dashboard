@@ -128,18 +128,18 @@ explicit `delete_participant`, which also removes the withdrawal record (the del
 | first_raw_crossing | first date depletion exceeds RAW, if any |
 | initial_state | recorded / wet / intermediate / dry |
 | status | the forecast status shown |
-| shown_to_grower | whether the grower saw it before the outcome |
+| shown_to_grower | whether the grower saw it before the outcome; with `--forecast` the operator must say `--shown` or `--not-shown` |
 
 The store refuses a snapshot that is recorded more than 1 hour after `issued_at` when soil-moisture
 observations for that field dated after the issue day are already stored (the prediction must exist
 before the outcome is known). A snapshot issued more than 5 minutes in the future is refused. The same
-forecast (field, issue time and inputs) cannot be stored under two ids.
+forecast (issue time and inputs) cannot be stored under two ids for one field, and one forecast file cannot be stored for two fields.
 
 **Forecast file (`dala.forecast.export.v1`, added 2026-12-22, P8-11).** The page's "Save forecast file" writes
 `schema`, `issuedAt` (the phone's clock, UTC), `request` and `response`, exactly as sent and received. It has no
-field name, id, note, outline or point. `pilot.py snapshot --forecast FILE --field F-… --id S-…` refuses it when it is
+field name, id, note, outline or point. `pilot.py snapshot --forecast FILE --field F-… --id S-… --shown` (or `--not-shown`) refuses it when it is
 older than 24 hours, dated in the future, starts on another Bishkek day than its issue time, or is for another crop
-than the field's; a different area (more than 5 %) gives a warning. The request may hold only the fields of the
+than the field's; a different area (more than 5 %) or planting date gives a warning. The request may hold only the fields of the
 water-balance API, and the answer must be `dala.waterbalance.v2`, usable (`ok` or `partial_projection`), for the same
 crop, start on the issue day without gaps and be physical. The file is plain text: a careful edit within these limits is
 not detected. A reading taken before `frozen_at` is not scored against the forecast (`measured_before_freeze`), also
