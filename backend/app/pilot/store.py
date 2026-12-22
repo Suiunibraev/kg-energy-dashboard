@@ -168,6 +168,8 @@ class PilotStore:
                     raise PilotError(f"{r.observation_id} was already retracted by {c.correction_id}")
             if o.synthetic != r.synthetic:
                 raise PilotError("synthetic and real records must not be mixed")
+            if o.core is not None and r.new_observed_at is not None and r.new_observed_at + timedelta(hours=o.core.dried_hours) > o.entered_at:
+                raise PilotError("a core cannot have been taken so late: its dry weight was already written down")
             if o.core is not None and r.new_value is not None:
                 raise PilotError("a core value comes from its weighings; retract this observation and record a new one with the right masses")
             return w

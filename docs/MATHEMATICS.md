@@ -865,7 +865,8 @@ IMPLEMENTED and unit-tested. Applied only on explicit request; unknown units rai
 
 **Soil core, worked example (fictional).** Container 50 g, wet 380 g, dry 320 g, V = 200 cm³: water 60 g, so
 θ = 60 / 200 = 0.300 m³/m³; ρ_b = 270 / 200 = 1.35 g/cm³; w = 60 / 270 = 0.222. Limits: ρ_b < 2.65 g/cm³ (density of
-quartz-dominated minerals) is required, and θ above the porosity 1 − ρ_b / 2.65 gives a warning, not a refusal,
+quartz-dominated minerals) is required, and θ above the porosity 1 − ρ_b / 2.65 by more than 0.03 (about twice the error
+below, a judgement) gives a warning and keeps the core out of scoring, but is not refused,
 because the particle density of a given soil is not measured. Taking ρ_w as 1 is within 0.8 % up to 40 °C. Method:
 oven-dry at 105 °C, FAO field exercise P06b ([S1] in `docs/pilot/PILOT_PLAN.md`; it covers drying and mass-based water
 content; the step to volume is the definition of ρ_b). For a core of known volume the container weight cancels in θ;

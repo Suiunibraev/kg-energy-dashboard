@@ -16,7 +16,7 @@ const rows = [{ date: "2026-07-20", d_end: 10, taw: 100, raw: 50 }];
 const state = (r: unknown[]) => ({ replay: [], branches: { no_additional_irrigation: { rows: r } } });
 const balance = { schema: "dala.waterbalance.v2", status: "ok", engineVersion: "dala-fa-0.2.1", quality: {}, flags: [], initialStates: { intermediate: state(rows) } };
 
-async function run(bal: unknown = balance) {
+async function run(bal: unknown = balance, inputs = defaultInputs(field)) {
   const sent: Record<string, string> = {};
   const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const key = String(url).split("/").pop()!;
@@ -24,7 +24,7 @@ async function run(bal: unknown = balance) {
     const body = { weather, soil, "water-balance": bal }[key];
     return body ? new Response(JSON.stringify(body)) : new Response("{}", { status: 503 });
   });
-  const res = await runAnalysis(field, meas, defaultInputs(field), { fetcher: fetcher as unknown as typeof fetch, now: () => new Date("2026-07-20T06:00:00Z") });
+  const res = await runAnalysis(field, meas, inputs, { fetcher: fetcher as unknown as typeof fetch, now: () => new Date("2026-07-20T06:00:00Z") });
   return { res, sent };
 }
 
@@ -51,6 +51,12 @@ describe("forecast file (P8-11)", () => {
     expect(failed.balance.status).toBe("error");
     expect(failed.balanceSent).toBeUndefined();
     expect(forecastFile(failed)).toBeNull();
+  });
+  it("sends no start date when the date input was cleared", async () => {
+    const inputs = defaultInputs(field);
+    inputs.initial = { kind: "depletion", date: "", depletionMm: 5 };
+    const { res } = await run(balance, inputs);
+    expect(forecastFile(res)!.request.initialDate).toBeNull();
   });
   it("is absent for a result saved before the request was kept", async () => {
     const { res } = await run();

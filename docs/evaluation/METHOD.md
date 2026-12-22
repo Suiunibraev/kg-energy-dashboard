@@ -39,7 +39,7 @@ a later reading with the same day's. Uncalibrated readings are excluded unless `
    written after its outcomes). **Since 2026-12-22:** a snapshot read from a file saved on the web page carries
    `frozen_at`; a reading taken by then is skipped as `measured_before_freeze` and counted, because a soil core is
    entered long after it is taken and the store cannot see it when the snapshot is written. A core dried outside
-   100–110 °C or under 24 h, or with more water than pore space, is skipped as `core_not_reliable`. Anything replayed later is run with `--hindcast`, labelled HINDCAST, and
+   100–110 °C or under 24 h, or with more water than pore space by over 0.03 m³/m³, is skipped as `core_not_reliable`. Anything replayed later is run with `--hindcast`, labelled HINDCAST, and
    never pooled with forecasts (integrity check).
 3. **Information at issue time.** Persistence uses only readings observed *and entered* by `issued_at`.
 4. **Temporal split with purging.** Train = outcome before `train_end`; test = issued ≥ `train_end`

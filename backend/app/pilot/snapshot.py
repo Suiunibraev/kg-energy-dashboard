@@ -19,6 +19,8 @@ AREA_MISMATCH_FRACTION = 0.05
 # partial_projection: the days up to a gap in the weather forecast are complete. incomplete_history is left out,
 # because the starting soil water is then not known. Must equal FREEZABLE_STATUS in forecast-file.ts.
 FREEZABLE_STATUS = ("ok", "partial_projection")
+DAY_KINDS = ("reanalysis", "model_past", "today_partial", "forecast")  # must equal DayKind in frontend/lib/land/analysis/types.ts
+MAX_FORECAST_DAYS = 16
 MAX_EXPORT_BYTES = 5_000_000  # a real file is about 0.15 MB
 
 # Keys that must never be inside a stored request: the water-balance request carries no names or
@@ -96,21 +98,32 @@ def _iso(v: object, what: str) -> date:
     raise ValueError(f"the forecast file has an unreadable date in {what}")
 
 
+def _num(v: object) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise TypeError("not a number")
+    return float(v)
+
+
 def _check_export_request(request: dict) -> None:
-    """Accept only what POST /water-balance accepts, so an edited file cannot carry a name or a place."""
+    """Only the fields and types of POST /water-balance, with readable dates and no free text, so that an edited
+    file cannot carry a name or a place. The planner's own rules are not repeated in full."""
     from app.api.fields import WaterBalanceRequest  # the request contract itself; imported only when needed
 
     unknown = sorted(set(request) - set(WaterBalanceRequest.model_fields))
     if unknown:
         raise ValueError(f"the forecast request contains fields that must not be stored: {unknown}")
-    r = WaterBalanceRequest.model_validate(request)
+    r = WaterBalanceRequest.model_validate(request, strict=True)  # a number written as text is refused
     _iso(r.plantingDate, "plantingDate")
-    if r.initialDate is not None:
+    if r.initialDate:  # "" is a cleared date; the planner reads it as "start of today"
         _iso(r.initialDate, "initialDate")
     for d in [*(w.date for w in r.weather), *r.userRain, *r.irrigationLog, *r.rotationDates, *(k for s in r.schedules.values() for k in s)]:
         _iso(d, "the request")
-    if any(w.kind is not None and not re.fullmatch(r"[a-z_]{1,30}", str(w.kind)) for w in r.weather) or any(not re.fullmatch(r"[a-z0-9_]{1,30}", k) for k in r.schedules):
+    if any(w.kind not in DAY_KINDS for w in r.weather) or any(not re.fullmatch(r"[a-z0-9_]{1,30}", k) for k in r.schedules):
         raise ValueError("the forecast request contains free text")
+    if any(v < 0 for m in (r.userRain, r.irrigationLog, *r.schedules.values()) for v in m.values()):
+        raise ValueError("the forecast request contains a negative amount of water")
+    if any(x.thetaFc <= x.thetaWp or x.bottomM <= x.topM for x in r.layers):
+        raise ValueError("the forecast request contains an impossible soil layer")
 
 
 def _check_export_response(request: dict, response: dict) -> None:
@@ -121,7 +134,7 @@ def _check_export_response(request: dict, response: dict) -> None:
         raise ValueError(f"the forecast's response version is {str(response.get('schema'))[:40]!r}; these tools read {PLAN_SCHEMA}")
     if response.get("status") not in FREEZABLE_STATUS:
         raise ValueError(f"the forecast file holds no usable forecast (status {str(response.get('status'))[:40]!r})")
-    if not re.fullmatch(r"[A-Za-z0-9.\-]{1,40}", str(response.get("engineVersion") or "")):
+    if not re.fullmatch(r"dala-[a-z0-9.\-]{1,35}", str(response.get("engineVersion") or "")):
         raise ValueError("the forecast file does not say which engine version made it")
     try:
         crop = response["crop"]["key"]
@@ -129,19 +142,19 @@ def _check_export_response(request: dict, response: dict) -> None:
         st = states["recorded"] if "recorded" in states else states["intermediate"]
         branch = st["branches"]["no_additional_irrigation"]
         replay, rows = list(st.get("replay") or []), list(branch["rows"])
-        values = [(_iso(r["date"], "the forecast rows"), float(r["d_end"]), float(r["taw"]), float(r["raw"])) for r in [*replay, *rows]]
+        values = [(_iso(r["date"], "the forecast rows"), _num(r["d_end"]), _num(r["taw"]), _num(r["raw"])) for r in [*replay, *rows]]
         crossing = branch.get("firstRawCrossing")
-    except (KeyError, TypeError, AttributeError, IndexError) as e:
+    except (KeyError, TypeError, AttributeError, IndexError, OverflowError) as e:
         raise ValueError(f"the forecast file is damaged or incomplete ({type(e).__name__})") from e
     if crop != request["crop"]:
         raise ValueError("the forecast's answer is for another crop than its request")
     if crossing is not None:
         _iso(crossing, "firstRawCrossing")
     today = _iso(request["today"], "today")
-    if not rows or [v[0] for v in values[len(replay):]] != [today + timedelta(days=i) for i in range(len(rows))]:
+    if not 1 <= len(rows) <= MAX_FORECAST_DAYS or [v[0] for v in values[len(replay):]] != [today + timedelta(days=i) for i in range(len(rows))]:
         raise ValueError("the forecast's days do not follow on from the day it was made")
-    if any(v[0] >= today for v in values[:len(replay)]):
-        raise ValueError("the forecast's past days are not in the past")
+    if [v[0] for v in values[:len(replay)]] != [today - timedelta(days=len(replay) - i) for i in range(len(replay))]:
+        raise ValueError("the forecast's past days do not lead up to the day it was made")
     for d, dep, taw, raw in values:
         if not all(math.isfinite(x) for x in (dep, taw, raw)) or not (-1e-6 <= dep <= taw + 1e-6) or not (0 <= raw <= taw + 1e-6):
             raise ValueError(f"the forecast for {d} is not physical (depletion {dep}, storage {taw})")
@@ -185,7 +198,7 @@ def snapshot_from_export(export: object, *, snapshot_id: str, field: FieldRecord
         raise ValueError(f"the forecast was made {now - issued} ago; freeze it within 24 hours, or run the analysis again")
     day = issued.astimezone(ZoneInfo(PILOT_TZ)).date().isoformat()
     if request.get("today") != day:
-        raise ValueError(f"the file says it was made on {day} but the forecast starts on {request.get('today')}; check the phone's clock and run the analysis again")
+        raise ValueError(f"the file says it was made on {day} but the forecast starts on {request.get('today')}. The analysis may have run across midnight, or the phone's clock is wrong; run it again")
     if request.get("crop") != field.crop:
         raise ValueError(f"the forecast is for {request.get('crop')} but {field.field_id} grows {field.crop}; is this the file of another field?")
     _check_export_request(request)

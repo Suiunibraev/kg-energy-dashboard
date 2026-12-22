@@ -149,6 +149,9 @@ class Calibration(BaseModel):
 
 # Density of quartz-dominated soil minerals, g/cm³. A dry core cannot be denser than its solids.
 PARTICLE_DENSITY_G_CM3 = 2.65
+# A saturated core lies on the pore-space limit, and one core's theta is uncertain by about 0.013 (MATHEMATICS
+# section 17), so it is doubted only beyond twice that, rounded up. A judgement.
+PORE_SPACE_TOLERANCE = 0.03
 CORE_VALUE_TOLERANCE = 0.005  # m³/m³; allows a value written with 2 decimals
 
 
@@ -195,7 +198,7 @@ class CoreSample(BaseModel):
             out.append(f"dried {self.dried_hours:g} h at {self.oven_temp_c:g} °C; the standard is 105 °C for at least 24 h, so some water may remain")
         if self.oven_temp_c > 110:
             out.append(f"dried at {self.oven_temp_c:g} °C; above 110 °C organic matter and bound water are lost too, so the value may be too high")
-        if self.theta() > self.porosity():
+        if self.theta() > self.porosity() + PORE_SPACE_TOLERANCE:
             out.append(f"more water ({self.theta():.2f}) than pore space ({self.porosity():.2f} m³/m³); check the masses and the volume")
         return out
 

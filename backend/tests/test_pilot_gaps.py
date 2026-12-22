@@ -106,8 +106,8 @@ def test_core_warnings_for_drying_and_pore_space(tmp_path):
     now = T + timedelta(hours=60)
     w = st.add(core_obs({"oven_temp_c": 60}), now=now).warnings
     assert any("105 °C for at least 24 h" in x for x in w)
-    # 1.35 g/cm³ leaves 1 - 1.35 / 2.65 = 0.49 pore space; 100 g of water in 200 cm³ is 0.50
-    w = st.add(core_obs({"wet_mass_g": 420}, observation_id="SYN-O-CORE2", value=0.50), now=now).warnings
+    # 1.35 g/cm³ leaves 1 - 1.35 / 2.65 = 0.49 pore space; 110 g of water in 200 cm³ is 0.55
+    w = st.add(core_obs({"wet_mass_g": 430}, observation_id="SYN-O-CORE2", value=0.55), now=now).warnings
     assert any("more water" in x for x in w)
 
 
@@ -177,6 +177,16 @@ def test_forecast_file_becomes_a_snapshot(tmp_path):
     (edited("request", today="2026-06-09"), "starts on 2026-06-09"),
     *[(edited("request", **{k: "x"}), "must not be stored") for k in ("boundary", "farmerName", "fieldName", "lat", "comment", "geometry")],
     (edited("request", areaHa=None), "areaHa"),
+    (edited("request", areaHa="1.0"), "areaHa"),
+    (edited("request", areaHa=True), "areaHa"),
+    (edited("request", layers=[{"topM": 0, "bottomM": 1, "thetaFc": "0.3", "thetaWp": 0.14}]), "thetaFc"),
+    (edited("request", layers=[{"topM": 0, "bottomM": 1, "thetaFc": 0.1, "thetaWp": 0.4}]), "impossible soil"),
+    (edited("request", irrigationLog={"2026-06-09": -5.0}), "negative"),
+    (edited("request", weather=[{"date": "2026-06-09", "kind": "farmer_x"}]), "free text"),
+    (edited("response", engineVersion="0555123456"), "engine version"),
+    *[(with_rows(lambda r, k=k: [{**r[0], k: 10**400}]), "damaged") for k in ("d_end", "taw", "raw")],
+    (with_rows(lambda r: [{**r[0], "d_end": "1.0"}]), "damaged"),
+    (with_rows(lambda r: [{**r[0], "date": (datetime(2026, 6, 10) + timedelta(days=i)).date().isoformat()} for i in range(17)]), "do not follow on"),
     (edited("request", areaHa=float("nan")), "not a number"),
     (edited("request", irrigationLog={"call 0555 123456": 3.0}), "unreadable date"),
     (edited("request", schedules={"Farmer X": {}}), "free text"),
@@ -212,6 +222,24 @@ def test_forecast_file_must_be_frozen_within_24_hours(tmp_path):
 def test_issue_day_is_the_bishkek_day(tmp_path):
     # 19:00 UTC on 9 June is 01:00 on 10 June in Bishkek
     assert freeze(tmp_path, export(issuedAt="2026-06-09T19:00:00Z"))[0].issued_at.day == 9
+
+
+def test_cleared_start_date_is_accepted(tmp_path):
+    """Second review, D1: the page sent "" when the date input was cleared; the planner reads it as today."""
+    for v in ("", None):
+        assert freeze(tmp_path / str(v), edited("request", initialKind="depletion", initialDate=v, initialDepletionMm=5))[1] == []
+
+
+def test_past_days_must_lead_up_to_the_issue_day(tmp_path):
+    def past(*days):
+        ex = export()
+        ex["response"]["initialStates"]["recorded"]["replay"] = [{"date": f"2026-06-0{d}", "d_end": 5, "taw": 100, "raw": 50} for d in days]
+        return ex
+
+    assert freeze(tmp_path / "ok", past(8, 9))[1] == []
+    for i, days in enumerate([(7, 9), (9, 9), (7, 8)]):
+        with pytest.raises(ValueError, match="lead up"):
+            freeze(tmp_path / str(i), past(*days))
 
 
 def test_request_keys_of_the_page_are_all_accepted():
@@ -281,7 +309,7 @@ def test_core_in_doubt_is_not_scored():
     from test_evaluation import build_pairs, obs, snap, t
 
     row = {**obs("O-D1", t(1, 15), 0.26), "calibration": None}
-    for bad in ({"dried_hours": 1}, {"oven_temp_c": 130}, {"wet_mass_g": 420}):
+    for bad in ({"dried_hours": 1}, {"oven_temp_c": 130}, {"wet_mass_g": 430}):
         pairs, skipped = build_pairs([snap()], [{**row, "core": {**CORE, **bad}}])
         assert pairs == [] and skipped == {"core_not_reliable": 1}
 
@@ -304,6 +332,21 @@ def test_core_limits_follow_the_weighings():
     assert core_obs({"top_cm": 0.1, "bottom_cm": 10.2}, depth_cm=5.65).depth_cm == 5.65
     with pytest.raises(ValueError, match="percentage"):
         core_obs(value=30)
+
+
+def test_saturated_core_is_scored_and_a_time_correction_keeps_the_drying_rule(tmp_path):
+    # dry 265 g in 200 cm³: bulk density 1.325, pore space 0.500
+    c = {"tare_g": 0, "dry_mass_g": 265}
+    assert CoreSample(**{**CORE, **c, "wet_mass_g": 365.4}).doubts() == []  # 0.502
+    assert CoreSample(**{**CORE, **c, "wet_mass_g": 370.8}).doubts() == []  # 0.529
+    assert CoreSample(**{**CORE, **c, "wet_mass_g": 371.2}).doubts() != []  # 0.531
+    st = make_store(tmp_path)
+    st.add(core_obs(), now=T + timedelta(hours=26))  # dried 24 h, entered after 26 h
+    now = T + timedelta(hours=30)
+    fix = dict(observation_id="SYN-O-CORE1", corrected_at=now, reason="wrong time", synthetic=True)
+    with pytest.raises(PilotError, match="already written down"):
+        st.add(Correction(correction_id="SYN-C-0001", new_observed_at=T + timedelta(hours=2, minutes=1), **fix), now=now)
+    assert st.add(Correction(correction_id="SYN-C-0002", new_observed_at=T + timedelta(hours=2), **fix), now=now).status == "added"
 
 
 def test_long_drying_is_not_called_late(tmp_path):

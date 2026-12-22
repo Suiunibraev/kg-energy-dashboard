@@ -83,9 +83,11 @@ and trend, not absolute depletion.
 mistake is refused with the right value in the message. The 0–0.65 limit applies to sensors only. `observed_at` is when the core was taken; `entered_at` is
 when the dry weight was written down, and cannot be earlier than the end of drying. Refused: a dry core heavier
 than the wet one, bulk density of 2.65 g/cm³ or more. Warned: bulk density outside 0.8–1.9 g/cm³, a container of 0 g with
-a disturbed sample, drying outside 100–110 °C or under 24 h, more water than pore space. The last two also keep the core
+a disturbed sample, drying outside 100–110 °C or under 24 h, more water than pore space by over 0.03 m³/m³ (a saturated core lies on
+the limit, so a smaller excess is within the error of one core). The last two also keep the core
 out of scoring (`core_not_reliable`), and the audit counts them (`moisture_cores_in_doubt`). A core's value cannot be
-corrected on its own: retract the record and enter a new one. Example:
+corrected on its own: retract the record and enter a new one. Its time can be corrected, but not to
+later than the dry weight allows. Example:
 
 `{"kind": "observation", "observation_id": "SYN-O-CORE1", "field_id": "SYN-F-TEST", "obs_kind": "soil_moisture",
 "observed_at": "2026-06-10T09:00:00+06:00", "entered_at": "2026-06-11T11:00:00+06:00", "value": 0.30, "unit": "m3/m3",
