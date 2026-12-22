@@ -1445,6 +1445,301 @@ await check(19, "Performance sanity: map-ready time, JS transferred", async (t) 
   t.note(`/ JS: ${home.n} scripts, ${kb(home.enc)} transferred (${kb(home.dec)} decoded)`);
 });
 
+/* 21–28 ─ open My Land issues and two data losses. Each uses its own context, so they run alone: ONLY=21,…,28 */
+async function fresh(options = {}, { prefs } = {}) {
+  const context = await browser.newContext({ ...DESKTOP, deviceScaleFactor: 1, ...options });
+  await installStubs(context);
+  if (prefs) await context.addInitScript((p) => localStorage.setItem("kg.prefs", p), JSON.stringify(prefs));
+  const open = async () => {
+    const p = await context.newPage();
+    p.setDefaultTimeout(15000);
+    await p.goto(BASE + "/my-land", { waitUntil: "domcontentloaded" });
+    await waitMapReady(p, { mobile: (options.viewport?.width ?? 1440) < 1024 });
+    return p;
+  };
+  return { context, open, page: await open() };
+}
+
+const leftPanel = (p) => p.locator('aside[aria-label="My Land: farms and fields"]');
+
+async function importTwo(p) {
+  await chooseFile(p, IMPORT_FILE);
+  await p.getByRole("dialog").getByRole("button", { name: /^Import 2/ }).click();
+  await p.getByRole("dialog").waitFor({ state: "detached" });
+  await leftPanel(p).getByRole("button", { name: /South orchard/ }).waitFor();
+}
+
+await check(21, "K-07: the focused map is outlined and a field can be drawn with the keyboard alone", async (t) => {
+  const { context, page: p } = await fresh();
+  await p.getByRole("button", { name: "Add field" }).focus();
+  await p.keyboard.press("Enter");
+  const tb = p.getByRole("toolbar", { name: "Drawing tools" });
+  await tb.waitFor();
+  const outline = await p.evaluate(() => {
+    const el = document.activeElement;
+    const s = getComputedStyle(el);
+    return { canvas: el.classList.contains("maplibregl-canvas"), style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
+  });
+  t.ok(outline.canvas, "keyboard start puts focus on the map");
+  t.ok(outline.style !== "none" && outline.width >= 2, `focused map outline: ${outline.width}px ${outline.style}`);
+  t.ok(await p.locator("[data-crosshair]").isVisible(), "a mark shows where the corner will go");
+  await sleep(400);
+  const move = async (key, n) => { for (let i = 0; i < n; i++) await p.keyboard.press(key); await sleep(150); };
+  await p.keyboard.press("Space");
+  await move("ArrowRight", 8);
+  await p.keyboard.press("Space");
+  await move("ArrowDown", 6);
+  await p.keyboard.press("Space");
+  const panel = p.locator('section[aria-label="Drawing a field"]');
+  await until(async () => (await ddValue(panel, "Vertices")) === "3", { timeout: 4000, msg: "three corners" });
+  t.ok(true, "three corners placed with Space and arrow keys");
+  // the button does the same thing as Space, for people who tab to the toolbar
+  await p.locator("canvas.maplibregl-canvas").focus();
+  await move("ArrowLeft", 8);
+  await tb.getByRole("button", { name: "Add corner at the crosshair" }).focus();
+  await p.keyboard.press("Enter");
+  await until(async () => (await ddValue(panel, "Vertices")) === "4", { timeout: 4000, msg: "fourth corner" });
+  await p.locator("canvas.maplibregl-canvas").focus();
+  await p.keyboard.press("Enter");
+  const reg = p.locator('section[aria-label="Register field"]');
+  await reg.waitFor({ timeout: 5000 });
+  const n = await ddValue(reg, "Vertices");
+  t.ok(n === "4", `Enter finished a field with ${n} corners`);
+  await context.close();
+});
+
+/** WCAG contrast of an element's text on the palest the land panels can be: 92 % panel over a white map. */
+async function contrastOf(locator, over) {
+  const rgb = await locator.evaluate((el) => getComputedStyle(el).color.match(/[\d.]+/g).slice(0, 3).map(Number));
+  const lum = (c) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const [a, b] = [lum(rgb), lum(over)].sort((x, y) => y - x);
+  return (a + 0.05) / (b + 0.05);
+}
+const PALEST_PANEL = [18, 26, 34].map((v) => Math.round(v * 0.92 + 255 * 0.08));
+const STRIP = [6, 9, 13];
+
+await check(22, "K-08: faint text on the land panels has at least 4.5:1 contrast", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  const measure = async (name, locator, over = PALEST_PANEL) => {
+    const c = await contrastOf(locator, over);
+    t.ok(c >= 4.5, `${name} ${c.toFixed(2)}:1`);
+  };
+  await measure("privacy notice", leftPanel(p).getByText("Field boundaries and details are saved only", { exact: false }));
+  await measure("field row detail", leftPanel(p).getByRole("button", { name: /South orchard/ }).locator(".text-faint").first());
+  await measure("info strip", p.locator('span[aria-live="off"]').first().locator("xpath=.."), STRIP);
+  await leftPanel(p).getByRole("button", { name: /South orchard/ }).click();
+  await measure("field detail term", p.locator('dt:text-is("Land type")').first());
+  await context.close();
+});
+
+/** Zoom levels the info strip passes through after `act`. An animated camera shows many. */
+async function zoomSteps(p, act) {
+  await settle(p);
+  await p.evaluate(() => {
+    const row = document.querySelector('span[aria-live="off"]').parentElement;
+    window.__zooms = [];
+    window.__mo = new MutationObserver(() => {
+      const z = row.textContent.match(/Zoom ([\d.]+)/)?.[1];
+      if (z && window.__zooms.at(-1) !== z) window.__zooms.push(z);
+    });
+    window.__mo.observe(row, { subtree: true, childList: true, characterData: true });
+  });
+  await act();
+  await sleep(2500);
+  return p.evaluate(() => (window.__mo.disconnect(), window.__zooms));
+}
+
+await check(23, "K-05: the map camera jumps instead of flying when motion is reduced", async (t) => {
+  const cases = [
+    ["full motion (control)", { reducedMotion: "no-preference" }, undefined, false],
+    ["system setting", { reducedMotion: "reduce" }, undefined, true],
+    ["site setting", { reducedMotion: "no-preference" }, { quality: "auto", reducedMotion: true }, true],
+  ];
+  for (const [name, options, prefs, reduced] of cases) {
+    const { context, page: p } = await fresh(options, { prefs });
+    const actions = [
+      ["search", () => searchFor(p, "42.8, 74.4")],
+      ["zoom button", () => p.getByRole("button", { name: "Zoom in" }).click()],
+      ["show all", () => p.getByRole("button", { name: "Show all of Kyrgyzstan" }).click()],
+    ];
+    for (const [what, act] of actions) {
+      const steps = await zoomSteps(p, act);
+      t.ok(reduced ? steps.length === 1 : steps.length > 2, `${name}, ${what}: ${steps.length} zoom value(s)`);
+    }
+    await context.close();
+  }
+});
+
+await check(24, "K-09: a refused point says why", async (t) => {
+  const { context, page: p } = await fresh();
+  await p.getByRole("button", { name: "Add field" }).click();
+  await p.getByRole("toolbar", { name: "Drawing tools" }).waitFor();
+  await sleep(500);
+  const cal = await calibrate(p, await mapRegion(p));
+  const c = (await mapRegion(p));
+  const [x, y] = [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2];
+  void cal;
+  const msg = p.getByText("That point was not added", { exact: false });
+  for (const [dx, dy] of [[-100, -80], [100, 80], [100, -80]]) {
+    await p.mouse.click(x + dx, y + dy);
+    await sleep(350);
+  }
+  t.ok((await msg.count()) === 0, "no message for accepted points");
+  await p.mouse.click(x - 100, y + 80); // the edge to here would cross the first edge
+  await msg.first().waitFor({ timeout: 3000 }).catch(() => {});
+  t.ok((await msg.count()) > 0, "message shown for the refused point");
+  await p.mouse.move(x + 100, y - 80); // back onto the last corner: the count includes the point under the pointer
+  await sleep(350);
+  const n = await ddValue(p.locator('section[aria-label="Drawing a field"]'), "Vertices");
+  t.ok(n === "3", `still ${n} points`);
+  await context.close();
+});
+
+await check(25, "K-21: a second tab follows changes made in the first", async (t) => {
+  const { context, open, page: a } = await fresh();
+  const b = await open();
+  await importTwo(a);
+  const inB = leftPanel(b).getByRole("button", { name: /South orchard/ });
+  await inB.waitFor({ timeout: 5000 }).catch(() => {});
+  t.ok((await inB.count()) === 1, "imported field appears in the other tab");
+  if ((await inB.count()) === 1) {
+    await inB.click();
+    await b.getByRole("button", { name: "Edit boundary" }).click();
+    await b.getByRole("toolbar", { name: "Boundary editing tools" }).waitFor();
+    await leftPanel(a).getByRole("button", { name: /South orchard/ }).click();
+    await a.getByRole("button", { name: "Delete field" }).click();
+    await a.getByRole("dialog").getByRole("button", { name: "Delete field" }).click();
+    await inB.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+    t.ok((await inB.count()) === 0, "deleted field leaves the other tab");
+    await sleep(2000);
+    t.ok((await b.getByRole("toolbar", { name: "Boundary editing tools" }).count()) === 0, "its boundary editing ends");
+    t.ok((await b.getByText("was deleted in another tab", { exact: false }).count()) > 0, "and the tab says why");
+    t.ok(await leftPanel(b).getByRole("button", { name: /East meadow/ }).isEnabled(), "the other field can be opened");
+  }
+  await context.close();
+});
+
+await check(26, "K-22: unsaved edits survive clicking another field", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  await leftPanel(p).getByRole("button", { name: /South orchard/ }).click();
+  await settle(p);
+  await p.getByRole("button", { name: "Edit details" }).click();
+  const form = p.locator('section[aria-label="Edit field details"]');
+  await form.getByLabel("Field name").fill("Typed but not saved");
+  const row = leftPanel(p).getByRole("button", { name: /East meadow/ });
+  t.ok(await row.isDisabled(), "other fields are locked in the list while editing");
+  // click the middle of the other field on the map
+  await p.getByRole("button", { name: "Show all of Kyrgyzstan" }).click();
+  await settle(p);
+  await searchFor(p, "42.796, 74.43");
+  await settle(p);
+  const region = await mapRegion(p);
+  const cal = await calibrate(p, { ...region, x1: region.x1 - 150 });
+  const at = cal.toPx([74.43, 42.796]);
+  await p.mouse.click(at.x, at.y);
+  await sleep(800);
+  const value = (await form.count()) ? await form.getByLabel("Field name").inputValue() : null;
+  t.ok(value === "Typed but not saved", `after a map click the form holds: ${value}`);
+  t.ok((await p.getByText("Save or cancel your changes first", { exact: false }).count()) > 0, "the refused click is explained");
+  if (await form.count()) await form.getByRole("button", { name: "Cancel" }).click();
+  t.ok(await row.isEnabled(), "cancelling unlocks the list");
+  await context.close();
+
+  // on a phone, closing and opening the bottom sheet must not empty the form either
+  const phone = await fresh({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }).catch(() => null);
+  if (!t.ok(!!phone, "phone page opened")) return;
+  const q = phone.page;
+  await chooseFile(q, IMPORT_FILE);
+  await q.getByRole("dialog").getByRole("button", { name: /^Import 2/ }).click();
+  await q.getByRole("dialog").waitFor({ state: "detached" });
+  await sleep(1000);
+  const sheet = q.getByRole("region", { name: "My Land panel" });
+  await sheet.getByRole("button", { name: /Expand|Collapse/ }).first().click();
+  await sheet.getByRole("button", { name: /South orchard/ }).click();
+  await sheet.getByRole("button", { name: "Edit details" }).click();
+  await sheet.getByLabel("Field name").fill("Typed on a phone");
+  await sleep(600);
+  await sheet.getByRole("button", { name: "Collapse panel" }).click();
+  await sleep(600);
+  await sheet.getByRole("button", { name: "Expand panel" }).click();
+  await sleep(600);
+  const kept = await sheet.getByLabel("Field name").inputValue();
+  t.ok(kept === "Typed on a phone", `after closing and opening the sheet the form holds: ${kept}`);
+  await phone.context.close();
+});
+
+/** Open the analysis panel of the first imported field. */
+async function openAnalysis(p) {
+  await leftPanel(p).getByRole("button", { name: /South orchard/ }).click();
+  await p.getByRole("button", { name: "Analyze field" }).click();
+  const dlg = p.getByRole("dialog", { name: /South orchard/ });
+  await dlg.waitFor();
+  await dlg.getByText("No analysis to show", { exact: false }).or(dlg.getByText("Analysed", { exact: false })).or(dlg.getByText("out of date", { exact: false })).first().waitFor({ timeout: 5000 }).catch(() => {});
+  return dlg;
+}
+const closeAnalysis = async (p) => {
+  await p.getByRole("button", { name: "Close analysis" }).click();
+  await p.getByRole("button", { name: "Analyze field" }).waitFor();
+};
+
+await check(27, "A watering typed in the analysis panel is still there after closing it and after a reload", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  let dlg = await openAnalysis(p);
+  await dlg.getByRole("button", { name: "+ Add a watering" }).click();
+  await dlg.getByLabel("Watering date 1").fill("2026-04-20");
+  await dlg.getByLabel("Net depth").first().fill("42");
+  await closeAnalysis(p);
+  dlg = await openAnalysis(p);
+  t.ok((await dlg.getByLabel("Watering date 1").count()) === 1, "watering row still there after closing");
+  await p.reload();
+  await waitMapReady(p);
+  dlg = await openAnalysis(p);
+  const row = dlg.getByLabel("Watering date 1");
+  t.ok((await row.count()) === 1 && (await row.inputValue()) === "2026-04-20", "date kept after a reload");
+  t.ok((await row.count()) === 1 && (await dlg.getByLabel("Net depth").first().inputValue()) === "42", "depth kept after a reload");
+  await context.close();
+});
+
+await check(28, "An analysis run with no connection does not replace the last saved result", async (t) => {
+  const { context, page: p } = await fresh();
+  await importTwo(p);
+  let dlg = await openAnalysis(p);
+  const run = async (button) => {
+    await dlg.getByRole("button", { name: button, exact: true }).click();
+    const consent = p.getByRole("alertdialog");
+    await consent.getByRole("checkbox").check();
+    await consent.getByRole("button").last().click();
+    await dlg.getByRole("button", { name: "Analyze again", exact: true }).and(dlg.locator(":enabled")).waitFor({ timeout: 60000 });
+  };
+  await run("Analyze field");
+  const stored = () => p.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open("dala-analysis");
+    open.onsuccess = () => {
+      const all = open.result.transaction("byField").objectStore("byField").getAll();
+      all.onsuccess = () => { open.result.close(); resolve(all.result[0]?.result ?? null); };
+      all.onerror = () => reject(all.error);
+    };
+    open.onerror = () => reject(open.error);
+  }));
+  await until(async () => !!(await stored()), { msg: "first result stored" });
+  const before = await stored();
+  const ok = (r) => ["observations", "history", "weather", "soil", "balance"].filter((n) => r[n].status === "ok");
+  t.ok(ok(before).length > 0, `first run stored: ${ok(before).join(", ")}`);
+  await context.route("**/api/v1/fields/analysis/**", (route) => route.abort("internetdisconnected"));
+  await run("Analyze again");
+  await sleep(500);
+  const after = await stored();
+  t.ok(after.createdAt === before.createdAt, `stored result is still the good one (${ok(after).length} sections ok)`);
+  t.ok((await dlg.getByText("has not been replaced", { exact: false }).count()) === 1, "the panel says the saved result was kept");
+  await closeAnalysis(p);
+  dlg = await openAnalysis(p);
+  t.ok((await dlg.getByText("The analysis service could not be reached", { exact: false }).count()) === 0, "no error sections after reopening");
+  await context.close();
+});
+
 await browser.close();
 
 /* ───────────────────────── summary ───────────────────────── */

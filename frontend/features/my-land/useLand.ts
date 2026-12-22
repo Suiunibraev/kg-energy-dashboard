@@ -6,6 +6,7 @@ import type { ImportCandidate } from "@/lib/land/geojson";
 import { commitAndRefresh, type ImportTarget, type LandRepository, type NewFarmEdit } from "@/lib/land/repository";
 import { getLandRepository, isLandStorageError } from "@/lib/land/storage";
 import type { Farm, Field, FieldDraft, FieldMeasurement } from "@/lib/land/types";
+import { openLandChanges } from "@/lib/land/changes";
 
 export interface LandState {
   status: "loading" | "ready" | "error";
@@ -15,6 +16,8 @@ export interface LandState {
   fields: Field[];
   error?: string;
   refreshFailed?: boolean;
+  /** Counts re-reads caused by a change made in another tab. */
+  remoteRev: number;
 }
 
 /** User-readable message for any storage or validation error. */
@@ -30,14 +33,30 @@ export function errorMessage(e: unknown): string {
  */
 export function useLand() {
   const repoRef = useRef<LandRepository | null>(null);
-  const [state, setState] = useState<LandState>({ status: "loading", persistent: true, farms: [], fields: [] });
+  const [state, setState] = useState<LandState>({ status: "loading", persistent: true, farms: [], fields: [], remoteRev: 0 });
+  const changes = useRef<ReturnType<typeof openLandChanges> | null>(null);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (remote = false) => {
     const repo = repoRef.current;
     if (!repo) return;
     const [farms, fields] = await Promise.all([repo.listFarms(), repo.listFields()]);
-    setState((s) => ({ ...s, status: "ready", farms, fields, refreshFailed: false, error: undefined }));
+    setState((s) => {
+      // A field that did not change keeps its object, so an open panel is not restarted by an unrelated save.
+      const before = new Map(s.fields.map((f) => [f.id, f]));
+      const kept = fields.map((f) => (before.get(f.id)?.updatedAt === f.updatedAt ? before.get(f.id)! : f));
+      return { ...s, status: "ready", farms, fields: kept, refreshFailed: false, error: undefined, remoteRev: s.remoteRev + (remote ? 1 : 0) };
+    });
   }, []);
+
+  useEffect(() => {
+    const channel = openLandChanges();
+    changes.current = channel;
+    channel.subscribe(() => void reload(true).catch(() => setState((s) => ({ ...s, refreshFailed: true }))));
+    return () => {
+      channel.close();
+      changes.current = null;
+    };
+  }, [reload]);
 
   useEffect(() => {
     let alive = true;
@@ -58,7 +77,12 @@ export function useLand() {
     async <T,>(fn: (repo: LandRepository) => Promise<T>): Promise<T> => {
       const repo = repoRef.current;
       if (!repo) throw new Error("Storage is still opening. Try again in a moment.");
-      return commitAndRefresh(() => fn(repo), reload, () => setState((s) => ({ ...s, refreshFailed: true })));
+      const commit = async () => {
+        const out = await fn(repo);
+        changes.current?.announce();
+        return out;
+      };
+      return commitAndRefresh(commit, () => reload(), () => setState((s) => ({ ...s, refreshFailed: true })));
     },
     [reload],
   );

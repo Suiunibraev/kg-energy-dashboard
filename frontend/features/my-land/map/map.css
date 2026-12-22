@@ -12,7 +12,44 @@
   outline-offset: -1px;
 }
 .land-map .maplibregl-canvas:focus-visible {
-  outline: none;
+  outline: 2px solid var(--color-water, #38bdf8);
+  outline-offset: -2px;
+}
+
+/* ── keyboard drawing: where the next corner goes (moved by LandMap to the middle of the visible map) ── */
+.land-crosshair {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  z-index: 2;
+  pointer-events: none;
+  display: none;
+}
+.land-crosshair::before,
+.land-crosshair::after {
+  content: "";
+  position: absolute;
+  background: #f1f5f9;
+  box-shadow: 0 0 0 1px #06090d;
+}
+.land-crosshair::before {
+  left: 0;
+  top: 10px;
+  width: 22px;
+  height: 2px;
+}
+.land-crosshair::after {
+  top: 0;
+  left: 10px;
+  width: 2px;
+  height: 22px;
+}
+.land-map[data-mode="drawing"]:has(.maplibregl-canvas:focus-visible) .land-crosshair,
+.land-root:has([data-add-corner] :focus-visible) .land-map[data-mode="drawing"] .land-crosshair {
+  display: block;
 }
 .land-map .maplibregl-canvas-container.maplibregl-interactive {
   cursor: grab;

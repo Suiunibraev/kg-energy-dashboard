@@ -52,6 +52,11 @@ export function getAnalysisStore(): AnalysisStore {
   return singleton;
 }
 
+/** False when every section failed or was skipped, as when the device is offline. */
+export function hasAnyData(r: AnalysisResult): boolean {
+  return [r.observations, r.history, r.weather, r.soil, r.balance].some((s) => s?.status === "ok");
+}
+
 /** A stored result is shown only if it was computed from the same inputs. */
 export function freshResult(rec: FieldAnalysisRecord | undefined, hash: string): AnalysisResult | undefined {
   if (!rec?.result || rec.result.inputsHash !== hash) return undefined;
