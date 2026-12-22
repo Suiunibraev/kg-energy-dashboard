@@ -8,6 +8,7 @@ import { ANALYSES, AnalysisChart, analysis } from "@/features/analyses";
 import { useOverview, useRisk } from "@/features/data";
 import { MetricItem } from "@/features/MetricItem";
 import type { AnalysisId } from "@/lib/store";
+import { FLOW_CAVEAT } from "@/lib/flow";
 import { scoreTone } from "@/lib/format";
 
 const PREVIEWS: AnalysisId[] = ["flow", "seasons", "reservoir", "balance", "forecast", "regions"];
@@ -73,6 +74,7 @@ export function Overview({ onOpen }: { onOpen: (id: AnalysisId) => void }) {
                 ))
               : Array.from({ length: 5 }).map((_, i) => <div key={i} className="skeleton h-16" />)}
           </div>
+          <p className="mt-3 text-[11.5px] leading-snug text-muted">River flow: {FLOW_CAVEAT}</p>
           {r && (
             <button type="button" onClick={() => onOpen("risk")} data-flip-id="chart-risk" className="mt-3 border-t border-line pt-3 text-left">
               <div className="flex items-center justify-between">

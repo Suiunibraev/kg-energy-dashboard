@@ -260,7 +260,7 @@ export function Story({ onOpenDashboard }: { onOpenDashboard: () => void }) {
         data={
           clim && peak && low ? (
             <>
-              <Label>Usual Naryn flow by month · 1997–2024</Label>
+              <Label>Usual modelled Naryn flow by month · 1997–2024</Label>
               <EChart option={climatologyOption(flow.data!.data)} className="mt-2 h-[150px]" ariaLabel="Usual flow by month" />
               <div className="mt-3 grid grid-cols-2 gap-4 border-t border-line pt-3">
                 <Stat value={peak.normal_m3s} unit="m³/s" label={`${MONTH_NAMES[peak.month_num - 1]} · highest`} color="var(--color-water)" />

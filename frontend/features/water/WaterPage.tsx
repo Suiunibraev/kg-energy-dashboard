@@ -105,7 +105,7 @@ function ClimatologyNote() {
   const c = flow.data?.data.climatology;
   return (
     <div className="panel ticks p-5">
-      <Label>Usual flow by month · {flow.data?.data.baseline_years.join("–")}</Label>
+      <Label>Usual modelled flow by month · {flow.data?.data.baseline_years.join("–")}</Label>
       <table className="data mt-3">
         <thead>
           <tr><th>Month</th><th>Usual</th><th>p10–p90</th><th>Season</th></tr>

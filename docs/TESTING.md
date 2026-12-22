@@ -129,8 +129,8 @@ Run on the branch head, bootstrap report 8 ready, 0 missing.
 
 `backend/tests/test_flow_claims.py` (API text, deprecated fields, downloads), `tests/test_flow_claims.py` (renders three
 Streamlit pages offline and reads their text) and `frontend/lib/flow.test.ts` (chart options with old and new API
-payloads, and a scan of the page source for the old wording). On `main` `bb48d7e` they fail 10 of 13, 4 of 4 and 4 of 5;
-the ones that pass there check what must not change. Page and API versions were also crossed in Chromium
+payloads, and a scan of the page source for the old wording) and `frontend/features/flowClaims.test.ts` (added after the
+pre-check: titles, readings, downloads, colours, and the warning on each page). Page and API versions were also crossed in Chromium
 (`docs/DEPLOYMENT.md`). Results on the head commit: REVIEW_HANDOFF Entry H1.
 
 ## Sequential-merge simulation, #15 then #16 (2026-12-19)

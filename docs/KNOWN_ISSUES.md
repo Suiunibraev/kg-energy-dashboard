@@ -461,7 +461,7 @@ These predate My Land and are unchanged. IDs follow the existing-system audit of
 | D9 | Medium | Hydro multiplier does not enter the index; scenario scores can be identical | Risk scenarios | Partly documented |
 | D10 | Medium | Only net imports available; residual ≈ 0 by construction | Balance | Documented |
 | D12 | Medium | Regional data: one year, ПЭС areas ≠ oblasts; silent year substitution | Regions | Mostly documented |
-| D11, D13–D16 | Low | Unflagged interpolation; descriptive carry-over correlation; unweighted season mean; two definitions of "dry"; snapshot provenance | Various | Open/Documented |
+| D11, D13–D16 | Low | Unflagged interpolation; descriptive carry-over correlation; unweighted season mean; two definitions of "dry" (D15, ended by HY-01); snapshot provenance | Various | Open/Documented |
 | B1 | Medium | `next_12_months_twh` sums fewer than 12 months when `months < 12` | `/electricity/forecast` | Open |
 | B2 | Medium | Summer peak falls back to the minimum month when no Jun–Aug month is in the horizon | `/electricity/forecast` | Open |
 | B3 | Medium | Cache refresh is synchronous; a transient upstream failure caches fallback for a full TTL | All endpoints | Open |
@@ -482,6 +482,11 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   Interstate Commission for Water Coordination (`www.cawater-info.net/library/rus/icwc/`), gives another class in 8 of
   29 seasons (95 % range 15–46 %): 1998, 2007, 2016, 2020, 2021, 2022, 2025 and 2026. 2003 has no official value.
   Five of the last eight seasons were wrong, and "8 below-average seasons in a row" is 2 in the official record.
+- **Not reproducible from this repository:** the official values are not committed because their reuse terms were not
+  checked. Read on 2026-12-22: bulletins no. 26 to 121 (`NN-ru.pdf`), inflow to Toktogul summed over April to September,
+  against the mean of 1997–2024. 1997 and 1998 come from
+  gauge 16936 of the open CA-discharge set (`zenodo.org/records/8147591`), because the bulletins start later. Every "8 of 29" in these documents and in the code
+  rests on this one calculation; a separate review should repeat it.
 - **Cause:** not known. GloFAS gives about 32 % of the official inflow in 1997–2018 and about 26 % in 2019–2026.
 - **Fixed on the branch of REVIEW_HANDOFF Entry H1:** labels, colours and count removed; warning added (D-HY-01). This
   also ends the two definitions of "dry" (D15).

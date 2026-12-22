@@ -23,11 +23,11 @@ export interface AnalysisDef {
 }
 
 export const ANALYSES: AnalysisDef[] = [
-  { id: "flow", title: "Naryn river flow", question: "How does modelled Naryn flow compare with usual?", group: "Water", kind: "modelled", yearRange: true, exportId: "river-flow" },
-  { id: "seasons", title: "Growing-season flow", question: "How did modelled flow in each growing season compare with average?", group: "Water", kind: "modelled", yearRange: true, exportId: "growing-seasons" },
+  { id: "flow", title: "Modelled Naryn flow", question: "How does modelled Naryn flow compare with usual?", group: "Water", kind: "modelled", yearRange: true, exportId: "river-flow" },
+  { id: "seasons", title: "Modelled growing-season flow", question: "How did modelled flow in each growing season compare with average?", group: "Water", kind: "modelled", yearRange: true, exportId: "growing-seasons" },
   { id: "heatmap", title: "Seasonal fingerprint", question: "How did each month's modelled flow compare with usual?", group: "Water", kind: "modelled", yearRange: true, exportId: "river-flow" },
   { id: "reservoir", title: "Toktogul reservoir", question: "What do we know about Toktogul's volume?", group: "Water", kind: "reported", exportId: "toktogul" },
-  { id: "carryover", title: "Summer flow → next year's hydropower", question: "Does modelled summer flow line up with next year's hydropower?", group: "Water", kind: "derived" },
+  { id: "carryover", title: "Modelled summer flow → next year's hydropower", question: "Does modelled summer flow line up with next year's hydropower?", group: "Water", kind: "derived" },
   { id: "balance", title: "Production and consumption", question: "Is Kyrgyzstan making enough electricity?", group: "Electricity", kind: "measured", yearRange: true, exportId: "national" },
   { id: "mix", title: "Generation mix", question: "Where does the electricity come from?", group: "Electricity", kind: "measured", yearRange: true, exportId: "national" },
   { id: "trade", title: "Net imports", question: "How much does Kyrgyzstan rely on imports?", group: "Electricity", kind: "measured", yearRange: true, exportId: "national" },
@@ -67,10 +67,9 @@ export function useAnalysis(id: AnalysisId, compact: boolean): Resolved {
         if (!d) return { ready: false, error: flow.error };
         const rows = d.data.rows;
         const last = rows[rows.length - 1];
-        const below = rows.slice(-12).filter((r) => (r.anomaly_pct ?? 0) < 0).length;
         return {
           ready: true, meta: d.meta, option: flowOption(d.data, compact, range), years: [Number(rows[0].month.slice(0, 4)), Number(last.month.slice(0, 4))],
-          interpretation: `In ${monthLabel(last.month)} the modelled Naryn flow was ${fmt(last.flow_m3s, 0)} m³/s, ${signed(last.anomaly_pct)}% against a usual ${monthLabel(last.month).split(" ")[0]}. ${below} of the last 12 months ran below their usual level in the model. ${FLOW_CAVEAT}`,
+          interpretation: `In ${monthLabel(last.month)} the modelled Naryn flow was ${fmt(last.flow_m3s, 0)} m³/s, ${signed(last.anomaly_pct)}% against a usual ${monthLabel(last.month).split(" ")[0]}. ${FLOW_CAVEAT}`,
           csv: () => downloadCsv("naryn_flow_selection.csv", rows.filter((r) => !range || (+r.month.slice(0, 4) >= range[0] && +r.month.slice(0, 4) <= range[1])).map((r) => ({ ...r, flow_basis: FLOW_BASIS }))),
         };
       }
@@ -111,7 +110,7 @@ export function useAnalysis(id: AnalysisId, compact: boolean): Resolved {
         if (!d) return { ready: false, error: carry.error };
         return {
           ready: true, meta: d.meta, option: opt.carryoverOption(d.data, compact),
-          interpretation: `Across ${d.data.n} years the correlation between the previous summer's modelled flow and annual hydropower output is r = ${fmt(d.data.correlation, 2)}. Above zero means that years with more modelled summer flow tend to be followed by more hydropower. This is descriptive: it does not control for reservoir operation, imports or demand.`,
+          interpretation: `Across ${d.data.n} years the correlation between the previous summer's modelled flow and annual hydropower output is r = ${fmt(d.data.correlation, 2)}. Above zero means that years with more modelled summer flow tend to be followed by more hydropower. This is descriptive: it does not control for reservoir operation, imports or demand. ${FLOW_CAVEAT}`,
           csv: () => downloadCsv("summer_flow_vs_hydropower.csv", d.data.rows.map((r) => ({ ...r, flow_basis: FLOW_BASIS }))),
         };
       }

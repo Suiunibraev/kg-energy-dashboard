@@ -47,6 +47,13 @@ def test_page_makes_no_dry_or_wet_claim(offline, page):
     assert re.search(r"[Mm]odelled", text) and re.search(r"can differ from (the )?official", text)
 
 
+def test_river_metrics_are_not_red_or_green(offline):
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    at.sidebar.radio[0].set_value("Water & farming").run()
+    river = [m for m in at.metric if "odelled" in m.label]
+    assert len(river) == 2 and all(m.proto.color == m.proto.MetricColor.GRAY for m in river)
+
+
 def test_season_chart_has_one_colour():
     season = pd.DataFrame({"year": [2001, 2002, 2003], "anomaly_pct": [-45.0, 0.0, 45.0]})  # synthetic
     assert isinstance(irrigation_season_chart(season).data[0].marker.color, str)

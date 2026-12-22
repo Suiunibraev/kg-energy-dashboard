@@ -182,8 +182,8 @@ Frontend usage was found by grepping `frontend/` (excluding My Land files). Hook
 | --- | --- | --- |
 | `national` | `kyrgyzstan_energy_national.csv` | full national DataFrame (all derived columns, unrounded) |
 | `regional` | `kyrgyzstan_pes_useful_supply_2024.csv` | regional DataFrame incl. quality columns |
-| `river-flow` | `naryn_glofas_monthly_with_anomaly.csv` | monthly flow + climatology + anomaly (503 if unavailable) |
-| `growing-seasons` | `naryn_growing_seasons.csv` | season summary (503 if unavailable) |
+| `river-flow` | `naryn_glofas_monthly_with_anomaly.csv` | monthly flow + climatology + anomaly + last column `flow_basis` (says modelled, since 2026-12-22) (503 if unavailable) |
+| `growing-seasons` | `naryn_growing_seasons.csv` | season summary + last column `flow_basis` (503 if unavailable) |
 | `toktogul` | `toktogul_volume_reports.csv` | reports CSV |
 - Response: `text/csv; charset=utf-8`, `Content-Disposition: attachment`. 404 for other ids.
 - Frontend: `exportUrl(id)` in `MethodologyPage.tsx` and `Analytics.tsx` ("Full CSV" button).

@@ -101,13 +101,15 @@ analysis reports "unavailable" and the others continue. There is no fallback dat
 
 ## River flow without dry and wet labels (2026-12-22, HY-01)
 
-Either order is safe. Tested in Chromium on `/water`, `/methodology` and the home story, with the packaged data and no
+Neither order breaks a page; **backend first** is better, because the new page repeats the old API's wording until the
+backend deploys (second row). If both deploy from `main` by themselves, the page usually finishes first and this lasts
+until Render is live. Tested in Chromium on `/water`, `/methodology` and the home story, with the packaged data and no
 page errors:
 
 | Page | API | Result |
 | --- | --- | --- |
 | new | new | no labels, no count |
-| new | old (`bb48d7e`) | no labels in charts, readings or figures. The old API's own "Method" text ("Dry/wet = more than 20% below/above") still shows under the charts until the backend deploys |
+| new | old (`bb48d7e`) | no labels in charts, readings or figures. Under the charts the old API's text still shows ("Dry/wet = more than 20% below/above", "read it as wetter or drier than usual"), beside the new warning, and the "Full CSV" has no `flow_basis` column |
 | old (`bb48d7e`) | new | works as before and still shows its labels. Its "in a row" figure shows a dash |
 
 The new API keeps sending `classification` and `threshold_pct` because without them the old page would say "Seasons

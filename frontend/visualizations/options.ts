@@ -60,7 +60,7 @@ export function climatologyOption(flow: FlowData, compact = false): O {
     grid: compact ? (base(true).grid as object) : { left: 6, right: 6, top: 18, bottom: 22, containLabel: true },
     xAxis: axis(compact, { type: "category", data: c.map((m) => MONTH_NAMES[m.month_num - 1].slice(0, 1)), boundaryGap: false, splitLine: { show: false } }),
     yAxis: axis(compact, { type: "value", splitNumber: 3, name: "m³/s" }),
-    tooltip: { ...(base().tooltip as object), formatter: (ps: { dataIndex: number }[]) => { const m = c[ps[0].dataIndex]; return `${MONTH_NAMES[m.month_num - 1]}${tipRow(C.water, "Usual flow", `${m.normal_m3s.toFixed(0)} m³/s`)}${tipRow("rgba(56,189,248,0.3)", "p10–p90", `${m.p10_m3s.toFixed(0)}–${m.p90_m3s.toFixed(0)}`)}`; } },
+    tooltip: { ...(base().tooltip as object), formatter: (ps: { dataIndex: number }[]) => { const m = c[ps[0].dataIndex]; return `${MONTH_NAMES[m.month_num - 1]}${tipRow(C.water, "Usual modelled flow", `${m.normal_m3s.toFixed(0)} m³/s`)}${tipRow("rgba(56,189,248,0.3)", "p10–p90", `${m.p10_m3s.toFixed(0)}–${m.p90_m3s.toFixed(0)}`)}`; } },
     series: [
       { type: "line", data: c.map((m) => m.p10_m3s), stack: "b", symbol: "none", lineStyle: { opacity: 0 }, silent: true },
       { type: "line", data: c.map((m) => m.p90_m3s - m.p10_m3s), stack: "b", symbol: "none", lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(56,189,248,0.12)" }, silent: true },
@@ -129,9 +129,9 @@ export function carryoverOption(c: CarryoverData, compact = false): O {
   const fit = c.slope !== null && c.intercept !== null ? [[lo, c.intercept + c.slope * lo], [hi, c.intercept + c.slope * hi]] : [];
   return {
     ...base(compact),
-    xAxis: axis(compact, { type: "value", name: compact ? "" : "previous Apr–Sep flow, m³/s", nameLocation: "middle", nameGap: 26, scale: true }),
+    xAxis: axis(compact, { type: "value", name: compact ? "" : "previous Apr–Sep modelled flow, m³/s", nameLocation: "middle", nameGap: 26, scale: true }),
     yAxis: axis(compact, { type: "value", name: compact ? "" : "hydropower, TWh", scale: true }),
-    tooltip: compact ? { show: false } : { ...(base().tooltip as object), trigger: "item", formatter: (p: { dataIndex: number; seriesIndex: number }) => { if (p.seriesIndex) return ""; const r = c.rows[p.dataIndex]; return `${r.year}${tipRow(C.water, `Apr–Sep ${r.year - 1} flow`, `${r.previous_summer_flow_m3s.toFixed(0)} m³/s`)}${tipRow(C.hydro, `${r.year} hydropower`, `${r.hydro_twh.toFixed(2)} TWh`)}`; } },
+    tooltip: compact ? { show: false } : { ...(base().tooltip as object), trigger: "item", formatter: (p: { dataIndex: number; seriesIndex: number }) => { if (p.seriesIndex) return ""; const r = c.rows[p.dataIndex]; return `${r.year}${tipRow(C.water, `Apr–Sep ${r.year - 1} modelled flow`, `${r.previous_summer_flow_m3s.toFixed(0)} m³/s`)}${tipRow(C.hydro, `${r.year} hydropower`, `${r.hydro_twh.toFixed(2)} TWh`)}`; } },
     series: [
       { type: "scatter", data: c.rows.map((r) => [r.previous_summer_flow_m3s, r.hydro_twh, r.year]), symbolSize: compact ? 4 : 8, itemStyle: { color: C.hydro, opacity: 0.85 }, label: { show: !compact, formatter: (p: { value: number[] }) => String(p.value[2]).slice(2), position: "top", color: C.faint, fontSize: 9, fontFamily: MONO } },
       { type: "line", data: fit, symbol: "none", lineStyle: { color: C.lineStrong, type: [4, 4] }, silent: true },

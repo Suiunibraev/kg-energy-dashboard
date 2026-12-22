@@ -14,7 +14,7 @@ const EXPORTS = [
   { id: "national", label: "National electricity, annual", note: "OWID + World Bank, with derived columns" },
   { id: "regional", label: "Regional useful supply, 2024", note: "Settlement Center + population mapping" },
   { id: "river-flow", label: "Naryn monthly flow with anomaly", note: "GloFAS via Open-Meteo, modelled" },
-  { id: "growing-seasons", label: "Growing-season summary", note: "April–September means and anomaly" },
+  { id: "growing-seasons", label: "Growing-season summary", note: "April–September means and anomaly, modelled" },
   { id: "toktogul", label: "Toktogul volume reports", note: "Officially quoted figures with links" },
 ];
 

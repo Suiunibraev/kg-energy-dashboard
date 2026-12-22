@@ -39,7 +39,7 @@ describe("modelled flow is shown without dry or wet claims", () => {
 
   it("has no page that reads the old labels or repeats their wording", () => {
     const root = join(__dirname, "..");
-    const files = ["features", "components", "visualizations", "app"].flatMap((d) => readdirSync(join(root, d), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !f.includes("my-land")).map((f) => join(root, d, f)));
+    const files = ["features", "components", "visualizations", "app"].flatMap((d) => readdirSync(join(root, d), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !f.includes("my-land") && !f.includes(".test.")).map((f) => join(root, d, f)));
     expect(files.length).toBeGreaterThan(20);
     const bad = files.filter((f) => /\.classification|dry_season_streak|threshold_pct|wetter or drier|"wetter"|"drier"|driest|seasons were dry|ran dry or wet|dry irrigation years|below-average season/i.test(readFileSync(f, "utf8")));
     expect(bad).toEqual([]);

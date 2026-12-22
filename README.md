@@ -149,7 +149,7 @@ flowchart TD
 
 The app has four pages:
 
-- **Home:** a plain-language answer to "will there be enough water and power this year?", with the latest growing-season flow, the share of electricity made at home, the 12-month risk score, and the growing-season chart.
+- **Home:** a plain-language answer to "will there be enough water and power this year?", with the latest modelled growing-season flow, the share of electricity made at home, the 12-month risk score, and the growing-season chart.
 - **Water & farming:** modelled Naryn river flow against the usual range and by growing season, the link between modelled summer flow and next-year hydropower, and published Toktogul figures.
 - **Electricity:** four tabs for production and use, the 12-month risk score (with its breakdown, thresholds, dry/normal/wet comparison, suggested actions and the PDF briefing), monthly demand, and use by region.
 - **About the data:** sources, how the score and forecast work, limits, and CSV downloads.

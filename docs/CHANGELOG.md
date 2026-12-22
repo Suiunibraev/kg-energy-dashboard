@@ -176,8 +176,8 @@ and labelled as such.
 - **Removed:** the dry and wet labels, the red and blue colours that carried them and the "in a row" count, from the
   website, the API text and the Streamlit app. Checked against the official Toktogul inflow, the labels were wrong for
   8 of 29 growing seasons and the count was 8 where the official record gives 2 (KNOWN_ISSUES HY-01).
-- **Added:** a sentence beside every river-flow chart that says the flow is a model's estimate and can differ from the
-  official inflow; a `flow_basis` column in the river-flow and growing-season downloads.
+- **Added:** on every page that shows river flow, a sentence that it is a model's estimate and can differ from the official
+  inflow; a `flow_basis` column in the river-flow and growing-season downloads.
 - **Unchanged:** the modelled numbers themselves, the PDF briefing (it holds no river-flow claim) and the "Dry year"
   and "Wet year" electricity scenarios, which are fixed adjustments and not read from the river.
 - **API:** `dry_season_streak` is now null. `classification` and `threshold_pct` are deprecated and still sent, for

@@ -827,7 +827,7 @@ def carryover_chart(paired: pd.DataFrame) -> go.Figure:
             textposition="top center",
             textfont=dict(size=10, color=PALETTE["muted"]),
             marker=dict(size=9, color=PALETTE["blue"]),
-            hovertemplate="<b>%{text}</b><br>Previous April–September flow: %{x:.0f} m³/s"
+            hovertemplate="<b>%{text}</b><br>Previous April–September modelled flow: %{x:.0f} m³/s"
             "<br>Hydropower output: %{y:.1f} TWh<extra></extra>",
         )
     )
