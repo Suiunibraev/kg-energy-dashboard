@@ -291,7 +291,7 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-FA-12. Pump hours are checked per calendar date, sharing the day with recorded water — Accepted (2026-12-19)
 - Recorded water on a date is assumed to come from the same supply (stated in `deliveryAssumptions`). The per-event cap applies to the new event alone. A date whose recorded water already exceeds 24 h gets no additional water; the recorded water itself is history and is not flagged. Hours over several days may exceed 24 in total. Shown capacities round down.
 
-### D-FA-16. Farmers see a range for the watering date and amount, or "cannot tell yet" — Accepted (owner, 2026-12-22)
+### D-FA-20. Farmers see a range for the watering date and amount, or "cannot tell yet" — Accepted (owner, 2026-12-22)
 - **Choice:** the owner chose ranges over a single date. The page gives the middle 80 % of repeated calculations in plain words with the planner's own value as "best estimate", and no percentage, because the ranges are not calibrated. When every projected day is possible it says it cannot tell yet, names the paired moisture reading that helps, and folds the single-estimate table away.
 - **Design:** an optional, separately versioned block, so either side can be released or rolled back alone; computed on the server from the same request; engine and `PLAN_SCHEMA` unchanged. The spread is centred on SoilGrids' mean, the value DALA already uses, not its median.
 - **Tradeoff:** "cannot tell yet" will be common, for example when the last full watering was weeks ago. Several input ranges are judgements (marked J in MATHEMATICS §15.13). A known wet bias of the rain is stated, not corrected, because correcting it would have to change the planner as well. Revisit when pilot readings show how often the real date falls inside.
@@ -517,6 +517,8 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   and to wait, and drop a waiting request when its visitor leaves. A started one keeps its place until it ends,
   and a free place is given without first asking whether the visitor is still there.
 - **Trade-off:** in a rush some growers see "busy, try again in a minute" instead of a long wait.
+- **Ranges (D-FA-20, 2026-12-22):** one at a time, 24 waiting, 5 s, after the balance has given its place back. A refused
+  range leaves the balance as it is.
 - **Limits:** counted per process. With more than one process each has its own places. Not
   per visitor: many phones share one address.
 

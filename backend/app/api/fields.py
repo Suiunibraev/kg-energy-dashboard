@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.fieldanalysis import ENGINE_VERSION, planner, selfcheck, service, winter_wheat
 from app.fieldanalysis.fao56 import InputError
 from app.fieldanalysis.providers.http import ProviderError
-from app.fieldanalysis.ranges import SoilMapLayer, ranges_or_reason
+from app.fieldanalysis.ranges import SoilMapLayer, ranges_or_reason, unavailable
 from app.fieldanalysis.waterbalance import SoilLayer
 from app.core.limits import MAX_BODY_BYTES, Busy, Gate, Left
 
@@ -32,7 +32,8 @@ NO_STORE = {"Cache-Control": "no-store"}
 SATELLITE = Gate("satellite", running=2, waiting=8, wait_s=60)  # the page gives up after 90 s
 LOOKUPS = Gate("lookups", running=12, waiting=24)
 BALANCES = Gate("balances", running=4, waiting=24)
-GATES = (SATELLITE, LOOKUPS, BALANCES)
+RANGES = Gate("ranges", running=1, waiting=24, wait_s=5)  # one at a time for its memory; refused: the balance goes out without a range
+GATES = (SATELLITE, LOOKUPS, BALANCES, RANGES)
 RETRY_AFTER_S = 15
 
 
@@ -172,12 +173,15 @@ async def _client_left(request: Request) -> None:
         pass
 
 
-async def _run(request: Request, gate: Gate, fn):
+async def _run(request: Request, gate: Gate, fn, then=None):
     """Run blocking work (provider I/O, raster reads, planning) in the thread pool, so a slow request cannot
-    stall the event loop, and behind ``gate``, so many of them cannot take every thread."""
+    stall the event loop, and behind ``gate``, so many of them cannot take every thread. ``then``
+    gets the result once the place is free again."""
     try:
         async with gate.hold(lambda: _client_left(request)):
             data = await run_in_threadpool(fn)
+        if then is not None:
+            data = await then(data)
     except Left:
         return Response(status_code=499)  # nobody receives this
     except Busy:
@@ -258,9 +262,12 @@ async def water_balance(body: WaterBalanceRequest, request: Request):
     if body.winterWheat is not None and not winter_wheat_enabled():
         return _err(422, "feature_disabled", "experimental winter wheat stages are not enabled on this server")
 
+    planned: list[planner.PlanRequest] = []  # as the planner completed it
+
     def go():
         req = to_plan_request(body)
         out = planner.plan(req)
+        planned.append(req)
         if body.sensitivity and out.get("status") == "ok":
             states = out["initialStates"]
             base = states.get("recorded", states.get("intermediate"))
@@ -270,13 +277,21 @@ async def water_balance(body: WaterBalanceRequest, request: Request):
                 out["sensitivity"] = {"status": "unavailable", "reason": e.code, "ranked": [], "skipped": []}
         elif body.sensitivity:
             out["sensitivity"] = {"status": "unavailable", "reason": f"plan_{out.get('status')}", "ranked": [], "skipped": []}
-        if body.ranges is not None:
-            soil_map = body.ranges.soilMap
-            out["ranges"] = ranges_or_reason(req, out, None if soil_map is None else [SoilMapLayer(l.topM, l.bottomM, l.fc, l.wp, l.stones) for l in soil_map])
         out["engineVersion"] = ENGINE_VERSION
         return out
 
-    return await _run(request, BALANCES, go)
+    async def add_ranges(out: dict) -> dict:
+        """After the balance has given its place back, so a queue for ranges never refuses a balance."""
+        rows = body.ranges.soilMap
+        soil_map = None if rows is None else [SoilMapLayer(l.topM, l.bottomM, l.fc, l.wp, l.stones) for l in rows]
+        try:
+            async with RANGES.hold(lambda: _client_left(request)):
+                out["ranges"] = await run_in_threadpool(ranges_or_reason, planned[0], out, soil_map)
+        except Busy:
+            out["ranges"] = unavailable("busy")
+        return out
+
+    return await _run(request, BALANCES, go, None if body.ranges is None else add_ranges)
 
 
 def _weather_source() -> str:

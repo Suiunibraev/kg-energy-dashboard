@@ -143,7 +143,8 @@ Rollback: revert the merge; either side can be rolled back alone. Load: about 30
 balance that asks (the existing sensitivity ranking takes about 24 ms), about 0.2 s and 26 MB for a whole season. One range is
 computed at a time: 40 simultaneous whole-season requests peaked at about 350 MB in a local server on one core (919 MB before the
 limit, which a 512 MB server does not survive). These times are for a full processor core; a server with a share of one takes longer, and
-fewer requests get a range. Most of such a burst gets its balance without a range (`busy`).
+fewer requests get a range. Part of such a burst gets its balance without a range (`busy`). Ranges have their own place and
+queue (`RANGES` in `fields.py`), so they do not use up the places for water balances (DECISIONS D-API-01).
 
 ## Engine 0.2.1, longwave limit (PR #27, merged 2026-12-22)
 

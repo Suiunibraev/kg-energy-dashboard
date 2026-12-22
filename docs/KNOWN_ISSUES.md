@@ -275,7 +275,7 @@ REVIEW_HANDOFF Entry F1.
   deployed it; `rasterReady` is `true`; `/observations` and `/history` answer 200 on production for the
   fictional field (HANDOFF "Current state"). **Status:** Fixed, LIVE VERIFIED.
 
-### PROD-04 · High · Backend used more memory than it needs (fixed in a draft pull request, 2026-12-22)
+### PROD-04 · High · Backend used more memory than it needs (fixed, merged as PR #42 on 2026-12-22)
 - **Description:** measured on a local copy, not on production. The C library kept more memory pools than the service
   needs, and `overlap_weights` built more shapes than it needs.
 - **Fix:** `MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, and shapes only for outline pixels (DECISIONS D-PERF-01, D-PERF-02).
@@ -537,7 +537,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 ### FA-02 · High (product) · Winter wheat is not supported
 - **Description:** winter wheat needs vernalisation and degree-day staging; the planner refuses it (`unsupported_crop`), as well as rice, alfalfa, orchards, pasture and greenhouse crops. **Status:** Open.
-- **Update 2026-12-22 (draft PR):** an experimental stage model exists in the backend, off by default (MATHEMATICS §15.7a, DECISIONS D-FA-16). IMPLEMENTED, TESTED, not FIELD VALIDATED. Growers still cannot use it. Open before it could be offered:
+- **Update 2026-12-22 (PR #36, merged):** an experimental stage model exists in the backend, off by default (MATHEMATICS §15.7a, DECISIONS D-FA-16). IMPLEMENTED, TESTED, not FIELD VALIDATED. Growers still cannot use it. Open before it could be offered:
   1. **Parameters:** none is from a Kyrgyz variety. Published ranges put flowering 3 to 4 weeks apart in Chuy and more in Naryn. Needs observed heading or flowering dates for local varieties (for example from Sommer et al. 2013 or the pilot).
   2. **Temperatures since sowing:** the weather endpoint gives at most 92 past days, less than an autumn sowing needs in spring. The caller must supply the series, or an observed flowering date.
   3. **Page:** no input for winter wheat, no texts for its reasons, no en/ru/ky strings.
@@ -602,7 +602,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-20 · High (deployment) · New page could not read the old backend's water balance (found 2026-12-19, fixed)
 - **Description:** a v2 frontend with the v1 backend on main showed "incomplete result". **Fix:** version checked first, explained as `service_version`; v1 is never rendered; `/status` reports `waterBalanceSchema`; contract test. **Status:** Resolved (pending review). Rollout steps in `docs/DEPLOYMENT.md`.
 
-### FA-23 · Medium · Limits of the ranges for the watering date and amount (2026-12-22, open)
+### FA-24 · Medium · Limits of the ranges for the watering date and amount (2026-12-22, open)
 - **Not calibrated:** nothing shows how often the real date falls inside a range. Needs pilot readings (MATHEMATICS §15.13).
 - **Shared rain bias is left out:** ECMWF rain was 1.3–1.8 times the gauges at valley stations, so real shortages may come earlier than the range says (MATHEMATICS §15.13, Limits). Applying a correction needs an owner decision.
 - **Depends on `/soil` requesting SoilGrids Q0.05 and Q0.95.** Without them the page shows no range for a mapped soil. `test_soil_request_asks_for_the_low_and_high_map_values` fails if they are dropped.

@@ -435,25 +435,51 @@ def test_runs_counts_a_repeated_draw_once():
     assert 200 <= r["runs"] < ranges.RUNS
 
 
+def _burst(n):
+    """n simultaneous requests against the app in one event loop, as on the server."""
+    import asyncio
+
+    import httpx
+    from app.main import app
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t", timeout=60) as c:
+            return await asyncio.gather(*(c.post(URL, json=body(ranges={"soilMap": SOIL_JSON})) for _ in range(n)))
+    return asyncio.run(go())
+
+
 def test_api_runs_one_range_at_a_time_and_says_busy(monkeypatch):
-    from concurrent.futures import ThreadPoolExecutor
     import time
+
+    from app.api import fields
+    from app.core.limits import Gate
     active, most = [], []
 
     def slow(*_):
         active.append(1)
         most.append(len(active))
-        time.sleep(0.03)
+        time.sleep(0.05)
         active.pop()
         return {"status": "ok"}
     monkeypatch.setattr(ranges, "irrigation_ranges", slow)
-    monkeypatch.setattr(ranges, "WAIT_S", 0.1)
-    with ThreadPoolExecutor(20) as ex:
-        got = list(ex.map(lambda _: ranges.ranges_or_reason(None, {}, None), range(20)))
+    monkeypatch.setattr(fields, "RANGES", Gate("ranges", running=1, waiting=2, wait_s=5))
+    got = [r.json() for r in _burst(12)]
     assert max(most) == 1
-    assert {g.get("reason") for g in got if g["status"] != "ok"} == {"busy"} and any(g["status"] == "ok" for g in got)
-    monkeypatch.setattr(ranges, "WAIT_S", 2.0)
-    assert ranges.ranges_or_reason(None, {}, None)["status"] == "ok"  # the place was given back
+    assert all(g["status"] == "ok" and g["initialStates"] for g in got)
+    assert {g["ranges"].get("reason") for g in got if g["ranges"]["status"] != "ok"} == {"busy"}
+    assert _burst(1)[0].json()["ranges"]["status"] == "ok"  # the place was given back
+
+
+def test_a_queue_for_ranges_never_costs_anyone_the_balance(monkeypatch):
+    """Found after merging the request limits: ranges computed inside the balance's place made 12 of 40 balances fail (503)."""
+    import time
+
+    from app.api import fields
+    from app.core.limits import Gate
+    monkeypatch.setattr(ranges, "irrigation_ranges", lambda *_: time.sleep(0.3) or {"status": "ok"})
+    monkeypatch.setattr(fields, "BALANCES", Gate("balances", running=1, waiting=12, wait_s=1.5))
+    got = _burst(12)
+    assert [r.status_code for r in got] == [200] * 12
 
 
 def test_api_keeps_the_base_result_when_a_range_is_infinite(client):
@@ -498,23 +524,6 @@ def test_a_high_end_that_needs_several_days_is_reported():
     req = request("potato", "2025-05-15", initial_date=TODAY, initial_depletion_mm=40.0, irrigation_log={}, flow_l_s=20.0)
     r = ranges.irrigation_ranges(req, planner.plan(req), SOIL_MAP)["refill"]
     assert r["volumeM3"]["best"] < 20 * 86.4 < r["volumeM3"]["high"] and r["moreThanOneDay"] == "maybe"
-
-
-def test_more_than_eight_ranges_at_once_are_refused_without_waiting(monkeypatch):
-    import threading
-    import time
-    hold = threading.Event()
-    monkeypatch.setattr(ranges, "irrigation_ranges", lambda *_: hold.wait(5) and {"status": "ok"})
-    threads = [threading.Thread(target=ranges.ranges_or_reason, args=(None, {}, None)) for _ in range(8)]
-    for t in threads:
-        t.start()
-    time.sleep(0.1)
-    t0 = time.perf_counter()
-    assert ranges.ranges_or_reason(None, {}, None)["reason"] == "busy" and time.perf_counter() - t0 < 0.5
-    hold.set()
-    for t in threads:
-        t.join()
-    assert ranges.ranges_or_reason(None, {}, None) == {"status": "ok"}
 
 
 def _potato(short, rain=None, irrigation=None):

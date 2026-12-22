@@ -18,7 +18,6 @@ import datetime as dt
 import json
 import logging
 import math
-import threading
 from dataclasses import dataclass, fields, replace
 from functools import lru_cache
 from pathlib import Path
@@ -34,9 +33,6 @@ RUNS = 4000
 SEED = 20261222
 LOW_PCT, HIGH_PCT = 10.0, 90.0
 # One at a time per process: a whole season needs about 26 MB while it runs, on a server with 512 MB in all.
-PLACE = threading.Semaphore(1)
-QUEUE = threading.Semaphore(8)  # running and waiting; the next is told "busy" at once, so few server threads are held
-WAIT_S = 2.0
 MIN_DAYS_CANNOT_TELL = 4  # with fewer projected days left, "today or tomorrow" is still an answer (J)
 MIN_USABLE = 200  # fewer distinct usable draws than this: no range
 RAIN_TABLE = Path(__file__).resolve().parent / "data" / "forecast_rain_misses.json"
@@ -369,7 +365,7 @@ def verdict_for(lo: int, hi: int, days: int) -> str:
     return "one_day" if lo == hi else "between"
 
 
-def _unavailable(reason: str) -> dict:
+def unavailable(reason: str) -> dict:
     return {"schema": VERSION, "status": "unavailable", "reason": reason}
 
 
@@ -379,52 +375,39 @@ def _spread(values: np.ndarray, best: float) -> dict:
 
 
 def ranges_or_reason(req: planner.PlanRequest, result: dict, soil_map: list[SoilMapLayer] | None) -> dict:
-    """``irrigation_ranges`` for a server: a failure or a queue here must never remove the base result. The log names the
-    kind of failure only, never request data."""
-    if not QUEUE.acquire(blocking=False):
-        return _unavailable("busy")
-    try:
-        return _one_at_a_time(req, result, soil_map)
-    finally:
-        QUEUE.release()
-
-
-def _one_at_a_time(req: planner.PlanRequest, result: dict, soil_map: list[SoilMapLayer] | None) -> dict:
-    if not PLACE.acquire(timeout=WAIT_S):
-        return _unavailable("busy")
+    """``irrigation_ranges`` for a server: a failure here must never remove the base result. The log names the kind
+    of failure only, never request data. The caller limits how many run at once (each takes up to 26 MB)."""
     try:
         block = irrigation_ranges(req, result, soil_map)
         json.dumps(block, allow_nan=False)  # an infinite value would otherwise fail later, outside this guard
         return block
     except Exception as e:  # noqa: BLE001
         log.error("ranges failed: %s", type(e).__name__)
-        return _unavailable("internal_error")
-    finally:
-        PLACE.release()
+        return unavailable("internal_error")
 
 
 def irrigation_ranges(req: planner.PlanRequest, result: dict, soil_map: list[SoilMapLayer] | None, *, runs: int = RUNS, seed: int = SEED) -> dict:
     """Ranges for one finished plan. ``soil_map`` None means the soil values are the grower's own."""
     if result.get("status") != "ok":
-        return _unavailable(f"plan_{result.get('status')}")
+        return unavailable(f"plan_{result.get('status')}")
     state = result["initialStates"].get("recorded")
     if state is None:
-        return _unavailable("start_unknown")
+        return unavailable("start_unknown")
     if req.crop not in KC_MID_FACTOR or req.crop not in crops.CROPS:
-        return _unavailable("crop_not_covered")
+        return unavailable("crop_not_covered")
     if "soil_capacity_implausible" in result["quality"]["reasons"]:
-        return _unavailable("soil_capacity_implausible")
+        return unavailable("soil_capacity_implausible")
     if soil_map is not None and not _map_valid(soil_map):
-        return _unavailable("soil_map_invalid")
+        return unavailable("soil_map_invalid")
     if soil_map is not None and not _map_matches(req.layers, soil_map):
-        return _unavailable("soil_map_mismatch")
+        return unavailable("soil_map_mismatch")
     base = state["branches"]["no_additional_irrigation"]
     if not base["rows"]:
-        return _unavailable("no_projection")
+        return unavailable("no_projection")
     case = _case(req, result, state["replay"] + base["rows"])
     draws = draw(case, req, state["initialDepletionMm"], sorted(soil_map, key=lambda l: l.top_m) if soil_map else None, runs, seed)
     if draws is None:
-        return _unavailable("too_few_possible_cases")
+        return unavailable("too_few_possible_cases")
     out = balance(case, draws)
     past = case.n_past
     dates = [r["date"] for r in base["rows"]]

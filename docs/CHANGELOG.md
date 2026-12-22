@@ -181,7 +181,7 @@ and labelled as such.
 - **Added:** My Land shows when the crop could start running short as a range of dates with a best estimate, and the water
   to refill as a range, or "DALA cannot tell yet" with the measurement that would help. English; Russian and Kyrgyz are drafts.
 - **Added (API):** optional `ranges` in `/water-balance`; nothing else in the answer changes. Engine and response version unchanged.
-- Details: REVIEW_HANDOFF Entry U1, MATHEMATICS §15.13, DECISIONS D-FA-16, KNOWN_ISSUES FA-23.
+- Details: REVIEW_HANDOFF Entry U1, MATHEMATICS §15.13, DECISIONS D-FA-20, KNOWN_ISSUES FA-24.
 
 ---
 

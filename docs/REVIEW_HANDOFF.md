@@ -948,7 +948,7 @@ cd frontend && npx vitest run lib/land/analysis && npm run build && npm run test
 Backend 767 passed, 6 skipped (one more test was added afterwards; `test_fa_ranges.py` 74 passed); root suite 796 passed, 6 skipped; `independent/verify.py --quick`
 278 checks, 0 failed; Vitest 339 passed, 3 skipped; type check, lint and build clean. Browser, fixtures: field-analysis 9/9 in
 Chromium and in WebKit (twice); i18n 12/12; accessibility 27 states, 0 serious or critical; stress PASS. My first WebKit run failed
-check 9: the test chose an input before saved inputs were read, and the choice was lost (KNOWN_ISSUES FA-23); the
+check 9: the test chose an input before saved inputs were read, and the choice was lost (KNOWN_ISSUES FA-24); the
 test now waits as check 1 does. Old page with new backend 8/8 and new page with old backend 9/9 (wrong, see the correction under the separate review), real builds of `bb48d7e`,
 run before `ranges.ts` was split out of `explain.ts` and `payload.ts` (code moved, not changed).
 
@@ -1021,16 +1021,34 @@ requests without `ranges` got the same bytes as from `main`. Its four points, al
 | "New page with old backend 9/9" above is wrong | **Correction:** 8 of 9. Check 9 needs a backend that knows ranges and fails by design on the old one; the page itself works (checks 1 to 8, and check 9's own played old backend on the new one) |
 | DEPLOYMENT gave the time on a full core only | Says so now |
 
-**On this commit's code:** backend 798 passed, 6 skipped; Vitest 342 passed, 3 skipped; type check, lint, build clean; browser, fixtures:
+**At `18c482a`:** backend 798 passed, 6 skipped; Vitest 342 passed, 3 skipped; type check, lint, build clean; browser, fixtures:
 field-analysis 9/9 in Chromium and WebKit, i18n, accessibility, stress pass. Mixed versions with real builds against `bb48d7e`, Chromium:
 old page with new backend 8/8; new page with old backend 8 of 9 as explained above.
+
+### Re-check of `18c482a`, and `main` at `5004c8b` merged in (#36, #38, #39, #42)
+
+- **Fixed:** the amount could be dated two or more days after the first short day without a note, because RAW moves from day to day
+  and a day that follows a short one need not start above its own RAW. The amount now belongs to the day after the first short
+  day, unless the shortage ends or water is recorded (MATHEMATICS §15.13; 150 synthetic cases in the test, which fails without the fix).
+- **Wording:** "short of water by the end of today" in all three languages, which is what is counted.
+- **Found while merging, fixed:** with the request limits of #38, ranges computed inside a balance's place filled that queue: 12 of 40
+  simultaneous whole-season balances were refused (503), none without ranges. Ranges now use their own `Gate`
+  (one running, 24 waiting, 5 s) after the balance's place is free. Same burst now: 40 of 40 balances, 25 with a range, peak 326 MB.
+  The two semaphores in `ranges.py` are gone. This part is new since the re-check: please read `water_balance` in `fields.py`.
+- **Renumbered** after the merge, because #36 uses the same numbers: DECISIONS D-FA-20 and KNOWN_ISSUES FA-24 are the ranges.
+- HANDOFF, ROADMAP and KNOWN_ISSUES no longer call #36, #38, #39 and #42 drafts.
+
+**On the merged code:** backend 1011 passed, 6 skipped; root `tests/` 29 passed; `verify.py --quick` 278 checks, 0 failed; Vitest 354 passed,
+3 skipped; type check, lint, build clean; browser, fixtures: field-analysis 9/9 in Chromium and WebKit, i18n, accessibility, stress pass.
+Mixed versions with real builds against `5004c8b`, Chromium: old page with new backend 8/8; new page with old backend 8 of 9 (check 9
+needs a backend that knows ranges).
 
 ### Open questions for the reviewer
 
 1. Are the input ranges marked J in §15.13 reasonable, above all "refilled may be 0–25 % short of full", which can only move
    dates earlier?
 2. Is the wording honest for a farmer: does "could start running short between … and …" read as a promise?
-3. Is a limit of 8 waiting requests, and 4 days for "cannot tell yet", reasonable? Both are judgements.
+3. Is a limit of 24 waiting requests, and 4 days for "cannot tell yet", reasonable? Both are judgements.
 
 ### Merge order with the other open pull requests
 
