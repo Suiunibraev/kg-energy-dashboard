@@ -798,6 +798,8 @@ Fixed after that round and tested, but not pre-checked again: `_fits_one_read`, 
 3. Whether leaving `ENGINE_VERSION` unchanged is justified, and whether the limits could refuse a real field.
 4. The page with a refused field: satellite and earlier seasons explain it, weather, soil and water balance go on.
 
+**Also here:** `frontend/e2e/stage.e2e.mjs` waits for the 3D scene to be removed instead of a fixed time (KNOWN_ISSUES T-10); it failed on `main` too.
+
 **Limits of this change:** a person has not read the Russian and Kyrgyz messages. The drawing tool does not warn before the analysis.
 
 ## Entry C1 — 2026-12-22, lower backend memory and reused dashboard answers (KNOWN_ISSUES PROD-04)

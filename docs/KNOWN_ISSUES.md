@@ -734,6 +734,13 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   version accepted a text that appears and then hides again, which the 2.5 s sleep had caught. The check now also needs the
   text to be there 2.5 s after it appeared; a story changed on purpose to play by itself passes before and fails after. The product is unchanged. **Status:** Fix implemented and tested.
 
+### T-10 · Low (process) · The stage suite gave the 3D scene a fixed 2.5 s to be removed
+- **Description:** on 2026-12-22 `stage.e2e.mjs` check 4 failed twice in the Chromium job ("/my-land (after /): no terrain canvas (found 1)"), on
+  `main` `23a815b` and on `d75c328`; neither changed the frontend. The page removes the scene 600 ms after its last slot, by a timer that a slow
+  frame holds up. **Measured** in the container: gone before the 2.5 s were over without load; with eight busy processes on four cores it
+  was once still there and went 408 ms later. **Fix:** wait for the removal, at most 20 s, and print the time. A scene that is never removed still
+  fails. The product is unchanged. **Status:** Fix implemented and tested.
+
 ### T-08 · Medium (process) · Browser suites chose a file before the page had hydrated
 - **Description:** on 2026-12-20 the Chromium browser job failed on PR #27's head `b517ade` (run 50642196394,
   attempt 1, job 156264673630): field-analysis checks 1 to 4 timed out, the first one waiting for the import
