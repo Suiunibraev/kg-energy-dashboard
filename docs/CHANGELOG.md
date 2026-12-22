@@ -228,7 +228,7 @@ and labelled as such.
 
 ---
 
-## 2026-12-22 · Pixel overlap summed along the outline (draft)
+## 2026-12-22 · Pixel overlap summed along the outline (PR #45, merged)
 
 - **Changed:** `overlap_weights` adds up the covered area of each pixel along the field's outline instead of using shape
   operations. Less processor time for fields with detailed outlines; areas agree with the earlier ones to 10⁻⁹ of a pixel in random cases (D-PERF-04).
@@ -256,6 +256,14 @@ and labelled as such.
 - **Added:** `run-smoke.mjs` passes `DEBUG` (for example `pw:api`) to the suite.
 - **Found, not changed:** My Land loads the 3D scene invisibly (KNOWN_ISSUES T-05).
 - No product code and no assertion changed. Details: REVIEW_HANDOFF Entry T3.
+
+---
+
+## 2026-12-22 · Toktogul volumes are no longer called "not public" (PR #46, merged)
+
+- **Fixed:** the site, the API note, the Streamlit app and the README said that regular Toktogul volumes stopped being
+  public in May 2025. Bulletins of the regional water commission (ICWC) still print them, so the text now says that the
+  figures shown come from the press and are not a full record (KNOWN_ISSUES HY-02). No number changed.
 
 ---
 

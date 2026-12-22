@@ -633,7 +633,7 @@ All routes are under `/api/v1`. OpenAPI docs at `/docs`. Full reference: `docs/A
 | `GET /overview` | Headline indicators with period and kind |
 | `GET /water/flow` | Monthly modelled flow, same-month normal, p10–p90, anomaly |
 | `GET /water/seasons` | April–September modelled means and anomaly (class fields deprecated, HY-01) |
-| `GET /water/reservoirs` | Toktogul volumes quoted by officials, with links |
+| `GET /water/reservoirs` | Toktogul volumes quoted in the press, with links |
 | `GET /water/carryover` | Previous-summer flow vs hydropower, r, n, fit line |
 | `GET /electricity/balance` | Annual production, use, mix, trade, gap, residual |
 | `GET /electricity/forecast?scenario=&months=` | Estimated history + forecast with range and peaks |

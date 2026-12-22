@@ -1086,7 +1086,7 @@ test race on `main`, not this branch (KNOWN_ISSUES T-08 in the pull request from
 
 | | |
 | --- | --- |
-| Branch | `claude/project-thread-d5zguv`, base `main` `d89fe6c`. **Merge PR #45 first**: its head `9684821` is contained here (see "PR #45 merged into this branch" below) |
+| Branch | `claude/project-thread-d5zguv`, base `main` `4635cb5`. No dependency on other open work |
 | Owner's request | "Show farmers a range instead of one watering date and amount?" answered "Show ranges": farmers see for example "9 to 14 July, best estimate 12 July", or "cannot tell yet" when the range is too wide |
 | Changed | `backend/app/fieldanalysis/ranges.py` and `data/forecast_rain_misses.json` (new), `backend/app/api/fields.py` (optional `ranges`), `frontend/lib/land/analysis/ranges.ts` (new), `explain.ts`, `run.ts`, `types.ts`, `AnalysisPanel.tsx`, texts in three languages, `scripts/fieldanalysis/forecast_misses.py` (new) |
 | Mathematics | New: MATHEMATICS §15.13. Unchanged: the planner, its results, `ENGINE_VERSION`, `PLAN_SCHEMA` |
@@ -1223,15 +1223,15 @@ own soil values, held the request that was answered, and the pilot code stored t
 `9a7d218`, 300 without gave the same bytes as `main` `d89fe6c`; malformed map values got 422. Mixed versions with `d89fe6c`, fixtures, Chromium: old page with
 new backend 8/8; new page with old backend 8 of 9 (check 9 needs a ranges answer). Not run on WebKit.
 
-### PR #45 merged into this branch before it reached `main`
+### Refresh on `main` `4635cb5` (#45 and #46 merged)
 
-- **Why:** both change `HANDOFF` and `KNOWN_ISSUES`, so whichever merged second would have conflicted. This branch now contains #45's reviewed
-  head `9684821`. **Merge order: #45, then this one, each with "Create a merge commit".** Merging this one first would also bring in #45.
-- **Conflicts:** three places that recorded #38 and #42 as merged in different words; #45's text is kept because it says more. No code conflict.
-- **Release order:** #45 asks for the page first, the ranges preferred the backend first. `docs/DEPLOYMENT.md` now says what to do when both go out at once.
-- **Results on the combined code:** backend 1153 passed, 6 skipped; root `tests/` 34 passed; `verify.py --quick` 278 checks, 0 failed; Vitest 384 passed,
-  3 skipped; type check, lint, build clean; browser, fixtures: field-analysis 9/9 in Chromium and WebKit, i18n 12/12, accessibility (27 states,
-  0 serious), stress and stage 8/8 in Chromium. Mixed versions not run again on this commit.
+- **Conflicts:** three places in `HANDOFF` and `KNOWN_ISSUES` that recorded #38 and #42 as merged in different words; #45's text is kept
+  because it says more. No code conflict.
+- **Before #46 was included** (this branch with #45's head `9684821`): field-analysis 9/9 in WebKit, stress and stage 8/8 in Chromium,
+  `verify.py --quick` 278 checks, 0 failed. Not run again with #46, which changes only texts and
+  tests on the energy and water pages.
+- **With `4635cb5`:** backend 1154 passed, 6 skipped; root `tests/` 34 passed; Vitest 385 passed, 3 skipped; type check, lint, build
+  clean; browser, fixtures, Chromium: field-analysis 9/9, i18n 12/12, accessibility (27 states, 0 serious). Mixed versions not run again.
 
 ### Open questions for the reviewer
 
@@ -1398,6 +1398,25 @@ none conflicts after another merges. KNOWN_ISSUES: `main` already had T-06 for t
 change in the refresh. On the merge result: backend 436 passed, 1 skipped (psycopg absent); root 29 passed;
 frontend unit 293 passed, 3 skipped; lint, type check and production build clean. Browser suites were run on the
 combined rehearsal of all open pull requests, not on this branch alone.
+
+---
+
+## Entry H2 — 2026-12-22, Toktogul volumes are still public (KNOWN_ISSUES HY-02)
+
+- **Branch:** `claude/project-thread-o123ec`, restarted from `main` `d89fe6c` after #44 merged. Draft, not deployed.
+- **Why:** finding 1 of the fresh-thread review of #44. Checked again here: ICWC bulletin no. 113 prints 11,374 million m³
+  and no. 121 prints 11,400 for the end of September 2025 and 2026.
+- **Changed:** wording only, in `analyses.tsx`, `Story.tsx`, `MapOverlay.tsx`, `app.py`, `backend/app/api/water.py`,
+  `README.md` and one note in `data/toktogul_volume_reports.csv`. No field, number or chart changed, so page and API work
+  in either order. Until both are deployed, one of them still shows the old sentence.
+- **Tests:** three checks added to the HY-01 test files; they fail on `d89fe6c`.
+- **Pre-check** (`dala-reviewer` role at `4ec1eb0`): no blocker; no number or field changed. It found the old claim in
+  `docs/DEVELOPMENT_STATUS.md`, #44 still called a draft in HANDOFF, HY-02 in the present tense and an unsupported note
+  in the CSV. All fixed (documents and that note only).
+- **Fresh-thread review** at `daf4889`: nothing blocks merging. One low finding: "officials gave" the figures is not true
+  of all four (two were published by Electric Stations JSC itself and repeated by the press). Every place that said so now
+  says "quoted in the press"; a check in `frontend/lib/flow.test.ts` and one in `backend/tests/test_flow_claims.py` cover it.
+- **Not done:** the bulletin volumes are not shown, because their reuse terms were not checked.
 
 ---
 

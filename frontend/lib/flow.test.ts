@@ -37,6 +37,12 @@ describe("modelled flow is shown without dry or wet claims", () => {
     expect(FLOW_CAVEAT).toMatch(/official Toktogul inflow/);
   });
 
+  it("no page says that Toktogul volumes are no longer public (HY-02)", () => {
+    const root = join(__dirname, "..");
+    const bad = ["features/analyses.tsx", "features/explore/Story.tsx", "components/map/MapOverlay.tsx"].filter((f) => /restricted since|public volume figures exist|numbers are public|officials gave|quoted by officials/i.test(readFileSync(join(root, f), "utf8")));
+    expect(bad).toEqual([]);
+  });
+
   it("has no page that reads the old labels or repeats their wording", () => {
     const root = join(__dirname, "..");
     const files = ["features", "components", "visualizations", "app"].flatMap((d) => readdirSync(join(root, d), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !f.includes("my-land") && !f.includes(".test.")).map((f) => join(root, d, f)));

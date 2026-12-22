@@ -1,6 +1,6 @@
 # Roadmap
 
-Phases 0–8 of DALA. *Status table updated 2026-12-22 against `main` at `d89fe6c`.* Status words are the
+Phases 0–8 of DALA. *Status table updated 2026-12-22 against `main` at `4635cb5`.* Status words are the
 ones in `docs/SKILLS.md`. Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where the
 owner has set them. In the phase sections below, "Current status" lines dated 2026-12-18 or 2026-12-19 were
 written while the work was on draft branches; each now has a 2026-12-20 line saying what merged.

@@ -1,6 +1,6 @@
 # DALA handoff
 
-## Current state (2026-12-22, `main` at `d89fe6c`)
+## Current state (2026-12-22, `main` at `4635cb5`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
@@ -14,7 +14,7 @@ series is open:
 | #22 (recurring mistakes, self-review loop, link check), #23 (pilot plan), #24 (satellite reads fixed on production) | **merged** to `main` on 2026-12-20 |
 | #25 (public name), #26 (P7-11), #27 (maths verification, engine 0.2.1), #28 (hidden 3D scene, T-05 and T-07), #29 (ECMWF weather), #30 (browser suites and hydration, T-08), #31 (P7-13), #32 (ERA5 baseline) | **merged** to `main` on 2026-12-22 by the owner. The result is identical to the tree that was tested before the merges (REVIEW_HANDOFF Entry T5) |
 | #33–#35 (see `docs/CHANGELOG.md`; #35 is the ERA5 request fix, WX-11) | **merged** to `main` on 2026-12-22 |
-| #39 (rain rank withheld, WX-12), #38 (API request limits), #42 (backend memory, PROD-04), #36 (winter wheat stages, experimental and off), #37 (pilot preparation: forecast file, soil cores, consent), #44 (river flow without dry and wet labels) | **merged** to `main` on 2026-12-22, in this order. Their effect on production was not checked here |
+| #39 (rain rank withheld, WX-12), #38 (API request limits), #42 (backend memory, PROD-04), #36 (winter wheat stages, experimental and off), #37 (pilot preparation: forecast file, soil cores, consent), #44 (river flow without dry and wet labels), #45 (pixel overlap along the outline, stage suite), #46 (Toktogul volumes wording) | **merged** to `main` on 2026-12-22, in this order. Their effect on production was not checked here |
 
 The sections below that say "draft" or "not merged" for #18 to #32 were written before they merged.
 
@@ -115,7 +115,7 @@ See REVIEW_HANDOFF Entry M1.
 Two memory pools instead of many, shapes only for outline pixels, and dashboard
 answers kept for up to 10 minutes. IMPLEMENTED and TESTED. Seen live at 08:37 UTC: two reads of `/api/v1/status` two seconds apart gave the same
 `generated_at`. REVIEW_HANDOFF Entry C1, KNOWN_ISSUES PROD-04.
-**Follow-up (draft PR #45, contained in PR #43's branch; #45 merges first):** pixel overlaps are summed along the outline (D-PERF-04) and fields that stretch too far are not
+**Follow-up (PR #45, merged on 2026-12-22; production not checked):** pixel overlaps are summed along the outline (D-PERF-04) and fields that stretch too far are not
 analysed (D-PERF-05), REVIEW_HANDOFF Entry C2.
 
 ## Browser job in CI (2026-12-20, PR #19, draft)
@@ -171,7 +171,8 @@ REVIEW_HANDOFF Entry E1.
 The site called growing seasons dry or wet from modelled flow, and the check against official inflow showed that this
 was often wrong. The labels, their colours and the "in a row" count are gone; the modelled numbers stay with a warning.
 Next steps, in order: remove the deprecated API fields once the new page is live, then check whether official inflow
-may be shown. KNOWN_ISSUES HY-01, REVIEW_HANDOFF Entry H1.
+may be shown. KNOWN_ISSUES HY-01, REVIEW_HANDOFF Entry H1. A follow-up pull request corrects the claim that Toktogul
+volumes are no longer public (HY-02, Entry H2).
 
 ## Browser suites and hydration (2026-12-20, branch `claude/project-thread-93x9ja`, draft)
 
