@@ -369,6 +369,22 @@ REVIEW_HANDOFF Entry F1.
   with "required (none has passed yet)" and `not_run`, compare one point by hand and decide with the owner.
   **Status:** Open (needs the CDS key).
 
+### WX-11 · Medium · The ERA5 build sent four requests at once and Copernicus rejected some
+- **Description:** in the first real run (2026-12-22, run 50966847623) the owner saw requests rejected as too many in
+  a short time. The builder sent four at once (`--workers 4`) and retried a rejection only after 30 and 60 s, then
+  gave up the whole tile and went straight on to the next one. ECMWF asks users to "submit requests sequentially"
+  and may suspend accounts that do not comply (forum.ecmwf.int/t/15481); no numeric limit was found. The owner had
+  the run cancelled after 59 minutes: no tile (16 points) was finished, and the log shows one dropped connection
+  and three HTTP 502 answers from the service. **Fix:** nothing is submitted while the account has a queued or running
+  job, whoever started it; a job is polled again after a lost connection, and deleted when the builder gives up on
+  it; retries after 1, 5 and 15 minutes, also between tiles; stop after two refused tiles in a row or at once on a
+  refused key, licence or request; no submission after 265 minutes and about 20 more for the last job; the
+  service's reason in the log, never the key; finished points kept until their tile is published. TESTED through the
+  real client library with a fake service only. **Not known:** how long one request takes (now logged), so how many
+  daily runs the 960 points need. **Remaining:** a job started by hand on the same account delays the build, and one
+  that never ends blocks it (the log says so; delete it on the Copernicus website). **Status:** Fix implemented, not
+  merged.
+
 ### WX-10 · Low · The daily Rs ≤ 1.1 Rso limit may refuse whole mountain tiles
 - **Description:** one day above the limit in about 12,800 refuses the point, so the whole tile, and every run
   retries it (fresh-thread re-review of bc3ac40, R1). Only one real point was measured (max Rs/Rso 1.045,
@@ -454,12 +470,13 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
 - **Fix:** if none of the newest passes is usable, older ones are looked at in batches of four, newest first: the 20 m cloud mask
   of each, then the full analysis of those that are clear enough, until one gives a usable image. `no_clear_scene` needs
   every pass found to be read, a search that was not cut off and no unreadable image. Otherwise the status is
-  `no_clear_scene_in_checked_passes`, or `scenes_unreadable` when images failed to read and none showed the field. A clear image refused by the other
+  `no_clear_scene_in_checked_passes`, or `scenes_unreadable` when images failed to read and none showed the field. An image that shows the whole field clearly but is refused by the other
   quality gates gives `clear_scene_not_measurable` (it was called "none clear" before); a field too small or narrow for the pixels starts
   no look-back. `search` and each season carry the counts. If a pass newer than the image shown could not be read, the page says so (`newerPassesUnread`).
   `/history` opens a further tile of a pass only when the first misses part of the field, and says how many of how many it checked.
-  It opens at most twice the images asked for per season and stops after four failed reads in a row or 80 s; seasons not
-  reached are `unavailable`.
+  It opens at most twice the images asked for per season and stops after four failed reads in a row or 80 s. Seasons not
+  reached are `unavailable`, also when only the current season's images fail to read: the price of not pressing a provider that
+  does not answer.
 - **Cost:** nothing more when a newest pass is clear. Otherwise at most one more search, the masks of 24 older passes (one read per
   overlapping tile until one covers the field) and 4 full analyses of five reads per tile. No search or batch starts after 45 s, a batch in which
   nothing could be read ends the look-back, and there is none when the newest passes already failed to read. One live run from the
@@ -471,13 +488,12 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
 
 ### LT-02 · Medium · Soil data is slow and sometimes fails
 - **Description:** on the live site `/soil` failed twice after about 42 s and answered once after 33 s; without soil there is no
-  water balance unless the grower types soil values. The backend asked SoilGrids for the mean, Q0.05 and Q0.95 and used only the
-  mean. **Measured from the container (2026-12-22, two points):** provider time 4.4 and 7.4 s for three statistics, 1.6 and 2.1 s
-  for the mean alone. The one-statistic requests ran second, so provider caching may have helped them.
-- **Fix:** only the mean is requested. The time limit (20 s) and the single retry are unchanged. **Status:** the smaller request is
-  TESTED; **the time-outs themselves were not reproduced and their cause on Render was not measured, so this stays open.** Next
-  step: time `/soil` on production after the merge. If it still fails, a stored copy of SoilGrids for Kyrgyzstan would remove
-  the dependency (larger work, owner decision).
+  water balance unless the grower types soil values. **Measured from the container (2026-12-22):** two points, 4.4 and 7.4 s for the
+  mean, Q0.05 and Q0.95, then 1.6 and 2.1 s for the mean alone (run second, so provider caching may have helped). Later the same
+  day another thread got no answer in 45 s at one point, neither for the mean alone nor for the full request.
+- **Status:** **Open, no fix.** Asking for the mean alone was tried in PR #41 and taken back: it was not shown to end the time-outs, and
+  the planned ranges for watering dates need Q0.05 and Q0.95. Next step: time `/soil` on production. A stored copy of SoilGrids for
+  Kyrgyzstan would remove the dependency (larger work, owner decision).
 
 ### LT-03 · Medium · A value out of range failed the whole water balance without naming the field
 - **Description:** an irrigation efficiency of 7 was sent and came back as "invalid request". **Fix:** `INPUT_LIMITS`
@@ -521,6 +537,12 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
   suites were running on the same four cores; the next run on its own passed 22/22 (zoom 16.2). `settle()` treats a map that did not
   change for 0.8 s as still, so a stalled frame loop can end the wait early. That is the likely cause from the code, not reproduced on
   purpose. This suite does not run in CI. **Proposed solution:** wait for MapLibre's own `isMoving()` to be false. **Status:** Open.
+
+### LT-12 · Medium · A value typed right after opening the analysis form could be replaced
+- **Description:** the form could be used before the inputs saved on the device were read; when they arrived they replaced what had been
+  typed, without a word. Older than PR #41; found because check 9 of `field-analysis.e2e.mjs` failed in CI, on Chromium at `238646b` and on
+  both engines at `fba432d`. **Fix:** the form and its button stay locked until the saved inputs are read. **Status:** TESTED: with the store held busy
+  for 2 s the typed value was lost on the old form and is kept now (Chromium, WebKit).
 
 ## 3. Pre-existing issues (water and electricity analytics, backend, process)
 

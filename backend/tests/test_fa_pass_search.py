@@ -307,6 +307,43 @@ def test_a_field_too_narrow_for_the_pixels_is_not_called_cloudy():
     assert s["status"] == "clear_scene_not_measurable"
 
 
+def test_cloud_over_part_of_a_small_field_is_not_blamed_on_the_field():
+    plot = utm_square_lonlat(470009.455, 4740014.376, 30, 30)
+    reader = Reader()
+    reader.sunny = SyntheticReader(cloud_box=(0, 0, 470005.27, 1e7))
+    run_plot = lambda clear: service.observations(plot, START, END, 6, stac=Stac(4), inventory=NoInventory(), reader=clear)
+    reader.clear = {2}
+    partly = run_plot(reader)
+    assert 0.6 <= partly["observations"][2]["indices"][0]["support"]["validAreaFraction"] < 0.999
+    assert partly["status"] == "no_clear_scene"
+    assert run_plot(Reader(clear={2}))["status"] == "ok"
+
+
+class ThreeTiles(Stac):
+    def search(self, bbox, start, end, limit=60):
+        return [make_scene(f"P{n:02d}{t}", f"{day(n)}T05:57:31Z", tile=f"43T{t}") for n in range(self.count) for t in "abc"]
+
+
+@pytest.mark.parametrize("kind", ["broken", "empty"])
+def test_history_limits_hold_between_the_tiles_of_one_pass(kind):
+    names = {f"P{n:02d}{t}" for n in range(9) for t in "abc"}
+    reader = TileReader(**{kind: names})
+    s = service.field_history(FIELD, "2025-06-01", END, 1, 1, stac=ThreeTiles(4), inventory=NoInventory(), reader=reader)["seasons"]
+    images = {(k, sid) for k, (sid, _) in enumerate(reader.reads) if reader.reads[k][1] == "scl"}
+    assert len(images) == 4  # two images in each of two seasons; four failures in a row are not reached before that
+    assert s[0]["status"] == ("scenes_unreadable" if kind == "broken" else "unavailable")
+
+
+def test_a_newer_pass_shown_only_in_part_can_still_hide_a_clear_image():
+    class Refused(Stac):
+        def search(self, *a, **k):
+            return [*super().search(*a, **k), {"id": "R", "properties": {"datetime": "2025-07-05T05:57:40Z", "platform": "sentinel-2a", "s2:datatake_id": "DT_2025-07-05T05:57"}}]
+    reader = Reader(clear={1})
+    reader.cloudy = SyntheticReader(nodata_box=(0, 0, 470200, 1e7), cloud_box=(470200, 0, 1e7, 1e7))
+    r = run(Refused(3), reader)
+    assert r["latestUsableSceneId"] == "P01" and r["search"]["newerPassesUnread"] == 1
+
+
 def test_history_stops_when_the_provider_does_not_answer():
     down = TileReader(broken={f"P{n:02d}{t}" for n in range(9) for t in "ab"})
     r = service.field_history(FIELD, "2025-06-01", END, 3, 2, stac=Tiles(4), inventory=NoInventory(), reader=down)

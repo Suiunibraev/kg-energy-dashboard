@@ -188,16 +188,16 @@ def _imaged(obs: dict | None) -> float:
 
 
 def _clear_but_refused(obs: dict | None) -> bool:
-    """Enough of the field was clearly visible, but no index passed the other gates."""
-    return obs is not None and all(i["status"] != "ok" and not _CLOUD_REASONS & set(i["reasons"]) for i in obs["indices"])
+    """All of the field was clearly visible, but no index passed the other gates. With part of it under cloud the
+    cloud may be the cause, so such an image counts as not clear enough."""
+    return obs is not None and all(i["status"] != "ok" and i["support"]["validAreaFraction"] >= FULLY_IMAGED for i in obs["indices"])
 
 
 def _refused_for_shape(obs: dict | None) -> bool:
-    """All of the field was visible and it is still too small or narrow for the pixels: no other date can help."""
-    return _clear_but_refused(obs) and all(i["support"]["validAreaFraction"] >= FULLY_IMAGED and _SHAPE_REASONS & set(i["reasons"]) for i in obs["indices"])
+    """The field is too small or narrow for the pixels: no other date can help."""
+    return _clear_but_refused(obs) and all(_SHAPE_REASONS & set(i["reasons"]) for i in obs["indices"])
 
 
-_CLOUD_REASONS = frozenset({"no_valid_pixels", "low_valid_area_fraction"})
 _SHAPE_REASONS = frozenset({"too_few_pixels", "no_interior_pixels", "mixed_edge_pixels"})
 # Notes that do not mean "an image of this field could not be read".
 _HARMLESS_NOTES = frozenset({"same_pass_other_tile_less_coverage", "outside_tile"})
@@ -231,7 +231,8 @@ class _PassTally:
             self.failed_at.append(group[0].datetime)
         else:
             self.checked += 1
-            self.judged.add(_pass_key(group))
+            if imaged >= FULLY_IMAGED:
+                self.judged.add(_pass_key(group))
 
     def not_reached(self, n: int) -> None:
         self.found += n
@@ -384,11 +385,15 @@ def field_history(boundary_geojson: dict, start: str, end: str, years_back: int 
             tally = _PassTally(_search)
             tried = reached = opened = 0
             for g in groups:
-                if tried == scenes_per_season or opened >= 2 * scenes_per_season or stopped():
+                if tried == scenes_per_season:
                     break
                 reached += 1
                 seen, notes = None, []
+                cut = False
                 for scene in g:  # normally one read: a further tile of the pass only if this one misses part of the field
+                    cut = opened >= 2 * scenes_per_season or stopped()
+                    if cut:
+                        break
                     try:
                         sa, poly = read_scene(scene, b, reader) if reader else read_scene(scene, b)
                         o = analyze_arrays(scene, b, sa, poly, with_layers=False)
@@ -405,6 +410,11 @@ def field_history(boundary_geojson: dict, start: str, end: str, years_back: int 
                         seen = (cov, o, (scene, sa, poly))
                     if cov >= FULLY_IMAGED:
                         break
+                if cut and seen is None and not _read_failed(notes):
+                    reached -= 1  # nothing is known about this pass
+                    break
+                if cut:
+                    notes.append({"id": g[0].id, "reason": "other_tile_not_read"})
                 tally.add(g, seen[0] if seen else 0.0, notes, seen[1] if seen else None)
                 if seen is None and not _read_failed(notes):
                     continue  # no tile of this pass shows the field

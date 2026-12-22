@@ -9,6 +9,9 @@ record of one piece of work and keeps the branch names and counts of its day.
 - `backend/tests/test_fa_era5.py`: CSV parsing and refusals (units, columns, two locations), local-day windows
   and missing hours by hand, eq. 7 inversion, one day's ET₀ against a direct `fao56` call, 30-day windows,
   store reader, service paths (ERA5 used, grid-height comparison, fallbacks, bad content), `/status` providers.
+- `backend/tests/test_weather_cds_client.py`: the ERA5 builder's submissions, waits and job limits through the real
+  Copernicus client with a fake transport and clock (SYNTHETIC, nothing is sent). Needs
+  `scripts/weather/requirements-era5.txt` (Python 3.12) and is skipped without it; CI runs it in its own environment.
 - `backend/tests/test_weather_baseline.py`: offline build of one tile from SYNTHETIC hourly CSV files, resume,
   time budget, refusals, workflow permissions. No test downloads from the CDS; a real build needs
   `CDSAPI_KEY` (`python scripts/weather/era5_baseline.py --out /tmp/b --tiles n42e074 --years 2020-2020`).
@@ -22,7 +25,7 @@ record of one piece of work and keeps the branch names and counts of its day.
 - `backend/tests/test_fa_pass_search.py`: synthetic passes with chosen cloud, tile and read failures: the older clear image is found,
   "none" only when all were judged, limits at and beyond their boundary, an outage, the time limit, overlapping tiles, history counts. No network.
 - `test_schema_contract.py::test_form_limits_match_the_api` reads `INPUT_LIMITS` from the page's source and posts each
-  limit, and values outside it, to `/water-balance`. `test_reporting.py` covers the scenario text, `test_api.py` the 12-month peaks, `test_fa_service.py` the soil request.
+  limit, and values outside it, to `/water-balance`. `test_reporting.py` covers the scenario text, `test_api.py` the 12-month peaks.
 - `frontend/lib/land/analysis/__tests__/live-findings.test.ts` and `frontend/lib/declutter.test.ts`: messages in three languages, input
   limits, label choice.
 - Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet) and 9 (wrong values), `stage.e2e.mjs` check 9 (short windows, map

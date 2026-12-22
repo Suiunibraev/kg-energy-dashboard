@@ -256,10 +256,13 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
         </header>
 
         <div ref={body} className="grid flex-1 gap-3 overflow-y-auto p-4">
-          <InputsForm field={field} inputs={inputs} update={update} cropReason={cropInfo.reason} />
+          {/* Locked until the saved inputs are read: they replace the form, so anything typed before would be lost. */}
+          <fieldset disabled={!rec} className="min-w-0">
+            <InputsForm field={field} inputs={inputs} update={update} cropReason={cropInfo.reason} />
+          </fieldset>
 
           <div className="flex flex-wrap items-center gap-2">
-            <ActionButton tone="primary" onClick={askConsent} disabled={running}>
+            <ActionButton tone="primary" onClick={askConsent} disabled={running || !rec}>
               {running ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}{result || outdated ? t.analysis.analyzeAgain : t.analysis.analyze}
             </ActionButton>
             {running && <ActionButton tone="ghost" onClick={() => { session.current.cancel(); runningNow.current = false; setRunning(false); setLive({}); }}>{t.analysis.cancel}</ActionButton>}

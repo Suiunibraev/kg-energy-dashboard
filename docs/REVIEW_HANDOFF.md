@@ -7,6 +7,43 @@ describe the day they were written (all pull requests up to #32 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry W3 — 2026-12-22, ERA5 build: sequential requests
+
+**Request:** the owner reported that Copernicus rejects some requests as too many in a short time. **Base** `main`
+`6c8cd30`. **Changed:** `scripts/weather/era5_baseline.py` (one request at a time, waits of 1/5/15 min, `CdsError`,
+`BudgetReached`, stop rules, `PointStore`), `.github/workflows/weather-baseline.yml` (cache for finished points, step
+time limit), `ci.yml` (one step for the new test file), tests in `backend/tests/test_weather_baseline.py` and
+`test_weather_cds_client.py`, documents. **Mathematical changes:** none. **Reproduce:** `cd backend && python -m pytest -q tests/test_weather_baseline.py`. The CDS is replaced by
+stand-ins; no real request was made from the container. **Rejection path** (source of ecmwf-datastores-client 0.6.0,
+and the real client against a local server): a job rejected later is reported as `ProcessingFailedError` or as HTTP
+400 from `/jobs/<id>/results`, both retried; only a 4xx on the submission (`/execution`) is final.
+**Pre-check** (`dala-reviewer`, on `cb2d8b8`) found, and this version fixes with tests: the HTTP 400 rejection was
+taken as final; after a refusal the next point was still requested; a key pasted with a line break could be printed;
+the refusal counter was not reset by a bad series; points of an unfinished tile were thrown away. The client's own
+retries were cut from 20 to 6 per call.
+**Second pre-check** (on `6a5f1b6`), fixed with tests: the client itself repeated an HTTP 429 submission every 60 s
+(24 submissions for one point), now one submission per wait; a request could start 30 minutes past the budget, now
+none starts after 280 minutes, which leaves 50 for the last one; a failed cross-check was repeated from the same kept
+points, now dropped; an incomplete kept point was accepted; an HTTP 401 before the submission was not final; tiles
+that received points counted as refused in a row.
+**Third pre-check** (on `36a0e0f`), fixed with tests: dropped points came back from an older cache; a submission could
+follow the client's own retries past the budget; the wrapper's installation was untested.
+**Fresh-thread review** (on `3076ec8`): not ready, five findings, all reproduced and fixed. 1 (high): a lost answer or
+failed polling left up to 8 jobs active; now the account's job list must be empty before a submission, a job is resumed
+after a polling failure and deleted when given up. 2: polling had no end; now 20 minutes past the budget, and the build
+step has its own limit (315 of the job's 330 minutes). 3: points were dropped before publishing; now when the published
+manifest names their tile. 4: no wait between refused tiles; now 15 minutes. 5: kept points were not range-checked; now
+with the backend's own `extract_point`. `test_weather_cds_client.py` runs the real client against a fake service: 6 of
+its 14 tests fail on `3076ec8`, all pass now. Unknown jobs are waited for, not deleted: one may be the owner's own.
+**Pre-check of the fixes** (on `af5475c`): one low finding. With every connection timing out after the budget the run could
+reach 322 minutes; the budget is now 265 instead of 280.
+**Open question for the reviewer:** the job list's `status` filter is taken from the client's source and is not
+confirmed against the live service; if the service refused it, the run would stop at once with the reason in the log.
+**Not checked:** a real run with this version; the duration of one request; the Actions cache steps.
+**Production, same day:** `weather-ingest` run 50965427526 succeeded (60 tiles) and three fictional points
+(42.81 N 74.64 E, 40.52 N 72.80 E, 41.43 N 76.00 E) were answered from ECMWF tiles without `fallbackFrom`: ECMWF weather
+is LIVE VERIFIED at the API. The past-years baseline still came from Open-Meteo's archive.
+
 ## Entry T5 — 2026-12-22, PRs #25 to #32 merged; status documents updated
 
 **Merged by the owner**, with merge commits, in this order: #25, #26, #27, #28, #29, #30, #31, #32 (03:08 to 03:13 UTC).
@@ -28,13 +65,13 @@ ECMWF tiles) describes the design and stays; HANDOFF says no tiles exist yet.
 
 **Not checked:** an analysis on production after the merges; a real phone; either weather workflow (no run exists yet).
 
-## Entry L1 — 2026-12-22, nine problems found by the live test, fixed (draft, not merged)
+## Entry L1 (PR #41) — 2026-12-22, nine problems found by the live test, eight fixed (draft, not merged)
 
 | | |
 | --- | --- |
-| Branch and base | `claude/project-thread-yl8qtc` on `main` `6c8cd30`. No dependency on another pull request; PR #35 (ERA5 build) touches other code and can merge before or after |
+| Branch and base | `claude/project-thread-yl8qtc`, cut from `main` `6c8cd30`, with `main` `bb48d7e` (#35) merged in. No dependency on another pull request |
 | Request | The owner asked to test the live site ("test everything and verify it all works"); this pull request fixes what that found. The problems are KNOWN_ISSUES LT-01 to LT-09 |
-| Backend | `fieldanalysis/service.py` (which passes are read, statuses, counts), `satellite.py` (`read_mask_fractions`), `soil.py` (one statistic), `api/electricity.py` (peaks), `energy_dashboard/policy.py` (scenario text), `app.py` |
+| Backend | `fieldanalysis/service.py` (which passes are read, statuses, counts), `satellite.py` (`read_mask_fractions`), `api/electricity.py` (peaks), `energy_dashboard/policy.py` (scenario text), `app.py` |
 | Frontend | `AnalysisPanel.tsx`, `payload.ts` (`INPUT_LIMITS`), `explain.ts`, three languages, `scene/Markers.tsx` with `lib/declutter.ts`, Overview, Water page, phone sheet |
 | Mathematics | No formula, threshold or engine version changed. New is which passes are chosen (MATHEMATICS §15.4) and which months the peaks come from |
 | Status | IMPLEMENTED and TESTED. Not LIVE VERIFIED |
@@ -45,7 +82,7 @@ checked, 6.2 s from the container). LT-03, LT-08, LT-09: `field-analysis.e2e.mjs
 check 9. LT-04: `tests/test_reporting.py`. LT-07: `test_forecast_peaks_belong_to_the_next_12_months`.
 
 **Tests before the fix.** Run on the code before each fix, these failed: 15 pass-search tests, 18 frontend unit tests, 2 on the scenario
-text, 2 on the peaks, 1 on the soil request, and the form-limits contract. The new browser checks run against the page of `main`: stage check 9
+text, 2 on the peaks, and the form-limits contract. The new browser checks run against the page of `main`: stage check 9
 fails on every point (hidden indicators, 35 labels drawn with overlaps at both widths, the Water sentence), and field-analysis checks 6 and 9 fail.
 
 **Old and new versions together (Chromium, fixtures).** New page with the backend of `main`: field-analysis 9/9. Page of `main` with the
@@ -73,6 +110,26 @@ for a normal season equals `main`. Fixed afterwards, with 7 tests that fail on `
 | Medium: `/history` made up to four times as many failing reads in an outage | Stops after four failed reads in a row, 80 s, or twice the images asked for |
 | Medium-low: the warning about unread newer images could be wrong or missing | Counted by pass; a failed tile beside one that shows the whole field is ignored; undated images count |
 | Low: the repeated search ignored the time limit; wording | Fixed. A catalogue image from an unexpected host still fails the whole search, as on `main` |
+
+**Pre-check of `238646b`, round 3 (reviewer role).** Nothing serious; 1200 random archives without a false status, history of a normal season
+byte-identical to `main`. Five small points fixed afterwards: cloud over part of a very small field was blamed on the field; the
+counts were missing beside `clear_scene_not_measurable`; an old answer with unchecked images could say "no image"; the `/history` limits now
+hold between the tiles of a pass; a newer pass shown only in part could miss the warning. No fourth round was run, so these last fixes
+are covered by their tests only.
+
+**Results.** Full run on `238646b` (Chromium, fixtures): backend 695 passed, 5 skipped (psycopg and eccodes not installed); shared analytics 33;
+frontend unit 351 passed, 3 skipped; type check, lint and build clean; `field-analysis` 9/9, `i18n` 12/12, `a11y` and `stress` passed,
+`stage` 9/9, `my-land` 22/22. An earlier `my-land` run failed once on check 8 while other suites were running (LT-11). After
+round 3 and with `main` `bb48d7e` (#35) merged in: backend 737 passed, 6 skipped; analytics 33; frontend unit 351 passed, 3 skipped; type check,
+lint, build clean; `field-analysis` 9/9. The other browser suites were not rerun, because only the satellite service and one text
+function had changed. CI also runs `field-analysis` and `stage` in Chromium and Playwright WebKit.
+
+**After CI.** Check 9 of `field-analysis` failed in CI on Chromium at `238646b` and on both engines at `fba432d`. Cause: a real,
+older defect (LT-12), now fixed; the check holds the device store busy for 2 s and fails every time on the old form. The smaller SoilGrids request was
+taken back (LT-02), so `soil.py` is as on `main`. Results on
+the final code: backend 736 passed, 6 skipped (one test less, the soil request); frontend unit 351 passed, 3 skipped; type check, lint, build clean;
+`field-analysis` 9/9 on Chromium and Playwright WebKit; `a11y`, `stress`, `i18n` passed; `my-land` 22/22. `stage` was not rerun locally. The form
+lock was not in any pre-check round.
 
 **For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are the masks of 24 older passes and 4 further
 analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` still opens only 2 or 3 images

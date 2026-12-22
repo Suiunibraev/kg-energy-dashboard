@@ -383,3 +383,283 @@ def test_auto_checks_again_when_the_year_range_moves(tmp_path):
     rc, calls = _build_auto(tmp_path, {"status": "passed", "year": 2019}, "passed")
     man = json.loads((tmp_path / "out/manifest.json").read_text())
     assert rc == 0 and len(calls) == 1 and man["crossCheck"] == {"status": "passed", "reason": "x"}
+
+
+# ---------------------------------------------------------------- CDS rate limits (first real run, 2026-12-22)
+
+class _Cds:
+    """Stand-in for ecmwf.datastores.Client: ``outcomes`` are exceptions or CSV texts, the last one repeats. An
+    exception about a job (its URL holds /jobs/) is raised while waiting, any other at the submission. SYNTHETIC.
+    The real client is tested in test_weather_cds_client.py."""
+
+    def __init__(self, *outcomes):
+        self.outcomes, self.calls = list(outcomes), 0
+
+    def get_jobs(self, **k):
+        return type("Jobs", (), {"json": {"jobs": []}})()
+
+    def submit(self, dataset, request):
+        self.calls += 1
+        out = self.outcomes.pop(0) if len(self.outcomes) > 1 else self.outcomes[0]
+        in_job = "/jobs/" in getattr(getattr(out, "response", None), "url", "")
+        if isinstance(out, Exception) and not in_job:
+            raise out
+
+        class Job:
+            @property
+            def results_ready(self):
+                if in_job:
+                    raise out
+                return True
+
+            def download(self, target):
+                Path(target).write_text(out)
+
+            def delete(self):
+                pass
+        return Job()
+
+
+@pytest.fixture
+def waits(monkeypatch):
+    got = []
+    monkeypatch.setattr(bl.time, "sleep", got.append)
+    return got
+
+
+def _cds_fetcher(cds, key="SECRET-KEY"):
+    f = bl.Fetcher(from_csv=Path("."), key=key)
+    f.from_csv, f.client = None, cds
+    return f
+
+
+def test_a_rejected_request_is_retried_after_minutes(waits):
+    cds = _Cds(RuntimeError("too many queued requests"), RuntimeError("too many queued requests"), "csv")
+    assert _cds_fetcher(cds).series(42.0, 74.0, YEARS) == "csv"
+    assert waits == [60, 300] and cds.calls == 3
+
+
+def test_the_rejection_reason_is_reported_without_the_key(waits, capsys):
+    with pytest.raises(bl.CdsError, match="too many queued requests") as e:
+        _cds_fetcher(_Cds(RuntimeError("too many\nqueued requests SECRET-KEY"))).series(42.0, 74.0, YEARS)
+    assert waits == list(bl.RETRY_WAITS_S) and not e.value.fatal
+    assert "SECRET-KEY" not in str(e.value) + capsys.readouterr().out
+
+
+@pytest.mark.parametrize("status,fatal", [(400, True), (401, True), (403, True), (408, False), (429, False), (503, False)])
+def test_a_refused_key_licence_or_request_is_not_repeated(waits, status, fatal):
+    class HTTPError(Exception):
+        response = type("R", (), {"status_code": status, "url": "https://cds/processes/x/execution?a=1"})
+    cds = _Cds(HTTPError("no"))
+    with pytest.raises(bl.CdsError) as e:
+        _cds_fetcher(cds).series(42.0, 74.0, YEARS)
+    assert e.value.fatal is fatal and cds.calls == (1 if fatal else 4)
+
+
+def test_a_job_rejected_after_submission_is_retried_though_it_is_http_400(waits):
+    # ecmwf-datastores-client reads a rejected job's results, which the service answers with HTTP 400
+    class HTTPError(Exception):
+        response = type("R", (), {"status_code": 400, "url": "https://cds/jobs/j1/results"})
+    cds = _Cds(HTTPError("The job has been rejected"), "csv")
+    assert _cds_fetcher(cds).series(42.0, 74.0, YEARS) == "csv" and waits == [60]
+
+
+@pytest.mark.parametrize("key", ["  abc-123\n", "abc-123"])
+def test_the_key_is_stripped(tmp_path, key):
+    assert bl.Fetcher(from_csv=tmp_path, key=key).key == "abc-123"
+
+
+def test_a_key_with_inner_whitespace_is_refused_without_quoting_it():
+    with pytest.raises(SystemExit) as e:
+        bl.Fetcher(key="abc\n123")
+    assert "abc" not in str(e.value) and "123" not in str(e.value)
+
+
+@pytest.mark.parametrize("url,calls", [("https://cds/processes/x/execution", 1), ("https://cds/jobs/1/results", 4)])
+def test_nothing_more_is_requested_after_a_refusal(waits, tmp_path, url, calls):
+    class HTTPError(Exception):
+        response = type("R", (), {"status_code": 400, "url": url})
+    cds = _Cds(HTTPError("no"))
+    with pytest.raises(bl.CdsError):
+        bl.build_tile(_cds_fetcher(cds), 42, 74, YEARS, 1, "g", bl.PointStore(None))
+    assert cds.calls == calls  # the tile's next 15 points are not asked for
+
+
+def _fake_point(calls):
+    def f(fetcher, lat, lon, years):
+        if len(calls) >= f.limit:
+            raise bl.BudgetReached
+        calls.append((lat, lon))
+        n = (bl.dt.date(years[1], 12, 31) - bl.dt.date(years[0], 1, 1)).days + 1
+        return {"lat": lat, "lon": lon, "elevationM": 1.0, "precipMm": [1.0] * n, "et0Mm": [None] * n}
+    return f
+
+
+def _resp(status):
+    return type("R", (), {"status_code": status, "text": "too many", "url": "https://cds/processes/x/execution"})()
+
+
+@pytest.mark.parametrize("answer", [429, 503, 408, ConnectionError("reset"), TimeoutError("read")])
+def test_a_failed_submission_is_sent_once_and_left_to_the_long_waits(answer):
+    sent = []
+
+    def send(method, url, **k):
+        sent.append(method)
+        if isinstance(answer, Exception):
+            raise answer
+        return _resp(answer)
+    with pytest.raises(bl.SubmitError) as e:  # not a type that the client's own retry loop repeats
+        bl.submit_once(send)("post", "https://cds/processes/x/execution", json={})
+    assert sent == ["post"] and getattr(e.value.response, "status_code", None) == (answer if isinstance(answer, int) else None)
+
+
+def test_other_answers_reach_the_client_unchanged():
+    assert bl.submit_once(lambda m, u: _resp(401))("post", "u").status_code == 401
+    assert bl.submit_once(lambda m, u: _resp(503))("get", "u").status_code == 503  # polling keeps the client's retries
+
+
+def test_a_failed_crosscheck_drops_the_kept_points(tmp_path, monkeypatch):
+    store = tmp_path / "points"
+    monkeypatch.setattr(bl, "build_point", lambda f, la, lo, y: {
+        "lat": la, "lon": lo, "elevationM": 1.0, "precipMm": [1.0] * 366, "et0Mm": [1.0] * 366})
+    monkeypatch.setattr(bl, "crosscheck", lambda p, y: {"status": status, "reason": "x", "year": 2020})
+    monkeypatch.setattr(bl, "Fetcher", lambda *a: type("F", (), {"fetched": 1})())
+    for status, kept in (("not_run", 16), ("failed", 0)):
+        assert bl.main(["--out", str(tmp_path / "o"), "--years", "2020-2020", "--tiles", "n42e074", "--points", str(store),
+                        "--crosscheck", "auto"]) == 2
+        assert len(list(store.glob("*.json"))) == kept and (store / "store").exists()
+
+
+def test_points_are_kept_until_the_published_manifest_names_their_tile(tmp_path, monkeypatch):
+    calls = []
+    f = _fake_point(calls)
+    f.limit = 99
+    monkeypatch.setattr(bl, "build_point", f)
+    monkeypatch.setattr(bl, "Fetcher", lambda *a: type("F", (), {"fetched": 0})())
+    args = ["--years", "2020-2020", "--tiles", "n42e074", "--points", str(tmp_path / "p"), "--out"]
+    kept = lambda: len(list((tmp_path / "p").glob("*.json")))  # noqa: E731
+    assert bl.main([*args, str(tmp_path / "run1")]) == 0 and len(calls) == kept() == 16
+    assert bl.main([*args, str(tmp_path / "run2")]) == 0 and len(calls) == kept() == 16  # run 1 was never published
+    assert (tmp_path / "run2/n42e074-2020-2020.json").exists()
+    assert bl.main([*args, str(tmp_path / "run3"), "--previous", str(tmp_path / "run2")]) == 0 and kept() == 0
+
+
+@pytest.mark.parametrize("bad", ["-999.0", '"oops"', "NaN", "Infinity", "1e9", "true"])
+def test_a_kept_point_with_impossible_values_is_requested_again(tmp_path, bad):
+    n = (bl.dt.date(YEARS[1], 12, 31) - bl.dt.date(YEARS[0], 1, 1)).days + 1
+    store = bl.PointStore(tmp_path)
+    store.put({"lat": 42.0, "lon": 74.0, "elevationM": 1.0, "precipMm": [1.0] * n, "et0Mm": [None] * n}, YEARS)
+    assert store.get(42.0, 74.0, YEARS)
+    f = tmp_path / "42.00_74.00.json"
+    f.write_text(f.read_text().replace("[1.0,", f"[{bad},", 1))
+    assert store.get(42.0, 74.0, YEARS) is None
+
+
+def test_refused_tiles_that_received_points_are_not_in_a_row(tmp_path, monkeypatch):
+    f, tried = type("F", (), {"fetched": 0})(), []
+
+    def fake(fetcher, *a):
+        tried.append(a)
+        f.fetched += len(tried) <= 3  # the first three tiles each receive a point before the refusal
+        raise bl.CdsError("rejected")
+    monkeypatch.setattr(bl, "build_tile", fake)
+    monkeypatch.setattr(bl, "Fetcher", lambda *a: f)
+    assert bl.main(["--out", str(tmp_path / "o"), "--years", "2020-2020"]) == 1 and len(tried) == 4
+
+
+def test_points_of_an_unfinished_tile_are_kept_for_the_next_run(tmp_path, monkeypatch):
+    calls = []
+    f = _fake_point(calls)
+    monkeypatch.setattr(bl, "build_point", f)
+    f.limit = 10
+    with pytest.raises(bl.BudgetReached):
+        bl.build_tile(None, 42, 74, YEARS, 1, "g", bl.PointStore(tmp_path))
+    f.limit = 99
+    store = bl.PointStore(tmp_path)
+    tile = bl.build_tile(None, 42, 74, YEARS, 1, "g", store)
+    assert calls == bl.tile_points(42, 74) and [(p["lat"], p["lon"]) for p in tile["points"]] == calls
+    assert store.get(42.0, 74.0, YEARS) and store.get(42.0, 74.0, (1991, 2020)) is None  # other years: not used
+    store.stamp = "other code"
+    assert store.get(42.0, 74.0, YEARS) is None
+    kept = tmp_path / "42.00_74.00.json"
+    kept.write_text(kept.read_text().replace("[1.0, ", "[", 1))  # one day short
+    assert bl.PointStore(tmp_path).get(42.0, 74.0, YEARS) is None
+    kept.write_text("{")
+    assert bl.PointStore(tmp_path).get(42.0, 74.0, YEARS) is None
+    store.drop(bl.tile_points(42, 74))
+    assert [f.name for f in tmp_path.iterdir()] == ["store"]  # and the emptied store is still cached:
+    assert "hashFiles('points/store')" in (ROOT / ".github/workflows/weather-baseline.yml").read_text()
+
+
+def _main_with_cds(tmp_path, monkeypatch, fail, *args):
+    """main() on three tiles where ``fail(lat0, lon0)`` may raise instead of building."""
+    built = []
+
+    def fake(fetcher, lat0, lon0, years, workers, generated, store):
+        assert workers == 1
+        built.append((lat0, lon0))
+        exc = fail(lat0, lon0)
+        if exc:
+            raise exc
+        return {"points": []}
+    monkeypatch.setattr(bl, "build_tile", fake)
+    monkeypatch.setattr(bl, "Fetcher", lambda *a: type("F", (), {"fetched": 0})())
+    rc = bl.main(["--out", str(tmp_path / "out"), "--years", "2020-2020", *args])
+    return rc, built
+
+
+def test_the_run_stops_when_the_cds_keeps_refusing(tmp_path, monkeypatch):
+    rc, tried = _main_with_cds(tmp_path, monkeypatch,
+                               lambda la, lo: None if (la, lo) == (42, 74) else bl.CdsError("rejected"))
+    assert rc == 1 and len(tried) == 3  # one built, then two refused in a row; the other 57 are not asked for
+    assert list(json.loads((tmp_path / "out/manifest.json").read_text())["tiles"]) == ["n42e074"]
+
+
+def test_refusals_that_are_not_in_a_row_do_not_stop_the_run(tmp_path, monkeypatch):
+    n = iter(range(100))
+    rc, tried = _main_with_cds(tmp_path, monkeypatch, lambda la, lo: bl.CdsError("x") if next(n) % 2 else None)
+    assert rc == 1 and len(tried) == 60
+
+
+def test_a_bad_series_between_two_refusals_means_the_cds_answered(tmp_path, monkeypatch):
+    seq = iter([bl.CdsError("x"), e5.SeriesError("bad"), bl.CdsError("x"), bl.CdsError("x")])
+    rc, tried = _main_with_cds(tmp_path, monkeypatch, lambda la, lo: next(seq))
+    assert rc == 1 and len(tried) == 4
+
+
+def test_a_fatal_refusal_stops_the_run_at_once(tmp_path, monkeypatch):
+    rc, tried = _main_with_cds(tmp_path, monkeypatch, lambda la, lo: bl.CdsError("licence", fatal=True))
+    assert rc == 1 and len(tried) == 1
+
+
+@pytest.mark.parametrize("built_first,rc", [(True, 0), (False, 1)])
+def test_a_tile_cut_off_by_the_time_budget(tmp_path, monkeypatch, built_first, rc):
+    got, tried = _main_with_cds(tmp_path, monkeypatch, lambda la, lo: None if built_first and (la, lo) == (42, 74)
+                                else bl.BudgetReached())
+    assert got == rc and len(tried) == 1 + built_first
+    assert (tmp_path / "out/manifest.json").exists() == built_first
+
+
+def test_no_request_or_wait_goes_past_the_deadline(waits):
+    cds = _Cds(RuntimeError("rejected"))
+    f = _cds_fetcher(cds)
+    f.deadline = bl.time.monotonic() + 100  # room for the 60 s wait but not for the 300 s one
+    with pytest.raises(bl.BudgetReached):
+        f.series(42.0, 74.0, YEARS)
+    assert waits == [60] and cds.calls == 2
+    f.deadline = bl.time.monotonic() - 1
+    with pytest.raises(bl.BudgetReached):
+        f.series(42.0, 74.0, YEARS)
+    assert cds.calls == 2
+
+
+def test_cds_requests_are_never_parallel(tmp_path, monkeypatch):
+    monkeypatch.setenv("CDSAPI_KEY", "k")
+    with pytest.raises(SystemExit):
+        bl.main(["--out", str(tmp_path / "out"), "--workers", "2"])
+    wf = (ROOT / ".github/workflows/weather-baseline.yml").read_text()
+    assert "--workers" not in wf
+    # the last job's grace, two rounds of the client's retries (last poll, delete; 12 min each), then the step's limit, then the job's
+    assert 265 + bl.JOB_GRACE_MINUTES + 24 <= 315 and "timeout-minutes: 315" in wf
+    # the job's own limit must leave room for the overrun and the upload
+    assert "--max-minutes 265" in wf and "timeout-minutes: 330" in wf

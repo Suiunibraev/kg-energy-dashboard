@@ -42,16 +42,17 @@ const HARMLESS_NOTES = ["same_pass_other_tile_less_coverage", "outside_tile"]; /
 export function noClearImageText(d: Pick<ObservationsResponse, "status" | "search">, L: Lang = EN): string {
   const s = d.search;
   if (s.allPassesChecked === undefined) {
-    const partial = s.found > s.passesAnalysed || !!s.rejected?.length || !!s.notes?.some((n) => !HARMLESS_NOTES.includes(n.reason));
-    if (d.status === "no_scene") {
-      const beside = !!s.notes?.length && s.notes.every((n) => HARMLESS_NOTES.includes(n.reason));
-      return reasonText(s.found > 0 && !beside ? "scenes_unreadable" : "no_scene", L);
+    const unread = !!s.rejected?.length || !!s.notes?.some((n) => !HARMLESS_NOTES.includes(n.reason));
+    const partial = unread || s.found > s.passesAnalysed;
+    if (d.status === "no_scene" && s.found > 0) {
+      if (unread) return reasonText("scenes_unreadable", L);
+      return reasonText(partial || !s.notes?.length ? "no_clear_scene_in_checked_passes" : "no_scene", L);
     }
     return reasonText(d.status === "no_clear_scene" && partial ? "no_clear_scene_in_checked_passes" : d.status, L);
   }
   const text = reasonText(d.status, L);
   // When the search was cut off, the number of passes is not known and no total is shown.
-  const partial = d.status === "no_clear_scene_in_checked_passes" && !s.truncated && s.passesChecked! < s.passesFound!;
+  const partial = ["no_clear_scene_in_checked_passes", "clear_scene_not_measurable"].includes(d.status) && !s.truncated && s.passesChecked! < s.passesFound!;
   return partial ? `${text} ${L.t.results.passesChecked(s.passesChecked!, s.passesFound!)}` : text;
 }
 

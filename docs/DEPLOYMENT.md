@@ -1,6 +1,6 @@
 # Deployment
 
-*Updated 2026-12-22 against `main` at `6c8cd30`.* Nothing here touches the Streamlit deployment; `app.py`
+*Updated 2026-12-22 against `main` at `bb48d7e`.* Nothing here touches the Streamlit deployment; `app.py`
 keeps working as before. Nothing is deployed without the owner's authorization. Vercel builds production
 from `main` automatically (observed below), so **a merge to `main` is a production release** of the
 frontend. Render is understood to do the same for the API; its deployed commit was not read.
@@ -173,9 +173,15 @@ merge itself changes nothing visible.
    time-series dataset page, copy the API key from the profile page, and add it as the repository secret
    `CDS_API_KEY` (Settings → Secrets and variables → Actions). Without it the workflow ends with a warning.
 2. After the merge: GitHub → Actions → **weather-baseline** → **Run workflow**. A run stops starting tiles
-   after 280 minutes and the daily schedule resumes; the Chuy valley tiles come first. A tile that fails is
+   after 265 minutes and the daily schedule resumes; the Chuy valley tiles come first. A tile that fails is
    skipped with a warning, the run is marked failed, and the tile is tried again on the next run; finished tiles
-   are still published (after a failed build step; behaviour after a job time-out has not been seen yet). It creates the
+   are still published (after a failed build step; behaviour after a job time-out has not been seen yet). Requests
+   go to Copernicus one at a time; a rejected one is retried after 1, 5 and 15 minutes. The run stops when two tiles
+   in a row are refused, or at once when the key, licence or request is refused; the build log gives the reason and
+   the time each request took. Finished points are kept in the Actions cache until their tile is published
+   (it drops entries unused for 7 days; they are then requested again). Do
+   not start extra runs to go faster (KNOWN_ISSUES WX-11). Nothing is submitted after the 265-minute budget, nor while the
+   account has another job, also one started by hand on the Copernicus website. It creates the
    `weather-baseline` pre-release and pushes nothing to any branch.
 3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's
    `baseline.source` starts with "ERA5 (Copernicus" and has `cwb30Percentile` (no `fallbackFrom`).

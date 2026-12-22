@@ -1,6 +1,6 @@
 # DALA handoff
 
-## Current state (2026-12-22, `main` at `6c8cd30`)
+## Current state (2026-12-22, `main` at `bb48d7e`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
@@ -13,17 +13,17 @@ are listed on GitHub; the last row is the draft that added this line:
 | #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 and #21 (documentation audit and its follow-up) | **merged** to `main` on 2026-12-20 |
 | #22 (recurring mistakes, self-review loop, link check), #23 (pilot plan), #24 (satellite reads fixed on production) | **merged** to `main` on 2026-12-20 |
 | #25 (public name), #26 (P7-11), #27 (maths verification, engine 0.2.1), #28 (hidden 3D scene, T-05 and T-07), #29 (ECMWF weather), #30 (browser suites and hydration, T-08), #31 (P7-13), #32 (ERA5 baseline) | **merged** to `main` on 2026-12-22 by the owner. The result is identical to the tree that was tested before the merges (REVIEW_HANDOFF Entry T5) |
-| #33 (status documents), #34 (saved results keep to the backend's engine version, FA-22) | **merged** to `main` on 2026-12-22 by the owner |
-| Live-test fixes (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1) | **draft, not merged**; IMPLEMENTED and TESTED, not LIVE VERIFIED |
+| #33 (status documents), #34 (saved results keep to the backend's engine version, FA-22), #35 (ERA5 build asks one request at a time, WX-11) | **merged** to `main` on 2026-12-22 |
+| #41, live-test fixes (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1) | **draft, not merged**; IMPLEMENTED and TESTED, not LIVE VERIFIED |
 
 The sections below that say "draft" or "not merged" for #18 to #32 were written before they merged.
 
 **Production, 2026-12-22 after the eight merges (read-only checks, 03:13 UTC, while the last deploys were still
 running).** `/api/v1/fields/analysis/status` reports `"engineVersion":"dala-fa-0.2.1"`, `"rasterReady":true` and
 `"weatherSource":"ecmwf"`; `/`, `/my-land` and `/methodology` answer 200. No analysis was run, so the new weather path
-is not LIVE VERIFIED. **Still to do for weather:** neither `weather-ingest` nor `weather-baseline` has ever run, so
-there are no tiles and the backend falls back to Open-Meteo. `weather-ingest` starts by itself at 21:40 UTC or by
-hand; `weather-baseline` needs the owner's `CDS_API_KEY` secret (`docs/DEPLOYMENT.md`).
+was not LIVE VERIFIED then. **Weather, later the same day:** `weather-ingest` ran and the live API answered three
+fictional points from ECMWF tiles (Entry W3). The first `weather-baseline` run was cancelled with no tile finished,
+so the past-years baseline still comes from Open-Meteo; the fix for WX-11 (#35) has since merged and no later run was checked here.
 
 **Production, 2026-12-20 after #24 merged (Render deploy of `26ec3a9`, live about 80 s after the merge).**
 `/api/v1/fields/analysis/status` reports `"rasterReady":true`. One analysis of the fictional field
@@ -36,7 +36,7 @@ skipped on such days.
 
 **Live test of the deployed site, 2026-12-22 (`main` `64a6f23`, one fictional field).** Satellite, earlier seasons, ECMWF weather,
 soil and the water balance answered, and the 60-day balance matched a separate recalculation. Nine problems were found
-and are fixed on a draft pull request (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1).
+and eight are fixed on a draft pull request; slow soil data (LT-02) stays open (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1).
 
 **Weather, later on 2026-12-20 (draft PR #29, owner chose ECMWF).** The branch replaces Open-Meteo with daily
 ECMWF open-data tiles built by a GitHub Actions workflow (`weather-ingest`) and published as release assets;
