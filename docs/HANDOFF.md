@@ -21,9 +21,9 @@ The sections below that say "draft" or "not merged" for #18 to #32 were written 
 **Production, 2026-12-22 after the eight merges (read-only checks, 03:13 UTC, while the last deploys were still
 running).** `/api/v1/fields/analysis/status` reports `"engineVersion":"dala-fa-0.2.1"`, `"rasterReady":true` and
 `"weatherSource":"ecmwf"`; `/`, `/my-land` and `/methodology` answer 200. No analysis was run, so the new weather path
-is not LIVE VERIFIED. **Still to do for weather:** neither `weather-ingest` nor `weather-baseline` has ever run, so
-there are no tiles and the backend falls back to Open-Meteo. `weather-ingest` starts by itself at 21:40 UTC or by
-hand; `weather-baseline` needs the owner's `CDS_API_KEY` secret (`docs/DEPLOYMENT.md`).
+was not LIVE VERIFIED then. **Weather, later the same day:** `weather-ingest` ran and the live API answered three
+fictional points from ECMWF tiles (Entry W3). The first `weather-baseline` run was cancelled with no tile finished,
+so the past-years baseline still comes from Open-Meteo; the next run needs the fix for WX-11.
 
 **Production, 2026-12-20 after #24 merged (Render deploy of `26ec3a9`, live about 80 s after the merge).**
 `/api/v1/fields/analysis/status` reports `"rasterReady":true`. One analysis of the fictional field
