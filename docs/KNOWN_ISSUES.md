@@ -216,6 +216,10 @@ Sections, in file order: 1. My Land (K-xx). 2. Resolved in the Phase 1 session. 
 - **Description:** with the form open in two tabs, saving notes in one puts back the name the other had just changed. Older than the two-tab fixes; found by the separate review of 2026-12-22.
 - **Status:** Open. The fix is to save only the values that were changed.
 
+### T-12 · Low (process) · The import dialog once stayed open for 60 s in the CI Chromium job
+- **Seen:** 2026-12-22 on `6327a35`, check 8 of `field-analysis.e2e.mjs`; 14 of 15 passed. Not reproduced locally (full suite, also on two cores). The same job passed on the two commits before, and the import code did not change.
+- **Cause:** not established. The suite now prints the dialog's text and button states when this happens.
+
 ## 2. Resolved in this session
 
 All items below are fixed in the second commit on `feature/my-land`. Unit tests (163), typecheck, lint

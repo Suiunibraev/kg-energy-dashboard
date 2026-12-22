@@ -133,7 +133,12 @@ async function importFields(page) {
   const dlg = page.getByRole("dialog");
   await dlg.waitFor();
   await dlg.getByRole("button", { name: /^Import/ }).click();
-  await dlg.waitFor({ state: "detached" });
+  await dlg.waitFor({ state: "detached" }).catch(async (e) => {
+    // T-12: say what the dialog held, so that a stuck import can be told from a lost click
+    const seen = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].map((d) => ({ text: d.innerText.slice(0, 200), disabled: [...d.querySelectorAll("button")].map((b) => b.disabled) })));
+    console.log(`[import] dialog still open: ${JSON.stringify(seen)}`);
+    throw e;
+  });
 }
 
 async function openField(page, name) {
