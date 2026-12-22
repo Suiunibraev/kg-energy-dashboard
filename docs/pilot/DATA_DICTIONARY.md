@@ -1,7 +1,7 @@
 # Pilot data dictionary — `dala.pilot.v1`
 
 Code: `backend/app/pilot/records.py` (pydantic, `extra="forbid"`, frozen). Every rule below is enforced
-in code and covered by `backend/tests/test_pilot.py` unless marked *(convention)*.
+in code and covered by `backend/tests/test_pilot.py` and `test_pilot_gaps.py` unless marked *(convention)*.
 
 ## Common rules
 
@@ -20,7 +20,7 @@ in code and covered by `backend/tests/test_pilot.py` unless marked *(convention)
 | Field | Type | Notes |
 | --- | --- | --- |
 | participant_id | str | `P-XXXX` |
-| consent_version | str | exact text and language, e.g. `en-0.1` |
+| consent_version | str | exact text and language, e.g. `en-0.2` |
 | consent_given_at | datetime | offset required |
 | consent_area_check, consent_moisture_readings, consent_prediction_followup, consent_anonymised_reuse | bool | one tick each; the store refuses records the grower did not agree to |
 | language | `ky`/`ru`/`en` | language used for consent |
@@ -56,7 +56,8 @@ The boundary polygon is never stored.
 | unit | enum | must match the kind: rain/irrigation `mm`, soil_moisture `m3/m3`, area_drawing `ha`, crop_stage `stage`, note `none` |
 | depth_cm | float? | required for soil moisture (centre of the sensor) |
 | sensor_model | str? | |
-| calibration | object? | required for soil moisture: `method` factory / gravimetric_site / none; site calibration needs `a`, `b`, `calibrated_on` (θ = a + b·raw) |
+| core | object? | soil moisture measured directly on a soil core, instead of `calibration` and `sensor_model`; see below |
+| calibration | object? | required for soil moisture unless `core` is given: `method` factory / gravimetric_site / none; site calibration needs `a`, `b`, `calibrated_on` (θ = a + b·raw) |
 | irrigation_end_at | datetime? | irrigation only; ≥ start |
 | depth_basis | `gross`/`net` | **required for irrigation**: gross = delivered to the field (flow × time, meter); net = reaching the root zone. DALA's water balance takes net depth, so the basis must be known |
 | stage | enum? | crop_stage only: pre_planting, initial, development, mid, late, harvested, unknown |
@@ -67,6 +68,27 @@ The boundary polygon is never stored.
 Plausibility limits: rain and irrigation 0–300 mm per event; θ in (0, 0.65] m³/m³ (a value like 27 is
 refused as a probable percentage). Uncalibrated moisture is accepted with a warning: usable for timing
 and trend, not absolute depletion.
+
+### `core` (added 2026-12-22, P8-12)
+
+| Field | Notes |
+| --- | --- |
+| top_cm, bottom_cm | ends of the core; `depth_cm` must be their middle (±0.5 cm) |
+| wet_mass_g, dry_mass_g, tare_g | weights including the container, and the empty container (0 if the scale was zeroed with it) |
+| volume_cm3 | inside volume of the core cylinder, or |
+| bulk_density_g_cm3, bulk_density_source | for a disturbed sample: a dry bulk density measured earlier at the same place and depth, and which core it came from |
+| oven_temp_c, dried_hours | a warning unless 100–110 °C and at least 24 h |
+
+`value` must agree with the weighings within 0.005 m³/m³ (MATHEMATICS §17), so a mass-based percentage typed by
+mistake is refused with the right value in the message. `observed_at` is when the core was taken; `entered_at` is
+when the dry weight was written down, and cannot be earlier than the end of drying. Refused: a dry core heavier
+than the wet one, bulk density of 2.65 g/cm³ or more. Warned: more water than pore space. A core's value cannot be
+corrected on its own: retract the record and enter a new one. Example:
+
+`{"kind": "observation", "observation_id": "SYN-O-CORE1", "field_id": "SYN-F-TEST", "obs_kind": "soil_moisture",
+"observed_at": "2026-06-10T09:00:00+06:00", "entered_at": "2026-06-11T11:00:00+06:00", "value": 0.30, "unit": "m3/m3",
+"depth_cm": 20, "core": {"top_cm": 15, "bottom_cm": 25, "wet_mass_g": 380, "dry_mass_g": 320, "tare_g": 50,
+"volume_cm3": 200, "oven_temp_c": 105, "dried_hours": 24}, "synthetic": true}`
 
 ## `correction`
 
@@ -93,6 +115,7 @@ explicit `delete_participant`, which also removes the withdrawal record (the del
 | --- | --- |
 | snapshot_id, field_id | |
 | issued_at | when DALA produced the forecast |
+| frozen_at | when a forecast file saved on the web page was put in the store; empty if frozen at issue |
 | model_version | engine version, e.g. `dala-fa-0.2.0` |
 | response_schema | e.g. `dala.waterbalance.v2` |
 | inputs | the exact water-balance request body; keys that could identify a person or plot (name, notes, boundary, farm, phone, coordinates) are refused |
@@ -105,7 +128,15 @@ explicit `delete_participant`, which also removes the withdrawal record (the del
 
 The store refuses a snapshot that is recorded more than 1 hour after `issued_at` when soil-moisture
 observations for that field dated after the issue day are already stored (the prediction must exist
-before the outcome is known). A snapshot issued more than 5 minutes in the future is refused.
+before the outcome is known). A snapshot issued more than 5 minutes in the future is refused. The same
+forecast (field, issue time and inputs) cannot be stored under two ids.
+
+**Forecast file (`dala.forecast.export.v1`, added 2026-12-22, P8-11).** The page's "Save forecast file" writes
+`schema`, `issuedAt` (the phone's clock, UTC), `request` and `response`, exactly as sent and received. It has no
+field name, id, note, outline or point. `pilot.py snapshot --forecast FILE --field F-… --id S-…` refuses it when it is
+older than 24 hours, dated in the future, starts on another Bishkek day than its issue time, or is for another crop
+than the field's; a different area (more than 5 %) gives a warning. The file is plain text and could be edited, so
+the check against later outcomes in the store still applies.
 
 ## Exports
 

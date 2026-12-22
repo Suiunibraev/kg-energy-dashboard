@@ -34,7 +34,7 @@ entry first, and treat branch names and merge states in older entries as history
 | [`SKILLS.md`](SKILLS.md) | The eight project skills and the rules they share (status words, evidence, safety) | |
 | [`TARGET_ENVIRONMENT.md`](TARGET_ENVIRONMENT.md) | The intended engineering setup and the owner's manual steps | A plan with reasons, not a description of what is deployed |
 | [`evaluation/METHOD.md`](evaluation/METHOD.md) | How forecasts will be scored against pilot measurements | No real data has been scored |
-| [`pilot/`](pilot/) | Pilot protocol, consent draft, data dictionary, feedback questions, and the one-season plan (`PILOT_PLAN.md`) | No pilot session has been held; the plan is a draft with proposed thresholds |
+| [`pilot/`](pilot/) | Pilot protocol, consent draft and its legal reading (`CONSENT_LAW_REVIEW.md`, not legal advice), data dictionary, feedback questions, and the one-season plan (`PILOT_PLAN.md`) | No pilot session has been held; the plan is a draft with proposed thresholds |
 | [`i18n/GLOSSARY.md`](i18n/GLOSSARY.md) | English, Russian and Kyrgyz terms | Russian and Kyrgyz are unreviewed drafts |
 | [`../frontend/README.md`](../frontend/README.md), [`../frontend/AGENTS.md`](../frontend/AGENTS.md) | Frontend folders; Next.js rules for coding agents | `AGENTS.md` is rewritten by `next dev` |
 | [`../.claude/skills/`](../.claude/skills/), [`../.claude/agents/`](../.claude/agents/) | Skill and role files loaded by Claude Code | Checked by `scripts/dala/validate_skills.py` and `backend/tests/test_dala_agents.py` |

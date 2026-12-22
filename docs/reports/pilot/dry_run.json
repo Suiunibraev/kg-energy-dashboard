@@ -173,6 +173,7 @@
     "irrigation_without_end_time": 0,
     "moisture_readings": 4,
     "moisture_uncalibrated": 1,
+    "moisture_from_cores": 0,
     "moisture_depths_cm": [
      20.0
     ],
@@ -199,6 +200,7 @@
     "irrigation_without_end_time": 0,
     "moisture_readings": 0,
     "moisture_uncalibrated": 0,
+    "moisture_from_cores": 0,
     "moisture_depths_cm": [],
     "moisture_gaps_over_days": {
      "days": 10,
@@ -237,7 +239,7 @@
  "effective_rain_SYN_O_0002": 6.0,
  "duplicate_retracted": true,
  "snapshot": {
-  "model_version": "dala-fa-0.2.0",
+  "model_version": "dala-fa-0.2.1",
   "response_schema": "dala.waterbalance.v2",
   "issued_at": "2025-07-04T09:00:00+06:00",
   "initial_state": "recorded",

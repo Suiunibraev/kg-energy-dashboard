@@ -33,6 +33,15 @@ def test_frontend_type_matches():
     assert f'schema: "{planner.PLAN_SCHEMA}"' in src
 
 
+def test_forecast_file_schema_matches_the_page():
+    """P8-11: pilot.py refuses a file whose schema the page did not write."""
+    from app.pilot.snapshot import FORECAST_EXPORT_SCHEMA
+
+    src = (ROOT / "frontend" / "lib" / "land" / "analysis" / "forecast-file.ts").read_text()
+    m = re.search(r'export const FORECAST_EXPORT_SCHEMA = "([^"]+)"', src)
+    assert m and m.group(1) == FORECAST_EXPORT_SCHEMA
+
+
 def test_status_reports_the_schema_for_rollout_checks():
     from fastapi.testclient import TestClient
 

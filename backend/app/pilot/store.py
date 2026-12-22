@@ -15,11 +15,12 @@ import os
 import tempfile
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .records import (
-    SCHEMA_VERSION, Correction, FieldRecord, Observation, Participant, PredictionSnapshot, Record, Withdrawal, parse_record, record_id,
+    PARTICLE_DENSITY_G_CM3, PILOT_TZ, SCHEMA_VERSION, Correction, FieldRecord, Observation, Participant, PredictionSnapshot, Record, Withdrawal, parse_record, record_id,
 )
 
 
@@ -35,6 +36,11 @@ class AddResult:
 
 def _dump(r: Record) -> dict:
     return r.model_dump(mode="json")
+
+
+def _local_day(t: datetime) -> date:
+    """The pilot's calendar day: a time stored in UTC and one stored with +06:00 must compare on the same day."""
+    return t.astimezone(ZoneInfo(PILOT_TZ)).date()
 
 
 class PilotStore:
@@ -61,6 +67,12 @@ class PilotStore:
         for r in self.records():
             idx[r.kind][record_id(r)] = r
         return idx
+
+    def get_field(self, field_id: str) -> FieldRecord:
+        f = self._index()["field"].get(field_id)
+        if f is None:
+            raise PilotError(f"unknown field {field_id}")
+        return f
 
     # ── writing ──
     def add(self, r: Record, *, now: datetime | None = None) -> AddResult:
@@ -117,6 +129,12 @@ class PilotStore:
                     w.append(f"{r.observation_id}: possible duplicate of {o.observation_id} (same field, kind, time and value)")
             if r.obs_kind == "soil_moisture" and r.calibration and r.calibration.method == "none":
                 w.append(f"{r.observation_id}: uncalibrated sensor; use for timing and trend only, not absolute depletion")
+            if r.core is not None:
+                if not 100 <= r.core.oven_temp_c <= 110 or r.core.dried_hours < 24:
+                    w.append(f"{r.observation_id}: dried {r.core.dried_hours:g} h at {r.core.oven_temp_c:g} °C; the standard is 105 °C for at least 24 h, so some water may remain")
+                pores = 1 - r.core.bulk_density() / PARTICLE_DENSITY_G_CM3
+                if r.core.theta() > pores:
+                    w.append(f"{r.observation_id}: more water ({r.core.theta():.2f}) than pore space ({pores:.2f} m³/m³); check the masses and the volume")
             return w
         if isinstance(r, Withdrawal):
             p = idx["participant"].get(r.participant_id)
@@ -144,6 +162,8 @@ class PilotStore:
                     raise PilotError(f"{r.observation_id} was already retracted by {c.correction_id}")
             if o.synthetic != r.synthetic:
                 raise PilotError("synthetic and real records must not be mixed")
+            if o.core is not None and r.new_value is not None:
+                raise PilotError("a core value comes from its weighings; retract this observation and record a new one with the right masses")
             return w
         if isinstance(r, PredictionSnapshot):
             f, p = self._participant_for_field(r.field_id, idx)
@@ -156,12 +176,16 @@ class PilotStore:
                 raise PilotError("issued_at is in the future")
             # A snapshot stored late is not a prediction: refuse if outcomes for its dates are
             # already recorded before the snapshot was written.
+            issue_day = _local_day(r.issued_at)
             first = min(r.predicted_depletion_mm)
             late = [o.observation_id for o in idx["observation"].values()
-                    if o.field_id == r.field_id and o.obs_kind == "soil_moisture" and o.entered_at <= now and o.observed_at.date().isoformat() > r.issued_at.date().isoformat()]
+                    if o.field_id == r.field_id and o.obs_kind == "soil_moisture" and o.entered_at <= now and _local_day(o.observed_at) > issue_day]
             if (now - r.issued_at) > timedelta(hours=1) and late:
                 raise PilotError(f"snapshot recorded {now - r.issued_at} after issue and outcomes {late[:3]} already exist; it would not be a forecast")
-            if first > r.issued_at.date().isoformat():
+            for s in idx["snapshot"].values():
+                if (s.field_id, s.issued_at, s.inputs_sha256) == (r.field_id, r.issued_at, r.inputs_sha256):
+                    raise PilotError(f"this forecast is already stored as {s.snapshot_id}; storing it twice would count it twice")
+            if first > issue_day.isoformat():
                 w.append("snapshot has no replay days; fine, but the starting state cannot be checked")
             return w
         raise PilotError(f"unsupported record {type(r).__name__}")
@@ -250,6 +274,7 @@ class PilotStore:
                 "irrigation_without_end_time": sum(o["obs_kind"] == "irrigation" and not o.get("irrigation_end_at") for o in obs),
                 "moisture_readings": len(moist),
                 "moisture_uncalibrated": uncalibrated,
+                "moisture_from_cores": sum(o["obs_kind"] == "soil_moisture" and bool(o.get("core")) for o in obs),
                 "moisture_depths_cm": sorted({o["depth_cm"] for o in obs if o["obs_kind"] == "soil_moisture"}),
                 "moisture_gaps_over_days": {"days": moisture_gap_days, "gaps": gaps},
                 "corrected_observations": sum(o["corrected"] for o in obs),

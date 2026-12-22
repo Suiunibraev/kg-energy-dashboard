@@ -121,6 +121,21 @@ and labelled as such.
 
 ---
 
+## 2026-12-22 · Pilot preparation gaps: forecast file, soil cores, consent rules (draft)
+
+- **Added (P8-11):** "Save forecast file" under the water result on My Land: the exact request and response of the
+  forecast, with no field name, note, outline or point. `pilot.py snapshot --forecast FILE` reads it, with checks on
+  age, day, crop and area. The same forecast cannot be stored twice.
+- **Fixed:** the rule against late snapshots compared calendar days in different time zones, so a forecast issued just
+  after midnight in Bishkek could be refused because of a reading of the same day. Both now use the Bishkek day.
+- **Added (P8-12):** a soil-moisture record can hold the weighings of a soil core instead of a sensor calibration.
+- **Changed (P8-13):** consent draft v0.2 and `docs/pilot/CONSENT_LAW_REVIEW.md`, a reading of the Digital Code from an
+  unofficial copy, for a lawyer to confirm. Draft v0.1 wrongly said the field outline stays on the phone.
+- **Status:** IMPLEMENTED and TESTED with fictional data. No calculation of the product changed. Russian and Kyrgyz
+  texts are drafts. Details: REVIEW_HANDOFF Entry P4.
+
+---
+
 ## 2026-12-20 · First pilot plan (documents only, draft)
 
 - **Status:** PLANNED. No grower contacted, nothing bought, no data.

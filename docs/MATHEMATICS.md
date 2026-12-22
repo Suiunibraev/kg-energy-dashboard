@@ -859,8 +859,18 @@ IMPLEMENTED and unit-tested. Applied only on explicit request; unknown units rai
 | Volume → depth | d [mm] = V [m³] / (A [ha] × 10), because 1 mm over 10 000 m² = 10 m³ |
 | Flow × time → depth | V = Q [L/s] × t [min] × 60 / 1000 m³, then as above. Example: 25 L/s × 90 min on 1.512 ha = 135 m³ → 8.93 mm (gross, before application losses) |
 | Moisture | vol% / 100 → m³/m³. Gravimetric w is refused: θ_v = w × ρ_b / ρ_w needs a measured bulk density |
+| Soil core (`records.CoreSample`) | m_wet, m_dry, m_tare [g], V [cm³], ρ_w = 1 g/cm³. w = (m_wet − m_dry) / (m_dry − m_tare); ρ_b = (m_dry − m_tare) / V; θ = w × ρ_b / ρ_w = (m_wet − m_dry) / V for a core of known volume |
 | Site calibration | θ = a + b × raw, coefficients from a gravimetric calibration on the site |
 | Location | round to 0.01°: ≈1.11 km north–south; ≈0.83 km east–west at 42° N (111.32 km × cos 42°) |
+
+**Soil core, worked example (fictional).** Container 50 g, wet 380 g, dry 320 g, V = 200 cm³: water 60 g, so
+θ = 60 / 200 = 0.300 m³/m³; ρ_b = 270 / 200 = 1.35 g/cm³; w = 60 / 270 = 0.222. Limits: ρ_b < 2.65 g/cm³ (density of
+quartz-dominated minerals) is required, and θ above the porosity 1 − ρ_b / 2.65 gives a warning, not a refusal,
+because the particle density of a given soil is not measured. Taking ρ_w as 1 is within 0.8 % up to 40 °C. Method:
+oven-dry at 105 °C, FAO field exercise P06b ([S1] in `docs/pilot/PILOT_PLAN.md`). Error: with one core,
+u(θ)² ≈ 2 (u_m / V)² + (θ u_V / V)²; with u_m = 0.1 g, V = 206 cm³, u_V / V = 5 % (ILLUSTRATIVE) and θ = 0.25,
+u(θ) ≈ 0.013 m³/m³, almost all from the volume. Spatial variation in the field is not included and is usually
+what limits a single core.
 
 Phase 7 will convert a moisture reading to observed depletion with D_obs = (θ_FC − θ_obs) × Z_r × 1000
 (mm, Z_r in m), using the same θ_FC as the prediction's soil profile. Sensor error scales with root depth: an

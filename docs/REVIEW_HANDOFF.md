@@ -426,6 +426,44 @@ and the two collided in every merge order. No code or test changed. Later: the s
 `CLAUDE.md` recurring-mistakes table no longer counts the rows (same words as on PR #28, which adds row 15), so
 the two tables merge.
 
+## Entry P4 — 2026-12-22, pilot preparation gaps: forecast file, soil cores, consent rules (P8-11, P8-12, P8-13)
+
+| | |
+| --- | --- |
+| Branch | `claude/pilot-gaps-1797918000`, base `main` (cut from `6c8cd30`, then `main` `bb48d7e` merged in) |
+| Changed code | `backend/app/pilot/{records,snapshot,store}.py`, `scripts/pilot/pilot.py`; `frontend/lib/land/analysis/{forecast-file,run,types}.ts`, `frontend/features/my-land/analysis/{SaveForecast,AnalysisPanel}.tsx`, the three language files |
+| Overlap | The website-fixes branch `claude/project-thread-yl8qtc` also edits `AnalysisPanel.tsx`, the language files and `types.ts`. The button is its own component and its texts their own section to keep the two apart |
+| Merged / deployed | **No**. No API, response version or engine change; the page works with the deployed backend as it is |
+
+**Request (owner's coordinator, 2026-12-22).** A way to export a forecast from the web page for `pilot.py snapshot`; a
+record shape for direct core readings; read the Digital Code's consent rules and list where the consent draft falls
+short, for the owner to confirm with a lawyer.
+
+**What to check.**
+
+1. The file holds the exact request sent, the response and the issue time, and nothing that names or places the field.
+2. `snapshot --forecast` refuses a file it cannot trust (age, future, wrong day, wrong crop, no engine version), and the
+   same forecast cannot be counted twice.
+3. A core's value must follow from its weighings; the maths in MATHEMATICS §17.
+4. Older stores and older saved results still load.
+5. The consent documents claim no more than was read. The official text was not read.
+
+**Evidence** (fictional data; run on the branch before `main` was merged in unless said otherwise).
+
+| Check | Result |
+| --- | --- |
+| `cd backend && python -m pytest -q` | 688 passed, 5 skipped |
+| `python -m pytest -q tests` | 29 passed |
+| `cd frontend && npx vitest run`, `tsc --noEmit`, `eslint .`, `npm run build` | 326 passed, 3 skipped; clean; clean; built |
+| Browser: `field-analysis` | Chromium 8 of 8. The new checks compare the file byte for byte with the request sent |
+| Browser: `i18n`, `a11y` | Chromium, passed |
+| Browser file through `snapshot_from_export` and a store | accepted, no warnings (by hand, fictional field) |
+| WebKit | not run locally (system libraries missing in the container); left to CI |
+
+**Limits.** The issue time comes from the phone's clock and the file can be edited. The 24-hour limit, the 5 % area
+warning and the 0.005 m³/m³ tolerance are judgements. Russian and Kyrgyz texts are drafts. The pilot plan is still a
+proposal.
+
 ## Entry P2 — 2026-12-20, irrigation after a forecast is not scored as forecast error (P7-11)
 
 | | |

@@ -41,7 +41,8 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
 
 ## 4. Visit 1 — consent and area (about 45 minutes)
 
-1. Read the consent text together. Record which of the four ticks the grower agreed to
+1. Read the consent text together and have the grower sign it; a spoken yes alone cannot be proved later
+   ([CONSENT_LAW_REVIEW.md](CONSENT_LAW_REVIEW.md)). Record which of the four ticks the grower agreed to
    (`Participant.consent_*`) and the time with offset (`+06:00`).
 2. **Phone drawing exercise.** Ask the grower to open My Land and draw their field without help.
    Record on `AREA_COMPARISON_SHEET.csv`:
@@ -63,6 +64,10 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
 - **Prediction first.** Each time DALA is run for the field, freeze the response with
   `pilot.py snapshot` IMMEDIATELY (issue time, model version, request hash). A snapshot written after
   outcomes exist is refused by the store.
+  On the web page, open "Keep this forecast for a field trial" under the water result, press "Save forecast file",
+  then run `pilot.py snapshot --forecast FILE --field F-… --id S-…` the same day (within 24 hours).
+- **Soil cores.** Weigh the core wet, dry it at 105 °C for at least 24 hours, weigh it dry, and record both weights,
+  the empty container, the core's volume and its top and bottom depth (`core` in the data dictionary).
 - **Observations.** Rain (gauge, mm), irrigation (amount, whether it is gross delivered water or net
   water reaching the roots, AND start/end time; from flow × time when no meter: `units.flow_time_to_mm`,
   which gives gross depth), soil moisture (depth, sensor model, calibration method), crop stage.

@@ -311,6 +311,11 @@ const en = {
     invalidNumber: "Not a number. Use digits with a decimal point or comma, e.g. 0.3 or 0,3.",
     mmNet: "mm net",
   },
+  forecastFile: {
+    title: "Keep this forecast for a field trial",
+    note: "Saves a file on this device with the forecast and the numbers behind it: crop, planting date, area, soil, weather and watering. It does not contain the field's name, notes or location. Nothing is sent.",
+    button: "Save forecast file",
+  },
   results: {
     satelliteTitle: "Latest clear satellite pass",
     historyTitle: "Same window in earlier seasons",

@@ -18,7 +18,7 @@ units.py; unknown units are rejected, not guessed.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -147,6 +147,61 @@ class Calibration(BaseModel):
         return self
 
 
+# Density of quartz-dominated soil minerals, g/cm³. A dry core cannot be denser than its solids.
+PARTICLE_DENSITY_G_CM3 = 2.65
+CORE_VALUE_TOLERANCE = 0.005  # m³/m³; allows a value written with 2 decimals
+
+
+class CoreSample(BaseModel):
+    """Weighings behind a soil-moisture value measured directly on a soil core (oven-dry method).
+
+    With a core of known volume V: theta = (wet - dry) / V. With a disturbed sample and a bulk density
+    measured earlier at the same place and depth: theta = w * rho_b / rho_w, w = (wet - dry) / (dry - tare).
+    Masses include the container; ``tare_g`` is the empty container (0 if the scale was zeroed with it).
+    Water is taken as 1 g/cm³. See docs/MATHEMATICS.md section 17."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    top_cm: float = Field(ge=0, le=200)
+    bottom_cm: float = Field(gt=0, le=210)
+    wet_mass_g: float = Field(gt=0, le=20000)
+    dry_mass_g: float = Field(gt=0, le=20000)
+    tare_g: float = Field(ge=0, le=5000)
+    volume_cm3: float | None = Field(default=None, gt=0, le=5000)
+    bulk_density_g_cm3: float | None = Field(default=None, gt=0)
+    bulk_density_source: str | None = Field(default=None, min_length=3, max_length=200)  # which earlier core
+    oven_temp_c: float = Field(ge=40, le=130)
+    dried_hours: float = Field(gt=0, le=240)
+
+    _n = field_validator("bulk_density_source")(lambda v: _no_contact(v))
+
+    @property
+    def dry_soil_g(self) -> float:
+        return self.dry_mass_g - self.tare_g
+
+    def bulk_density(self) -> float:
+        return self.dry_soil_g / self.volume_cm3 if self.volume_cm3 else float(self.bulk_density_g_cm3 or 0)
+
+    def theta(self) -> float:
+        """Volumetric water content, m³/m³, at full precision."""
+        return (self.wet_mass_g - self.dry_mass_g) / self.dry_soil_g * self.bulk_density()
+
+    @model_validator(mode="after")
+    def _physical(self) -> CoreSample:
+        if self.bottom_cm <= self.top_cm:
+            raise ValueError("the core's bottom_cm must be below its top_cm")
+        if self.dry_mass_g <= self.tare_g:
+            raise ValueError("dry_mass_g must be larger than the empty container (tare_g)")
+        if self.wet_mass_g < self.dry_mass_g:
+            raise ValueError("the wet core weighs less than the dry core; were the two weighings swapped?")
+        if (self.volume_cm3 is None) == (self.bulk_density_g_cm3 is None):
+            raise ValueError("give either volume_cm3 (core of known volume) or bulk_density_g_cm3 (measured earlier), not both")
+        if (self.bulk_density_g_cm3 is None) != (self.bulk_density_source is None):
+            raise ValueError("bulk_density_source goes with bulk_density_g_cm3: say which core it was measured on")
+        if self.bulk_density() >= PARTICLE_DENSITY_G_CM3:
+            raise ValueError(f"bulk density {self.bulk_density():.2f} g/cm³ is not below the density of soil minerals (2.65); check the masses and the volume")
+        return self
+
+
 class Observation(_Base):
     """One field measurement or event. Never edited; see Correction."""
 
@@ -162,6 +217,7 @@ class Observation(_Base):
     depth_cm: float | None = Field(default=None, gt=0, le=200)
     sensor_model: str | None = Field(default=None, max_length=80)
     calibration: Calibration | None = None
+    core: CoreSample | None = None  # instead of sensor_model/calibration: measured directly on a core
     # irrigation only: start/end when known (timing matters for the water balance)
     irrigation_end_at: datetime | None = None
     # irrigation only, required: "gross" = water delivered to the field (flow × time, meter), "net" =
@@ -198,8 +254,12 @@ class Observation(_Base):
                 raise ValueError(f"volumetric water content {v} m³/m³ is outside 0–0.65; was it a percentage?")
             if self.depth_cm is None:
                 raise ValueError("soil moisture needs the sensor depth (depth_cm)")
-            if self.calibration is None:
-                raise ValueError("soil moisture needs calibration information (use method 'none' if uncalibrated)")
+            if self.core is not None:
+                self._core_matches(v)
+            elif self.calibration is None:
+                raise ValueError("soil moisture needs calibration information (use method 'none' if uncalibrated), or the core weighings (core)")
+        elif self.core is not None:
+            raise ValueError("core is only for soil moisture")
         if k == "crop_stage" and self.stage is None:
             raise ValueError("crop_stage needs a stage")
         if self.entered_at < self.observed_at:
@@ -211,6 +271,18 @@ class Observation(_Base):
         if self.irrigation_end_at is not None and (k != "irrigation" or self.irrigation_end_at < self.observed_at):
             raise ValueError("irrigation_end_at is only for irrigation and must not be before its start")
         return self
+
+
+    def _core_matches(self, v: float) -> None:
+        c = self.core
+        if self.calibration is not None or self.sensor_model is not None:
+            raise ValueError("a core is measured directly: leave calibration and sensor_model empty, and record a sensor reading separately")
+        if abs(v - c.theta()) > CORE_VALUE_TOLERANCE + 1e-9:
+            raise ValueError(f"value {v} does not match the core weighings, which give {c.theta():.4f} m³/m³")
+        if abs(self.depth_cm - (c.top_cm + c.bottom_cm) / 2) > 0.5:
+            raise ValueError(f"depth_cm must be the middle of the core, {(c.top_cm + c.bottom_cm) / 2:g} cm")
+        if self.entered_at - self.observed_at < timedelta(hours=c.dried_hours):
+            raise ValueError("entered_at is earlier than the end of drying; observed_at is when the core was taken, entered_at when the dry weight was written down")
 
 
 class Correction(_Base):
@@ -255,8 +327,11 @@ class PredictionSnapshot(_Base):
     initial_state: Literal["recorded", "wet", "intermediate", "dry"]
     status: str
     shown_to_grower: bool = False  # was the prediction displayed before the outcome?
+    # When it was written to the store, if it came from a file saved on the web page (issued_at is then the
+    # time in that file, from the phone's clock). None: frozen at issue.
+    frozen_at: datetime | None = None
 
-    _t = field_validator("issued_at")(lambda v: _aware(v))
+    _t = field_validator("issued_at", "frozen_at")(lambda v: v if v is None else _aware(v))
 
     @field_validator("predicted_depletion_mm")
     @classmethod
