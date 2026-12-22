@@ -20,13 +20,6 @@ record of one piece of work and keeps the branch names and counts of its day.
   (rank, reasons and fallback lines in en/ru/ky, English ordinals); `frontend/e2e/field-analysis.e2e.mjs`
   check 8 (a SYNTHETIC ERA5 baseline patched into the fixture backend's answer shows the rank and a licence link).
 
-## Request limits (2026-12-22)
-
-`backend/tests/test_request_limits.py`: body size with and without a declared length, at and around the limit, on several
-routes; record caps at the limit and one above; the gates (running, waiting, refused, timed out, cancelled, new event
-loop); `/health` and a page that uses worker threads answer while the satellite and lookup gates are full. Synthetic
-input, no network. Not covered: the hosting provider's own proxy, and a load test on the deployed server.
-
 ## ECMWF weather, PR #29 (2026-12-20)
 
 - `backend/tests/test_fa_ecmwf.py`: windows, hand-calculated daily values at leads 6, 126 and 150 h, packing
@@ -37,6 +30,13 @@ input, no network. Not covered: the hosting provider's own proxy, and a load tes
 - Real data: `python scripts/weather/ecmwf_ingest.py --out /tmp/x --backfill-days 62` (needs network to
   `storage.googleapis.com`). Results in REVIEW_HANDOFF Entry W1.
 - Browser suites still use recorded Open-Meteo responses (KNOWN_ISSUES WX-04).
+
+## Request limits (2026-12-22)
+
+`backend/tests/test_request_limits.py`: body size with and without a declared length, at and around the limit, on several
+routes; record caps at the limit and one above; the gates (running, waiting, refused, timed out, cancelled, new event
+loop); `/health` and a page that uses worker threads answer while the satellite and lookup gates are full. Synthetic
+input, no network. Not covered: the hosting provider's own proxy, and a load test on the deployed server.
 
 ## Production check and image fix, PR #24 (2026-12-20)
 

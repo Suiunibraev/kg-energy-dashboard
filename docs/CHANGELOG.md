@@ -44,16 +44,6 @@ and labelled as such.
   clearing a stored analysis or cancelling a run, so the empty state now says only that data is sent after consent.
 - **Status:** TESTED. No calculation changed.
 
-## 2026-12-22 · Request limits on the API
-
-- **Changed:** request bodies are counted while they arrive and refused above 256 KB on every route (`too_large`,
-  413). Account routes accept 5 MB, only while account sync is switched on.
-- **Added:** each kind of analysis request has a fixed number of running and waiting places; when both are full the
-  answer is `busy` (503) with `Retry-After`. A water balance takes at most 400 rain readings, 400 waterings and 60
-  events per schedule; more are refused, never cut.
-- **Changed:** `/health` no longer depends on the worker threads that other requests use.
-- No change to calculations, response schemas or the page. Details: REVIEW_HANDOFF Entry R1, DECISIONS D-API-01.
-
 ## 2026-12-20 · Past-years weather comparison from ERA5 (PR #32, stacked on #29)
 
 - **Added:** `scripts/weather/era5_baseline.py` and the resumable `weather-baseline` workflow, which turn ERA5
@@ -66,6 +56,16 @@ and labelled as such.
   source line credits the baseline that was actually used.
 - **Status:** IMPLEMENTED and TESTED (unit tests, offline build from SYNTHETIC hourly files). BLOCKED for the
   real build until the owner adds the `CDS_API_KEY` secret. Details: REVIEW_HANDOFF Entry W2.
+
+## 2026-12-22 · Request limits on the API
+
+- **Changed:** request bodies are counted while they arrive and refused above 256 KB on every route (`too_large`,
+  413). Account routes accept 5 MB, only while account sync is switched on.
+- **Added:** each kind of analysis request has a fixed number of running and waiting places; when both are full the
+  answer is `busy` (503) with `Retry-After`. A water balance takes at most 400 rain readings, 400 waterings and 60
+  events per schedule; more are refused, never cut.
+- **Changed:** `/health` no longer depends on the worker threads that other requests use.
+- No change to calculations, response schemas or the page. Details: REVIEW_HANDOFF Entry R1, DECISIONS D-API-01.
 
 ## 2026-12-20 · Weather from ECMWF open data instead of Open-Meteo (draft, PR #29)
 

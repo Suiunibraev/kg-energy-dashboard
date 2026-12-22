@@ -15,11 +15,11 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.limits import MAX_BODY_BYTES, Busy, Gate
 from app.fieldanalysis import ENGINE_VERSION, planner, selfcheck, service
 from app.fieldanalysis.fao56 import InputError
 from app.fieldanalysis.providers.http import ProviderError
 from app.fieldanalysis.waterbalance import SoilLayer
+from app.core.limits import MAX_BODY_BYTES, Busy, Gate
 
 router = APIRouter(prefix="/fields/analysis", tags=["field-analysis"])
 log = logging.getLogger("kg-api.fields")
