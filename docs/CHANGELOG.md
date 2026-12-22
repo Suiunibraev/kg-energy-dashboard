@@ -4,6 +4,13 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-22 · ERA5 build sends one request at a time (draft)
+
+- **Fixed:** `scripts/weather/era5_baseline.py` sent four requests at once to the Climate Data Store, which rejected
+  some. Requests are now sequential, a rejection is retried after minutes, and the run stops when the service keeps
+  refusing (KNOWN_ISSUES WX-11). Nothing is submitted while the account still has a job. Finished points are kept
+  between runs in the Actions cache until their tile is published. No change to the calculations, the tiles or the site.
+
 ## 2026-12-22 · PRs #25 to #32 merged; status documents updated
 
 - **Merged by the owner:** public name (#25), irrigation rules in evaluation (#26, #31), mathematics verification and

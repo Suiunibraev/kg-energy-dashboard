@@ -7,6 +7,43 @@ describe the day they were written (all pull requests up to #32 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry W3 — 2026-12-22, ERA5 build: sequential requests
+
+**Request:** the owner reported that Copernicus rejects some requests as too many in a short time. **Base** `main`
+`6c8cd30`. **Changed:** `scripts/weather/era5_baseline.py` (one request at a time, waits of 1/5/15 min, `CdsError`,
+`BudgetReached`, stop rules, `PointStore`), `.github/workflows/weather-baseline.yml` (cache for finished points, step
+time limit), `ci.yml` (one step for the new test file), tests in `backend/tests/test_weather_baseline.py` and
+`test_weather_cds_client.py`, documents. **Mathematical changes:** none. **Reproduce:** `cd backend && python -m pytest -q tests/test_weather_baseline.py`. The CDS is replaced by
+stand-ins; no real request was made from the container. **Rejection path** (source of ecmwf-datastores-client 0.6.0,
+and the real client against a local server): a job rejected later is reported as `ProcessingFailedError` or as HTTP
+400 from `/jobs/<id>/results`, both retried; only a 4xx on the submission (`/execution`) is final.
+**Pre-check** (`dala-reviewer`, on `cb2d8b8`) found, and this version fixes with tests: the HTTP 400 rejection was
+taken as final; after a refusal the next point was still requested; a key pasted with a line break could be printed;
+the refusal counter was not reset by a bad series; points of an unfinished tile were thrown away. The client's own
+retries were cut from 20 to 6 per call.
+**Second pre-check** (on `6a5f1b6`), fixed with tests: the client itself repeated an HTTP 429 submission every 60 s
+(24 submissions for one point), now one submission per wait; a request could start 30 minutes past the budget, now
+none starts after 280 minutes, which leaves 50 for the last one; a failed cross-check was repeated from the same kept
+points, now dropped; an incomplete kept point was accepted; an HTTP 401 before the submission was not final; tiles
+that received points counted as refused in a row.
+**Third pre-check** (on `36a0e0f`), fixed with tests: dropped points came back from an older cache; a submission could
+follow the client's own retries past the budget; the wrapper's installation was untested.
+**Fresh-thread review** (on `3076ec8`): not ready, five findings, all reproduced and fixed. 1 (high): a lost answer or
+failed polling left up to 8 jobs active; now the account's job list must be empty before a submission, a job is resumed
+after a polling failure and deleted when given up. 2: polling had no end; now 20 minutes past the budget, and the build
+step has its own limit (315 of the job's 330 minutes). 3: points were dropped before publishing; now when the published
+manifest names their tile. 4: no wait between refused tiles; now 15 minutes. 5: kept points were not range-checked; now
+with the backend's own `extract_point`. `test_weather_cds_client.py` runs the real client against a fake service: 6 of
+its 14 tests fail on `3076ec8`, all pass now. Unknown jobs are waited for, not deleted: one may be the owner's own.
+**Pre-check of the fixes** (on `af5475c`): one low finding. With every connection timing out after the budget the run could
+reach 322 minutes; the budget is now 265 instead of 280.
+**Open question for the reviewer:** the job list's `status` filter is taken from the client's source and is not
+confirmed against the live service; if the service refused it, the run would stop at once with the reason in the log.
+**Not checked:** a real run with this version; the duration of one request; the Actions cache steps.
+**Production, same day:** `weather-ingest` run 50965427526 succeeded (60 tiles) and three fictional points
+(42.81 N 74.64 E, 40.52 N 72.80 E, 41.43 N 76.00 E) were answered from ECMWF tiles without `fallbackFrom`: ECMWF weather
+is LIVE VERIFIED at the API. The past-years baseline still came from Open-Meteo's archive.
+
 ## Entry T5 — 2026-12-22, PRs #25 to #32 merged; status documents updated
 
 **Merged by the owner**, with merge commits, in this order: #25, #26, #27, #28, #29, #30, #31, #32 (03:08 to 03:13 UTC).

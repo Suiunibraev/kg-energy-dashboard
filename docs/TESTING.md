@@ -9,6 +9,9 @@ record of one piece of work and keeps the branch names and counts of its day.
 - `backend/tests/test_fa_era5.py`: CSV parsing and refusals (units, columns, two locations), local-day windows
   and missing hours by hand, eq. 7 inversion, one day's ET₀ against a direct `fao56` call, 30-day windows,
   store reader, service paths (ERA5 used, grid-height comparison, fallbacks, bad content), `/status` providers.
+- `backend/tests/test_weather_cds_client.py`: the ERA5 builder's submissions, waits and job limits through the real
+  Copernicus client with a fake transport and clock (SYNTHETIC, nothing is sent). Needs
+  `scripts/weather/requirements-era5.txt` (Python 3.12) and is skipped without it; CI runs it in its own environment.
 - `backend/tests/test_weather_baseline.py`: offline build of one tile from SYNTHETIC hourly CSV files, resume,
   time budget, refusals, workflow permissions. No test downloads from the CDS; a real build needs
   `CDSAPI_KEY` (`python scripts/weather/era5_baseline.py --out /tmp/b --tiles n42e074 --years 2020-2020`).
