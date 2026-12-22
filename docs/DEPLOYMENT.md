@@ -1,6 +1,6 @@
 # Deployment
 
-*Updated 2026-12-22 against `main` at `bb48d7e`.* Nothing here touches the Streamlit deployment; `app.py`
+*Updated 2026-12-22 against `main` at `5004c8b`.* Nothing here touches the Streamlit deployment; `app.py`
 keeps working as before. Nothing is deployed without the owner's authorization. Vercel builds production
 from `main` automatically (observed below), so **a merge to `main` is a production release** of the
 frontend. Render is understood to do the same for the API; its deployed commit was not read.
@@ -156,6 +156,12 @@ from the old one and is kept (KNOWN_ISSUES FA-22).
 Rolling back only the backend hides saved results in the same way until both are on one version. Until then the
 page calls a recent result out of date, and analyzing again shows it once but does not keep it visible.
 
+## API request limits (2026-12-22)
+
+Backend only; no variable and no order to follow. Old and current pages work with both backends: the responses are
+unchanged and the page already handles `busy`. After the deploy, check `/health` and run one analysis of a fictional
+field. To roll back, redeploy the previous backend commit.
+
 ## Previews and staging (2026-12-20)
 
 There is no deployed staging backend (`docs/TARGET_ENVIRONMENT.md` §4). Behaviour is checked by the CI
@@ -163,11 +169,18 @@ browser job against the fixture backend; a Vercel preview is for appearance only
 set for Production only, so a preview cannot reach the production API. As of 2026-12-20 it is still set
 for both (KNOWN_ISSUES ENV-01).
 
+### Past-years comparison withheld (KNOWN_ISSUES WX-12)
+
+Either order works, and no variable or migration is needed. New backend with the old page: the page says that no
+long-term comparison is available. New page with the old backend: the page ignores a rank or notice that lacks
+`baseline.comparable`, also in results saved on a device. Check after both are live: an analysis of a fictional field
+shows the 30-day rain and "DALA does not compare this total with past years", and no percentile. Rollback: revert the
+merge; the rank and notice, which are not reliable, then return.
+
 ### ERA5 past-years baseline (PR #32, merged 2026-12-22)
 
-Until the baseline is built, the backend uses
-Open-Meteo's archive as before (`baseline.fallbackFrom.reason` `http_error` or `outside_coverage`), so the
-merge itself changes nothing visible.
+The backend reads neither the tiles nor Open-Meteo's archive while the comparison is withheld (KNOWN_ISSUES
+WX-12), so building, changing or deleting the baseline changes nothing visible.
 
 1. Owner, once: create a free account at https://cds.climate.copernicus.eu, accept the licence on the ERA5
    time-series dataset page, copy the API key from the profile page, and add it as the repository secret
@@ -183,13 +196,20 @@ merge itself changes nothing visible.
    not start extra runs to go faster (KNOWN_ISSUES WX-11). Nothing is submitted after the 265-minute budget, nor while the
    account has another job, also one started by hand on the Copernicus website. It creates the
    `weather-baseline` pre-release and pushes nothing to any branch.
-3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's
-   `baseline.source` starts with "ERA5 (Copernicus" and has `cwb30Percentile` (no `fallbackFrom`).
-   Also read `crossCheck` in the release's `manifest.json`: it must be `passed`, with the numbers compared.
+3. Check: the page and API do **not** change when the tiles appear. The backend does not read them while the
+   comparison is withheld (KNOWN_ISSUES WX-12): the weather response has `baseline.status` `withheld`.
+   Read `crossCheck` in the release's `manifest.json`: it must be `passed`, with the numbers compared.
    Until a cross-check has passed nothing is published: a run whose cross-check failed, or could not reach
    Open-Meteo, ends red and logs why in the build step (KNOWN_ISSUES WX-08). Do not publish by hand.
-4. Rollback: delete the `weather-baseline` release (the backend falls back to Open-Meteo's archive) or revert
+4. Rollback: delete the `weather-baseline` release (nothing reads it while the comparison is withheld) or revert
    the merge.
+
+## Backend memory and kept answers (2026-12-22)
+
+Backend only; merge PR #38 first. Old and current pages work with it: responses are unchanged. `MALLOC_ARENA_MAX=2` comes
+with the image, so nothing is set in Render. After the deploy, check `/health`, open the home page twice, run one
+analysis of a fictional field, and compare the memory graph in Render with the days before. To roll back, redeploy the
+previous backend commit.
 
 ## Environment variables
 
@@ -202,8 +222,8 @@ repository; https on `github.com` or GitHub's download hosts only). Production c
 release). The `weather-baseline` workflow also calls `archive-api.open-meteo.com` once per run for its
 cross-check (coordinates of one grid point and dates only). The CDS key is a GitHub Actions secret (`CDS_API_KEY`) and is never set on Render or Vercel.
 
-Production must leave these unset: `DALA_EXPERIMENTAL_OPTIMIZER`, `DALA_LAND_SYNC`,
-`NEXT_PUBLIC_LAND_SYNC`, `DALA_ENV`, `DALA_AUTH_TEST_JWKS`. The first three switch on features that are
+Production must leave these unset: `DALA_EXPERIMENTAL_OPTIMIZER`, `DALA_EXPERIMENTAL_WINTER_WHEAT`, `DALA_LAND_SYNC`,
+`NEXT_PUBLIC_LAND_SYNC`, `DALA_ENV`, `DALA_AUTH_TEST_JWKS`. The first four switch on features that are
 off by default by the project's rules; the last two are for tests only.
 
 ## Accounts and cloud copy (not deployable yet)

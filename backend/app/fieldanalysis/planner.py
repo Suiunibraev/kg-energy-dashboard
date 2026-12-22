@@ -30,9 +30,10 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Callable
 
-from . import crops, scheduler
+from . import crops, scheduler, winter_wheat
 from .fao56 import InputError
 from .waterbalance import (
     BalanceParams, DayInput, DayResult, SoilLayer, daily_net_capacity_mm, depletion_from_theta, first_raw_crossing, irrigation_amount, net_refill,
@@ -89,15 +90,20 @@ class PlanRequest:
     horizon_days: int = HORIZON_DAYS
     experimental_optimizer: bool = False  # constrained scheduler (scheduler.py); off by default, not validated on farms
     optimizer_step_mm: float = 5.0
+    winter_wheat: winter_wheat.WinterWheatInput | None = None  # experimental (winter_wheat.py); required for crop 'winter_wheat'
+    subsoil_depletion_fraction: float | None = None  # set by ``sensitivity`` only; see BalanceParams
 
 
 # --------------------------------------------------------------------------- validation helpers
 
 def _date(s: str | None, what: str) -> dt.date:
     try:
-        return dt.date.fromisoformat(str(s))
+        d = dt.date.fromisoformat(str(s))
     except (TypeError, ValueError):
         raise InputError("invalid_date", f"{what} '{s}' is not a valid YYYY-MM-DD date") from None
+    if not 1900 <= d.year <= 2200:  # date arithmetic overflows near year 9999
+        raise InputError("invalid_date", f"{what} '{s}' is not a plausible date")
+    return d
 
 
 def _amount(v, what: str, *, allow_zero: bool = True, upper: float = MAX_EVENT_MM) -> float:
@@ -171,6 +177,7 @@ class _Ctx:
     soil_bottom: float
     wx: dict[dt.date, WeatherInput]
     flags: set[str]
+    season: winter_wheat.Season | None = None  # winter wheat only: stages from temperature instead of days
 
 
 def _dap(ctx: _Ctx, d: dt.date) -> int:
@@ -178,6 +185,8 @@ def _dap(ctx: _Ctx, d: dt.date) -> int:
 
 
 def _zr(ctx: _Ctx, req: PlanRequest, d: dt.date) -> float:
+    if ctx.season is not None:
+        return min(ctx.season.root_depth(d, req.zr_max_m), ctx.soil_bottom)
     return min(crops.root_depth(ctx.crop, _dap(ctx, d), req.zr_max_m), ctx.soil_bottom)
 
 
@@ -188,7 +197,8 @@ def _day_input(ctx: _Ctx, req: PlanRequest, d: dt.date) -> DayInput | None:
     rain = req.user_rain.get(iso, w.rain if w else None)
     if w is None or w.et0 is None or rain is None:
         return None
-    dap = _dap(ctx, d)
+    if ctx.season is not None and d not in ctx.season.development.days:
+        return None  # no temperature for this day: the growth stage is unknown
     kmid, kend = ctx.crop.kc_mid, ctx.crop.kc_end
     if req.kc_climate_adjust:
         m = _climate_means(ctx.wx, ctx.start, d)
@@ -199,7 +209,10 @@ def _day_input(ctx: _Ctx, req: PlanRequest, d: dt.date) -> DayInput | None:
             kend, f2 = crops.adjust_kc_end(ctx.crop.kc_end, m[0], m[1], ctx.crop.height_m)
             ctx.flags.update(f1 + f2)
             ctx.flags.add("kc_adjusted_with_trailing_climate_mean")
-    _stage, kc = crops.kc_curve(ctx.crop, dap, kmid, kend)
+    if ctx.season is not None:
+        _stage, kc = ctx.season.stage(d, kmid, kend)
+    else:
+        _stage, kc = crops.kc_curve(ctx.crop, _dap(ctx, d), kmid, kend)
     etc = kc * w.et0 if math.isfinite(kc) else None
     p = crops.adjusted_p(ctx.crop.p_table, etc) if etc is not None else ctx.crop.p_table
     kind = w.kind if d < ctx.today else ("today_partial" if d == ctx.today else "forecast")
@@ -335,8 +348,50 @@ def _amounts(net: float, req: PlanRequest) -> dict:
 MIN_AWC_M3M3 = 0.02
 
 
+def _crop(req: PlanRequest) -> crops.CropParams:
+    if req.winter_wheat is None:
+        return crops.get_crop(req.crop)
+    if req.crop != winter_wheat.CROP_KEY:
+        raise InputError("winter_wheat_inputs", "winter wheat inputs were sent for another crop")
+    if req.stage_override:
+        raise InputError("stage_override_unsupported", "winter wheat stages come from temperature; give the observed flowering date instead")
+    return winter_wheat.CROP
+
+
+def _winter_season(req: PlanRequest, planting: dt.date, today: dt.date) -> winter_wheat.Season | None:
+    if req.winter_wheat is None:
+        return None
+    return winter_wheat.build_season(req.winter_wheat, planting, today, today + dt.timedelta(days=req.horizon_days))
+
+
+def _events_not_used(req: PlanRequest, reason: Callable[[str], str | None]) -> list[dict]:
+    """Supplied water events that no balance used. ``reason`` maps a date to why it was not used, or None if it was."""
+    rows = [("irrigation", None, k, v) for k, v in req.irrigation_log.items()]
+    rows += [("rain", None, k, v) for k, v in req.user_rain.items()]
+    rows += [("schedule", name, k, v) for name, ev in req.schedules.items() for k, v in ev.items()]
+    return [{"kind": kind, "name": name, "date": k, "amountMm": v, "reason": reason(k)}
+            for kind, name, k, v in sorted(rows, key=lambda x: (x[2], x[0], x[1] or "")) if reason(k) is not None]
+
+
+def _observation(req: PlanRequest, day: dt.date, reason: str) -> dict:
+    return {"kind": "observation", "name": None, "date": day.isoformat(),
+            "amountMm": req.initial_depletion_mm if req.initial_kind == "depletion" else None, "reason": reason}
+
+
+def _no_winter_wheat_balance(req: PlanRequest, code: str, reason: str, flags: set[str], phenology: dict | None = None) -> dict:
+    events = _events_not_used(req, lambda _: code)
+    if req.initial_kind in ("depletion", "theta"):  # the soil-water observation; amountMm is None for water contents
+        seen = _date(req.initial_date, "initial date") if req.initial_date else _date(req.today, "today")
+        if seen > _date(req.today, "today"):
+            raise InputError("initial_date_in_future", f"the soil-water observation is dated {seen}, after today {req.today}")
+        events.insert(0, _observation(req, seen, code))
+    return {"schema": PLAN_SCHEMA, "status": "out_of_season", "reasonCode": code, "reason": reason,
+            "flags": sorted(flags | ({"supplied_events_not_used"} if events else set())), "eventsNotUsed": events,
+            **({"phenology": phenology} if phenology else {})}
+
+
 def plan(req: PlanRequest) -> dict:
-    crop = crops.get_crop(req.crop)
+    crop = _crop(req)
     params = BalanceParams(req.layers, req.runoff_fraction, req.capillary_rise_mm)
     params.validate()
     ordered = validate_profile(req.layers)
@@ -363,12 +418,20 @@ def plan(req: PlanRequest) -> dict:
     if req.rain_fed and (req.schedules or any(v > 0 for v in req.irrigation_log.values())):
         raise InputError("rain_fed_conflict", "a rain-fed field cannot have irrigation schedules or recorded irrigation; switch off rain-fed or remove them")
     log: dict[str, float] = {}
+
+    def put(target: dict[str, float], d: dt.date, amount: float, what: str) -> None:
+        if d.isoformat() in target:  # the same day written two ways: keeping one would drop the other silently
+            raise InputError("duplicate_date", f"{what} has two entries for {d}")
+        target[d.isoformat()] = amount
+
     for k, v in req.irrigation_log.items():
         d = _date(k, "irrigation date")
         if d > today:
             raise InputError("irrigation_log_in_future", f"recorded irrigation on {d} is after today; planned watering goes in a schedule")
-        log[d.isoformat()] = _amount(v, f"recorded irrigation on {d}")
-    user_rain = {(_date(k, "rain date")).isoformat(): _amount(v, f"rain on {k}", upper=1000.0) for k, v in req.user_rain.items()}
+        put(log, d, _amount(v, f"recorded irrigation on {d}"), "recorded irrigation")
+    user_rain: dict[str, float] = {}
+    for k, v in req.user_rain.items():
+        put(user_rain, _date(k, "rain date"), _amount(v, f"rain on {k}", upper=1000.0), "rain")
     schedules: dict[str, dict[str, float]] = {}
     for name, ev in req.schedules.items():
         if name in RESERVED_BRANCHES:
@@ -380,7 +443,7 @@ def plan(req: PlanRequest) -> dict:
                 raise InputError("schedule_in_past", f"scenario '{name}' has an event on {d}; recorded irrigation goes in the log")
             if d > horizon_end:
                 raise InputError("schedule_outside_horizon", f"scenario '{name}' has an event on {d}, after the {req.horizon_days}-day projection ends on {horizon_end}")
-            evs[d.isoformat()] = _amount(v, f"event on {d} in '{name}'", allow_zero=False)
+            put(evs, d, _amount(v, f"event on {d} in '{name}'", allow_zero=False), f"schedule '{name}'")
         schedules[name] = evs
     rotation = sorted({_date(x, "rotation date").isoformat() for x in req.rotation_dates})
     req = copy.copy(req)
@@ -389,6 +452,21 @@ def plan(req: PlanRequest) -> dict:
     wx = _weather_map(req.weather)
     if not wx:
         raise InputError("no_weather", "no weather days supplied")
+
+    season = None
+    if req.winter_wheat is not None:
+        flags.add("experimental_crop_model")
+        if planting > today:
+            return _no_winter_wheat_balance(req, "not_sown_yet", "Winter wheat is planned only after sowing.", flags)
+        season = _winter_season(req, planting, today)
+        if season.second_winter is not None:
+            return _no_winter_wheat_balance(
+                req, "did_not_ripen", f"By these temperatures the crop had not ripened when the next winter began on {season.second_winter}. "
+                "No water balance is given for a second winter.", flags, season.to_dict(today))
+        if season.is_dormant:
+            return _no_winter_wheat_balance(
+                req, "winter_dormancy", "The crop is in its winter rest. Snow and frozen soil are not modelled, so no water "
+                "balance is given until spring growth starts.", flags, season.to_dict(today))
 
     offset = 0
     if req.stage_override:
@@ -411,6 +489,15 @@ def plan(req: PlanRequest) -> dict:
     else:
         start = min(min(wx), today)
     season_start = planting - dt.timedelta(days=offset)
+    if season is not None and season.balance_start > planting:
+        # The balance cannot cross the winter: snow storage, melt and frozen soil are not modelled.
+        season_start = season.balance_start
+        event = "flowering" if season.observed_flowering is not None else "spring_growth"
+        if recorded and start < season_start:
+            raise InputError(f"initial_before_{event}", f"the soil-water observation on {start} is before {event.replace('_', ' ')}; winter wheat needs one from {season_start} or later")
+        if start < season_start:
+            start = season_start
+            flags.add(f"history_before_{event}_ignored")
     if recorded and start < season_start:
         raise InputError("initial_before_planting", "the soil-water observation predates the crop season; use one taken after planting")
     if not recorded and start < season_start:
@@ -422,9 +509,14 @@ def plan(req: PlanRequest) -> dict:
     wx = {d: w for d, w in wx.items() if d >= start}
     if dropped:
         flags.add("weather_before_start_ignored")
-    ctx = _Ctx(crop, planting, today, start, offset, ordered[-1].bottom_m, wx, flags)
+    ctx = _Ctx(crop, planting, today, start, offset, ordered[-1].bottom_m, wx, flags, season)
 
-    season_end = planting + dt.timedelta(days=crop.season_days - 1 - offset)
+    if season is None:
+        season_end = planting + dt.timedelta(days=crop.season_days - 1 - offset)
+    else:  # maturity may lie beyond the last temperature: then the end of the season is not known yet
+        season_end = season.development.maturity or dt.date.max
+    if season is not None and season_end < max(start, today):
+        return _no_winter_wheat_balance(req, "after_maturity", "The crop is mature; fallow periods are not modelled.", flags, season.to_dict(today))
     if season_end < max(start, today):
         return {"schema": PLAN_SCHEMA, "status": "out_of_season", "reason": "No day in the window falls inside the crop season; winter and fallow periods are not modelled.", "flags": sorted(flags)}
 
@@ -448,6 +540,17 @@ def plan(req: PlanRequest) -> dict:
     for k, v in log.items():
         if _date(k, "") < start:
             flags.add("irrigation_before_start_ignored")
+
+    if season is not None:
+        temps = season.temperature
+        if any((temps.get(d.isoformat()) or 0.0) < 0.0 for d in _days(start, today - dt.timedelta(days=1))):
+            flags.add("freezing_days_after_spring_growth" if season.balance_start > planting else "freezing_days_after_sowing")
+        if any((temps.get(d.isoformat()) or 0.0) < 0.0 for d in _days(max(start, today), min(horizon_end, season_end))):
+            flags.add("freezing_days_in_projection")
+        if season.balance_start == planting and (season.growth_start is None or start < season.growth_start):
+            flags.add("autumn_kc_assumes_frozen_soil")  # FAO-56 Table 12: 0.4 on frozen soil, 0.7 where it does not freeze
+        if recorded:
+            flags.add("subsoil_assumed_at_field_capacity")
 
     # --- history: start .. yesterday must be complete
     history_dates = _days(start, today - dt.timedelta(days=1))
@@ -480,6 +583,11 @@ def plan(req: PlanRequest) -> dict:
     results = {}
     excluded_seen = False
     for init_name, d0 in inits.items():
+        if req.subsoil_depletion_fraction is not None:
+            params = replace(params, subsoil_depletion_fraction=req.subsoil_depletion_fraction)
+        elif season is not None and not recorded:
+            # Winter wheat roots deepen by about 1 m after winter: an unknown start is unknown below the roots too.
+            params = replace(params, subsoil_depletion_fraction=INIT_SCENARIOS[init_name])
         replay = simulate(hist_days, params, d0, zr_start) if hist_days else []
         state = {
             "initialDepletionMm": d0, "initialDate": start.isoformat(), "initialTawMm": taw_start,
@@ -514,7 +622,9 @@ def plan(req: PlanRequest) -> dict:
                 branches["refill_on_rotation_days"] = _refill_rule(proj_days, params, d_now, zr_now, tgt, req.max_net_per_event_mm, set(rotation), False, dcap)
         opt_info = None
         if req.experimental_optimizer:
-            if req.rain_fed or not horizon_complete or not proj_days:
+            if season is not None:
+                opt_info = {"status": "not_run", "reason": "experimental_crop_model"}
+            elif req.rain_fed or not horizon_complete or not proj_days:
                 opt_info = {"status": "not_run", "reason": "rain_fed" if req.rain_fed else "incomplete_projection"}
             else:
                 cfg = scheduler.SchedulerConfig(
@@ -539,7 +649,8 @@ def plan(req: PlanRequest) -> dict:
                 if kd > season_end:
                     excluded.append({"date": k, "netMm": v, "reason": "after_season_end", "seasonEnd": season_end.isoformat()})
                 else:
-                    excluded.append({"date": k, "netMm": v, "reason": "no_weather_for_date"})
+                    excluded.append({"date": k, "netMm": v, "reason": "no_weather_for_date" if season is None or kd not in wx or wx[kd].et0 is None or wx[kd].rain is None
+                                     else "no_temperature_for_date"})
             if excluded:
                 excluded_any = True
             tot["additionalNetMm"] = sum(applied.values())
@@ -595,7 +706,10 @@ def plan(req: PlanRequest) -> dict:
     if excluded_seen:
         reasons.append("scheduled_events_not_simulated")
         flags.add("scheduled_events_outside_simulated_days")
-    single = recorded and not req.rain_fed and history_complete and horizon_complete and not low_awc and not excluded_seen
+    if season is not None:
+        reasons.append("experimental_crop_model")  # never a single prescription from an unvalidated stage model
+    single = (recorded and not req.rain_fed and history_complete and horizon_complete and not low_awc and not excluded_seen
+              and season is None)
     quality = {
         "historyComplete": history_complete, "missingHistoryDates": missing_history[:31], "missingHistoryCount": len(missing_history),
         "firstMissingHistoryDate": missing_history[0] if missing_history else None,
@@ -605,22 +719,43 @@ def plan(req: PlanRequest) -> dict:
         "todayIsPartial": True, "recommendationWithheld": recorded and not single and not req.rain_fed,
         "reasons": reasons,
     }
+    unused: list[dict] = []
+    if season is not None:
+        used = {d.date for d in hist_days} | ({d.date for d in proj_days} if history_complete else set())
+
+        def why(k: str) -> str | None:
+            if k in used:
+                return None
+            if k < start.isoformat():
+                return "before_balance_start"
+            if k > season_end.isoformat():
+                return "after_season_end"
+            if k > horizon_end.isoformat():
+                return "after_projection"
+            return "incomplete_projection" if history_complete else "missing_history"
+
+        unused = _events_not_used(req, why)
+        if recorded and not hist_days and not history_complete:  # the gap is on the observation's own day
+            unused.insert(0, _observation(req, start, "missing_history"))
+        if unused:
+            flags.add("supplied_events_not_used")
     status = "ok" if history_complete and horizon_complete else ("incomplete_history" if not history_complete else "partial_projection")
     kmid_r, kend_r, _ = kc_adjusted(req, crop)
     return {
         "schema": PLAN_SCHEMA, "status": status,
         "crop": {"key": crop.key, "label": crop.label, "kcMid": kmid_r, "kcEnd": kend_r, "kcMidTable": crop.kc_mid, "kcEndTable": crop.kc_end,
-                 "kcIni": crop.kc_ini, "pTable": crop.p_table, "stages": [crop.l_ini, crop.l_dev, crop.l_mid, crop.l_late],
+                 "kcIni": crop.kc_ini, "pTable": crop.p_table, "stages": [crop.l_ini, crop.l_dev, crop.l_mid, crop.l_late] if season is None else None,
                  "sources": list(crop.sources), "notes": list(crop.notes), "provisional": True},
         "initialStates": results, "singlePrescriptionAllowed": single,
         "rainFed": req.rain_fed, "flags": sorted(flags), "quality": quality,
-        "window": {"start": start.isoformat(), "today": today.isoformat(), "horizonEnd": horizon_end.isoformat(), "seasonEnd": season_end.isoformat()},
+        "window": {"start": start.isoformat(), "today": today.isoformat(), "horizonEnd": horizon_end.isoformat(), "seasonEnd": season_end.isoformat() if season_end != dt.date.max else None},
+        **({"phenology": season.to_dict(today), "eventsNotUsed": unused} if season is not None else {}),
         "assumptions": {
             "model": "FAO-56 single crop coefficient; ETa = Ks Kc ET0",
             "stepOrder": "rain and irrigation early in the day, drainage of excess, then ET with Ks from post-input depletion",
             "timeConvention": "current depletion = start of today; today is a partial (estimated) day and the first projected day",
             "runoffFraction": req.runoff_fraction, "capillaryRiseMmPerDay": req.capillary_rise_mm,
-            "subsoilAtFieldCapacityWhenRootsGrow": True, "snow": "not counted as liquid water",
+            "subsoilAtFieldCapacityWhenRootsGrow": season is None or recorded, "snow": "not counted as liquid water",
             "kcClimateAdjustment": "eq. 62/65 with trailing mean u2 and RHmin of days from the start date up to each day (max 30 days)" if req.kc_climate_adjust else "off",
         },
     }
@@ -641,6 +776,8 @@ SENSITIVITY_PARAMETERIZATION = (
 def sensitivity(req: PlanRequest, base_depletion: float, start_date: str | None = None) -> dict:
     """Paired one-at-a-time perturbations; never raises for an optional variant."""
     start_date = start_date or req.initial_date
+    if req.winter_wheat is not None and req.initial_kind == "unknown":  # callers pass the intermediate state
+        req = replace(req, subsoil_depletion_fraction=INIT_SCENARIOS["intermediate"])
 
     def run(r: PlanRequest, d0: float) -> tuple[float, int | None]:
         r = copy.deepcopy(r)
@@ -683,12 +820,14 @@ def sensitivity(req: PlanRequest, base_depletion: float, start_date: str | None 
                       "highRatio": lo_hi[1][0] if math.isfinite(lo_hi[1][0]) else None, "lowCrossingDay": lo_hi[0][1],
                       "highCrossingDay": lo_hi[1][1], "spread": spread, "notes": notes})
 
-    crop = crops.get_crop(req.crop)
+    crop = _crop(req)
     planting = _date(req.planting_date, "planting date")
     sd = _date(start_date, "start") if start_date else _date(req.today, "today")
     offset = crops.stage_offset(crop, req.stage_override) - (_date(req.today, "today") - planting).days if req.stage_override else 0
     soil_bottom = max(l.bottom_m for l in req.layers)
-    zr0 = min(crops.root_depth(crop, (sd - planting).days + offset, req.zr_max_m), soil_bottom)
+    season = _winter_season(req, planting, _date(req.today, "today"))
+    zr = season.root_depth(sd, req.zr_max_m) if season is not None else crops.root_depth(crop, (sd - planting).days + offset, req.zr_max_m)
+    zr0 = min(zr, soil_bottom)
     taw0 = taw_mm(req.layers, zr0)
 
     def m_init(r, s):
@@ -713,6 +852,11 @@ def sensitivity(req: PlanRequest, base_depletion: float, start_date: str | None 
     def m_rain(r, s):
         r.weather = [WeatherInput(**{**w.__dict__, "rain": None if w.rain is None else w.rain * (1 + 0.3 * s)}) for w in r.weather]
     variant("rainfall at the field (+-30%)", "rain gauge at the field", m_rain)
+
+    if season is not None:
+        def m_stage(r, s):
+            r.winter_wheat.parameter_set = "early" if s < 0 else "late"
+        variant("growth stage (early / late published parameters)", "record the flowering date", m_stage)
     tests.sort(key=lambda t: -(t["spread"] if t["spread"] is not None else -1))
     for t in tests:
         t["baseRatio"] = base_ratio

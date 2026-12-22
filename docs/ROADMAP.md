@@ -1,6 +1,6 @@
 # Roadmap
 
-Phases 0–8 of DALA. *Status table updated 2026-12-22 against `main` at `bb48d7e`.* Status words are the
+Phases 0–8 of DALA. *Status table updated 2026-12-22 against `main` at `5004c8b`.* Status words are the
 ones in `docs/SKILLS.md`. Items marked PLANNED or PROPOSED do not exist yet. Dates are given only where the
 owner has set them. In the phase sections below, "Current status" lines dated 2026-12-18 or 2026-12-19 were
 written while the work was on draft branches; each now has a 2026-12-20 line saying what merged.
@@ -11,7 +11,7 @@ written while the work was on draft branches; each now has a 2026-12-20 line say
 | 1 | Interactive agricultural mapping | IMPLEMENTED, TESTED; merged (PRs #9, #10) |
 | 2 | Satellite imagery and vegetation analysis | IMPLEMENTED, TESTED; merged (PRs #11, #12). Not field-validated |
 | 3 | Historical environmental intelligence | IMPLEMENTED, TESTED (same-window history, common-mask change, Theil–Sen trend); merged. Not field-validated |
-| 4 | Weather and drought monitoring | IMPLEMENTED, TESTED (weather, ET₀, dry-period percentile, soil prior, FAO-56 water balance); merged. ECMWF weather and ERA5 baseline tiles merged (PRs #29, #32); the weather tiles are built and in use, the ERA5 baseline is not built yet. Not field-validated |
+| 4 | Weather and drought monitoring | IMPLEMENTED, TESTED (weather, ET₀, dry-period percentile (withheld since the 2026-12-22 station check, KNOWN_ISSUES WX-12), soil prior, FAO-56 water balance); merged. ECMWF weather and ERA5 baseline tiles merged (PRs #29, #32); the weather tiles are built and in use, the ERA5 baseline is not built yet. Not field-validated |
 | 5 | Database and user accounts | IMPLEMENTED behind a development flag, off by default; merged (PR #13). Not deployable yet |
 | 6 | Multilingual accessibility and distribution | IMPLEMENTED for My Land and field analysis; merged (PR #14). Russian and Kyrgyz are unreviewed drafts |
 | 7 | Machine learning and forecasting | Evaluation pipeline IMPLEMENTED; merged (PR #16; irrigation rules PRs #26, #31). No ground truth, no model, no accuracy result |
@@ -86,10 +86,11 @@ In order. Each needs the owner's decision before it starts.
 - **Required features (PLANNED):** recent and forecast precipitation and temperature for a field; drought indicators; irrigation-season alerts.
 - **Technical dependencies:** candidate public sources such as Open-Meteo weather APIs or ERA5-Land (a "spring water outlook" combining ERA5-Land snow and GloFAS flow was proposed in an earlier site review in December 2026; not started); backend scheduling and caching.
 - **Completion criteria:** every alert cites its source and timestamp; thresholds documented in `docs/MATHEMATICS.md`.
-- **Current status (2026-12-18):** IMPLEMENTED in the release candidate: Open-Meteo weather (60 past + 7 forecast days), own FAO-56 ET₀ (Example 18 reproduced), 30-day rainfall and climatic-water-balance percentiles vs ERA5 1991–(Y−1), SoilGrids soil prior, 7-day root-zone balance with scenarios and irrigation comparison, sensitivity ranking. No alerts or notifications (out of scope). NOT field-validated.
+- **Current status (2026-12-18):** IMPLEMENTED in the release candidate: Open-Meteo weather (60 past + 7 forecast days), own FAO-56 ET₀ (Example 18 reproduced), 30-day rainfall and climatic-water-balance percentiles vs ERA5 1991–(Y−1) (withheld since 2026-12-22, KNOWN_ISSUES WX-12), SoilGrids soil prior, 7-day root-zone balance with scenarios and irrigation comparison, sensitivity ranking. No alerts or notifications (out of scope). NOT field-validated.
 - **Audit 2 (2026-12-18, draft PR):** reviewer fixes, time convention v2, experimental constrained scheduler (off). See REVIEW_HANDOFF Entry 3.
 - **Update 2026-12-20:** merged to `main` (PRs #11, #12). The water-balance response is `dala.waterbalance.v2`; the page refuses other versions (`CLAUDE.md`, "Frontend and backend versions").
-- **Remaining work:** winter wheat and GDD staging; forecast ensembles; the spring water outlook; a field pilot (docs/reports/fieldanalysis/VALIDATION.md §8).
+- **Winter wheat (2026-12-22, draft PR):** stages from temperature are IMPLEMENTED and TESTED in the backend, experimental and off; not offered on the page (KNOWN_ISSUES FA-02).
+- **Remaining work:** local parameters, a temperature history and the page for winter wheat; forecast ensembles; the spring water outlook; a field pilot (docs/reports/fieldanalysis/VALIDATION.md §8).
 - **Recommended next steps:** run the pilot protocol on 3–5 fields before showing irrigation numbers to farmers as advice.
 
 ## Phase 5 — Database and user accounts

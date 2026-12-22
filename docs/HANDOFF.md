@@ -1,6 +1,6 @@
 # DALA handoff
 
-## Current state (2026-12-22, `main` at `bb48d7e`)
+## Current state (2026-12-22, `main` at `5004c8b`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
@@ -13,17 +13,18 @@ are listed on GitHub; the last row is the draft that added this line:
 | #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 and #21 (documentation audit and its follow-up) | **merged** to `main` on 2026-12-20 |
 | #22 (recurring mistakes, self-review loop, link check), #23 (pilot plan), #24 (satellite reads fixed on production) | **merged** to `main` on 2026-12-20 |
 | #25 (public name), #26 (P7-11), #27 (maths verification, engine 0.2.1), #28 (hidden 3D scene, T-05 and T-07), #29 (ECMWF weather), #30 (browser suites and hydration, T-08), #31 (P7-13), #32 (ERA5 baseline) | **merged** to `main` on 2026-12-22 by the owner. The result is identical to the tree that was tested before the merges (REVIEW_HANDOFF Entry T5) |
-| #33 (status documents), #34 (saved results keep to the backend's engine version, FA-22), #35 (ERA5 build asks one request at a time, WX-11) | **merged** to `main` on 2026-12-22 |
+| #33 (status documents), #34 (saved results keep to the backend's engine version, FA-22), #35 (ERA5 build asks one request at a time, WX-11), #39 (rain not ranked against another model, WX-12), #38 (API limits), #42 (backend memory), #36 (winter wheat, experimental, off) | **merged** to `main` on 2026-12-22 |
 | #41, live-test fixes (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1) | **draft, not merged**; IMPLEMENTED and TESTED, not LIVE VERIFIED |
 
-The sections below that say "draft" or "not merged" for #18 to #32 were written before they merged.
+The sections below that say "draft" or "not merged" for #18 to #42 were written before they merged.
 
 **Production, 2026-12-22 after the eight merges (read-only checks, 03:13 UTC, while the last deploys were still
 running).** `/api/v1/fields/analysis/status` reports `"engineVersion":"dala-fa-0.2.1"`, `"rasterReady":true` and
 `"weatherSource":"ecmwf"`; `/`, `/my-land` and `/methodology` answer 200. No analysis was run, so the new weather path
 was not LIVE VERIFIED then. **Weather, later the same day:** `weather-ingest` ran and the live API answered three
 fictional points from ECMWF tiles (Entry W3). The first `weather-baseline` run was cancelled with no tile finished,
-so the past-years baseline still comes from Open-Meteo; the fix for WX-11 (#35) has since merged and no later run was checked here.
+so the past-years baseline still comes from Open-Meteo until the WX-12 fix (#39) deploys and withholds the comparison; the fix for WX-11 (#35)
+has since merged and no later run was checked here.
 
 **Production, 2026-12-20 after #24 merged (Render deploy of `26ec3a9`, live about 80 s after the merge).**
 `/api/v1/fields/analysis/status` reports `"rasterReady":true`. One analysis of the fictional field
@@ -50,6 +51,10 @@ TESTED with synthetic series; the real build needs the owner's free CDS key as t
 then retarget #32 to `main`. Its fresh-thread review (at 92523a1) asked for unit guards, a leakage test, the
 water-balance rank on the page and a licence link; all four are fixed on the same branch, and the owner items
 are KNOWN_ISSUES WX-08 (check the first build's cross-check) and WX-09 (ruleset, SHA pinning).
+
+**API limits, 2026-12-22 (branch `claude/project-thread-luopvh`, draft).** Request size, record counts and the number of
+analyses running and waiting are limited, and `/health` is independent of them. IMPLEMENTED and TESTED, not deployed.
+REVIEW_HANDOFF Entry R1.
 
 **Update earlier on 2026-12-20, before #24 merged (kept as written).** The first
 field analysis on production, with a fictional field, found that **every satellite request fails**
@@ -91,12 +96,23 @@ KNOWN_ISSUES P7-11 (irrigation after the issue time is scored as forecast error)
 the plan are proposals; record the owner's accepted values in `DECISIONS.md` before the first reading. See
 REVIEW_HANDOFF Entry P1.
 
+## Winter wheat, experimental (2026-12-22, branch `claude/project-thread-ms0pmw`, draft, not merged)
+
+Backend only, off unless `DALA_EXPERIMENTAL_WINTER_WHEAT=1`. Model and sources: MATHEMATICS §15.7a. Resume point: get observed
+flowering dates for Kyrgyz varieties, then a source of daily temperatures since sowing, then the page (KNOWN_ISSUES FA-02).
+See REVIEW_HANDOFF Entry WW1.
+
 ## Mathematics verification (2026-12-20, branch `claude/project-thread-d8e9rg`, draft)
 
 Every formula in MATHEMATICS §11 and §15–§18 was checked against FAO-56 and separate reference code
 (`scripts/fieldanalysis/independent/`, 278 checks). One product fix (overcast-day longwave, engine 0.2.1), four
 document corrections, six proposals (MATHEMATICS §19). Run `verify.py` after any change to the scientific code.
 See REVIEW_HANDOFF Entry M1.
+
+## Backend memory and repeated work (2026-12-22, branch `claude/project-thread-4f0v1i`, draft, not merged)
+
+Stacked on PR #38; merge #38 first. Two memory pools instead of many, shapes only for outline pixels, and dashboard
+answers kept for up to 10 minutes. IMPLEMENTED and TESTED, not deployed. REVIEW_HANDOFF Entry C1, KNOWN_ISSUES PROD-04.
 
 ## Browser job in CI (2026-12-20, PR #19, draft)
 
@@ -114,6 +130,14 @@ See REVIEW_HANDOFF Entry B1. Open: the header, home page and browser titles are 
 
 Read the comparison verdict from `report["comparison"]["status"]`, not from `audit["evidence_ready"]` (input
 audit only). See `docs/evaluation/METHOD.md` §4.1 and REVIEW_HANDOFF Entry 16.
+
+## Rain no longer ranked against another model's past years (2026-12-22, branch `claude/project-thread-26rhvw`, draft, not merged)
+
+A comparison with Kyrgyz stations showed that ECMWF and ERA5 rain are not comparable, and that at Talas the
+dry-period notice would have appeared on 59% of dates against 23% like for like (KNOWN_ISSUES WX-12). The rank and
+notice are withheld with an explanation. Next: a comparable baseline, tested on held-out dates, before listing a pair
+in `drought.COMPARABLE_PRECIP`. The ERA5 tile build can go on, but nothing reads its tiles until then. See
+REVIEW_HANDOFF Entry W4.
 
 ## Hidden 3D scene on My Land (2026-12-20, branch `claude/project-thread-983zhv`, draft)
 

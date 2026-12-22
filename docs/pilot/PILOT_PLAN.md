@@ -11,7 +11,8 @@ Three fields from two or three growers, one irrigated season, to answer the thre
 (`backend/app/evaluation/dataset.py`, `MIN_FIELDS`), so one field is not enough. `PROTOCOL.md` says 2–3
 growers and `ROADMAP.md` says 3–5 fields; this plan uses 3 fields.
 
-Prefer potato. DALA models maize, potato and spring wheat (`crops.py`); winter wheat is not modelled.
+Prefer potato. DALA models maize, potato and spring wheat (`crops.py`); winter wheat has only
+an experimental stage model that is off by default (KNOWN_ISSUES FA-02).
 Sensors at 20 and 40 cm cover most of a potato root zone (0.4–0.6 m, FAO-56 Table 22 as used in
 `crops.py`) but only the top of a maize (1.0–1.7 m) or spring wheat (1.0–1.5 m) root zone, and the
 evaluation treats one sensor depth as the whole root zone (KNOWN_ISSUES P7-02).

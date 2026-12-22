@@ -220,7 +220,7 @@ describe("analysis explanations in each language", () => {
   it("weather summary uses a decimal comma only for decimals, and passes server notices through", () => {
     const w = {
       indicators: { p30Mm: 1234.4, windowEnd: "2026-07-19" },
-      baseline: { status: "ok", p30Percentile: 12.4, years: "1991–2020", n: 30 },
+      baseline: { status: "ok", comparable: true, p30Percentile: 12.4, years: "1991–2020", n: 30 },
       notice: { text: "Server notice (English)" },
       flags: [],
     } as unknown as WeatherResponse;

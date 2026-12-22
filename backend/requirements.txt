@@ -1,7 +1,7 @@
 # Backend API. The analytical core (energy_dashboard/) is shared with the legacy Streamlit app.
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30,<1
-pydantic>=2.7,<3
+pydantic>=2.8,<3
 pandas>=2.2,<4
 numpy>=2.1,<3
 requests>=2.32,<3
