@@ -45,8 +45,8 @@ then retarget #32 to `main`. Its fresh-thread review (at 92523a1) asked for unit
 water-balance rank on the page and a licence link; all four are fixed on the same branch, and the owner items
 are KNOWN_ISSUES WX-08 (check the first build's cross-check) and WX-09 (ruleset, SHA pinning).
 
-**API limits, 2026-12-22 (branch `claude/project-thread-luopvh`, draft).** Request size, record counts and the number of
-analyses running and waiting are limited, and `/health` is independent of them. IMPLEMENTED and TESTED, not deployed.
+**API limits, 2026-12-22 (PR #38, merged the same day as `23a815b`).** Request size, record counts and the number of
+analyses running and waiting are limited, and `/health` is independent of them. IMPLEMENTED and TESTED.
 REVIEW_HANDOFF Entry R1.
 
 **Update earlier on 2026-12-20, before #24 merged (kept as written).** The first
@@ -108,10 +108,13 @@ Every formula in MATHEMATICS §11 and §15–§18 was checked against FAO-56 and
 document corrections, six proposals (MATHEMATICS §19). Run `verify.py` after any change to the scientific code.
 See REVIEW_HANDOFF Entry M1.
 
-## Backend memory and repeated work (2026-12-22, branch `claude/project-thread-4f0v1i`, draft, not merged)
+## Backend memory and repeated work (2026-12-22, PR #42, merged as `98cc2bb`)
 
-Stacked on PR #38; merge #38 first. Two memory pools instead of many, shapes only for outline pixels, and dashboard
-answers kept for up to 10 minutes. IMPLEMENTED and TESTED, not deployed. REVIEW_HANDOFF Entry C1, KNOWN_ISSUES PROD-04.
+Two memory pools instead of many, shapes only for outline pixels, and dashboard
+answers kept for up to 10 minutes. IMPLEMENTED and TESTED. Seen live at 08:37 UTC: two reads of `/api/v1/status` two seconds apart gave the same
+`generated_at`. REVIEW_HANDOFF Entry C1, KNOWN_ISSUES PROD-04.
+**Follow-up (draft):** pixel overlaps are summed along the outline (D-PERF-04) and fields that stretch too far are not
+analysed (D-PERF-05), REVIEW_HANDOFF Entry C2.
 
 ## Browser job in CI (2026-12-20, PR #19, draft)
 

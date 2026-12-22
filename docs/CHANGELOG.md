@@ -218,7 +218,16 @@ and labelled as such.
 
 ---
 
-## 2026-12-22 · Backend memory and repeated work (draft)
+## 2026-12-22 · Pixel overlap summed along the outline (draft)
+
+- **Changed:** `overlap_weights` adds up the covered area of each pixel along the field's outline instead of using shape
+  operations. Less processor time for fields with detailed outlines; areas agree with the earlier ones to 10⁻⁹ of a pixel in random cases (D-PERF-04).
+- **Added:** satellite observations and earlier seasons are refused for a field more than 10 km across, or whose box on the
+  satellite grid is over about 16 km² (`too_spread_out`), with a message in English,
+  Russian and Kyrgyz (Russian and Kyrgyz are machine-made drafts).
+- No change to response schemas or `ENGINE_VERSION`. Details: REVIEW_HANDOFF Entry C2, DECISIONS D-PERF-04 and D-PERF-05.
+
+## 2026-12-22 · Backend memory and repeated work (PR #42, merged)
 
 - **Changed:** the backend image limits the C library to two memory pools (`MALLOC_ARENA_MAX=2`). Together with
   the next item, peak memory in one local run of a fixed workload was about 40% lower (not reproducible from this repository).

@@ -48,6 +48,7 @@ const IDLE_WINDOWS = 5;
 const IDLE_MAX_FRAMES = 12;
 /* The scene is removed 600 ms after the last slot goes (its fade takes 500 ms). */
 const SETTLE_MS = 2500;
+const REMOVE_MS = 20000; // bounds the wait for a removal that never comes
 /* Upper bound for a chapter text's 0.6 s fade-in to show. Slowest measured: 2.1 s (KNOWN_ISSUES T-09). */
 const REVEAL_MS = 20000;
 
@@ -213,6 +214,10 @@ async function revealWorks(page) {
 
 /** No slot: nothing of the 3D stage may exist or run. */
 async function expectNoStage(t, page, seen, where, { fresh, heightmap = false, frames: countFrames = true }) {
+  // The removal waits for the page's own timer, which a slow frame holds up; so wait for it, not only SETTLE_MS (T-10).
+  const started = Date.now();
+  const gone = await page.locator(SCENE).waitFor({ state: "detached", timeout: REMOVE_MS }).then(() => true, (e) => { if (e?.name === "TimeoutError") return false; throw e; });
+  console.log(`[scene] ${where}: ${gone ? "gone" : "STILL THERE"} ${Date.now() - started} ms after the ${SETTLE_MS} ms settle`);
   const s = await stageState(page);
   t.ok(!s.scene, `${where}: no terrain canvas (found ${s.scene ? 1 : 0}; ${s.canvases} canvas(es) on the page)`);
   if (countFrames) {
