@@ -157,13 +157,15 @@ try {
   await other.addInitScript(() => Object.defineProperty(globalThis, "origin", { value: "capacitor://localhost", configurable: true }));
   // Stand-ins for the phone's own file and share functions, reached through the real Capacitor library.
   await other.addInitScript(() => {
-    const phone = (globalThis.__phone = { files: {}, shared: [], downloads: 0, answer: "done" });
+    const phone = (globalThis.__phone = { files: {}, shared: [], downloads: 0, opened: 0, answer: "done" });
     const native = {
       Filesystem: {
         writeFile: async ({ path, data, directory }) => { phone.files[`${directory}/${path}`] = data; return { uri: `file:///${directory}/${path}` }; },
         deleteFile: async ({ path, directory }) => { delete phone.files[`${directory}/${path}`]; },
       },
       Share: { share: async ({ files }) => {
+        phone.opened += 1;
+        await new Promise((done) => setTimeout(done, 500)); // the farmer takes a moment in the share window
         if (phone.answer !== "done") throw new Error(phone.answer);
         phone.shared.push(phone.files[files[0].replace("file:///", "")]);
         return {};
@@ -192,6 +194,11 @@ try {
   await exportAs("Error sharing item", "The file was not saved");
   assert.equal(await appPage.getByText("Exported 1 field").count(), 0, "a failed export was reported as done");
   await exportAs("done", "Exported 1 field");
+  // Two quick taps share one file name, so a second export would fail and delete the copy the first is sharing.
+  const before = await appPage.evaluate(() => globalThis.__phone.opened);
+  await appPage.getByRole("button", { name: "Export all" }).evaluate((b) => { b.click(); b.click(); });
+  await appPage.waitForTimeout(1_500);
+  assert.equal(await appPage.evaluate(() => globalThis.__phone.opened) - before, 1, "a second tap on Export opened a second share window");
   const phoneNow = await appPage.evaluate(() => globalThis.__phone);
   assert.equal(phoneNow.downloads, 0, "the app used a download link, which does nothing on the phone");
   assert.equal(JSON.parse(phoneNow.shared[0]).features[0].properties.name, NAME);
@@ -239,14 +246,65 @@ try {
   assert.ok(dalaCalls.every((c) => !c.body.includes(NAME)), "the field's name was sent");
   console.log("ok 5 nothing goes to DALA until the farmer agrees, and the field's name is not sent");
 
-  console.log("ok 6 an export goes to the phone's share window, and is reported as done only when it is");
+  // The rest of this run is offline too: what the farmer typed and the last good result must survive it (APP-02).
+  const analysisRecord = () => page.evaluate(() => new Promise((done, fail) => {
+    const req = indexedDB.open("dala-analysis");
+    req.onerror = () => fail(req.error);
+    req.onsuccess = () => {
+      const all = req.result.transaction("byField").objectStore("byField").getAll();
+      all.onsuccess = () => { req.result.close(); done(all.result[0]); };
+    };
+  }));
+  const openAnalysis = async () => {
+    await page.close();
+    page = await open(ctx);
+    await page.getByText("1 field").first().waitFor();
+    await expandPanel(page);
+    await page.getByRole("button", { name: new RegExp(NAME) }).first().click();
+    await page.getByRole("button", { name: "Analyze field" }).first().click();
+    return page.getByRole("dialog", { name: /Fictional/ });
+  };
+  let panel = await openAnalysis();
+  await panel.getByRole("button", { name: "+ Add a watering" }).click();
+  await panel.getByLabel("Net depth in mm", { exact: true }).fill("37");
+  await page.waitForTimeout(500);
+  panel = await openAnalysis();
+  await panel.getByLabel("Net depth in mm", { exact: true }).waitFor({ timeout: 5_000 }).catch(() => assert.fail("a watering typed offline was lost when the app was closed"));
+  assert.equal(await panel.getByLabel("Net depth in mm", { exact: true }).inputValue(), "37");
+  // Stand-in for a result from a day with signal; SYNTHETIC.
+  await page.evaluate(() => new Promise((done, fail) => {
+    const req = indexedDB.open("dala-analysis");
+    req.onsuccess = () => {
+      const tx = req.result.transaction("byField", "readwrite");
+      const all = tx.objectStore("byField").getAll();
+      all.onsuccess = () => {
+        const failed = { status: "error", code: "network" };
+        const result = { fieldId: all.result[0].fieldId, inputsHash: "synthetic", createdAt: "2026-12-01T00:00:00.000Z", observations: failed, history: failed, weather: failed, balance: failed, soil: { status: "ok", data: { synthetic: true } } };
+        tx.objectStore("byField").put({ ...all.result[0], result });
+      };
+      tx.oncomplete = () => { req.result.close(); done(); };
+      tx.onerror = () => fail(tx.error);
+    };
+  }));
+  panel = await openAnalysis();
+  await panel.getByRole("button", { name: /^Analyze/ }).click();
+  await page.getByRole("alertdialog").getByRole("checkbox").check();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Send and analyze" }).click();
+  await panel.getByRole("button", { name: "Cancel" }).waitFor({ state: "detached", timeout: 60_000 });
+  await page.waitForTimeout(1_000);
+  const kept = await analysisRecord();
+  assert.equal(kept.result?.soil?.data?.synthetic, true, "an analysis run offline replaced the saved result");
+  assert.equal(kept.inputs?.irrigationLog?.[0]?.netMm, 37, "an analysis run offline lost the watering");
+  console.log("ok 6 a watering typed offline is kept, and an offline analysis does not replace the saved result");
+
+  console.log("ok 7 an export goes to the phone's share window, and is reported as done only when it is");
 
   assert.deepEqual([...missing], [], "the app asked for files that are not in the package");
   assert.ok(served.has("/geo/vectors.json"), "the map never loaded the region borders");
   assert.ok([...served].some((n) => n.includes("maplibre-gl-worker")), "the map never loaded its worker");
   assert.deepEqual(errors, []);
-  console.log("ok 7 every file the app asked for is in the package, no page errors");
-  console.log(`farmer-app: 7/7 passed (${engine}; refused: ${[...refused].join(", ") || "nothing"})`);
+  console.log("ok 8 every file the app asked for is in the package, no page errors");
+  console.log(`farmer-app: 8/8 passed (${engine}; refused: ${[...refused].join(", ") || "nothing"})`);
 } finally {
   await browser.close();
   server.close();

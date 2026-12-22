@@ -54,6 +54,7 @@ Use a fictional field. Write down the iPhone model and iOS version.
 | 8 | After the backend is deployed, analyze the field | Results appear |
 | 9 | Back up the phone and restore it, or restore to another phone, if one is available | Write down whether the field comes back (KNOWN_ISSUES APP-08) |
 | 10 | Tap **Export all**, choose Save to Files; then again, and close the window without choosing | The file opens and holds the field; the second time nothing says "Exported" |
+| 11 | In airplane mode, open a field's analysis, add a watering with a depth, close the app fully, open it again | The watering is still there |
 
 If 2 or 4 fails because the map is too slow, reconsider React Native before building more (D-APP-01).
 

@@ -94,7 +94,7 @@ REVIEW_HANDOFF Entry P3.
 
 My Land packaged with Capacitor (`docs/MOBILE_APP.md`). Next step is on the owner's Mac: compile, install, and
 work through the phone check list. Nothing was compiled or run on a phone here. Keep My Land on the website until
-an Android version exists (D-APP-01). See REVIEW_HANDOFF Entry A1.
+an Android version exists (D-APP-01). Contains #43, #41 and #47; merge it after them. See REVIEW_HANDOFF Entry A1.
 
 ## Irrigation after a forecast (2026-12-20, branch `claude/p7-11-irrigation-windows-1797756000`, draft, not merged)
 

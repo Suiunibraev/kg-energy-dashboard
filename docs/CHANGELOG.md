@@ -82,7 +82,7 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
 - **Tests:** a browser suite that opens the packaged files with every other address blocked, in CI on Chromium and
   WebKit; an origin test for the API. **Status:** page files TESTED; the Xcode project was never compiled.
 - **Added:** in the app, Export opens the phone's share window (`@capacitor/share`, `@capacitor/filesystem`, MIT). The page
-  says "Exported" only when the file was handed over, and says so when it was not.
+  says "Exported" only when the file was handed over, and says so when it was not. A double tap opens one window.
 - **Fixed, website too:** on a low screen, such as a phone held sideways, the start of the consent question and of a
   long import dialog was cut off and could not be scrolled to.
 - **Not changed:** calculations, response versions and the website's other pages.

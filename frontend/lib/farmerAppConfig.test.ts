@@ -34,4 +34,10 @@ describe("farmer app plugins", () => {
     };
     expect(versions("package-lock.json")).toEqual(versions("../mobile/package-lock.json"));
   });
+  it("have the reason Apple asks for when an app reads file dates (the filesystem plugin does)", () => {
+    const app = path.join(__dirname, "../../mobile/ios/App");
+    expect(fs.readFileSync(path.join(app, "App/PrivacyInfo.xcprivacy"), "utf8")).toMatch(/FileTimestamp<\/string>[^]*<string>C617\.1<\/string>/);
+    const resources = fs.readFileSync(path.join(app, "App.xcodeproj/project.pbxproj"), "utf8").split("Begin PBXResourcesBuildPhase")[1].split("End PBXResourcesBuildPhase")[0];
+    expect(resources).toContain("PrivacyInfo.xcprivacy in Resources");
+  });
 });

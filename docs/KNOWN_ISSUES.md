@@ -782,10 +782,10 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** the Xcode project was generated on Linux. Compiling, speed, drawing by finger, location and storage in the app are unknown. The browser suite serves the files from `http://127.0.0.1`; the app's own address is only imitated. **Proposed solution:** `docs/MOBILE_APP.md`, phone check list. **Status:** Open, needs the owner's Mac and iPhone.
 
 ### APP-02 · High · Watering typed without an analysis is lost, and an offline analysis replaces the last good result
-- **Description:** also on the website. Inputs in the analysis panel are stored only when an analysis runs. A run in which every section fails is stored over the previous result (`AnalysisPanel.tsx`, `start`). Reproduced 2026-12-22 on `6c8cd30` in Chromium with the network blocked. **Status:** Open; being fixed in a separate My Land pull request, which must merge before the farmer app's (REVIEW_HANDOFF Entry A1). Do not log real waterings in the app before that.
+- **Description:** also on the website. Inputs in the analysis panel are stored only when an analysis runs. A run in which every section fails is stored over the previous result (`AnalysisPanel.tsx`, `start`). Reproduced 2026-12-22 on `6c8cd30` in Chromium with the network blocked. **Status:** Fixed by #47, which this branch contains (REVIEW_HANDOFF Entry K1). TESTED in the packaged app files with no connection on Chromium and Playwright WebKit (farmer-app suite, check 6); not on a phone.
 
 ### APP-03 · Medium · Export in the app is not confirmed on an iPhone
-- **Description:** a download link does nothing inside the app, although the page said "Exported" (found by reading Capacitor's source). Export now writes a temporary file, opens the phone's share window, and says "Exported" only when the farmer finished there. TESTED through the real Capacitor library with stand-ins for the phone's functions. **Status:** Open until check 10 of `docs/MOBILE_APP.md` passes. The new Russian and Kyrgyz message is a draft (P6-01).
+- **Description:** a download link does nothing inside the app, although the page said "Exported" (found by reading Capacitor's source). Export now writes a temporary file, opens the phone's share window, and says "Exported" only when the farmer finished there. TESTED through the real Capacitor library with stand-ins for the phone's functions. A second tap while the share window is opening does nothing; before, it failed and removed the file being shared. **Status:** Open until check 10 of `docs/MOBILE_APP.md` passes. The new Russian and Kyrgyz message is a draft (P6-01).
 
 ### APP-04 · Medium · No map background without a connection
 - **Description:** field outlines and region borders appear on an empty background, with "Satellite imagery is not loading". The imagery licence (K-01) does not settle whether pictures may be stored on a phone. **Status:** Open.
@@ -801,6 +801,9 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 ### APP-08 · Medium · A phone backup may contain the fields
 - **Description:** the app says fields are saved only on this device. iPhone backups normally include app data, and nothing here excludes it, so a copy may go to iCloud or a computer. Not tested. Excluding it would remove what may be the farmer's only copy (APP-03). **Proposed solution:** test it (`docs/MOBILE_APP.md`, check 9), then say so in the app in three languages. **Status:** Open; settle before anyone but the owner uses the app.
+
+### APP-10 · Low · The app's privacy file covers only what the app reads on the phone
+- **Description:** `mobile/ios/App/App/PrivacyInfo.xcprivacy` gives the reason Apple asks for when an app reads file dates (`C617.1`, required by the [Filesystem plugin](https://capacitorjs.com/docs/apis/filesystem)). It does not list collected data. The app sends a field's outline to DALA after consent, so decide what to declare before an upload to App Store Connect. Not checked in Xcode. **Status:** Open; not needed for a build put on a phone by cable.
 
 ### APP-09 · Low · The packaged page has no Content-Security-Policy
 - **Description:** the website has none either, but in the app injected script could also reach Capacitor's built-in functions. No way to inject script was found. **Proposed solution:** a policy that allows only DALA and the map and search services. **Status:** Open.

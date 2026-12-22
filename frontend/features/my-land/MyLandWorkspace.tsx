@@ -188,6 +188,7 @@ export function MyLandWorkspace() {
   // values they compare against must be current at call time).
   const panelRef = useRef(panel);
   const savingBoundary = useRef(false);
+  const exporting = useRef(false);
   useEffect(() => {
     panelRef.current = panel;
   }, [panel]);
@@ -463,17 +464,21 @@ export function MyLandWorkspace() {
   };
 
   const exportFields = async (list: Field[], prefix: string) => {
-    if (!list.length) return;
+    if (!list.length || exporting.current) return;
     const fc = fieldsToFeatureCollection(list, farms, {
       measure: (g) => {
         const m = measurePolygon(g);
         return { areaHa: m.areaHa, perimeterM: m.perimeterM };
       },
     });
+    // In the app the share window stays open for a while; a second export would remove the file it is sharing.
+    exporting.current = true;
     try {
       if (await saveText(exportFileName(prefix), JSON.stringify(fc, null, 2))) toast(t.toast.exported(list.length));
     } catch {
       toast(t.toast.exportFailed, "error");
+    } finally {
+      exporting.current = false;
     }
   };
 

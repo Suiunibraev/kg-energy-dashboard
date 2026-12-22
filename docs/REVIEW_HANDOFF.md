@@ -997,9 +997,8 @@ runs them. Merge order of the open pull requests: #26, #27, #25, #28.
 
 ## Entry A1 — 2026-12-22, farmer app: iPhone test build
 
-**Branch** `claude/project-thread-45dtp0`, cut from `main` `bb48d7e`. **Merge order:** #41, then the My Land pull request from
-`claude/project-thread-kczoc7`, which fixes APP-02 (lost waterings, overwritten results), then this one after a refresh with
-offline tests for both.
+**Branch** `claude/project-thread-45dtp0`, cut from `main` `bb48d7e`. **Merge order:** #43, #41, #47, then this one. It
+contains the other three (#47 at `b01b78d`); #47 fixes APP-02 (lost waterings, overwritten results).
 **Owner's request:** make the farmer part of DALA an app, iPhone first, usable with no signal; on 2026-12-22 the
 owner chose "Package My Land as an iPhone app", whose stated next step was a rough build for the owner's iPhone.
 
@@ -1025,8 +1024,8 @@ the map with real imagery inside the app, an analysis from `capacitor://localhos
 | --- | --- | --- |
 | The analysis screen's close button was under the iPhone status bar | `app.css` insets every full-screen layer | farmer-app suite, check 4 |
 | The suite failed 2 of 9 runs on Chromium: the panel ignores taps for 450 ms after it moves, and the suite tapped once | tap until the panel reports it is open | the suite, ten runs per engine |
-| The suite passed with a broken map | it counts the field's pixels on the map, and fails on any missing file | checks 1 and 6 |
-| Region borders were missing (`/geo/vectors.json` 404) | `pack.mjs` copies the file | check 6 |
+| The suite passed with a broken map | it counts the field's pixels on the map, and fails on any missing file | checks 1 and 8 |
+| Region borders were missing (`/geo/vectors.json` 404) | `pack.mjs` copies the file | check 8 |
 | Capacitor may serve `.mjs` without a script type; Chromium then draws no field | `pack.mjs` renames the files to `.js` | check 1 |
 | The build accepted an `http://` backend and the cloud-copy flag | `next.config.ts` refuses both | `lib/farmerAppConfig.test.ts` |
 
@@ -1051,9 +1050,14 @@ them, and found delete, analysis and consent clear of the bars in English, Russi
 
 | Finding | Outcome |
 | --- | --- |
-| 1, high: a watering logged offline is lost, and an offline run replaces the stored result (APP-02) | Accepted, open on this branch. Fixed in `claude/project-thread-kczoc7`, which merges first. Rehearsed with its `1ef9524`: no conflict, and new offline checks for both pass on Chromium and Playwright WebKit in the combined files; on this branch alone they fail. They are added here at the refresh |
-| 2, high: export in the app very likely saves nothing but says "Exported" | Fixed: `share.tsx`, `saveText` in `lib/land/geojson.ts`. Suite check 6 fails without `share.tsx`. Not run on a phone |
+| 1, high: a watering logged offline is lost, and an offline run replaces the stored result (APP-02) | Accepted, open on this branch. Fixed in `claude/project-thread-kczoc7`, which merges first. Rehearsed with its `1ef9524`: no conflict, and new offline checks for both pass on Chromium and Playwright WebKit in the combined files; on this branch alone they fail. They were added at the refresh, as check 6 |
+| 2, high: export in the app very likely saves nothing but says "Exported" | Fixed: `share.tsx`, `saveText` in `lib/land/geojson.ts`. Suite check 7 fails without `share.tsx`. Not run on a phone |
 | 3, low notes | `npm audit`, MapLibre's `-dev` files and CI not installing `mobile/` stay as they are |
+
+**Refresh, and the re-check of `9b4800a`** ([review](https://github.com/Suiunibraev/kg-energy-dashboard/pull/40#pullrequestreview-6455319481): nothing blocks merging).
+#47 at `b01b78d` is merged in without a conflict. Two low findings are fixed: a second tap on Export while the share window opens
+does nothing (`MyLandWorkspace.tsx`; the suite saw two windows before the fix), and `PrivacyInfo.xcprivacy` gives Apple's reason for
+reading file dates (`lib/farmerAppConfig.test.ts`; not checked in Xcode; what is left is APP-10).
 
 Recorded, not fixed: APP-07 (cloud copy), APP-08 (phone backups), APP-09 (no content policy), and `npm audit`'s 5 high
 entries in `mobile/`, one advisory in the Capacitor command-line tool's `plist`, which is not in the app.

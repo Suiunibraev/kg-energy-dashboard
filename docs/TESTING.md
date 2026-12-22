@@ -84,10 +84,11 @@ suites on the PR head are in REVIEW_HANDOFF Entry M1.
 ## Farmer app (2026-12-22)
 
 `npm run build:farmer-app && npm run test:e2e:farmer-app` in `frontend/` (`BROWSER=webkit` for WebKit). It serves
-`farmer-app/out` on loopback and refuses every other address. Its seven checks: a fictional field can be added and the map
+`farmer-app/out` on loopback and refuses every other address. Its eight checks: a fictional field can be added and the map
 draws it, also when the script-visible origin is replaced by the app's; it is still there after reopening; no website page is linked; the import, delete, analysis and consent dialogs stay
 clear of emulated phone bars, upright and sideways (Chromium only); nothing goes to DALA until the farmer agrees, and the field's name is not sent;
-an export reaches a stand-in for the phone's share window and is reported as done only when it is;
+a watering typed offline is kept, and an offline analysis does not replace the saved result (a synthetic one);
+an export reaches a stand-in for the phone's share window, is reported as done only when it is, and a double tap opens one window;
 every file the page asks for is in the package. The server sends `.mjs` files without a script type, as Capacitor may.
 It runs in the CI browser job. With the map's worker file removed it fails on both engines.
 
