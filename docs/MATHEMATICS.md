@@ -864,14 +864,15 @@ Ks = clip((TAW − D)/(TAW − RAW), 0, 1); D ← D + min(Ks ETc, TAW − D). Al
   percentiles (inverted CDF), where "not within the projected days" is one day after the last. The planner's own day is
   the best estimate; the range is widened to contain it if needed.
 - **Verdict:** `none_in_window` (both ends beyond the window), `one_day`, `between`, `open_ended` (only the late end
-  beyond), `cannot_tell` (today is possible and so is the last projected day or later, with at least 4 projected days (J); near the season end a shorter
-  window gives `between` or `open_ended`).
+  beyond), `cannot_tell` (today is possible and so is the last projected day or later, near the season end, with 1 to 3 projected days: only when
+  "no shortage" is possible too and at least 2 days are left (J), so "today or tomorrow" stays an answer).
 - **Lean:** `earlier` or `later` when more than half of the runs fell before or after the best estimate, else null.
-- **Amount** = max(0, D_start − f RAW) on the day the benchmark rule `refill_at_raw` first waters, f the requested
-  target; 10th–90th percentile; volume = 10 A · net / efficiency (m³, A in ha). It is the need before any pump or
-  per-watering limit. Withheld for `cannot_tell`, rain-fed fields, no watering by the rule, water already recorded that day, or a
-  watering day before the best estimate's first short day (the rule looks at the start of a day; that day's rain is then enough).
-  `moreThanOneDay` is true when the stated flow (24 h a day) or per-watering limit cannot give the whole range in one day.
+- **Amount** = max(0, D_start − f RAW) on the first projected day that starts and ends with D > RAW in the planner's balance
+  without added water and has no recorded water, f the requested target; 10th–90th percentile; volume = 10 A · net / efficiency (m³, A in ha). It is the need before any pump or
+  per-watering limit. A day that starts short and does not end short is passed over: its rain is enough. (The rule
+  `refill_at_raw` ignores that rain, so the single-estimate table can show an earlier watering.) Withheld for
+  `cannot_tell`, rain-fed fields and when there is no such day. `moreThanOneDay`: `yes` when the stated flow (24 h a day)
+  or per-watering limit cannot give even the low end in one day, `maybe` when only the high end does not fit, else `no`.
 
 | Input | Drawn from | Basis |
 | --- | --- | --- |

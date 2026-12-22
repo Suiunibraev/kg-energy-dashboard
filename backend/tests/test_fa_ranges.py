@@ -213,7 +213,7 @@ def test_forecast_rain_table():
 @pytest.mark.parametrize("lo,hi,days,verdict", [
     (8, 8, 8, "none_in_window"), (7, 8, 8, "open_ended"), (0, 6, 8, "between"), (0, 7, 8, "cannot_tell"), (0, 8, 8, "cannot_tell"),
     (1, 8, 8, "open_ended"), (1, 7, 8, "between"), (3, 3, 8, "one_day"), (0, 0, 8, "one_day"), (0, 0, 1, "one_day"), (0, 1, 1, "open_ended"),
-    (0, 1, 2, "between"), (0, 2, 3, "between"), (0, 3, 3, "open_ended"), (0, 3, 4, "cannot_tell"), (0, 2, 4, "between"),
+    (0, 1, 2, "between"), (0, 2, 3, "between"), (0, 2, 2, "cannot_tell"), (0, 3, 3, "cannot_tell"), (0, 3, 4, "cannot_tell"), (0, 2, 4, "between"),
 ])
 def test_verdict_boundaries(lo, hi, days, verdict):
     assert ranges.verdict_for(lo, hi, days) == verdict
@@ -306,7 +306,7 @@ def test_no_amount_on_a_day_that_is_already_watered():
     req = request(initial_depletion_mm=60.0, irrigation_log={TODAY: 5.0})
     res = planner.plan(req)
     assert min(res["initialStates"]["recorded"]["branches"]["refill_at_raw"]["events"]) == TODAY
-    assert ranges.irrigation_ranges(req, res, SOIL_MAP)["refill"] is None
+    assert ranges.irrigation_ranges(req, res, SOIL_MAP)["refill"]["date"] > TODAY  # the next day that is still short
 
 
 def test_moisture_reading_and_own_soil():
@@ -411,9 +411,9 @@ def test_applied_water_never_exceeds_what_was_pumped():
 
 def test_a_pump_that_needs_several_days_is_reported():
     stated = dict(initial_date=TODAY, initial_depletion_mm=40.0, irrigation_log={}, efficiency=0.6)
-    for extra, several in (({}, False), ({"flow_l_s": 5.0}, True), ({"max_net_per_event_mm": 15.0}, True), ({"flow_l_s": 500.0}, False)):
+    for extra, several in (({}, "no"), ({"flow_l_s": 5.0}, "yes"), ({"max_net_per_event_mm": 15.0}, "yes"), ({"flow_l_s": 500.0}, "no")):
         req = request("potato", "2025-05-15", **stated, **extra)
-        assert ranges.irrigation_ranges(req, planner.plan(req), SOIL_MAP)["refill"]["moreThanOneDay"] is several, extra
+        assert ranges.irrigation_ranges(req, planner.plan(req), SOIL_MAP)["refill"]["moreThanOneDay"] == several, extra
 
 
 def test_lean_says_where_more_than_half_of_the_runs_fell(monkeypatch):
@@ -488,7 +488,8 @@ def test_no_amount_when_the_rain_of_that_day_is_enough():
         res = planner.plan(req)
         branches = res["initialStates"]["recorded"]["branches"]
         assert min(branches["refill_at_raw"]["events"]) == TODAY and branches["no_additional_irrigation"]["firstRawCrossing"] != TODAY
-        assert ranges.irrigation_ranges(req, res, SOIL_MAP)["refill"] is None
+        refill = ranges.irrigation_ranges(req, res, SOIL_MAP)["refill"]
+        assert refill is None or refill["date"] > TODAY
         seen += 1
     assert seen == 3
 
@@ -496,7 +497,7 @@ def test_no_amount_when_the_rain_of_that_day_is_enough():
 def test_a_high_end_that_needs_several_days_is_reported():
     req = request("potato", "2025-05-15", initial_date=TODAY, initial_depletion_mm=40.0, irrigation_log={}, flow_l_s=20.0)
     r = ranges.irrigation_ranges(req, planner.plan(req), SOIL_MAP)["refill"]
-    assert r["volumeM3"]["best"] < 20 * 86.4 < r["volumeM3"]["high"] and r["moreThanOneDay"] is True
+    assert r["volumeM3"]["best"] < 20 * 86.4 < r["volumeM3"]["high"] and r["moreThanOneDay"] == "maybe"
 
 
 def test_more_than_eight_ranges_at_once_are_refused_without_waiting(monkeypatch):
@@ -514,3 +515,32 @@ def test_more_than_eight_ranges_at_once_are_refused_without_waiting(monkeypatch)
     for t in threads:
         t.join()
     assert ranges.ranges_or_reason(None, {}, None) == {"status": "ok"}
+
+
+def _potato(short, rain=None, irrigation=None):
+    req = request("potato", "2025-05-15", initial_date=TODAY, initial_depletion_mm=short, irrigation_log=irrigation or {})
+    req.weather = [dataclasses.replace(w, rain=(rain or {}).get(w.date, w.rain)) for w in req.weather]
+    res = planner.plan(req)
+    return ranges.irrigation_ranges(req, res, SOIL_MAP), res["initialStates"]["recorded"]["branches"]["no_additional_irrigation"]["rows"]
+
+
+@pytest.mark.parametrize("short,rain,irrigation", [(16.0, {TODAY: 15.0}, None), (20.0, None, {TODAY: 30.0})])
+def test_a_later_need_keeps_its_amount_when_today_is_covered(short, rain, irrigation):
+    r, rows = _potato(short, rain, irrigation)
+    assert r["shortage"]["verdict"] != "cannot_tell"
+    assert r["refill"] is not None and r["refill"]["date"] > r["shortage"]["best"] > TODAY
+
+
+def test_a_later_day_whose_rain_is_enough_gets_no_amount():
+    r, rows = _potato(5.0, {"2025-07-22": 30.0})
+    row = next(x for x in rows if x["date"] == "2025-07-22")
+    assert row["d_start"] > row["raw"] > row["d_end"]  # starts short, and that day's rain ends the shortage
+    assert r["shortage"]["best"] == "2025-07-21"
+    assert r["refill"] is None or r["refill"]["date"] > "2025-07-22"
+
+
+@pytest.mark.parametrize("extra,answer", [({"max_net_per_event_mm": 45.0}, "maybe"), ({"max_net_per_event_mm": 5.0}, "yes"),
+                                          ({"max_net_per_event_mm": 200.0}, "no"), ({"flow_l_s": 1.0}, "yes"), ({"flow_l_s": 500.0}, "no")])
+def test_more_than_one_day_has_three_answers(extra, answer):
+    req = request("potato", "2025-05-15", initial_date=TODAY, initial_depletion_mm=40.0, irrigation_log={}, **extra)
+    assert ranges.irrigation_ranges(req, planner.plan(req), SOIL_MAP)["refill"]["moreThanOneDay"] == answer

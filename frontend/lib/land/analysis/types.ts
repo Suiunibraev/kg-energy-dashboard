@@ -305,7 +305,7 @@ export interface IrrigationRanges {
   reason?: string;
   runs?: number;
   shortage?: { verdict: "none_in_window" | "open_ended" | "between" | "one_day" | "cannot_tell"; earliest: string | null; latest: string | null; best: string | null; days: number; lean: "earlier" | "later" | null };
-  refill?: { date: string; netMm: Spread; volumeM3: Spread | null; moreThanOneDay: boolean } | null;
+  refill?: { date: string; netMm: Spread; volumeM3: Spread | null; moreThanOneDay: "yes" | "maybe" | "no" } | null;
   basis?: { percentiles: number[]; calibrated: boolean; soil: "map" | "own" };
 }
 

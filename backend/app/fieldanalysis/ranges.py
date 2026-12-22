@@ -362,7 +362,7 @@ def verdict_for(lo: int, hi: int, days: int) -> str:
     """What the range of day indices says; index ``days`` means "not within the projected days"."""
     if lo >= days:
         return "none_in_window"
-    if lo == 0 and hi >= days - 1 and days >= MIN_DAYS_CANNOT_TELL:
+    if lo == 0 and (hi >= days >= 2 or hi == days - 1 >= MIN_DAYS_CANNOT_TELL - 1):
         return "cannot_tell"  # every projected day is possible: the range carries no information
     if hi >= days:
         return "open_ended"
@@ -440,25 +440,23 @@ def irrigation_ranges(req: planner.PlanRequest, result: dict, soil_map: list[Soi
     return {
         "schema": VERSION, "status": "ok", "runs": len(np.unique(draws.p)),  # draws repeated to fill the array count once
         "shortage": {"verdict": verdict, "earliest": at(lo), "latest": at(hi), "best": at(best), "days": days, "lean": lean},
-        "refill": None if verdict == "cannot_tell" else _refill(req, state, case, draws, out, dates, best),
+        "refill": None if verdict == "cannot_tell" else _refill(req, state, case, draws, out, dates),
         "basis": {"percentiles": [LOW_PCT, HIGH_PCT], "calibrated": False, "soil": "own" if soil_map is None else "map"},
     }
 
 
-def _refill(req: planner.PlanRequest, state: dict, case: Case, draws: Draws, out: dict, dates: list[str], short: int) -> dict | None:
-    """Water that refills the root zone at the start of the day the benchmark rule first waters: what the field
-    needs, before any pump or per-watering limit. None when the rule does not water, or when water is already
-    recorded for that day (the need after it is not known until the day ends). None too when the rule waters before
-    the planner's first short day ``short``: the rule looks at the start of a day, and rain on that day is enough."""
-    rule = state["branches"].get("refill_at_raw")
-    if req.rain_fed or not rule or not rule["events"]:
+def _refill(req: planner.PlanRequest, state: dict, case: Case, draws: Draws, out: dict, dates: list[str]) -> dict | None:
+    """Water that refills the root zone at the start of the first projected day that starts and ends short in the
+    planner's balance without added water: what the field needs, before any pump or per-watering limit. A day that
+    ends without a shortage is passed over because its rain is enough; a day with recorded water is passed over
+    because the need after it is not known until the day ends. None when there is no such day."""
+    if req.rain_fed or req.refill_target_fraction_of_raw is None:
         return None
-    date = min(rule["events"])
-    i = dates.index(date)
-    if i < short or case.irrigation[case.n_past + i] > 0:
+    rows = state["branches"]["no_additional_irrigation"]["rows"]
+    i = next((k for k, r in enumerate(rows) if r["d_start"] > r["raw"] and r["d_end"] > r["raw"] and not case.irrigation[case.n_past + k] > 0), None)
+    if i is None:
         return None
-    row = state["branches"]["no_additional_irrigation"]["rows"][i]
-    target = req.refill_target_fraction_of_raw or 0.0
+    row, target = rows[i], req.refill_target_fraction_of_raw
     need = np.maximum(0.0, out["start"][:, case.n_past + i] - target * out["raw"][:, case.n_past + i])
     best = max(0.0, row["d_start"] - target * row["raw"])
     volume = None
@@ -466,7 +464,13 @@ def _refill(req: planner.PlanRequest, state: dict, case: Case, draws: Draws, out
         efficiency = np.minimum(1.0, req.efficiency * draws.irrigation)
         volume = _spread(need / efficiency * req.area_ha * 10.0, irrigation_amount(best, req.area_ha, req.efficiency, None).volume_m3)
     net = _spread(need, best)
-    # True when the stated flow (24 h a day, as in the planner) or per-watering limit cannot give all of the range in one day.
-    several = rule["events"][date] < best - 1e-6 or (req.max_net_per_event_mm is not None and net["high"] > req.max_net_per_event_mm) or (
-        req.flow_l_s is not None and volume is not None and volume["high"] > req.flow_l_s * 86.4)
-    return {"date": date, "netMm": net, "volumeM3": volume, "moreThanOneDay": bool(several)}
+    return {"date": dates[i], "netMm": net, "volumeM3": volume, "moreThanOneDay": _more_than_one_day(req, net, volume)}
+
+
+def _more_than_one_day(req: planner.PlanRequest, net: dict, volume: dict | None) -> str:
+    """"yes" when even the low end does not fit the per-watering limit or the stated flow over 24 h (the planner's
+    day), "maybe" when only the high end does not fit, else "no"."""
+    def beyond(end: str) -> bool:
+        return (req.max_net_per_event_mm is not None and net[end] > req.max_net_per_event_mm) or (
+            req.flow_l_s is not None and volume is not None and volume[end] > req.flow_l_s * 86.4)
+    return "yes" if beyond("low") else "maybe" if beyond("high") else "no"

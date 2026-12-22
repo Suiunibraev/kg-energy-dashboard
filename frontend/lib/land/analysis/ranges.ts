@@ -81,7 +81,7 @@ export function describeRanges(r: NonNullable<ReturnType<typeof usableRanges>>, 
     const v = roundSpread(r.refill.volumeM3 ?? r.refill.netMm);
     const n = (x: number) => formatNumber(L.locale, x, 0);
     out.push((r.refill.volumeM3 ? t.rangeVolume : t.rangeNet)(day(r.refill.date), n(v.low), n(v.high), n(v.best)));
-    if (r.refill.moreThanOneDay) out.push(t.rangeManyDays);
+    if (r.refill.moreThanOneDay !== "no") out.push(r.refill.moreThanOneDay === "yes" ? t.rangeManyDays : t.rangeMaybeDays);
   }
   out.push(t.rangeNote);
   if (r.refill || s.verdict === "open_ended" || s.verdict === "between") out.push(t.rangeOutside);

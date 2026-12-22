@@ -287,7 +287,7 @@ the same layers as `layers`; `null` means the soil values are the grower's own. 
 
 - `{schema: "dala.ranges.v1", status: "ok", runs, shortage: {verdict, earliest, latest, best, days, lean}, refill: {date, netMm: {low, best, high}, volumeM3: {low, best, high} | null, moreThanOneDay} | null, basis: {percentiles: [10, 90], calibrated: false, soil: "map" | "own"}}`.
   `verdict` is `none_in_window`, `open_ended`, `between`, `one_day` or `cannot_tell`; a `null` date means "not within the projected days".
-  `lean` is `earlier`, `later` or null: where more than half of the runs fell relative to `best`. `moreThanOneDay`: the stated flow or limit cannot deliver the whole range in one day.
+  `lean` is `earlier`, `later` or null: where more than half of the runs fell relative to `best`. `moreThanOneDay` is `yes` (the stated flow or limit cannot deliver even the low end in one day), `maybe` (not the high end) or `no`.
 - or `{schema, status: "unavailable", reason}` with `plan_<status>`, `start_unknown`, `crop_not_covered`, `soil_capacity_implausible`,
   `soil_map_invalid`, `soil_map_mismatch`, `no_projection`, `too_few_possible_cases`, `busy` (8 ranges already running or waiting, or a wait of more than 2 s) or `internal_error`.
 

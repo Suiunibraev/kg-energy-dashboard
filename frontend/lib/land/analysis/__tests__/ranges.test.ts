@@ -34,7 +34,7 @@ const text = (b: WaterBalanceResponse, L: (typeof LANGS)[number] = LANGS[0]) => 
 
 describe("what the farmer reads", () => {
   it("gives the range with the best estimate beside it, for the date and the amount", () => {
-    const s = text(balance(okRanges({}, { date: DAYS[5], netMm: { low: 40, best: 60, high: 90 }, volumeM3: { low: 1104, best: 1774, high: 2948 }, moreThanOneDay: false })));
+    const s = text(balance(okRanges({}, { date: DAYS[5], netMm: { low: 40, best: 60, high: 90 }, volumeM3: { low: 1104, best: 1774, high: 2948 }, moreThanOneDay: "no" })));
     expect(s).toContain("between 9 July and 14 July. Best estimate: 12 July.");
     expect(s).toContain("on 13 July would take about 1,100 to 3,000 m³. Best estimate: 1,800 m³.");
     expect(s).toContain("has not been checked on fields in Kyrgyzstan");
@@ -42,7 +42,7 @@ describe("what the farmer reads", () => {
     expect(s).toContain("would most improve this estimate: soil texture test");
   });
   it("falls back to millimetres when the efficiency is unknown", () => {
-    expect(text(balance(okRanges({}, { date: DAYS[5], netMm: { low: 41.2, best: 60, high: 89.1 }, volumeM3: null, moreThanOneDay: false })))).toContain("about 41 to 90 mm of water in the soil. Best estimate: 60 mm.");
+    expect(text(balance(okRanges({}, { date: DAYS[5], netMm: { low: 41.2, best: 60, high: 89.1 }, volumeM3: null, moreThanOneDay: "no" })))).toContain("about 41 to 90 mm of water in the soil. Best estimate: 60 mm.");
   });
   it("cannot tell yet: no single date anywhere, one paired measurement named", () => {
     const s = text(balance(okRanges({ verdict: "cannot_tell", earliest: DAYS[0], latest: null })));
@@ -64,15 +64,16 @@ describe("what the farmer reads", () => {
   });
   it("says nothing the calculation does not support, in each state", () => {
     const open = (s: Partial<Shortage>, refill: IrrigationRanges["refill"] = null, over: Partial<WaterBalanceResponse> = {}) => text({ ...balance(okRanges(s, refill)), ...over });
-    const amount = { date: DAYS[5], netMm: { low: 40, best: 60, high: 90 }, volumeM3: null, moreThanOneDay: true };
+    const amount = { date: DAYS[5], netMm: { low: 40, best: 60, high: 90 }, volumeM3: null, moreThanOneDay: "yes" as const };
     expect(open({ lean: "earlier" })).toContain("sooner than in the best estimate");
     const last = { verdict: "open_ended", earliest: DAYS[7], latest: null } as const;
     expect(open({ ...last, best: null })).toContain("could run short on 15 July, or not in these days at all. Best estimate: no shortage by then.");
     expect(open({ ...last, best: DAYS[7] })).toContain("Best estimate: 15 July.");
     expect(open({ lean: "later" })).toContain("later than in the best estimate, or not at all");
     expect(open({})).not.toMatch(/more than half/i);
-    expect(open({}, amount)).toContain("can take more than one day");
-    expect(open({}, { ...amount, moreThanOneDay: false })).not.toContain("more than one day");
+    expect(open({}, amount)).toContain("it takes more than one day");
+    expect(open({}, { ...amount, moreThanOneDay: "maybe" })).toContain("it can take more than one day");
+    expect(open({}, { ...amount, moreThanOneDay: "no" })).not.toContain("more than one day");
     expect(open({})).toContain("Up to one in five of these calculations fell outside a range");
     const same = { verdict: "one_day", earliest: DAYS[3], latest: DAYS[3], best: DAYS[3] } as const;
     expect(open(same)).not.toContain("fell outside"); // no range shown
@@ -86,7 +87,7 @@ describe("what the farmer reads", () => {
   });
   it.each(LANGS)("every kind of answer is complete in $locale", (L) => {
     const day = (n: number) => (L.locale === "ky" ? `${String(n).padStart(2, "0")}.07.2026` : L.locale === "ru" ? `${n} июля` : `${n} July`);
-    const amount = { date: DAYS[5], netMm: { low: 1, best: 2, high: 3 }, volumeM3: { low: 410, best: 560, high: 760 }, moreThanOneDay: false };
+    const amount = { date: DAYS[5], netMm: { low: 1, best: 2, high: 3 }, volumeM3: { low: 410, best: 560, high: 760 }, moreThanOneDay: "no" as const };
     const between = text(balance(okRanges({}, amount)), L);
     for (const x of [day(9), day(14), day(12), "410", "760", "560"]) expect(between).toContain(x);
     const unsure = text(balance(okRanges({ verdict: "cannot_tell", earliest: DAYS[0], latest: null })), L);

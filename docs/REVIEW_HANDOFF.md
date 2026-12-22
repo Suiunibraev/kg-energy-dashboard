@@ -746,6 +746,22 @@ passed, 3 skipped; type check, lint and build clean; browser, fixtures: field-an
 (27 states, 0 serious or critical) and stress pass. 40 simultaneous whole-season requests: peak 339 MB, 8 with a range and 32 `busy`,
 all with their balance. The mixed page and backend versions were not run again.
 
+### Third check, of `271b06f` (separate-context agent, newest commit only)
+
+Fixed after it, with tests. No fourth check was run (three is the limit in CLAUDE.md), so the separate review should read these first:
+
+- The amount vanished when today was covered by rain or a recorded watering although a later day was still short. It now belongs
+  to the first projected day that starts and ends short without added water and has no recorded water (MATHEMATICS §15.13).
+- An amount was given for a later day whose forecast rain alone ends the shortage. Same rule, same fix.
+- With 2 or 3 projected days left, "cannot tell yet" is back when "no shortage" is also possible. With 1 day left the page says
+  "on that day, or not in these days at all".
+- `moreThanOneDay` is now `yes`, `maybe` or `no`; the page says "takes" or "can take". The per-watering limit has a test.
+- Kyrgyz last-day sentence softened (still a draft).
+
+**On the final code:** backend 796 passed, 6 skipped; Vitest 340 passed, 3 skipped; type check, lint and build clean; browser,
+fixtures: field-analysis in Chromium and WebKit, i18n, accessibility and stress pass; 40 simultaneous requests peak 353 MB. Not
+run again: `verify.py` (engine unchanged), the mixed versions, and the test runs of merged pairs.
+
 ### Open questions for the reviewer
 
 1. Are the input ranges marked J in §15.13 reasonable, above all "refilled may be 0–25 % short of full", which can only move
