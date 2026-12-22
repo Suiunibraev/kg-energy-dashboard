@@ -8,28 +8,38 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.fieldanalysis import ENGINE_VERSION, planner, selfcheck, service
 from app.fieldanalysis.fao56 import InputError
 from app.fieldanalysis.providers.http import ProviderError
 from app.fieldanalysis.waterbalance import SoilLayer
+from app.core.limits import MAX_BODY_BYTES, Busy, Gate, Left
 
 router = APIRouter(prefix="/fields/analysis", tags=["field-analysis"])
 log = logging.getLogger("kg-api.fields")
-MAX_BODY_BYTES = 256 * 1024
+MAX_DAILY_RECORDS = 4000  # rain readings or waterings in one request, one entry per date (over ten years)
+MAX_SCHEDULE_EVENTS = 60
 NO_STORE = {"Cache-Control": "no-store"}
+
+# Work admitted at the same time, per kind, so slow providers leave worker threads for other pages. SATELLITE.running equals the service's own limit on heavy analyses.
+SATELLITE = Gate("satellite", running=2, waiting=8, wait_s=60)  # the page gives up after 90 s
+LOOKUPS = Gate("lookups", running=12, waiting=24)
+BALANCES = Gate("balances", running=4, waiting=24)
+GATES = (SATELLITE, LOOKUPS, BALANCES)
+RETRY_AFTER_S = 15
 
 
 class Polygon(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["Polygon"]
-    coordinates: list[list[list[float]]] = Field(max_length=1)
+    # fail_fast: one unreadable point refuses the boundary, without an error for each of the others.
+    coordinates: list[Annotated[list[list[float]], Field(fail_fast=True)]] = Field(max_length=1)
 
 
 class ObservationsRequest(BaseModel):
@@ -105,9 +115,9 @@ class WaterBalanceRequest(BaseModel):
     rootDepthMaxM: float | None = Field(None, gt=0.05, le=3)
     stageOverride: Literal["initial", "development", "mid", "late"] | None = None
     kcClimateAdjust: bool = True
-    userRain: dict[str, float] = Field(default_factory=dict)
-    irrigationLog: dict[str, float] = Field(default_factory=dict)
-    schedules: dict[str, dict[str, float]] = Field(default_factory=dict, max_length=5)
+    userRain: dict[str, float] = Field(default_factory=dict, max_length=MAX_DAILY_RECORDS)
+    irrigationLog: dict[str, float] = Field(default_factory=dict, max_length=MAX_DAILY_RECORDS)
+    schedules: dict[str, Annotated[dict[str, float], Field(max_length=MAX_SCHEDULE_EVENTS)]] = Field(default_factory=dict, max_length=5)
     refillTargetFractionOfRaw: float | None = Field(0.0, ge=0, le=1)
     maxNetPerEventMm: float | None = Field(None, gt=0, le=300)
     rotationDates: list[str] = Field(default_factory=list, max_length=60)
@@ -120,11 +130,23 @@ def _err(status: int, code: str, message: str, **extra) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": {"code": code, "message": message, **extra}}, headers=NO_STORE)
 
 
-async def _run(fn):
-    """Run blocking work (provider I/O, raster reads, planning) in the thread pool so one slow
-    request cannot stall the event loop for every other request."""
+async def _client_left(request: Request) -> None:
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
+
+
+async def _run(request: Request, gate: Gate, fn):
+    """Run blocking work (provider I/O, raster reads, planning) in the thread pool, so a slow request cannot
+    stall the event loop, and behind ``gate``, so many of them cannot take every thread."""
     try:
-        data = await run_in_threadpool(fn)
+        async with gate.hold(lambda: _client_left(request)):
+            data = await run_in_threadpool(fn)
+    except Left:
+        return Response(status_code=499)  # nobody receives this
+    except Busy:
+        r = _err(503, "busy", "analysis capacity is busy; retry shortly", provider="dala")
+        r.headers["Retry-After"] = str(RETRY_AFTER_S)
+        return r
     except InputError as e:
         return _err(422, e.code, str(e))
     except ProviderError as e:
@@ -133,39 +155,24 @@ async def _run(fn):
     return JSONResponse(content=data, headers=NO_STORE)
 
 
-async def _guard(request: Request) -> JSONResponse | None:
-    length = request.headers.get("content-length")
-    if length is not None and int(length) > MAX_BODY_BYTES:
-        return _err(413, "too_large", "request body too large")
-    return None
-
-
 @router.post("/observations")
 async def observations(body: ObservationsRequest, request: Request):
-    if (g := await _guard(request)) is not None:
-        return g
-    return await _run(lambda: service.observations(body.boundary.model_dump(), body.from_, body.to, body.maxScenes, with_layers=body.layers))
+    return await _run(request, SATELLITE, lambda: service.observations(body.boundary.model_dump(), body.from_, body.to, body.maxScenes, with_layers=body.layers))
 
 
 @router.post("/history")
 async def history(body: HistoryRequest, request: Request):
-    if (g := await _guard(request)) is not None:
-        return g
-    return await _run(lambda: service.field_history(body.boundary.model_dump(), body.from_, body.to, body.yearsBack, body.scenesPerSeason))
+    return await _run(request, SATELLITE, lambda: service.field_history(body.boundary.model_dump(), body.from_, body.to, body.yearsBack, body.scenesPerSeason))
 
 
 @router.post("/weather")
 async def weather(body: PointRequest, request: Request):
-    if (g := await _guard(request)) is not None:
-        return g
-    return await _run(lambda: service.weather_summary(body.lat, body.lon, body.pastDays, body.forecastDays, field_elevation_m=body.fieldElevationM))
+    return await _run(request, LOOKUPS, lambda: service.weather_summary(body.lat, body.lon, body.pastDays, body.forecastDays, field_elevation_m=body.fieldElevationM))
 
 
 @router.post("/soil")
 async def soil(body: SoilRequest, request: Request):
-    if (g := await _guard(request)) is not None:
-        return g
-    return await _run(lambda: service.soil_prior(body.lat, body.lon))
+    return await _run(request, LOOKUPS, lambda: service.soil_prior(body.lat, body.lon))
 
 
 def to_plan_request(b: WaterBalanceRequest) -> planner.PlanRequest:
@@ -191,8 +198,6 @@ def optimizer_enabled() -> bool:
 
 @router.post("/water-balance")
 async def water_balance(body: WaterBalanceRequest, request: Request):
-    if (g := await _guard(request)) is not None:
-        return g
     if body.experimentalOptimizer and not optimizer_enabled():
         return _err(422, "feature_disabled", "the experimental scheduler is not enabled on this server")
 
@@ -211,7 +216,7 @@ async def water_balance(body: WaterBalanceRequest, request: Request):
         out["engineVersion"] = ENGINE_VERSION
         return out
 
-    return await _run(go)
+    return await _run(request, BALANCES, go)
 
 
 def _weather_source() -> str:

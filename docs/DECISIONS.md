@@ -470,6 +470,20 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   reachable from Render. Adds about 20 s to CI and one second to the image build.
 - **Migration:** if the image moves to a GDAL base image or another host, keep the build-time check.
 
+## API limits (2026-12-22)
+
+### D-API-01. Bound each kind of work, and wait on the event loop — Accepted
+
+- **Goal:** the size limit and the limit on analyses apply before any work starts, and quick pages stay quick.
+- **Alternatives:** more worker threads (more memory); a separate job queue (another service to run
+  and pay for); refuse without waiting (a third grower at the same moment would always be refused).
+- **Choice:** count the body before parsing; give satellite, lookup and water-balance requests separate places to run
+  and to wait, and drop a waiting request when its visitor leaves. A started one keeps its place until it ends,
+  and a free place is given without first asking whether the visitor is still there.
+- **Trade-off:** in a rush some growers see "busy, try again in a minute" instead of a long wait.
+- **Limits:** counted per process. With more than one process each has its own places. Not
+  per visitor: many phones share one address.
+
 ## Weather source decisions (2026-12-20)
 
 ### D-WX-02. ERA5 past-years baseline built in GitHub Actions from the Climate Data Store — Accepted (owner chose ERA5 directly, 2026-12-20)

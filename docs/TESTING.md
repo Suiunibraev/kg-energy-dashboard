@@ -31,6 +31,13 @@ record of one piece of work and keeps the branch names and counts of its day.
   `storage.googleapis.com`). Results in REVIEW_HANDOFF Entry W1.
 - Browser suites still use recorded Open-Meteo responses (KNOWN_ISSUES WX-04).
 
+## Request limits (2026-12-22)
+
+`backend/tests/test_request_limits.py`: body size with and without a declared length, at and around the limit, on several
+routes; record caps at the limit and one above; the gates (running, waiting, refused, timed out, cancelled, new event
+loop); `/health` and a page that uses worker threads answer while the satellite and lookup gates are full. Synthetic
+input, no network. Not covered: the hosting provider's own proxy, and a load test on the deployed server.
+
 ## Production check and image fix, PR #24 (2026-12-20)
 
 On `cd58552` (local container; the page is identical to `main` `b40ddbb`): backend 422 passed, 1 skipped

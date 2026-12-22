@@ -89,7 +89,7 @@ Node runtime: v22.23.5 in the container; `node:22-alpine` in `frontend/Dockerfil
 | --- | --- | --- |
 | fastapi | 0.168.3 | `>=0.115,<1` |
 | uvicorn[standard] | 0.54.0 | `>=0.30,<1` |
-| pydantic | 2.13.5 | `>=2.7,<3` |
+| pydantic | 2.13.5 | `>=2.8,<3` |
 | pandas | 3.0.5 | `>=2.2,<4` |
 | numpy | 2.5.3 | `>=2.1,<3` |
 | statsmodels | 0.15.0 | `>=0.14,<1` |
@@ -713,7 +713,7 @@ flowchart LR
 | Numerical modules | `backend/app/fieldanalysis/{indices,zonal,stats,history,weather,ecmwf_daily,era5_daily,downscale,fao56,drought,soil,crops,waterbalance,planner,scheduler,geometry,png}.py` | Pure and deterministic: numbers in, numbers out. No network, no clock, no logging of inputs. Each is tested on its own |
 | Providers | `backend/app/fieldanalysis/providers/` | Bounded (timeouts, item and byte limits), allow-listed hosts, no logging of bodies, geometry or coordinates |
 | Orchestration | `backend/app/fieldanalysis/service.py` | Limits: 8 scenes, 120-day range, 6 history years, 500 ha, 2 concurrent heavy analyses per process. Caches hold only public data keyed by tile, month or a coarse point |
-| API | `backend/app/api/fields.py` | POST bodies ≤ 256 KB, unknown fields rejected, errors never echo input, `Cache-Control: no-store` |
+| API | `backend/app/api/fields.py`, `backend/app/core/limits.py` | Bodies ≤ 256 KB, counted before parsing; separate running and waiting places for satellite, lookup and water-balance requests (DECISIONS D-API-01); unknown fields rejected, errors never echo input, `Cache-Control: no-store` |
 | Browser | `frontend/lib/land/analysis/`, `frontend/features/my-land/analysis/` | Explicit consent per field before the first request; sections fail independently; results kept only in the browser |
 
 Privacy: the boundary is used in memory for one request. Weather and soil are queried for a point rounded

@@ -291,6 +291,53 @@ lapse-rate correction against stations (WX-05).
 4. Check the workflow: permissions, that it cannot push to a branch, and the asset pruning.
 5. Question: is withholding the CWB30 percentile (rather than showing it with a caveat) the right call?
 
+## Entry R1 — 2026-12-22, request limits on the API
+
+**Branch** `claude/project-thread-luopvh`, cut from `main` `bb48d7e`; no other pull request is needed first.
+**Owner's request:** make the API's limits hold, in one draft pull request.
+
+**What changed**
+- `backend/app/core/limits.py`: `BodyLimit` (reads and counts the body before anything parses it, then hands it on) and
+  `Gate` (fixed running and waiting places; waiting holds no worker thread).
+- `backend/app/api/fields.py`: three gates. Satellite 2 running and 8 waiting, weather and soil 12 and 24, water balance
+  4 and 24. Satellite waits at most 60 s, because the page stops after 90 s; the others 20 s. A waiting request whose
+  visitor leaves is dropped. Record counts capped. The middleware replaces the size check in each route.
+- `backend/app/main.py`: the middleware, inside CORS; `/health` answers from the event loop; at most 20 input errors
+  are listed. `pydantic` is now at least 2.8, for `fail_fast` on boundary points.
+
+**No change** to calculations, `ENGINE_VERSION`, response schemas or the frontend. The page already shows `busy` in
+three languages. A request with more than 4,000 rain readings or waterings gets a general input error.
+
+**To check:** the limits at, just below and just above each boundary; a refused request leaves no place taken; a body
+in several parts reaches the app whole; streamed CSV and PDF downloads still work.
+`cd backend && python -m pytest -q tests/test_request_limits.py` (synthetic input, no network).
+
+**Limits of this change:** the numbers are for one process. The satellite places were compared with other settings
+in a local run held to the present server size (synthetic scenes, one run each); the 60 s wait and the other places are
+a judgement. A cloud copy whose batch of 100 fields
+exceeds 5 MB is refused; accounts are not deployed.
+
+**Evidence (2026-12-22, local, stand-in providers)**
+
+| Check | Result |
+| --- | --- |
+| Backend suite, final code | 748 passed, 5 skipped (optional weather-ingest packages and database tests; the account tests passed in a separate run before the last changes) |
+| Shared analytics; frontend unit tests, type check, lint, build | 29 passed; 322 passed, 3 skipped; clean. Run before the pre-check fixes, which change no frontend file |
+| Browser: field analysis in Chromium and Playwright WebKit; cancel and restart suite in Chromium | passed on the final code |
+| Browser: three languages, Chromium | 12 of 12, before the pre-check fixes |
+| Merged after draft PR #36 (winter wheat) | no conflict |
+
+**Pre-check by two roles started from this thread, at `2a78391` (not the fresh-thread review).** Fixed, each with a test
+that failed first unless noted: a waiting request whose visitor had left kept its place; long error lists; the record
+caps were raised from 400 to 4,000 dates so that no plausible log is refused. Added: one test per route for its gate
+(these passed at once). A second pre-check, of `eb1495c`, found that a newcomer could be told "busy" in the instant a
+freed place was handed over: fixed with a failing test. Wording corrected in API_REFERENCE and this entry.
+
+**Fresh-thread review of `626eaee`:** no defect in the limits. Tests added for a job that fails, for a schedule at
+exactly 60 events and for the chosen numbers; the first fails when the place is not returned after an error. The
+`pydantic` version in ARCHITECTURE is corrected. Accepted and recorded in D-API-01: a visitor who has already left
+still gets a place when one is free.
+
 ## Entry F1 (PR #24) — 2026-12-20, first field analysis on production; satellite reads fixed in the image
 
 | | |
