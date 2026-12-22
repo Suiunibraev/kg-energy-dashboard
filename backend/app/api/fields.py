@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.fieldanalysis import ENGINE_VERSION, planner, selfcheck, service
 from app.fieldanalysis.fao56 import InputError
 from app.fieldanalysis.providers.http import ProviderError
+from app.fieldanalysis.ranges import VERSION as RANGES_VERSION, SoilMapLayer, irrigation_ranges
 from app.fieldanalysis.waterbalance import SoilLayer
 
 router = APIRouter(prefix="/fields/analysis", tags=["field-analysis"])
@@ -58,6 +59,25 @@ class PointRequest(BaseModel):
     pastDays: int = Field(45, ge=0, le=92)
     forecastDays: int = Field(7, ge=1, le=16)
     fieldElevationM: float | None = Field(None, ge=-500, le=8000)
+
+
+Fraction = Annotated[float, Field(ge=0, le=1)]
+
+
+class SoilMapLayerIn(BaseModel):
+    """Low, middle and high map value (SoilGrids Q0.05, mean, Q0.95): fine-earth theta and stone fraction."""
+    model_config = ConfigDict(extra="forbid")
+    topM: float = Field(ge=0, lt=5)
+    bottomM: float = Field(gt=0, le=5)
+    fc: tuple[Fraction, Fraction, Fraction]
+    wp: tuple[Fraction, Fraction, Fraction]
+    stones: tuple[Fraction, Fraction, Fraction]
+
+
+class RangesIn(BaseModel):
+    """Asks for the ranges block. ``soilMap`` null: the soil values are the grower's own."""
+    model_config = ConfigDict(extra="forbid")
+    soilMap: list[SoilMapLayerIn] | None = Field(None, min_length=1, max_length=12)
 
 
 class SoilRequest(BaseModel):
@@ -112,6 +132,7 @@ class WaterBalanceRequest(BaseModel):
     maxNetPerEventMm: float | None = Field(None, gt=0, le=300)
     rotationDates: list[str] = Field(default_factory=list, max_length=60)
     sensitivity: bool = True
+    ranges: RangesIn | None = None
     experimentalOptimizer: bool = False
     optimizerStepMm: float = Field(5.0, ge=1, le=50)
 
@@ -208,10 +229,23 @@ async def water_balance(body: WaterBalanceRequest, request: Request):
                 out["sensitivity"] = {"status": "unavailable", "reason": e.code, "ranked": [], "skipped": []}
         elif body.sensitivity:
             out["sensitivity"] = {"status": "unavailable", "reason": f"plan_{out.get('status')}", "ranked": [], "skipped": []}
+        if body.ranges is not None:
+            out["ranges"] = ranges_block(body.ranges, req, out)
         out["engineVersion"] = ENGINE_VERSION
         return out
 
     return await _run(go)
+
+
+def ranges_block(asked: RangesIn, req: planner.PlanRequest, out: dict) -> dict:
+    """Optional: a failure here must never remove a valid base result. Logs carry no request data."""
+    soil_map = None if asked.soilMap is None else [
+        SoilMapLayer(l.topM, l.bottomM, l.fc, l.wp, l.stones) for l in asked.soilMap]
+    try:
+        return irrigation_ranges(req, out, soil_map)
+    except Exception as e:  # noqa: BLE001
+        log.error("ranges failed: %s", type(e).__name__)
+        return {"schema": RANGES_VERSION, "status": "unavailable", "reason": "internal_error"}
 
 
 def _weather_source() -> str:

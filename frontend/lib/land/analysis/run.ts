@@ -12,6 +12,7 @@
 import type { Field, FieldMeasurement } from "../types";
 import { AnalysisError, postJson, type Fetcher } from "./client";
 import { BALANCE_SCHEMA, coarsePoint, inputsHash, manualLayers, observationRequest, PayloadError, waterBalanceRequest } from "./payload";
+import { postBalance, rangesOption } from "./ranges";
 import type { AnalysisInputs, AnalysisResult, HistoryResponse, ObservationsResponse, Section, SoilLayerIn, SoilResponse, WaterBalanceResponse, WeatherResponse } from "./types";
 
 export interface RunDeps {
@@ -185,7 +186,7 @@ export async function runAnalysis(field: Field, m: FieldMeasurement, inputs: Ana
       balance = skip("balance", "Soil values are unavailable. Enter field capacity, wilting point and depth yourself.");
     } else {
       const wd = weather.data;
-      balance = await sec("balance", async () => checkBalance(await postJson("/water-balance", waterBalanceRequest(inputs, wd, layers, m.areaHa), opts)));
+      balance = await sec("balance", async () => checkBalance(await postBalance(waterBalanceRequest(inputs, wd, layers, m.areaHa), rangesOption(inputs, soil.status === "ok" ? soil.data : null), opts)));
     }
     return { weather, soil, balance };
   })();

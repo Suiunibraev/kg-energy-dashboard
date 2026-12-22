@@ -98,6 +98,12 @@ The intermittent Chromium failure (T-04) was slow software rendering against a 2
 defect. Fixed in the suite only; see REVIEW_HANDOFF Entry T3. Open product follow-up: T-05 (hidden 3D scene on
 My Land).
 
+## Ranges for the watering date and amount (2026-12-22, branch `claude/project-thread-d5zguv`, draft, not merged)
+
+The owner chose to show ranges instead of one date and amount. Model: MATHEMATICS §15.13; limits: KNOWN_ISSUES FA-23.
+Resume points: calibrate against pilot readings; decide with PR #41 how `/soil` gets the low and high map values.
+See REVIEW_HANDOFF Entry U1.
+
 ## Public name (2026-12-20, branch `claude/project-thread-io66sq`, draft, not merged)
 
 The owner chose to keep "Kyrgyzstan Water & Energy Intelligence" and add "by DALA" (DECISIONS D-BRAND-01,

@@ -679,6 +679,56 @@ section was moved up, before "Phases 2–4 decisions", to keep the two from coll
 CI on `b517ade`: the Chromium browser job failed once (checks 1 to 4) and passed when re-run once; the cause is a
 test race on `main`, not this branch (KNOWN_ISSUES T-08 in the pull request from `claude/project-thread-93x9ja`).
 
+## Entry U1 — 2026-12-22, ranges for the watering date and amount
+
+| | |
+| --- | --- |
+| Branch | `claude/project-thread-d5zguv`, base `main` `bb48d7e`. No dependency on other open work; overlap with #36, #37 and #41 below |
+| Owner's request | "Show farmers a range instead of one watering date and amount?" answered "Show ranges": farmers see for example "9 to 14 July, best estimate 12 July", or "cannot tell yet" when the range is too wide |
+| Changed | `backend/app/fieldanalysis/ranges.py` and `data/forecast_rain_misses.json` (new), `backend/app/api/fields.py` (optional `ranges`), `frontend/lib/land/analysis/ranges.ts` (new), `explain.ts`, `run.ts`, `types.ts`, `AnalysisPanel.tsx`, texts in three languages, `scripts/fieldanalysis/forecast_misses.py` (new) |
+| Mathematics | New: MATHEMATICS §15.13. Unchanged: the planner, its results, `ENGINE_VERSION`, `PLAN_SCHEMA` |
+| Status | IMPLEMENTED, TESTED. Not calibrated, not field-validated, not deployed |
+
+### Reproduce
+
+```bash
+cd backend && python -m pytest -q tests/test_fa_ranges.py
+cd frontend && npx vitest run lib/land/analysis && npm run build && npm run test:e2e:smoke   # BROWSER=webkit as well
+```
+
+### Results before the pre-check
+
+Backend 767 passed, 6 skipped (one more test was added afterwards; `test_fa_ranges.py` 74 passed); root suite 796 passed, 6 skipped; `independent/verify.py --quick`
+278 checks, 0 failed; Vitest 339 passed, 3 skipped; type check, lint and build clean. Browser, fixtures: field-analysis 9/9 in
+Chromium and in WebKit (twice); i18n 12/12; accessibility 27 states, 0 serious or critical; stress PASS. My first WebKit run failed
+check 9: the test chose an input before saved inputs were read, and the choice was lost (KNOWN_ISSUES FA-23); the
+test now waits as check 1 does. Old page with new backend 8/8 and new page with old backend 9/9, real builds of `bb48d7e`,
+run before `ranges.ts` was split out of `explain.ts` and `payload.ts` (code moved, not changed).
+
+### Open questions for the reviewer
+
+1. Are the input ranges marked J in §15.13 reasonable, above all "refilled may be 0–25 % short of full", which can only move
+   dates earlier?
+2. Is the wording honest for a farmer: does "could start running short between … and …" read as a promise?
+3. PR #41 stops requesting the map's low and high values, which the ranges need. Git shows no conflict; a test here fails.
+
+### Merge order with the other open pull requests
+
+Heads on 2026-12-22, 07:00 UTC, simulated on `bb48d7e`: #36, #38, #39 and #40 merge with this branch in one stack without
+conflicts (backend 922 passed, 6 skipped; Vitest 355 passed); one order was run, and each also merges cleanly with
+this branch alone.
+
+- **#37** (pilot gaps): one conflict, in `run.ts`. Keep its block that records `balanceSent` with the plain `request`, and send it
+  with `postBalance(request, rangesOption(…), opts)`. With that, type check and Vitest pass.
+- **#41** (live-test fixes): no conflict in Git, but `test_soil_request_asks_for_the_low_and_high_map_values` fails: it asks
+  SoilGrids for the mean only, and mapped soils would get no range. Either keep the three values or fetch the low and
+  high ones separately. #41 also conflicts with #36 and #39, independent of this branch.
+
+### Not checked
+
+Accuracy on any field; a physical phone; live SoilGrids answers (the service took over 38 s from the container); the Russian
+and Kyrgyz wording (drafts, no human reviewer).
+
 ## Entry T3 (PR #19) — 2026-12-20, cause and fix of the intermittent Chromium browser job (T-04)
 
 | | |

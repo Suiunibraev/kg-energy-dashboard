@@ -728,6 +728,9 @@ equal `BALANCE_SCHEMA` in `frontend/lib/land/analysis/payload.ts` (currently `da
 enforced by `backend/tests/test_schema_contract.py`). The page shows a "different version" message for
 any other water-balance version instead of rendering it.
 
+Ranges (`ranges.py`, `dala.ranges.v1`, versioned on its own) repeat the finished plan's balance 4000 times with numpy, only
+when a request asks: about 30 ms of processor time and no network. A failure there never removes the base result.
+
 The constrained irrigation scheduler (`scheduler.py`) is experimental and runs only when the server sets
 `DALA_EXPERIMENTAL_OPTIMIZER=1`. The status route reports `experimentalOptimizer`.
 

@@ -139,6 +139,16 @@ and labelled as such.
 
 ---
 
+## 2026-12-22 · Ranges for the watering date and amount (draft)
+
+- **Status:** IMPLEMENTED and TESTED (fixtures, fictional fields). Not calibrated, not field-validated.
+- **Added:** My Land shows when the crop could start running short as a range of dates with a best estimate, and the water
+  to refill as a range, or "DALA cannot tell yet" with the measurement that would help. English; Russian and Kyrgyz are drafts.
+- **Added (API):** optional `ranges` in `/water-balance`; nothing else in the answer changes. Engine and response version unchanged.
+- Details: REVIEW_HANDOFF Entry U1, MATHEMATICS §15.13, DECISIONS D-FA-16, KNOWN_ISSUES FA-23.
+
+---
+
 ## 2026-12-20 · Independent verification of the mathematics (draft PR, branch `claude/project-thread-d8e9rg`)
 
 - **Status:** TESTED (numerical correctness). Not field-validated.

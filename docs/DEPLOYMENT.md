@@ -128,6 +128,20 @@ The Render build of the new backend dependencies (rasterio, shapely, pyproj) has
 (KNOWN_ISSUES FA-06). Vercel PR previews call the production backend, so until it is v2 they show the
 version message in the water-balance section; that is expected.
 
+## Ranges for the watering date and amount (2026-12-22, draft)
+
+No new environment variable, dependency or stored data. `PLAN_SCHEMA` and `ENGINE_VERSION` are unchanged. **Preferred order:
+backend first, then the page.** Both mixed states were run with real builds of both sides:
+
+- Old page, new backend: the page does not ask, the answer is as before.
+- New page, old backend: the option is refused with 422 and the page asks again without it, so each analysis costs one more
+  request until the backend is updated, and the page shows the single date as before.
+
+Check after release: one analysis with a stated soil water at the start shows a date range or "cannot tell yet".
+A result saved on a device before the release keeps its single date until the field is analysed again.
+Rollback: revert the merge; either side can be rolled back alone. Load: about 30 ms of processor time more per water
+balance that asks (the existing sensitivity ranking takes about 24 ms).
+
 ## Engine 0.2.1, longwave limit (PR #27, merged 2026-12-22)
 
 Backend only. The response shape and `dala.waterbalance.v2` are unchanged, so either deployment order works:

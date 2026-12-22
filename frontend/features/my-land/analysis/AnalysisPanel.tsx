@@ -8,6 +8,7 @@ import { AnalysisSession } from "@/lib/land/analysis/client";
 import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, floor1, knownText, reasonText } from "@/lib/land/analysis/explain";
 import { defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
+import { usableRanges } from "@/lib/land/analysis/ranges";
 import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
 import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
 import type { Field, FieldMeasurement } from "@/lib/land/types";
@@ -544,17 +545,23 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
   const raw = [...keyState.replay, ...keyState.branches.no_additional_irrigation.rows].map((x) => ({ x: x.date, y: x.raw }));
   const withheld = !b.singlePrescriptionAllowed;
   const sens = b.sensitivity;
+  const ranges = usableRanges(b);
+  const unsure = ranges?.shortage.verdict === "cannot_tell";
+  const table = states.recorded && <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} label={branchLabel} />;
   return (
     <Block title={BALANCE_TITLE} kind="estimate"
       source={<>FAO-56 single crop coefficient model (ETa ≈ Ks·Kc·ET₀), {b.crop?.label}, Kc mid {fmt(b.crop?.kcMid)} ({b.crop?.sources.join(", ")}; global values, provisional for Kyrgyzstan). Days are Bishkek local days; today&apos;s soil water is the start of today, and today itself is a projected (partial) day. Rain and irrigation count early in the day; snow is not counted as water. Runoff {inputs.runoffFraction * 100}% and capillary rise 0 assumed. Refill rows are benchmark rules, not recommendations.</>}>
       {describeBalance(b, L).map((line, k) => <p key={k} className={`text-[12.5px] ${b.status === "partial_projection" && k === 0 ? "text-warn" : ""}`} role={b.status === "partial_projection" && k === 0 ? "status" : undefined}>{line}</p>)}
       <LineChart xs={xs} lines={lines} threshold={raw} thresholdLabel={t.results.stressLine} todayX={today} yLabel={t.results.depletionAxis}
         summary={t.results.chartSummary(xs[0], xs[xs.length - 1], fmtN(Math.max(...lines.flatMap((l) => l.points.map((p) => p.y))), 0), keyState.branches.no_additional_irrigation.firstRawCrossing ?? null)} />
-      {states.recorded
-        ? <BranchTable branches={states.recorded.branches} rainFed={!!b.rainFed} label={branchLabel} />
+      {ranges && <p className="text-[11.5px] text-muted">{unsure ? t.results.rangeChartNote : t.results.rangeTableNote}</p>}
+      {table
+        ? unsure
+          ? <details className="grid gap-1"><summary className="cursor-pointer text-[12px] text-muted hover:text-fg">{t.results.rangeTableOpen}</summary>{table}</details>
+          : table
         : <p className="text-[12px] text-muted">{t.results.noAmountUnknown}</p>}
       {states.recorded && withheld && !b.rainFed && <p className="text-[12px] text-warn">{b.quality?.reasons?.includes("soil_capacity_implausible") ? t.results.comparisonOnlySoil : b.quality?.reasons?.includes("scheduled_events_not_simulated") && b.status === "ok" ? t.results.comparisonOnlyExcluded : t.results.comparisonOnly}</p>}
-      {sens && sens.status !== "unavailable" && sens.ranked.length > 0 && (
+      {sens && !unsure && sens.status !== "unavailable" && sens.ranked.length > 0 && (
         <div className="grid gap-1">
           <Label>{t.results.improveMost}</Label>
           <ol className="list-decimal pl-5 text-[12px] text-muted">{sens.ranked.slice(0, 3).map((x) => <li key={x.input}>{x.measurement} <span className="text-muted">({x.input})</span></li>)}</ol>
