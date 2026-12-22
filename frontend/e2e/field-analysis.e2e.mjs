@@ -214,6 +214,24 @@ await check(3, "Persist, reload, stale on input change", async (t) => {
   await panel.getByText(/^Analysed /).waitFor();
   t.ok(true, "stored result shown after reload without new requests");
   const before = apiLog.length;
+
+  // P8-11: the forecast file holds the exact request sent and the answer, and nothing that names or places the field.
+  const save = panel.getByRole("button", { name: "Save forecast file" });
+  t.ok(!(await save.isVisible()), "forecast file is folded away by default");
+  await panel.getByText("Keep this forecast for a field trial").click();
+  const [dl] = await Promise.all([page.waitForEvent("download"), save.click()]);
+  t.ok(/^dala-forecast-2025-08-16-maize-[\d.]+ha\.json$/.test(dl.suggestedFilename()), `file name ${dl.suggestedFilename()}`);
+  const saved = path.join(TMP, "forecast.json");
+  await dl.saveAs(saved);
+  const text = fs.readFileSync(saved, "utf8");
+  const ff = JSON.parse(text);
+  const sentWb = apiLog.find((r) => r.url.endsWith("/water-balance"));
+  t.ok(ff.schema === "dala.forecast.export.v1" && ff.issuedAt === NOW.toISOString(), `schema and issue time (${ff.issuedAt})`);
+  t.ok(JSON.stringify(ff.request) === sentWb.body, "request in the file is byte-identical to the one sent");
+  t.ok(ff.response.schema === "dala.waterbalance.v2" && !!ff.response.engineVersion, `response with engine ${ff.response.engineVersion}`);
+  t.ok(!/Demo maize plot|SECRET-NOTE-123|coordinates|boundary|"lat|"lon|74\.634|74\.639|42\.8119|42\.8142/i.test(text), "no name, note, boundary or location in the file");
+  t.ok(apiLog.length === before, "saving the file sends nothing");
+
   await panel.locator('input[type="date"]').first().fill("2025-05-10");
   await panel.getByText(/Inputs changed since the last analysis/).waitFor();
   t.ok(await panel.getByText(/^Analysed /).count() === 0, "stale results hidden");
@@ -336,6 +354,9 @@ await check(6, "Phone layout", async (t) => {
   await shot(p, "analysis-phone.png");
   await scrollToSection(p, "Root-zone water");
   await shot(p, "analysis-phone-balance.png");
+  await panel.getByText("Keep this forecast for a field trial").click();
+  const saveBox = await panel.getByRole("button", { name: "Save forecast file" }).boundingBox();
+  t.ok(saveBox && saveBox.x >= 0 && saveBox.x + saveBox.width <= 390 && saveBox.height >= 32, `forecast button fits the phone (${Math.round(saveBox?.width ?? 0)} x ${Math.round(saveBox?.height ?? 0)} px)`);
   t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
   await mctx.close();
 });

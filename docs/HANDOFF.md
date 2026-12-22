@@ -82,6 +82,12 @@ REVIEW_HANDOFF Entry P3.
 Readings taken after post-issue irrigation are now skipped in evaluation (P7-11). This branch is cut from the
 pilot-plan branch below and merges after it. See REVIEW_HANDOFF Entry P2.
 
+## Pilot preparation gaps (2026-12-22, branch `claude/pilot-gaps-1797918000`)
+
+P8-11 (forecast file from the web page) and P8-12 (soil-core records) are implemented and tested with fictional data.
+P8-13 (consent and the Digital Code) is read and written up in `docs/pilot/CONSENT_LAW_REVIEW.md`, and needs a lawyer
+and the owner's blanks in `docs/pilot/CONSENT.md`. The pilot plan is still a proposal. See REVIEW_HANDOFF Entry P4.
+
 ## First pilot plan (2026-12-20, branch `claude/project-thread-vg2k9k`, draft, not merged)
 
 `docs/pilot/PILOT_PLAN.md` plans one season on 3 fields. Documents only. Before any real scoring, close
@@ -191,7 +197,7 @@ Tools and documents to run a 2–3 grower pilot later; nothing has been run with
 
 Continuity notes:
 - Records: `backend/app/pilot/`; append-only JSONL; ids `P-/F-/O-/C-/S-`, fictional ones `SYN-`.
-- Freeze a prediction with `pilot.py snapshot` as soon as DALA is run; late snapshots are refused.
+- Freeze a prediction with `pilot.py snapshot` (`--forecast FILE` for a file saved on the page) as soon as DALA is run; late snapshots are refused.
 - Contacts file must sit outside the store folder (`pilot.py delete` refuses otherwise).
 - Before use: owner review of consent, native ky/ru consent translation, decide where the store lives.
 

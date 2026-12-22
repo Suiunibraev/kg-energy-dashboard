@@ -658,6 +658,123 @@ and the two collided in every merge order. No code or test changed. Later: the s
 `CLAUDE.md` recurring-mistakes table no longer counts the rows (same words as on PR #28, which adds row 15), so
 the two tables merge.
 
+## Entry P4 — 2026-12-22, pilot preparation gaps: forecast file, soil cores, consent rules (P8-11, P8-12, P8-13)
+
+| | |
+| --- | --- |
+| Branch | `claude/pilot-gaps-1797918000`, base `main` (cut from `6c8cd30`, then `main` `bb48d7e` merged in) |
+| Changed code | `backend/app/pilot/{records,snapshot,store}.py`, `scripts/pilot/pilot.py`; `frontend/lib/land/analysis/{forecast-file,run,types}.ts`, `frontend/features/my-land/analysis/{SaveForecast,AnalysisPanel}.tsx`, the three language files |
+| Overlap | The website-fixes branch `claude/project-thread-yl8qtc` also edits `AnalysisPanel.tsx`, the language files and `types.ts`. The button is its own component and its texts their own section to keep the two apart |
+| Merged / deployed | **No**. No API, response version or engine change; the page works with the deployed backend as it is |
+
+**Request (owner's coordinator, 2026-12-22).** A way to export a forecast from the web page for `pilot.py snapshot`; a
+record shape for direct core readings; read the Digital Code's consent rules and list where the consent draft falls
+short, for the owner to confirm with a lawyer.
+
+**What to check.**
+
+1. The file holds the exact request sent, the response and the issue time, and nothing that names or places the field.
+2. `snapshot --forecast` refuses a file it cannot trust (age, future, wrong day, wrong crop, no engine version), and the
+   same forecast cannot be counted twice.
+3. A core's value must follow from its weighings; the maths in MATHEMATICS §17.
+4. Older stores and older saved results still load.
+5. The consent documents claim no more than was read. The official text was not read.
+
+**Evidence** (fictional data; all suites rerun after the pre-check fixes, with `main` `bb48d7e` merged in).
+
+| Check | Result |
+| --- | --- |
+| `cd backend && python -m pytest -q` | 774 passed, 6 skipped |
+| `python -m pytest -q tests` | 29 passed |
+| `cd frontend && npx vitest run`, `tsc --noEmit`, `eslint .`, `npm run build` | 327 passed, 3 skipped; clean; clean; built |
+| Browser: `field-analysis` | Chromium 8 of 8 with `node e2e/run-smoke.mjs` (check 7 runs only there). The new checks compare the file byte for byte with the request sent |
+| Browser: `i18n`, `a11y` | Chromium, passed |
+| Browser file through `snapshot_from_export` and a store | accepted, no warnings (by hand, fictional field) |
+| WebKit | not run locally (system libraries missing in the container); left to CI |
+
+**Pre-checks of `683c7ef`** (`dala-reviewer`, `dala-math`, `dala-security`; same model, started by this thread; not the
+fresh-thread review).
+
+| Finding | Outcome |
+| --- | --- |
+| A file frozen after a core was taken, but before it was entered, was scored as a forecast (Medium) | Fixed: `measured_before_freeze`; `test_reading_taken_before_the_file_was_stored_is_not_scored` |
+| The file reader accepted a wrong version, status, crop, days, NaN, impossible depletion, extra fields such as a name or a coordinate, and free text; damaged files gave a traceback (Medium) | Fixed: the request is checked against the API's own model, the answer against `_check_export_response`; 45 refusal cases. 63 real planner answers (3 crops, 3 planting dates, 3 starts, complete and partial weather) are accepted (throwaway script) |
+| `PROTOCOL.md` still said the outline stays on the phone; the consent text named only DALA's server (Medium) | Fixed |
+| Badly dried cores were scored; no warning for unusual bulk density or a forgotten container (Medium) | Fixed: not scored, and warned |
+| Real wet loose soil above 0.65 refused; depth limit rounding; wrong text above 110 °C; long drying called late (Low) | Fixed, tested |
+| Repeating the same command was refused with a misleading message; a missing file gave a traceback (Low) | Fixed, tested |
+| Copies of the file on phones and computers survive a deletion (Medium) | Reminder printed, protocol step added; still a manual step |
+| Export ignores consent point 4 and withdrawal (High before real use, older than this PR) | **Open**, P8-15 |
+| CSV formulas in typed notes; full-precision area (Low) | **Open**, P8-16 |
+
+**Second round, on `ddfea3f`** (`dala-reviewer` again; same model).
+
+| Finding | Outcome |
+| --- | --- |
+| A genuine file was refused when the start date had been cleared, because the page sent `""` (Medium) | Fixed on both sides, tested |
+| Text or a huge integer in place of a number gave a traceback or was stored (Medium, Low) | Fixed: strict types |
+| Saturated cores were left out of scoring by rounding, which would bias the kept readings towards dry (Medium; caused by the first fix) | Fixed: 0.03 m³/m³ tolerance |
+| A core's time could be corrected to after its drying (Low) | Fixed |
+| Unknown day kinds, negative water, impossible soil, gaps in past days accepted (Low) | Fixed |
+| An analysis that runs across midnight in Bishkek cannot be frozen (Low) | Kept, because the lead days would shift; the message now says so and asks for a new run |
+
+**Fresh-thread review of `a9ee47d`** (separate thread, same model; posted on PR #37, 2026-12-22). Each finding was
+reproduced before the fix.
+
+| Finding | Outcome |
+| --- | --- |
+| M1 (medium): one file could be frozen under two fields; the planting date was not compared | Fixed: a page file is refused on any second field (snapshots made in a batch from request and response may share inputs across fields, as the synthetic evaluation data does), and a different planting date warns; `test_one_file_cannot_be_frozen_under_two_fields`, `test_other_planting_date_warns` (both fail on `a9ee47d`) |
+| L1: the page tests passed when the file lost its irrigation log | Fixed: a test with one watering, which fails under that change |
+| L2: `shown_to_grower` was silently false for page files | Fixed: `--shown` or `--not-shown` is required with `--forecast`; PROTOCOL §5 says when |
+| L3: the law review left out Article 79 (1) and the third part of 79 (3) | Added, with a question for the lawyer; read again in the same unofficial copy |
+
+**Re-check of `effc76a`** (same fresh thread, same model). The four findings are confirmed fixed. One new finding:
+
+| Finding | Outcome |
+| --- | --- |
+| R1 (medium before real use): a file frozen under the wrong field was stored with only a warning, scored, and could not be retracted | Fixed (P8-17, D-P8-11): refused unless `--same-field`; new `retraction` record and `pilot.py retract`; `test_doubt_about_the_field_must_be_confirmed`, `test_retracted_snapshot_is_kept_not_scored_and_frees_the_file`, `test_retraction_after_the_outcome_is_counted_and_warned`, `test_retraction_rules` |
+
+**Third and last pre-check round, on `46252e4`** (`dala-reviewer`, started by this thread).
+
+| Finding | Outcome |
+| --- | --- |
+| M1: the count of retractions made after an outcome used typed entry times and read 0 in four cases (backdated, core not entered yet, future entry time, re-dated reading) | Fixed: file order and reading times decide; renamed `snapshots_retracted_after_reading`; `test_retraction_after_a_reading_is_counted_whatever_the_typed_times_say` |
+| M2: retracting and storing the same file for the same field moved the freezing time past a reading, which then dropped out | Fixed: refused; `test_retracted_file_cannot_return_to_the_same_field` |
+| L1: repeating the command for a retracted id said it was stored and to delete the file | Fixed, same test |
+| L2: `--request/--response` is not compared with the field | **Open**, P8-18 (older than this PR) |
+| L3: older tools refuse a store with a retraction | Documented in D-P8-11 |
+
+**Second re-check, of `9ee585a`** (same fresh thread). R1 is confirmed fixed. Two new findings:
+
+| Finding | Outcome |
+| --- | --- |
+| R2 (medium before real use): retracting the worst forecasts after their readings improved the score and the verdict stayed `eligible` | Fixed: one late retraction makes the comparisons, the final one included, `descriptive_only`, with the reason in `because` and `result` and all ids and reasons listed (METHOD §4.1). The reviewer's suggested second score is not built (D-P8-11). `test_late_retraction_lowers_the_verdict`, `test_evaluate_command_reports_a_late_retraction`. Repeated on the synthetic store with the worst third of the final forecasts: `eligible` became `descriptive_only` |
+| R3 (low): a retraction typed up to an hour early could miss a reading | Fixed: the store writes its own time; case `backdated_not_entered_yet` |
+
+**Refresh on `main` `5004c8b`** (2026-12-22, after #39, #38, #42 and #36 merged; no text conflict). As FA-02 item 7 asked, the
+file reader now checks the inputs inside `winterWheat`: readable dates, one temperature per day, a flowering date that fits
+the sowing and the issue day, and the inputs present for winter wheat only. Found on the way: `winterWheat.latitude` could
+be stored at full precision, although the file promises no point; at most one decimal is accepted now, also with
+`--request/--response`. A real planner answer is accepted (`test_winter_wheat_file_is_accepted`); 12 refusal cases failed
+before the change. Still open: the evaluation pools winter wheat with the other crops.
+On the merged tree: backend 1015 passed, 6 skipped; root tests 29 passed; frontend 340 passed, 3 skipped; type check, lint and
+build clean. Browser suites left to CI.
+
+Merging with #43: both change `frontend/lib/land/analysis/run.ts`. Whichever merges second must keep `balanceSent` equal to
+the request that was really sent, and check that `pilot.py snapshot --forecast` accepts the file. Not tested together.
+
+The WebKit job failed on `effc76a` in `stage` check 4, a fixed 2.5 s wait on the home page that this branch does not
+touch; #39 fixes it (T-09 there).
+
+After the first four fixes: backend 776 passed, 6 skipped; root tests 29 passed; frontend 328 passed, 3 skipped; type check, lint and
+build clean. No page code changed, so the browser suites were not rerun locally; CI runs them.
+After all rounds: backend 790 passed, 6 skipped; root tests 29 passed; dry run 28 steps, 13 refused as intended. No frontend file
+changed, so its suites were not rerun.
+
+**Limits.** The issue time comes from the phone's clock and the file can be edited. The 24-hour limit, the 5 % area
+warning and the 0.005 m³/m³ tolerance are judgements. Russian and Kyrgyz texts are drafts. The pilot plan is still a
+proposal.
+
 ## Entry P2 — 2026-12-20, irrigation after a forecast is not scored as forecast error (P7-11)
 
 | | |
