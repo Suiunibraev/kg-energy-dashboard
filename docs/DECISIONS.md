@@ -350,7 +350,9 @@ clock can be wrong; both are only partly caught.
 Problem: a file frozen under the wrong field was scored and could not be taken back. Alternatives: allow retraction only
 before a later reading exists (a mistake found later would stay in the scores); delete the snapshot (loses the history).
 Choice: retraction at any time with a reason, the snapshot kept, and the count reported, with those made after a later
-reading separate. Trade-off: someone could still drop a bad forecast; the reports show that it happened, not why, and a
+reading separate. One late retraction makes every comparison descriptive only, because dropping known misses improves the
+score. This is strict: an honest mistake found late also costs the evidence status. A second score that includes the
+retracted forecasts could show whether it mattered; it is not built. Trade-off: someone could still drop a bad forecast; the reports show that it happened, not why, and a
 reading that was never entered cannot be counted. An older `pilot.py` refuses a store that holds a retraction, so update
 every computer that reads the store first.
 

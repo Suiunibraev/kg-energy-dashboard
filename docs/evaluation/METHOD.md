@@ -110,6 +110,11 @@ a prediction from any model):
 | 10–29, or < 5 dates | — | `descriptive_only` |
 | ≥ 30 | ≥ 5 | `eligible` |
 
+**Late retractions (2026-12-22).** A retracted forecast is not scored. If any was retracted after a later moisture reading
+of its field existed, no comparison, the final period included, is better than `descriptive_only`, the input audit is not
+ready, and `because` and `result` say so: dropping forecasts whose outcome is known can improve a score. `retractions`
+in the report lists every id, field, reason and time.
+
 The report's own `comparison.status` is the temporal split's status, lowered to `descriptive_only` if the input
 audit is not ready or any split is inadequate. `result` is "scored" only when it is `eligible`; "not scored:
 insufficient data: …" when nothing could be compared. The label loses "— NOT EVIDENCE" only in the `eligible`

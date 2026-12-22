@@ -86,11 +86,17 @@ class PilotStore:
             for x in idx["retraction"].values():
                 if isinstance(r, PredictionSnapshot) and x.snapshot_id == rid:
                     raise PilotError(f"{rid} was retracted by {x.retraction_id} and is not scored; for another field, store the file under a new id")
-            same = {**_dump(prev), "frozen_at": None} == {**_dump(r), "frozen_at": None} if isinstance(r, PredictionSnapshot) else _dump(prev) == _dump(r)
+            # times that the store or the moment of storing sets are not part of what was typed
+            own = {"frozen_at": None, "retracted_at": None} if isinstance(r, (PredictionSnapshot, Retraction)) else {}
+            same = {**_dump(prev), **own} == {**_dump(r), **own}
             if same:
                 return AddResult("repeat", [f"{rid} already stored with identical content; not added again"])
-            raise PilotError(f"{rid} already exists with different content; " + ("use a new id" if isinstance(r, PredictionSnapshot) else "record a Correction instead of re-entering"))
-        warnings = self._check(r, idx, now or datetime.now(timezone.utc))
+            raise PilotError(f"{rid} already exists with different content; " + ("use a new id" if isinstance(r, (PredictionSnapshot, Retraction)) else "record a Correction instead of re-entering"))
+        now = now or datetime.now(timezone.utc)
+        if isinstance(r, Retraction):  # the time of storing decides what was known, not the time typed
+            self._check(r, idx, now)
+            r = r.model_copy(update={"retracted_at": now})
+        warnings = self._check(r, idx, now)
         with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(_dump(r), ensure_ascii=False, sort_keys=True) + "\n")
         return AddResult("added", warnings)
@@ -238,15 +244,16 @@ class PilotStore:
                 raise PilotError(f"participant {p.participant_id} withdrew on {w.withdrawn_at.date()}; record nothing new")
 
     # ── derived views ──
-    def retraction_counts(self, field_id: str | None = None) -> dict[str, int]:
-        """Retracted snapshots (of one field, or of all growers who have not withdrawn), and how many of them were
-        retracted when a later reading of the field had already been taken or stored."""
+    def retractions(self) -> list[dict]:
+        """Every retraction of growers who have not withdrawn, with the field and ``after_reading``: a later reading
+        of the field had already been taken or stored. The evaluation needs these, because the snapshots are gone from
+        its input."""
         idx = self._index()
-        late = _after_reading(self.records())
-        skip = self._excluded_fields(idx, True) if field_id is None else set()
-        of = {x.retraction_id: idx["snapshot"][x.snapshot_id].field_id for x in idx["retraction"].values()}
-        ids = [i for i, f in of.items() if (f == field_id if field_id else f not in skip)]
-        return {"snapshots_retracted": len(ids), "snapshots_retracted_after_reading": sum(i in late for i in ids)}
+        late, skip = _after_reading(self.records()), self._excluded_fields(idx, True)
+        rows = [{"retraction_id": x.retraction_id, "snapshot_id": x.snapshot_id, "field_id": idx["snapshot"][x.snapshot_id].field_id,
+                 "retracted_at": x.retracted_at.isoformat(), "reason": x.reason, "after_reading": x.retraction_id in late}
+                for x in idx["retraction"].values()]
+        return [r for r in rows if r["field_id"] not in skip]
 
     def withdrawn_participants(self) -> set[str]:
         idx = self._index()
@@ -306,6 +313,7 @@ class PilotStore:
         idx = self._index()
         eff = self.effective_observations()
         fields = list(idx["field"].values())
+        retractions = self.retractions()
         rep: dict = {"schema": SCHEMA_VERSION, "generated_at": now.isoformat(), "synthetic_records": sum(r.synthetic for r in self.records()),
                      "counts": {k: len(v) for k, v in idx.items()}, "fields": []}
         for f in fields:
@@ -331,7 +339,8 @@ class PilotStore:
                 "moisture_gaps_over_days": {"days": moisture_gap_days, "gaps": gaps},
                 "corrected_observations": sum(o["corrected"] for o in obs),
                 "snapshots": len(snaps),
-                **self.retraction_counts(f.field_id),
+                "snapshots_retracted": sum(x["field_id"] == f.field_id for x in retractions),
+                "snapshots_retracted_after_reading": sum(x["field_id"] == f.field_id and x["after_reading"] for x in retractions),
                 "planting_date_known": f.planting_date is not None,
             })
         return rep

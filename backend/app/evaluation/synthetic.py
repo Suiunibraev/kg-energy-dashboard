@@ -102,7 +102,7 @@ def run(root: Path | None = None) -> dict:
 
     snaps, obs = load_from_store(store)
     rep = evaluate(snaps, obs, train_end=datetime(2026, 1, 1, tzinfo=TZ), final_start=datetime(2026, 8, 1, tzinfo=TZ),
-                   label="SYNTHETIC — NOT EVIDENCE")
+                   label="SYNTHETIC — NOT EVIDENCE", retractions=store.retractions())
     rep["synthetic_truth"] = {"model_bias_mm": MODEL_BIAS_MM, "model_bias_per_lead_mm": MODEL_BIAS_PER_LEAD_MM,
                               "model_sigma_mm": MODEL_SIGMA_MM, "sensor_sigma_mm": SENSOR_SIGMA_M3M3 * ZR_M * 1000,
                               "expected_rmse_fao_by_lead_mm": {L: round((( MODEL_BIAS_MM + MODEL_BIAS_PER_LEAD_MM * L) ** 2 + MODEL_SIGMA_MM ** 2 + (SENSOR_SIGMA_M3M3 * 1000) ** 2) ** 0.5, 3) for L in range(1, 8)}}

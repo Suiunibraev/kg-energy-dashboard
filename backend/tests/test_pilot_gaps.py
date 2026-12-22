@@ -318,15 +318,16 @@ def test_retraction_after_the_outcome_is_counted_and_warned(tmp_path, capsys):
     st.add(o, now=o.entered_at)
     w = st.add(retraction(at=o.entered_at), now=o.entered_at).warnings
     assert "after a later reading" in w[0]
-    assert st.retraction_counts() == {"snapshots_retracted": 1, "snapshots_retracted_after_reading": 1}
+    assert [x["after_reading"] for x in st.retractions()] == [True]
     f = st.audit()["fields"][0]
     assert (f["snapshots_retracted"], f["snapshots_retracted_after_reading"]) == (1, 1)
     assert _cli("evaluation/evaluate.py").main(["audit", "--store", str(tmp_path / "store")]) == 0
     rep = json.loads(capsys.readouterr().out)
-    assert rep["snapshots"] == 0 and rep["retractions"] == {"snapshots_retracted": 1, "snapshots_retracted_after_reading": 1}
+    assert rep["snapshots"] == 0 and rep["retractions"]["snapshots_retracted_after_reading"] == 1
+    assert not rep["evidence_ready"] and any("retracted after a later reading" in x for x in rep["not_ready_because"])
 
 
-@pytest.mark.parametrize("case", ["backdated", "not_entered_yet", "future_entry", "re_dated", "before_any_reading"])
+@pytest.mark.parametrize("case", ["backdated", "backdated_not_entered_yet", "not_entered_yet", "future_entry", "re_dated", "before_any_reading"])
 def test_retraction_after_a_reading_is_counted_whatever_the_typed_times_say(tmp_path, case):
     """Pre-check of 46252e4, M1: typed entry times decided the count, so it could read 0."""
     st = two_fields(tmp_path)
@@ -338,6 +339,9 @@ def test_retraction_after_a_reading_is_counted_whatever_the_typed_times_say(tmp_
     if case == "backdated":
         st.add(reading(taken, taken), now=taken)
         st.add(retraction(at=taken - timedelta(minutes=1)), now=taken + timedelta(minutes=30))
+    elif case == "backdated_not_entered_yet":  # re-check of 9ee585a, R3
+        st.add(retraction(at=taken - timedelta(minutes=5)), now=taken + timedelta(minutes=50))
+        st.add(reading(taken, taken + timedelta(minutes=55)), now=taken + timedelta(minutes=55))
     elif case == "not_entered_yet":
         st.add(retraction(at=taken + timedelta(hours=1)), now=taken + timedelta(hours=1))
         st.add(reading(taken, taken + timedelta(days=1)), now=taken + timedelta(days=1))
@@ -352,7 +356,44 @@ def test_retraction_after_a_reading_is_counted_whatever_the_typed_times_say(tmp_
         st.add(retraction(), now=NOW)
         st.add(reading(taken, taken), now=taken)
     n = 0 if case == "before_any_reading" else 1
-    assert st.retraction_counts() == {"snapshots_retracted": 1, "snapshots_retracted_after_reading": n}
+    assert [x["after_reading"] for x in st.retractions()] == [n == 1]
+
+
+def test_late_retraction_lowers_the_verdict(tmp_path):
+    """Re-check of 9ee585a, R2: dropping the worst forecasts improved the score and the verdict stayed eligible.
+    The rows are marked real only to exercise that path; they are generated."""
+    from test_evaluation_review4 import START, sample
+
+    from app.evaluation.pipeline import evaluate
+
+    snaps, obs = sample(4, n=60)
+    kw = dict(train_end=START + timedelta(days=20 * 4), final_start=START + timedelta(days=40 * 4), open_final=True)
+    before = evaluate(snaps, obs, retractions=[], **kw)
+    row = dict(retraction_id="R-0001", snapshot_id="A59", field_id="A", retracted_at="2025-09-01T10:00:00+06:00", reason="wrong field")
+    assert before["result"] == "scored" and before["comparison"]["status"] == before["splits"][0]["final_comparison"]["status"] == "eligible"
+    early = evaluate(snaps[:-2], obs, retractions=[{**row, "after_reading": False}], **kw)
+    assert early["result"] == "scored" and early["retractions"]["snapshots_retracted"] == 1
+    late = evaluate(snaps[:-2], obs, retractions=[{**row, "after_reading": True}], **kw)
+    sp = late["splits"][0]
+    for c in (late["comparison"], sp["comparison"], sp["final_comparison"]):
+        assert c["status"] == "descriptive_only" and any("retracted after a later reading" in w for w in c["because"])
+    assert "NOT evidence" in late["result"] and "retracted after a later reading" in late["result"] and "NOT EVIDENCE" in late["label"]
+    assert not late["audit"]["evidence_ready"]
+    assert late["retractions"]["rows"] == [{**row, "after_reading": True}]  # ids and reasons, for the reader
+
+
+def test_evaluate_command_reports_a_late_retraction(tmp_path, capsys):
+    """R2 end to end on the labelled synthetic store, with --out, where only one line is printed."""
+    from app.evaluation import synthetic
+
+    st = synthetic.generate(tmp_path / "store", n_fields=2, seed=7)
+    s = [r for r in st.records() if r.kind == "snapshot"][-10]  # the very last one has no later reading
+    now = datetime(2026, 12, 1, tzinfo=BISHKEK)
+    st.add(retraction(at=now, snapshot_id=s.snapshot_id), now=now)
+    out = tmp_path / "rep.json"
+    assert _cli("evaluation/evaluate.py").main(["run", "--store", str(tmp_path / "store"), "--train-end", "2026-01-01", "--final-start", "2026-08-01", "--out", str(out)]) == 0
+    assert "1 forecast(s) retracted after a later reading" in capsys.readouterr().out
+    assert json.loads(out.read_text())["retractions"]["rows"][0]["reason"] == "wrong field"
 
 
 def test_retracted_file_cannot_return_to_the_same_field(tmp_path):

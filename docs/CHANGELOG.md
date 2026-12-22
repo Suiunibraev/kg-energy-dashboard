@@ -135,7 +135,7 @@ and labelled as such.
   age, day, crop and area. The same file cannot be stored twice, also not under another field, and the operator must
   say whether the grower saw it. A doubtful match with the field is refused unless confirmed with `--same-field`.
 - **Added:** `pilot.py retract` takes a wrongly stored forecast out of scoring; it stays in the store, and the audit and
-  evaluation report count such cases, separately those made after a later moisture reading.
+  evaluation report count such cases, separately those made after a later moisture reading. One such late retraction keeps a comparison from counting as evidence.
 - **Fixed:** the rule against late snapshots compared calendar days in different time zones, so a forecast issued just
   after midnight in Bishkek could be refused because of a reading of the same day. Both now use the Bishkek day.
 - **Added (P8-12):** a soil-moisture record can hold the weighings of a soil core instead of a sensor calibration.

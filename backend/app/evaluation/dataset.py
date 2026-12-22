@@ -428,7 +428,20 @@ MIN_FIELDS = 2
 MIN_TEST_DATES = 5
 
 
-def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], skipped: dict) -> dict:
+def late_retraction_reason(retractions: list[dict] | None) -> str | None:
+    """Why no score may count as evidence: a forecast dropped once a reading existed may have been dropped for being bad."""
+    n = sum(bool(r["after_reading"]) for r in retractions or [])
+    return f"{n} forecast(s) retracted after a later reading" if n else None
+
+
+def retraction_summary(retractions: list[dict] | None) -> dict | None:
+    if retractions is None:
+        return None
+    return {"snapshots_retracted": len(retractions), "snapshots_retracted_after_reading": sum(bool(r["after_reading"]) for r in retractions),
+            "rows": retractions}
+
+
+def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], skipped: dict, retractions: list[dict] | None = None) -> dict:
     """What exists, what is missing, and whether any metric may be reported as evidence.
 
     Eligibility is computed ONLY from matched, qualified (calibrated) REAL pairs. Records that match
@@ -455,6 +468,8 @@ def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], 
         reasons.append(f"fewer than {MIN_TEST_PAIRS} matched real calibrated pairs")
     if len(real_dates) < MIN_TEST_DATES:
         reasons.append(f"fewer than {MIN_TEST_DATES} forecast issue dates with matched real pairs")
+    if late := late_retraction_reason(retractions):
+        reasons.append(late)
     return {
         "fields": fields,
         "snapshots": len(snapshots),
@@ -479,7 +494,7 @@ def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], 
 
 def load_from_store(store) -> tuple[list, list[dict]]:
     """Snapshots and observation histories for evaluation, without withdrawn participants' records and without
-    retracted snapshots (PilotStore.retraction_counts() says how many)."""
+    retracted snapshots (pass PilotStore.retractions() to evaluate() and audit_dataset(), so the verdict knows)."""
     gone = store.withdrawn_participants()
     fields_gone = {r.field_id for r in store.records() if r.kind == "field" and r.participant_id in gone}
     retracted = {r.snapshot_id for r in store.records() if r.kind == "retraction"}

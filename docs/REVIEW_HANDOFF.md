@@ -549,6 +549,13 @@ reproduced before the fix.
 | L2: `--request/--response` is not compared with the field | **Open**, P8-18 (older than this PR) |
 | L3: older tools refuse a store with a retraction | Documented in D-P8-11 |
 
+**Second re-check, of `9ee585a`** (same fresh thread). R1 is confirmed fixed. Two new findings:
+
+| Finding | Outcome |
+| --- | --- |
+| R2 (medium before real use): retracting the worst forecasts after their readings improved the score and the verdict stayed `eligible` | Fixed: one late retraction makes the comparisons, the final one included, `descriptive_only`, with the reason in `because` and `result` and all ids and reasons listed (METHOD §4.1). The reviewer's suggested second score is not built (D-P8-11). `test_late_retraction_lowers_the_verdict`, `test_evaluate_command_reports_a_late_retraction`. Repeated on the synthetic store with the worst third of the final forecasts: `eligible` became `descriptive_only` |
+| R3 (low): a retraction typed up to an hour early could miss a reading | Fixed: the store writes its own time; case `backdated_not_entered_yet` |
+
 Merging with #43: both change `frontend/lib/land/analysis/run.ts`. Whichever merges second must keep `balanceSent` equal to
 the request that was really sent, and check that `pilot.py snapshot --forecast` accepts the file. Not tested together.
 
@@ -557,7 +564,7 @@ touch; #39 fixes it (T-09 there).
 
 After the first four fixes: backend 776 passed, 6 skipped; root tests 29 passed; frontend 328 passed, 3 skipped; type check, lint and
 build clean. No page code changed, so the browser suites were not rerun locally; CI runs them.
-After R1 and this round: backend 787 passed, 6 skipped; root tests 29 passed; dry run 28 steps, 13 refused as intended. No frontend file
+After all rounds: backend 790 passed, 6 skipped; root tests 29 passed; dry run 28 steps, 13 refused as intended. No frontend file
 changed, so its suites were not rerun.
 
 **Limits.** The issue time comes from the phone's clock and the file can be edited. The 24-hour limit, the 5 % area
