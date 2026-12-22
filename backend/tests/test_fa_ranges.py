@@ -212,7 +212,8 @@ def test_forecast_rain_table():
 
 @pytest.mark.parametrize("lo,hi,days,verdict", [
     (8, 8, 8, "none_in_window"), (7, 8, 8, "open_ended"), (0, 6, 8, "between"), (0, 7, 8, "cannot_tell"), (0, 8, 8, "cannot_tell"),
-    (1, 8, 8, "open_ended"), (1, 7, 8, "between"), (3, 3, 8, "one_day"), (0, 0, 8, "one_day"), (0, 0, 1, "one_day"), (0, 1, 1, "cannot_tell"),
+    (1, 8, 8, "open_ended"), (1, 7, 8, "between"), (3, 3, 8, "one_day"), (0, 0, 8, "one_day"), (0, 0, 1, "one_day"), (0, 1, 1, "open_ended"),
+    (0, 1, 2, "between"), (0, 2, 3, "between"), (0, 3, 3, "open_ended"), (0, 3, 4, "cannot_tell"), (0, 2, 4, "between"),
 ])
 def test_verdict_boundaries(lo, hi, days, verdict):
     assert ranges.verdict_for(lo, hi, days) == verdict
@@ -421,7 +422,7 @@ def test_lean_says_where_more_than_half_of_the_runs_fell(monkeypatch):
     best = [r["date"] for r in res["initialStates"]["recorded"]["branches"]["no_additional_irrigation"]["rows"]].index(
         res["initialStates"]["recorded"]["branches"]["no_additional_irrigation"]["firstRawCrossing"])
     assert best > 0
-    for share_before, lean in ((0.6, "earlier"), (0.5, None), (0.0, "later")):
+    for share_before, lean in ((0.6, "earlier"), (0.5, None), (0.4, None), (0.0, "later")):
         n = 1000
         days = np.where(np.arange(n) < share_before * n, best - 1, best if share_before else best + 1)
         monkeypatch.setattr(ranges, "first_crossing", lambda *_, _d=days: _d)
@@ -475,3 +476,41 @@ def test_table_script_refuses_bad_pairs_and_names_its_period(tmp_path):
     with pytest.raises(SystemExit):
         forecast_misses.table(src, out)
     assert not out.exists()
+
+
+# --------------------------------------------------------------- findings of the second check, of 0d341a4
+
+def test_no_amount_when_the_rain_of_that_day_is_enough():
+    seen = 0
+    for crop, planting, short, rain in (("maize", "2025-06-28", 50.0, 30.0), ("maize", "2025-06-28", 45.0, 20.0), ("potato", "2025-05-15", 20.0, 20.0)):
+        req = request(crop, planting, initial_date=TODAY, initial_depletion_mm=short, irrigation_log={})
+        req.weather = [dataclasses.replace(w, rain=rain) if w.date == TODAY else w for w in req.weather]
+        res = planner.plan(req)
+        branches = res["initialStates"]["recorded"]["branches"]
+        assert min(branches["refill_at_raw"]["events"]) == TODAY and branches["no_additional_irrigation"]["firstRawCrossing"] != TODAY
+        assert ranges.irrigation_ranges(req, res, SOIL_MAP)["refill"] is None
+        seen += 1
+    assert seen == 3
+
+
+def test_a_high_end_that_needs_several_days_is_reported():
+    req = request("potato", "2025-05-15", initial_date=TODAY, initial_depletion_mm=40.0, irrigation_log={}, flow_l_s=20.0)
+    r = ranges.irrigation_ranges(req, planner.plan(req), SOIL_MAP)["refill"]
+    assert r["volumeM3"]["best"] < 20 * 86.4 < r["volumeM3"]["high"] and r["moreThanOneDay"] is True
+
+
+def test_more_than_eight_ranges_at_once_are_refused_without_waiting(monkeypatch):
+    import threading
+    import time
+    hold = threading.Event()
+    monkeypatch.setattr(ranges, "irrigation_ranges", lambda *_: hold.wait(5) and {"status": "ok"})
+    threads = [threading.Thread(target=ranges.ranges_or_reason, args=(None, {}, None)) for _ in range(8)]
+    for t in threads:
+        t.start()
+    time.sleep(0.1)
+    t0 = time.perf_counter()
+    assert ranges.ranges_or_reason(None, {}, None)["reason"] == "busy" and time.perf_counter() - t0 < 0.5
+    hold.set()
+    for t in threads:
+        t.join()
+    assert ranges.ranges_or_reason(None, {}, None) == {"status": "ok"}

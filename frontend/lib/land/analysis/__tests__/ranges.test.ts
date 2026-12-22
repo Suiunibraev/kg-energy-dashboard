@@ -66,9 +66,12 @@ describe("what the farmer reads", () => {
     const open = (s: Partial<Shortage>, refill: IrrigationRanges["refill"] = null, over: Partial<WaterBalanceResponse> = {}) => text({ ...balance(okRanges(s, refill)), ...over });
     const amount = { date: DAYS[5], netMm: { low: 40, best: 60, high: 90 }, volumeM3: null, moreThanOneDay: true };
     expect(open({ lean: "earlier" })).toContain("sooner than in the best estimate");
+    const last = { verdict: "open_ended", earliest: DAYS[7], latest: null } as const;
+    expect(open({ ...last, best: null })).toContain("could run short on 15 July, or not in these days at all. Best estimate: no shortage by then.");
+    expect(open({ ...last, best: DAYS[7] })).toContain("Best estimate: 15 July.");
     expect(open({ lean: "later" })).toContain("later than in the best estimate, or not at all");
     expect(open({})).not.toMatch(/more than half/i);
-    expect(open({}, amount)).toContain("takes more than one day");
+    expect(open({}, amount)).toContain("can take more than one day");
     expect(open({}, { ...amount, moreThanOneDay: false })).not.toContain("more than one day");
     expect(open({})).toContain("Up to one in five of these calculations fell outside a range");
     const same = { verdict: "one_day", earliest: DAYS[3], latest: DAYS[3], best: DAYS[3] } as const;

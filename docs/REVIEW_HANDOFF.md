@@ -683,7 +683,7 @@ test race on `main`, not this branch (KNOWN_ISSUES T-08 in the pull request from
 
 | | |
 | --- | --- |
-| Branch | `claude/project-thread-d5zguv`, base `main` `bb48d7e`. No dependency on other open work; overlap with #36, #37 and #41 below |
+| Branch | `claude/project-thread-d5zguv`, base `main` `bb48d7e`. No dependency on other open work; overlap with #37 below |
 | Owner's request | "Show farmers a range instead of one watering date and amount?" answered "Show ranges": farmers see for example "9 to 14 July, best estimate 12 July", or "cannot tell yet" when the range is too wide |
 | Changed | `backend/app/fieldanalysis/ranges.py` and `data/forecast_rain_misses.json` (new), `backend/app/api/fields.py` (optional `ranges`), `frontend/lib/land/analysis/ranges.ts` (new), `explain.ts`, `run.ts`, `types.ts`, `AnalysisPanel.tsx`, texts in three languages, `scripts/fieldanalysis/forecast_misses.py` (new) |
 | Mathematics | New: MATHEMATICS §15.13. Unchanged: the planner, its results, `ENGINE_VERSION`, `PLAN_SCHEMA` |
@@ -731,12 +731,27 @@ Left as they are, documented: rain bias not corrected; Kc,mid spread partly doub
 guard moved from `fields.py` into `ranges_or_reason` to avoid a conflict with #38 and #42; `test_fa_ranges.py`, `test_fa_service.py` and
 `test_schema_contract.py` 113 passed. The mixed page and backend versions were run on `4ba7104` and not again.
 
+### Second check, of `0d341a4` (separate-context agent)
+
+The fixes held; its own loop agreed with `ranges.py` in 8 cases (shares within 0.005). Fixed after it, with tests:
+
+- "Not projected to run short" could stand beside "refilling today would take …" when rain was forecast for today. No amount then.
+- With 1 to 3 projected days left before the season end, "cannot tell yet" hid a near-certain shortage. It now needs at least 4 days.
+- The Russian "not at all this season" could be read as "no moisture"; reworded (still a draft).
+- The pump sentence now also covers a high end that does not fit, and names only the flow, the one limit the page can enter.
+- "From 27 July on, or not by 27 July" has its own sentence; at most 8 requests wait; the `lean` test covers "exactly on the best day".
+
+**After these fixes:** backend 787 passed, 6 skipped; root `tests/` 29 passed; `verify.py --quick` 278 checks, 0 failed; Vitest 340
+passed, 3 skipped; type check, lint and build clean; browser, fixtures: field-analysis in Chromium and WebKit, i18n, accessibility
+(27 states, 0 serious or critical) and stress pass. 40 simultaneous whole-season requests: peak 339 MB, 8 with a range and 32 `busy`,
+all with their balance. The mixed page and backend versions were not run again.
+
 ### Open questions for the reviewer
 
 1. Are the input ranges marked J in §15.13 reasonable, above all "refilled may be 0–25 % short of full", which can only move
    dates earlier?
 2. Is the wording honest for a farmer: does "could start running short between … and …" read as a promise?
-3. PR #41 stops requesting the map's low and high values, which the ranges need. Git shows no conflict; a test here fails.
+3. Is a limit of 8 waiting requests, and 4 days for "cannot tell yet", reasonable? Both are judgements.
 
 ### Merge order with the other open pull requests
 
@@ -747,9 +762,8 @@ this branch alone.
 - **#42** (backend memory, opened later): merges cleanly with this branch alone; tests of the pair not run.
 - **#37** (pilot gaps): one conflict, in `run.ts`. Keep its block that records `balanceSent` with the plain `request`, and send it
   with `postBalance(request, rangesOption(…), opts)`. With that, type check and Vitest pass.
-- **#41** (live-test fixes): no conflict in Git, but `test_soil_request_asks_for_the_low_and_high_map_values` fails: it asks
-  SoilGrids for the mean only, and mapped soils would get no range. Either keep the three values or fetch the low and
-  high ones separately. #41 also conflicts with #36 and #39, independent of this branch.
+- **#41** (live-test fixes), head `e997975`: now keeps the low and high soil values the ranges need. Merges cleanly with this
+  branch alone; the pair passes backend 829, Vitest 369 and the type check; browser suites of the pair not run.
 
 ### Not checked
 

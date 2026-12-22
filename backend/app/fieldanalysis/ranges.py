@@ -35,7 +35,9 @@ SEED = 20261222
 LOW_PCT, HIGH_PCT = 10.0, 90.0
 # One at a time per process: a whole season needs about 26 MB while it runs, on a server with 512 MB in all.
 PLACE = threading.Semaphore(1)
+QUEUE = threading.Semaphore(8)  # running and waiting; the next is told "busy" at once, so few server threads are held
 WAIT_S = 2.0
+MIN_DAYS_CANNOT_TELL = 4  # with fewer projected days left, "today or tomorrow" is still an answer (J)
 MIN_USABLE = 200  # fewer distinct usable draws than this: no range
 RAIN_TABLE = Path(__file__).resolve().parent / "data" / "forecast_rain_misses.json"
 
@@ -43,7 +45,7 @@ RAIN_TABLE = Path(__file__).resolve().parent / "data" / "forecast_rain_misses.js
 # values; potato: +-15 % (J).
 KC_MID_FACTOR = {"maize": (0.95 / 1.20, 1.0, 1.28 / 1.20), "spring_wheat": (1.00 / 1.15, 1.0, 1.36 / 1.15), "potato": (0.85, 1.0, 1.15)}
 # Days from planting to full cover in FAO-56 Table 11, relative to the default: maize rows 55 to 80 of 70; potato rows 55
-# to 75 of 55, with 0.9 (J) as low end so that an early crop is possible; wheat rows sown for spring growth 40 to 70 of 45.
+# to 75 of 55, with 0.9 (J) as low end so that an early crop is possible; wheat rows without the 100-day one 40 to 70 of 45.
 STAGE_LENGTH_FACTOR = {"maize": (0.79, 1.0, 1.14), "potato": (0.90, 1.0, 1.36), "spring_wheat": (0.89, 1.0, 1.56)}
 KC_INI_REFERENCE = 0.30  # Table 12 value near which the bare-soil draws lie; other crops are scaled by their own value (J)
 WETTING_INTERVAL_D = (4.0, 14.0)  # days between wettings while the crop is small (J), used in FAO-56 Annex 7
@@ -360,7 +362,7 @@ def verdict_for(lo: int, hi: int, days: int) -> str:
     """What the range of day indices says; index ``days`` means "not within the projected days"."""
     if lo >= days:
         return "none_in_window"
-    if lo == 0 and hi >= days - 1 and hi > lo:
+    if lo == 0 and hi >= days - 1 and days >= MIN_DAYS_CANNOT_TELL:
         return "cannot_tell"  # every projected day is possible: the range carries no information
     if hi >= days:
         return "open_ended"
@@ -379,6 +381,15 @@ def _spread(values: np.ndarray, best: float) -> dict:
 def ranges_or_reason(req: planner.PlanRequest, result: dict, soil_map: list[SoilMapLayer] | None) -> dict:
     """``irrigation_ranges`` for a server: a failure or a queue here must never remove the base result. The log names the
     kind of failure only, never request data."""
+    if not QUEUE.acquire(blocking=False):
+        return _unavailable("busy")
+    try:
+        return _one_at_a_time(req, result, soil_map)
+    finally:
+        QUEUE.release()
+
+
+def _one_at_a_time(req: planner.PlanRequest, result: dict, soil_map: list[SoilMapLayer] | None) -> dict:
     if not PLACE.acquire(timeout=WAIT_S):
         return _unavailable("busy")
     try:
@@ -429,21 +440,22 @@ def irrigation_ranges(req: planner.PlanRequest, result: dict, soil_map: list[Soi
     return {
         "schema": VERSION, "status": "ok", "runs": len(np.unique(draws.p)),  # draws repeated to fill the array count once
         "shortage": {"verdict": verdict, "earliest": at(lo), "latest": at(hi), "best": at(best), "days": days, "lean": lean},
-        "refill": None if verdict == "cannot_tell" else _refill(req, state, case, draws, out, dates),
+        "refill": None if verdict == "cannot_tell" else _refill(req, state, case, draws, out, dates, best),
         "basis": {"percentiles": [LOW_PCT, HIGH_PCT], "calibrated": False, "soil": "own" if soil_map is None else "map"},
     }
 
 
-def _refill(req: planner.PlanRequest, state: dict, case: Case, draws: Draws, out: dict, dates: list[str]) -> dict | None:
+def _refill(req: planner.PlanRequest, state: dict, case: Case, draws: Draws, out: dict, dates: list[str], short: int) -> dict | None:
     """Water that refills the root zone at the start of the day the benchmark rule first waters: what the field
     needs, before any pump or per-watering limit. None when the rule does not water, or when water is already
-    recorded for that day (the need after it is not known until the day ends)."""
+    recorded for that day (the need after it is not known until the day ends). None too when the rule waters before
+    the planner's first short day ``short``: the rule looks at the start of a day, and rain on that day is enough."""
     rule = state["branches"].get("refill_at_raw")
     if req.rain_fed or not rule or not rule["events"]:
         return None
     date = min(rule["events"])
     i = dates.index(date)
-    if case.irrigation[case.n_past + i] > 0:
+    if i < short or case.irrigation[case.n_past + i] > 0:
         return None
     row = state["branches"]["no_additional_irrigation"]["rows"][i]
     target = req.refill_target_fraction_of_raw or 0.0
@@ -453,5 +465,8 @@ def _refill(req: planner.PlanRequest, state: dict, case: Case, draws: Draws, out
     if req.efficiency is not None:
         efficiency = np.minimum(1.0, req.efficiency * draws.irrigation)
         volume = _spread(need / efficiency * req.area_ha * 10.0, irrigation_amount(best, req.area_ha, req.efficiency, None).volume_m3)
-    # True when the stated flow or per-watering limit makes the planner spread this water over several days.
-    return {"date": date, "netMm": _spread(need, best), "volumeM3": volume, "moreThanOneDay": rule["events"][date] < best - 1e-6}
+    net = _spread(need, best)
+    # True when the stated flow (24 h a day, as in the planner) or per-watering limit cannot give all of the range in one day.
+    several = rule["events"][date] < best - 1e-6 or (req.max_net_per_event_mm is not None and net["high"] > req.max_net_per_event_mm) or (
+        req.flow_l_s is not None and volume is not None and volume["high"] > req.flow_l_s * 86.4)
+    return {"date": date, "netMm": net, "volumeM3": volume, "moreThanOneDay": bool(several)}

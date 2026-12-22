@@ -864,12 +864,14 @@ Ks = clip((TAW − D)/(TAW − RAW), 0, 1); D ← D + min(Ks ETc, TAW − D). Al
   percentiles (inverted CDF), where "not within the projected days" is one day after the last. The planner's own day is
   the best estimate; the range is widened to contain it if needed.
 - **Verdict:** `none_in_window` (both ends beyond the window), `one_day`, `between`, `open_ended` (only the late end
-  beyond), `cannot_tell` (today is possible and so is the last projected day or later).
+  beyond), `cannot_tell` (today is possible and so is the last projected day or later, with at least 4 projected days (J); near the season end a shorter
+  window gives `between` or `open_ended`).
 - **Lean:** `earlier` or `later` when more than half of the runs fell before or after the best estimate, else null.
 - **Amount** = max(0, D_start − f RAW) on the day the benchmark rule `refill_at_raw` first waters, f the requested
   target; 10th–90th percentile; volume = 10 A · net / efficiency (m³, A in ha). It is the need before any pump or
-  per-watering limit. Withheld for `cannot_tell`, rain-fed fields, no watering by the rule, or water already recorded that day.
-  `moreThanOneDay` is true when the stated flow or per-watering limit makes the planner spread it over several days.
+  per-watering limit. Withheld for `cannot_tell`, rain-fed fields, no watering by the rule, water already recorded that day, or a
+  watering day before the best estimate's first short day (the rule looks at the start of a day; that day's rain is then enough).
+  `moreThanOneDay` is true when the stated flow (24 h a day) or per-watering limit cannot give the whole range in one day.
 
 | Input | Drawn from | Basis |
 | --- | --- | --- |

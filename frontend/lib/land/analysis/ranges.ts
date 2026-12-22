@@ -71,6 +71,7 @@ export function describeRanges(r: NonNullable<ReturnType<typeof usableRanges>>, 
   }
   if (s.verdict === "none_in_window") out.push(`${t.noShortage(s.days)} ${t.rangeHolds}`);
   else if (s.verdict === "one_day") out.push(`${s.earliest === today ? t.shortToday : t.shortOn(day(s.earliest!))} ${t.rangeHolds}`);
+  else if (s.verdict === "open_ended" && s.earliest! >= end) out.push(t.rangeLastDay(day(end), s.best !== null));
   else if (s.verdict === "open_ended") out.push(t.rangeOpen(day(s.earliest!), day(end), s.best ? day(s.best) : null));
   else out.push(t.rangeBetween(day(s.earliest!), day(s.latest!), day(s.best!)));
   if (s.verdict === "open_ended" || s.verdict === "between") {
