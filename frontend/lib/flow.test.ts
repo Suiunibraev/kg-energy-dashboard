@@ -39,7 +39,7 @@ describe("modelled flow is shown without dry or wet claims", () => {
 
   it("no page says that Toktogul volumes are no longer public (HY-02)", () => {
     const root = join(__dirname, "..");
-    const bad = ["features/analyses.tsx", "features/explore/Story.tsx", "components/map/MapOverlay.tsx"].filter((f) => /restricted since|public volume figures exist|numbers are public/i.test(readFileSync(join(root, f), "utf8")));
+    const bad = ["features/analyses.tsx", "features/explore/Story.tsx", "components/map/MapOverlay.tsx"].filter((f) => /restricted since|public volume figures exist|numbers are public|officials gave|quoted by officials/i.test(readFileSync(join(root, f), "utf8")));
     expect(bad).toEqual([]);
   });
 

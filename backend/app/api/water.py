@@ -141,7 +141,7 @@ def reservoirs() -> Reservoirs:
             units={"volume": "billion m³"},
             reporting_period=f"Scattered reports {r['date'].min():%b %Y} – {r['date'].max():%b %Y}",
             retrieved_at=iso(wb.loaded_at),
-            method="Only volumes quoted by officials in published sources. No interpolation between reports.",
+            method="Only volumes quoted in published press sources. No interpolation between reports.",
             kind="reported",
             availability="packaged",
             notes=[

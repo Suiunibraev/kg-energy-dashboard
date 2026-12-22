@@ -669,7 +669,7 @@ elif page == "About the data":
         - **Regional electricity:** Kyrgyz Electricity Settlement Center, official 2024 balance.
         - **River flow:** Copernicus GloFAS model via the [Open-Meteo Flood API]({OPEN_METEO_FLOOD_DOCS}), monthly
           from 1997. Modelled, not gauge measurements, and it can differ from official inflow.
-        - **Toktogul reservoir:** individual figures from officials quoted in the press; not a full
+        - **Toktogul reservoir:** individual figures quoted in the press; not a full
           record. The bulletins of the regional water commission (ICWC) also print the volume and are not used here yet.
         - **Growing season (April–September):** [{SEASON_SOURCE}]({SEASON_SOURCE_URL}).
         """

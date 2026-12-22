@@ -67,5 +67,7 @@ def test_flow_exports_say_modelled_in_every_row(client, dataset):
 
 def test_reservoir_note_does_not_say_that_volumes_are_not_public(client):
     """ICWC bulletins print the Toktogul volume after May 2025 too (KNOWN_ISSUES HY-02)."""
-    notes = " ".join(client.get("/api/v1/water/reservoirs").json()["meta"]["notes"])
+    meta = client.get("/api/v1/water/reservoirs").json()["meta"]
+    assert "officials" not in meta["method"]  # Two of the four figures were published by the operator itself.
+    notes = " ".join(meta["notes"])
     assert "Not a full record" in notes and "still print the volume" in notes

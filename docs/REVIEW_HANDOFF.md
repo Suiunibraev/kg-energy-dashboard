@@ -1199,6 +1199,9 @@ combined rehearsal of all open pull requests, not on this branch alone.
 - **Pre-check** (`dala-reviewer` role at `4ec1eb0`): no blocker; no number or field changed. It found the old claim in
   `docs/DEVELOPMENT_STATUS.md`, #44 still called a draft in HANDOFF, HY-02 in the present tense and an unsupported note
   in the CSV. All fixed (documents and that note only).
+- **Fresh-thread review** at `daf4889`: nothing blocks merging. One low finding: "officials gave" the figures is not true
+  of all four (two were published by Electric Stations JSC itself and repeated by the press). Every place that said so now
+  says "quoted in the press"; a check in `frontend/lib/flow.test.ts` and one in `backend/tests/test_flow_claims.py` cover it.
 - **Not done:** the bulletin volumes are not shown, because their reuse terms were not checked.
 
 ---
