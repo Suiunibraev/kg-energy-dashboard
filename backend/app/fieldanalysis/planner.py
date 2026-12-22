@@ -30,7 +30,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import crops, scheduler, winter_wheat
 from .fao56 import InputError
@@ -90,15 +90,19 @@ class PlanRequest:
     experimental_optimizer: bool = False  # constrained scheduler (scheduler.py); off by default, not validated on farms
     optimizer_step_mm: float = 5.0
     winter_wheat: winter_wheat.WinterWheatInput | None = None  # experimental (winter_wheat.py); required for crop 'winter_wheat'
+    subsoil_depletion_fraction: float | None = None  # set by ``sensitivity`` only; see BalanceParams
 
 
 # --------------------------------------------------------------------------- validation helpers
 
 def _date(s: str | None, what: str) -> dt.date:
     try:
-        return dt.date.fromisoformat(str(s))
+        d = dt.date.fromisoformat(str(s))
     except (TypeError, ValueError):
         raise InputError("invalid_date", f"{what} '{s}' is not a valid YYYY-MM-DD date") from None
+    if not 1900 <= d.year <= 2200:  # date arithmetic overflows near year 9999
+        raise InputError("invalid_date", f"{what} '{s}' is not a plausible date")
+    return d
 
 
 def _amount(v, what: str, *, allow_zero: bool = True, upper: float = MAX_EVENT_MM) -> float:
@@ -359,6 +363,22 @@ def _winter_season(req: PlanRequest, planting: dt.date, today: dt.date) -> winte
     return winter_wheat.build_season(req.winter_wheat, planting, today, today + dt.timedelta(days=req.horizon_days))
 
 
+def _events_not_used(req: PlanRequest, reason: str, before: dt.date | None = None) -> list[dict]:
+    """Supplied water events that no balance used (all of them, or those before a date), each with its reason."""
+    rows = [("irrigation", None, k, v) for k, v in req.irrigation_log.items()]
+    rows += [("rain", None, k, v) for k, v in req.user_rain.items()]
+    rows += [("schedule", name, k, v) for name, ev in req.schedules.items() for k, v in ev.items()]
+    return [{"kind": kind, "name": name, "date": k, "amountMm": v, "reason": reason}
+            for kind, name, k, v in sorted(rows, key=lambda x: (x[2], x[0], x[1] or "")) if before is None or k < before.isoformat()]
+
+
+def _no_winter_wheat_balance(req: PlanRequest, code: str, reason: str, flags: set[str], phenology: dict | None = None) -> dict:
+    events = _events_not_used(req, code)
+    return {"schema": PLAN_SCHEMA, "status": "out_of_season", "reasonCode": code, "reason": reason,
+            "flags": sorted(flags | ({"supplied_events_not_used"} if events else set())), "eventsNotUsed": events,
+            **({"phenology": phenology} if phenology else {})}
+
+
 def plan(req: PlanRequest) -> dict:
     crop = _crop(req)
     params = BalanceParams(req.layers, req.runoff_fraction, req.capillary_rise_mm)
@@ -418,12 +438,12 @@ def plan(req: PlanRequest) -> dict:
     if req.winter_wheat is not None:
         flags.add("experimental_crop_model")
         if planting > today:
-            return {"schema": PLAN_SCHEMA, "status": "out_of_season", "reasonCode": "not_sown_yet", "reason": "Winter wheat is planned only after sowing.", "flags": sorted(flags)}
+            return _no_winter_wheat_balance(req, "not_sown_yet", "Winter wheat is planned only after sowing.", flags)
         season = _winter_season(req, planting, today)
         if season.is_dormant:
-            return {"schema": PLAN_SCHEMA, "status": "out_of_season", "reasonCode": "winter_dormancy",
-                    "reason": "The crop is in its winter rest. Snow and frozen soil are not modelled, so no water balance is given until spring growth starts.",
-                    "flags": sorted(flags), "phenology": season.to_dict(today)}
+            return _no_winter_wheat_balance(
+                req, "winter_dormancy", "The crop is in its winter rest. Snow and frozen soil are not modelled, so no water "
+                "balance is given until spring growth starts.", flags, season.to_dict(today))
 
     offset = 0
     if req.stage_override:
@@ -449,11 +469,12 @@ def plan(req: PlanRequest) -> dict:
     if season is not None and season.balance_start > planting:
         # The balance cannot cross the winter: snow storage, melt and frozen soil are not modelled.
         season_start = season.balance_start
+        event = "flowering" if season.observed_flowering is not None else "spring_growth"
         if recorded and start < season_start:
-            raise InputError("initial_before_spring_growth", f"the soil-water observation on {start} is too old for winter wheat; use one from {season_start} or later")
+            raise InputError(f"initial_before_{event}", f"the soil-water observation on {start} is before {event.replace('_', ' ')}; winter wheat needs one from {season_start} or later")
         if start < season_start:
             start = season_start
-            flags.add("history_before_spring_growth_ignored")
+            flags.add(f"history_before_{event}_ignored")
     if recorded and start < season_start:
         raise InputError("initial_before_planting", "the soil-water observation predates the crop season; use one taken after planting")
     if not recorded and start < season_start:
@@ -471,9 +492,10 @@ def plan(req: PlanRequest) -> dict:
         season_end = planting + dt.timedelta(days=crop.season_days - 1 - offset)
     else:  # maturity may lie beyond the last temperature: then the end of the season is not known yet
         season_end = season.development.maturity or dt.date.max
+    if season is not None and season_end < max(start, today):
+        return _no_winter_wheat_balance(req, "after_maturity", "The crop is mature; fallow periods are not modelled.", flags, season.to_dict(today))
     if season_end < max(start, today):
-        return {"schema": PLAN_SCHEMA, "status": "out_of_season", "reason": "No day in the window falls inside the crop season; winter and fallow periods are not modelled.", "flags": sorted(flags),
-                **({"reasonCode": "after_maturity", "phenology": season.to_dict(today)} if season is not None else {})}
+        return {"schema": PLAN_SCHEMA, "status": "out_of_season", "reason": "No day in the window falls inside the crop season; winter and fallow periods are not modelled.", "flags": sorted(flags)}
 
     # --- initial state at the START of `start`
     zr_start = _zr(ctx, req, start)
@@ -495,6 +517,13 @@ def plan(req: PlanRequest) -> dict:
     for k, v in log.items():
         if _date(k, "") < start:
             flags.add("irrigation_before_start_ignored")
+
+    if season is not None:
+        temps = req.winter_wheat.temperature
+        if any((temps.get(d.isoformat()) or 0.0) < 0.0 for d in _days(start, today - dt.timedelta(days=1))):
+            flags.add("freezing_days_after_spring_growth" if season.balance_start > planting else "freezing_days_after_sowing")
+        if recorded:
+            flags.add("subsoil_assumed_at_field_capacity")
 
     # --- history: start .. yesterday must be complete
     history_dates = _days(start, today - dt.timedelta(days=1))
@@ -527,6 +556,11 @@ def plan(req: PlanRequest) -> dict:
     results = {}
     excluded_seen = False
     for init_name, d0 in inits.items():
+        if req.subsoil_depletion_fraction is not None:
+            params = replace(params, subsoil_depletion_fraction=req.subsoil_depletion_fraction)
+        elif season is not None and not recorded:
+            # Winter wheat roots deepen by about 1 m after winter: an unknown start is unknown below the roots too.
+            params = replace(params, subsoil_depletion_fraction=INIT_SCENARIOS[init_name])
         replay = simulate(hist_days, params, d0, zr_start) if hist_days else []
         state = {
             "initialDepletionMm": d0, "initialDate": start.isoformat(), "initialTawMm": taw_start,
@@ -588,7 +622,8 @@ def plan(req: PlanRequest) -> dict:
                 if kd > season_end:
                     excluded.append({"date": k, "netMm": v, "reason": "after_season_end", "seasonEnd": season_end.isoformat()})
                 else:
-                    excluded.append({"date": k, "netMm": v, "reason": "no_weather_for_date"})
+                    excluded.append({"date": k, "netMm": v, "reason": "no_weather_for_date" if season is None or kd not in wx or wx[kd].et0 is None or wx[kd].rain is None
+                                     else "no_temperature_for_date"})
             if excluded:
                 excluded_any = True
             tot["additionalNetMm"] = sum(applied.values())
@@ -667,13 +702,13 @@ def plan(req: PlanRequest) -> dict:
         "initialStates": results, "singlePrescriptionAllowed": single,
         "rainFed": req.rain_fed, "flags": sorted(flags), "quality": quality,
         "window": {"start": start.isoformat(), "today": today.isoformat(), "horizonEnd": horizon_end.isoformat(), "seasonEnd": season_end.isoformat() if season_end != dt.date.max else None},
-        **({"phenology": season.to_dict(today)} if season is not None else {}),
+        **({"phenology": season.to_dict(today), "eventsNotUsed": _events_not_used(req, "before_balance_start", start)} if season is not None else {}),
         "assumptions": {
             "model": "FAO-56 single crop coefficient; ETa = Ks Kc ET0",
             "stepOrder": "rain and irrigation early in the day, drainage of excess, then ET with Ks from post-input depletion",
             "timeConvention": "current depletion = start of today; today is a partial (estimated) day and the first projected day",
             "runoffFraction": req.runoff_fraction, "capillaryRiseMmPerDay": req.capillary_rise_mm,
-            "subsoilAtFieldCapacityWhenRootsGrow": True, "snow": "not counted as liquid water",
+            "subsoilAtFieldCapacityWhenRootsGrow": season is None or recorded, "snow": "not counted as liquid water",
             "kcClimateAdjustment": "eq. 62/65 with trailing mean u2 and RHmin of days from the start date up to each day (max 30 days)" if req.kc_climate_adjust else "off",
         },
     }
@@ -694,6 +729,8 @@ SENSITIVITY_PARAMETERIZATION = (
 def sensitivity(req: PlanRequest, base_depletion: float, start_date: str | None = None) -> dict:
     """Paired one-at-a-time perturbations; never raises for an optional variant."""
     start_date = start_date or req.initial_date
+    if req.winter_wheat is not None and req.initial_kind == "unknown":  # callers pass the intermediate state
+        req = replace(req, subsoil_depletion_fraction=INIT_SCENARIOS["intermediate"])
 
     def run(r: PlanRequest, d0: float) -> tuple[float, int | None]:
         r = copy.deepcopy(r)

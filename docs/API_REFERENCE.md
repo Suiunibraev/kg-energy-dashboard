@@ -286,7 +286,9 @@ Experimental, since 2026-12-22: `winterWheat` in the water-balance request, with
 - Response: the same `dala.waterbalance.v2` plus `phenology` (dormancy, spring growth, and per parameter set the dates, DVS,
   stage and table Kc today). `crop.stages` is null, `window.seasonEnd` is null until maturity is reached,
   `singlePrescriptionAllowed` is always false. `out_of_season` has a `reasonCode`: `not_sown_yet`, `winter_dormancy`, `after_maturity`.
+  `eventsNotUsed` lists supplied irrigation, rain and planned events that no balance used: `{kind, name, date, amountMm, reason}`.
 - Refusals (422): `temperature_history_incomplete`, `temperature_range`, `initial_before_spring_growth`,
+  `initial_before_flowering`, `winter_wheat_no_winter`,
   `winter_wheat_sowing_date`, `flowering_date`, `stage_override_unsupported`, `winter_wheat_inputs`, `duplicate_date`.
 
 Example and field-by-field detail: the pydantic models in `backend/app/api/fields.py` and

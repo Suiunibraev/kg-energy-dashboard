@@ -73,6 +73,7 @@ new kind of mistake is found, add it here in the same pull request as its fix, w
 | 12 | **Instructions cleaned up unsafely**: `git checkout`, `git clean`, or stopping processes by name | Write test output to a temporary directory and stop only the processes the run started | Entry T2 |
 | 13 | **Work was pushed to a branch whose pull request had just merged**, so the new commit was in no pull request and its documents named the wrong state | Before every push, read the pull request's state from GitHub. If it merged, restart the branch from `main` and open a new pull request | Entry D2 |
 | 14 | **"Known at issue" was decided from when a record was stored, not from what the frozen forecast was given**, so water missing from the request was scored as forecast error | Decide what a prediction knew from its own frozen inputs; use storage times only when the inputs do not say | Entry P3; `docs/evaluation/METHOD.md` §3 rule 10 |
+| 18 | **A missing input fell back to a default that looked like a result** (no temperature for today gave 0.15 m roots and 15 mm depletion instead of 102 mm) | For every input that can be absent, test the answer with it absent today, in the past and in the forecast, and compare it with the complete case. Carry the last known state or refuse; never use a constructor default | Entry WW1, finding A |
 
 A standing rule that is not tied to one incident: never state more than the evidence shows. Use the status
 words in `docs/SKILLS.md`, name the commit, the command and the kind of input, and say what was not checked

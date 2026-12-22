@@ -668,23 +668,34 @@ temperature (°C), one step per day *d*:
 "Early" and "late" are the ends of published ranges, not a probability interval. [R] does not say which day length it
 used, so both definitions are inside the range.
 
-**Winter rest and spring growth** [E]. Dormancy starts with the first run of six days with T < 5 °C after sowing; spring
-growth starts with the first run of six days with T > 5 °C from 1 January. Only complete past days count, so a
-forecast cannot start spring. The balance never crosses the winter: FAO-56 chapter 11 calls ET₀ "of limited value" under
-snow and frozen soil, and snow storage and melt are not modelled. In dormancy the answer is `out_of_season` with
-`reasonCode: "winter_dormancy"`; a soil-water observation from before spring growth is refused
-(`initial_before_spring_growth`).
+**Winter rest and spring growth** [E]. Dormancy starts with the first run of six days with T < 5 °C after sowing. Spring
+growth starts on the first day of the first run of six days with T > 5 °C from 1 January that no later cold run (six days
+below 5 °C, before flowering) follows. The last condition is DALA's: [E] keeps the first warm run whatever comes after. If a
+cold run does follow, the crop is back in its winter rest. Only complete past days count, so a run is known on the day after
+it ends and a forecast cannot start spring. No balance is given in the winter rest: FAO-56 chapter 11 calls ET₀ "of limited
+value" under snow and frozen soil, and snow storage and melt are not modelled. The answer is then `out_of_season` with
+`reasonCode: "winter_dormancy"` and a list of the supplied events it did not use; a soil-water observation from before spring
+growth is refused (`initial_before_spring_growth`). Freezes shorter than six days after spring growth stay inside the balance and
+set the flag `freezing_days_after_spring_growth`. Temperatures that bring flowering before any spring growth are refused
+(`winter_wheat_no_winter`).
 
 **Crop coefficient** (FAO-56 Table 12, winter wheat with frozen soils): 0.4 from sowing to spring growth; then
-Kc = 0.4 + (Kc_mid − 0.4)(DVS − DVS_g) / (1 − DVS_g) to flowering, where DVS_g is DVS when spring growth starts (chapter 6
+Kc = 0.4 + (Kc_mid − 0.4)(DVS − DVS_g) / (1 − DVS_g) to flowering, where DVS_g is DVS when spring growth starts, or 0 if emergence comes later (chapter 5
 ends the development stage at "heading (flowering)" for cereals); Kc_mid = 1.15 until DVS 1.75; then linear to Kc_end =
 0.25 at DVS 2. The 0.75 is mid/(mid + late) of the Idaho row of Table 11 (75 and 25 days), a share of days used as a share
 of heat. Eq. 62 applies to Kc_mid as for the other crops. **Roots:** Zr = 0.15 + (Zr_max − 0.15) · clamp(DVS, 0, 1), the
-Annex 8 eq. 8-3 form with DVS in place of days; Zr_max = 1.65 m (midpoint of 1.5–1.8 m, Table 22); p = 0.55.
+Annex 8 eq. 8-3 form with DVS in place of days; Zr_max = 1.65 m (midpoint of 1.5–1.8 m, Table 22); p = 0.55. Kc uses DVS at the end of the day, roots DVS at its start (as §15.7 does with days).
+
+**Soil below the roots.** Roots deepen by about 1 m between spring growth and flowering, so the water in that soil matters.
+From a recorded observation it is taken at field capacity, as for the other crops (flag `subsoil_assumed_at_field_capacity`),
+which can make depletion too small after a dry autumn. From an unknown start each scenario applies to the subsoil too
+(f_sub of §15.8 = 0, 0.5, 0.9); with a full subsoil the three scenarios met within 1 mm by mid May.
 
 **Inputs.** Every daily mean temperature from sowing to yesterday is required; a missing day is refused
-(`temperature_history_incomplete`), never read as zero heat. If the grower gives an observed flowering date, DVS = 1 there
-and only later temperatures are needed. Winter wheat never gets a single prescription (`experimental_crop_model`).
+(`temperature_history_incomplete`), never read as zero heat. If the grower gives an observed flowering date, DVS = 1 there,
+heat counts from the next day and only later temperatures are needed. A date before 1 April, or one that the supplied
+temperatures contradict (no spring growth yet), is refused; 1 April is an input check, not a prediction. The balance then starts
+at flowering, so an older observation or watering is not used and is listed. Winter wheat never gets a single prescription (`experimental_crop_model`).
 
 **Sources.** [R] Rezaei et al. 2018, Sci. Rep. 8:4891 (German varieties, two seasons). [A] APSIM-Wheat 7.5 R3008.
 [B] Boons-Prins et al. 1993, edepot.wur.nl/308997. [V] van Bussel et al. 2015 (upper requirement 70 days, base one
@@ -704,14 +715,14 @@ calculation from PCSE's DVS in `backend/tests/test_fa_winter_wheat.py`.
 | Place | Spring growth starts | Flowering, central (early … late) | Maturity, central |
 | --- | --- | --- | --- |
 | Chuy valley | 24 Feb – 4 Apr | 15–26 May (8 May … 10 June) | 2–12 July |
-| Osh | 7 Feb – 18 Mar | 7–24 May (30 Apr … 9 June) | 21 June – 10 July |
-| Naryn | 29 Mar – 21 Apr | 13–29 June (5 June … 6 Aug) | 8–25 Aug |
+| Osh | 22 Feb – 18 Mar | 7–24 May (30 Apr … 9 June) | 21 June – 10 July |
+| Naryn | 3 Apr – 21 Apr | 13–29 June (5 June … 6 Aug) | 8–25 Aug |
 
 FAO GIEWS gives the national harvest as June to August, which does not contradict this and is far too coarse to confirm it.
 
 **Limits.** Early and late flowering are 21–28 days apart in Chuy, 26–49 in Naryn; with the central set, sunrise-to-sunset
-day length alone moves Chuy flowering 5–9 days later, V_s = 70 d 2–5 days, sowing depth 30–80 mm at most 1 day. Air
-temperature stands in for crown temperature under snow. Winterkill, drought effects on development and wet or dry
+day length alone moves Chuy flowering 5–9 days later, V_s = 70 d 2–5 days, sowing depth 30–80 mm at most 1 day. Kc 0.4 is
+used in autumn too, although Table 12 gives 0.7 where soils do not freeze. Air temperature stands in for crown temperature under snow. Winterkill, drought effects on development and wet or dry
 seedbeds are not modelled. Sommer et al. 2013 (Agric. Ecosyst. Environ. 178) calibrated another model, CropSyst, for wheat
 at four Kyrgyz sites (Adyr, Asyl, Intensivnaya, Kyal). Its parameter table could not be read reliably here and belongs to
 different equations, so no value was used; its observed flowering dates would be the first real test of this model.

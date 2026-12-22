@@ -50,6 +50,9 @@ and labelled as such.
   rest and spring growth, crop coefficient and root depth (MATHEMATICS §15.7a). The water-balance request takes
   `winterWheat`; the server accepts it only with `DALA_EXPERIMENTAL_WINTER_WHEAT=1`. `/status` reports `experimentalWinterWheat`.
 - **Behaviour:** no water balance in the winter rest; no single prescription for winter wheat; missing temperatures are refused.
+  Events that no balance used are listed in `eventsNotUsed`.
+- **Fixed for every crop:** a planting, event or observation date outside 1900–2200 (such as year 9999) is refused with
+  `invalid_date`; it gave HTTP 500.
 - **Unchanged:** maize, potato and spring wheat results, the response version and the engine version. The page does not
   offer winter wheat.
 - **Status:** IMPLEMENTED, TESTED. No parameter comes from a Kyrgyz variety, and nothing is field-validated.

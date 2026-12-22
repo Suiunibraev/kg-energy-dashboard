@@ -55,6 +55,8 @@ SPAN_T_C = 5.0  # [E]
 SOWING_MONTHS = (8, 9, 10, 11, 12)
 T_RANGE_C = (-60.0, 50.0)
 MAX_DAYS = 420
+# Input check only, not a prediction: the early set never flowers before 30 April (Osh, ten ERA5 seasons).
+EARLIEST_FLOWERING = (4, 1)
 
 
 @dataclass(frozen=True)
@@ -202,6 +204,20 @@ def first_span(temperature: dict[str, float | None], start: dt.date, end: dt.dat
     return None
 
 
+def _winter(temperature: dict[str, float | None], sowing: dt.date, new_year: dt.date, end: dt.date) -> tuple[dt.date | None, dt.date | None]:
+    """(start of the last winter rest, start of spring growth) as known at the end of ``end``. Spring growth is the
+    first warm span from 1 January that no cold span follows: [E] takes the first warm span whatever comes after,
+    which let the soil balance run through a hard freeze after a few mild days (REVIEW_HANDOFF WW1, finding C)."""
+    dormancy = first_span(temperature, sowing, end, above=False)
+    regrowth = first_span(temperature, new_year, end, above=True)
+    while regrowth is not None:
+        cold = first_span(temperature, regrowth, end, above=False)
+        if cold is None:
+            break
+        dormancy, regrowth = cold, first_span(temperature, cold, end, above=True)
+    return dormancy, regrowth
+
+
 # ----------------------------------------------------------------- season model used by the planner
 
 @dataclass
@@ -263,7 +279,11 @@ class Season:
         zmax = CROP.zr_max_m if zr_max is None else zr_max
         dev = self.development
         s = dev.days.get(day)
-        x = s.dvs_start if s is not None else (2.0 if dev.maturity is not None and day > dev.maturity else 0.0)
+        if s is not None:
+            x = s.dvs_start
+        else:  # no temperature on this day: its start is the end of the last known day, not a seedling
+            before = [d for d in dev.days if d < day]
+            x = dev.days[max(before)].dvs_end if before else 0.0
         return CROP.zr_min_m + (zmax - CROP.zr_min_m) * min(max(x, 0.0), 1.0)
 
     def to_dict(self, today: dt.date) -> dict:
@@ -312,6 +332,8 @@ def build_season(w: WinterWheatInput, sowing: dt.date, today: dt.date, last: dt.
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
                               or not T_RANGE_C[0] <= v <= T_RANGE_C[1]):
             raise InputError("temperature_range", f"mean temperature on {d} must be {T_RANGE_C[0]:.0f}..{T_RANGE_C[1]:.0f} C")
+        if d.isoformat() in temperature:
+            raise InputError("duplicate_date", f"temperature has two rows for {d}")
         temperature[d.isoformat()] = v
     w = WinterWheatInput(w.latitude, temperature, w.flowering_date, w.sowing_depth_mm, w.parameter_set)
     new_year = dt.date(sowing.year + 1, 1, 1)
@@ -320,8 +342,8 @@ def build_season(w: WinterWheatInput, sowing: dt.date, today: dt.date, last: dt.
         seen = _parse(w.flowering_date, "flowering date")
         if seen > today:
             raise InputError("flowering_date", f"flowering was recorded on {seen}, after today {today}")
-        if seen < new_year:
-            raise InputError("flowering_date", f"flowering on {seen} is before the winter that follows sowing on {sowing}")
+        if seen < dt.date(sowing.year + 1, *EARLIEST_FLOWERING):
+            raise InputError("flowering_date", f"flowering on {seen} is too early for winter wheat sown on {sowing}; check the date")
     # Every complete day since the anchor is needed: a missing day is never read as zero heat.
     day = sowing if seen is None else seen + dt.timedelta(days=1)
     while day < today:
@@ -330,11 +352,14 @@ def build_season(w: WinterWheatInput, sowing: dt.date, today: dt.date, last: dt.
                              f"daily mean temperature is missing on {day}; it is needed for every day from {'sowing' if seen is None else 'flowering'} to yesterday")
         day += dt.timedelta(days=1)
     yesterday = today - dt.timedelta(days=1)
-    dormancy = regrowth = None
-    if seen is None:
-        dormancy = first_span(temperature, sowing, yesterday, above=False)
-        regrowth = first_span(temperature, new_year, yesterday, above=True)
-        if dormancy is not None and regrowth is not None and dormancy > regrowth:
-            dormancy = None  # a cold spell after spring growth began is not the winter rest
-    return Season(sowing, dormancy, regrowth, seen, w.parameter_set,
-                  {k: develop(sowing, last, w, ps, seen) for k, ps in PARAMETER_SETS.items()})
+    alternatives = {k: develop(sowing, last, w, ps, seen) for k, ps in PARAMETER_SETS.items()}
+    if seen is not None:
+        given = [temperature.get((sowing + dt.timedelta(days=i)).isoformat()) for i in range((seen - sowing).days + 1)]
+        if None not in given and _winter(temperature, sowing, new_year, seen)[1] is None:
+            raise InputError("flowering_date", f"flowering on {seen} does not fit the temperatures supplied: spring growth had not started; check the date")
+        return Season(sowing, None, None, seen, w.parameter_set, alternatives)
+    flowering = alternatives[w.parameter_set].flowering
+    dormancy, regrowth = _winter(temperature, sowing, new_year, min(yesterday, flowering or yesterday))
+    if flowering is not None and flowering < today and (regrowth is None or flowering < regrowth):
+        raise InputError("winter_wheat_no_winter", "the temperatures supplied have no winter before flowering; winter wheat stages do not apply")
+    return Season(sowing, dormancy, regrowth, None, w.parameter_set, alternatives)

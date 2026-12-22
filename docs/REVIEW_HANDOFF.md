@@ -241,17 +241,37 @@ python -m venv /tmp/pcse && /tmp/pcse/bin/pip install pcse==6.1.1
 ```
 
 ### Evidence
-- Backend 774 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 80 are new; shared analytics 29 passed; frontend unit
-  322 passed, 3 skipped; type check, lint and build clean; browser suites `field-analysis` 8/8 and `stress` (Chromium,
-  fixture backend). `my-land`, `i18n` and `a11y` not rerun: no frontend file changed.
+- Backend 785 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 91 are new; shared analytics 29 passed; frontend unit
+  322 passed, 3 skipped; type check, lint and build clean; browser suites `field-analysis` 8/8 (rerun after the fixes) and
+  `stress` (Chromium, fixture backend). `my-land`, `i18n` and `a11y` not rerun: no frontend file changed; the frontend unit tests, type
+  check, lint and build ran on `bbbffa4` for the same reason.
 - PCSE 6.1.1 comparison: 21 runs, every date within one day (MATHEMATICS §15.7a). Same-model check of the existing crops: 300
   seeded SYNTHETIC requests give identical output on `main` and on this branch (278 valid plans; the optimiser's run time excluded).
-- 14 deliberate faults (parameters, six-day rule, forecast leakage, winter refusal, single prescription) each fail a test.
+- 15 deliberate faults (parameters, six-day rule, forecast leakage, return to winter, winter refusal, single prescription) each fail a test.
 - Data: ERA5 daily means at three public places (reanalysis, not observations); soil, ET₀ and rain in the tests are SYNTHETIC.
 - Not checked: any real flowering date, production, a run with the flag on outside the tests.
 
+### Pre-checks of `bbbffa4` (same model, started by this thread; not the fresh-thread review)
+`dala-reviewer` and `dala-math`. Formulas confirmed against a second implementation written from §15.7a before reading the code
+(1207 series × 3 sets, no difference in dates); 120 random seasons in the reviewer's own balance; the PCSE file reproduced byte
+for byte. The defects below were reproduced; 11 new tests failed on `bbbffa4` and pass now.
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| A | today's temperature missing: roots fell back to 0.15 m, so depletion was 15 mm instead of 102 mm | start of the day = end of the last known day |
+| B | events vanished in the winter-rest and after-maturity answers | `eventsNotUsed` with date, amount and reason |
+| C | six mild days ended the winter for good; Osh 2021 ran through −6.1 °C | a later cold run returns the crop to its winter rest; shorter freezes are flagged |
+| D | a January "flowering" date switched off the winter refusal | refused before 1 April or without spring growth |
+| E | one date written two ways passed the duplicate check | checked after parsing |
+| F | year 9999 gave HTTP 500, also for maize on `main` | years outside 1900–2200 are refused for every crop |
+| G, H, I | wrong reason texts (flowering, missing temperature, unsupported crop) | own codes and texts |
+| M-F2 | a full subsoil made the wet, intermediate and dry starts meet within 1 mm | the scenario also applies below the roots |
+| M-F3 | unstated conventions; "heading (flowering)" is in FAO-56 chapter 5, not 6 | §15.7a corrected |
+| M-F4 | Kc jumped from 0.4 to 1.15 when a mild series flowers before spring | refused (`winter_wheat_no_winter`) |
+| M-F5 | the stage sensitivity can skip one side when the soil is almost empty | not changed: it is listed as skipped |
+
 ### For the reviewer
-1. Is the balance right to refuse the winter, and to start at the first six days above 5 °C, which in Osh can be early February?
+1. Is the balance right to refuse the winter, and to start at the last warm run without a later cold run?
 2. Roots follow DVS, so they are shallow when spring growth starts (about 0.3–0.5 m). Is that acceptable against Annex 8?
 3. Does the page-to-text reading of [R], [A], [B] and [V] match the originals? A person or a session with access should check.
 4. `kc_ini` 0.4 is used in autumn as well; Table 12 gives 0.7 for non-frozen soils.

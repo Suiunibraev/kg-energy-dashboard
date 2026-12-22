@@ -345,3 +345,124 @@ def test_api_is_off_by_default(monkeypatch):
     b = body()
     b["winterWheat"]["temperature"].append(dict(b["winterWheat"]["temperature"][0]))
     assert c.post(f"{url}/water-balance", json=b).json()["detail"]["code"] == "duplicate_date"
+
+
+# ----------------------------------------------------------------- pre-check findings on bbbffa4 (REVIEW_HANDOFF WW1)
+
+OSH = dict(place="Osh", sowing="2020-10-01")
+
+
+def test_missing_temperature_today_does_not_shrink_the_roots():
+    """A: without today's temperature the roots fell back to 0.15 m and the measured depletion with them."""
+    kw = dict(initial_kind="theta", initial_date="2023-05-05", initial_depletion_mm=None, initial_theta=[0.2, 0.2])
+    a, b = request("2023-05-05", **kw), request("2023-05-05", **kw)
+    b.winter_wheat.temperature["2023-05-05"] = None
+    oa, ob = (planner.plan(x)["initialStates"]["recorded"] for x in (a, b))
+    assert ob["currentDepletionMm"] == oa["currentDepletionMm"] and ob["currentTawMm"] == oa["currentTawMm"] > 100
+
+
+def test_events_are_listed_when_no_balance_is_given():
+    """B: no recorded or planned event disappears without a reason."""
+    ev = dict(irrigation_log={"2023-01-10": 30.0}, schedules={"my": {"2023-01-17": 40.0}}, user_rain={"2023-01-11": 5.0})
+    out = planner.plan(request("2023-01-15", first="2022-12-01", initial_kind="unknown", **ev))
+    assert out["reasonCode"] == "winter_dormancy" and "supplied_events_not_used" in out["flags"]
+    assert {(e["kind"], e["date"], e["amountMm"], e["reason"]) for e in out["eventsNotUsed"]} == {
+        ("irrigation", "2023-01-10", 30.0, "winter_dormancy"), ("rain", "2023-01-11", 5.0, "winter_dormancy"),
+        ("schedule", "2023-01-17", 40.0, "winter_dormancy")}
+    out = planner.plan(request("2023-05-05", initial_kind="unknown", irrigation_log={"2023-02-10": 30.0}, user_rain={"2023-02-11": 5.0}))
+    assert {(e["kind"], e["date"], e["reason"]) for e in out["eventsNotUsed"]} == {
+        ("irrigation", "2023-02-10", "before_balance_start"), ("rain", "2023-02-11", "before_balance_start")}
+
+
+def test_cold_spell_after_early_warmth_returns_to_the_winter_rest():
+    """C: Osh 2021 had six warm days from 7 February, then six days below 5 C from 21 February (min -6.1 C)."""
+    kw = dict(first="2021-02-01", initial_kind="unknown", **OSH)
+    early = planner.plan(request("2021-02-20", **kw))
+    assert early["phenology"]["regrowthStart"] == "2021-02-07"
+    c, _ = case("Osh", "2020-10-01")
+    temps = series(c)
+    cold = [D(2021, 2, 21) + i * DAY for i in range(6)]
+    assert all(temps[d.isoformat()] < 5 for d in cold) and min(temps[d.isoformat()] for d in cold) < -6
+    out = planner.plan(request("2021-02-27", **kw))
+    assert out["reasonCode"] == "winter_dormancy" and out["phenology"]["regrowthStart"] is None
+    later = planner.plan(request("2021-04-20", **kw))
+    start = D.fromisoformat(later["phenology"]["regrowthStart"])
+    assert start > D(2021, 2, 26) and all(temps[(start + i * DAY).isoformat()] > 5 for i in range(6))
+    # a freeze shorter than six days is flagged
+    r = request("2023-05-05")
+    r.winter_wheat.temperature["2023-04-22"] = -1.0
+    assert "freezing_days_after_spring_growth" in planner.plan(r)["flags"]
+    assert "freezing_days_after_spring_growth" not in planner.plan(request("2023-05-05"))["flags"]
+
+
+def test_implausible_flowering_date_is_refused():
+    """D: a January flowering date switched off the winter refusal."""
+    for today, seen in (("2023-01-15", "2023-01-05"), ("2023-04-10", "2023-03-31")):
+        with pytest.raises(InputError) as e:
+            planner.plan(request(today, first="2023-01-01", initial_kind="unknown", wheat={"flowering_date": seen}))
+        assert e.value.code == "flowering_date"
+    r = request("2021-04-20", first="2021-02-01", initial_kind="unknown", wheat={"flowering_date": "2021-04-05"}, **OSH)
+    for k in r.winter_wheat.temperature:
+        if k >= "2021-01-01":
+            r.winter_wheat.temperature[k] = 0.0  # SYNTHETIC: spring growth never started
+    with pytest.raises(InputError) as e:
+        planner.plan(r)
+    assert e.value.code == "flowering_date"
+
+
+def test_same_date_written_two_ways_is_a_duplicate():
+    r = request("2023-05-05")
+    r.winter_wheat.temperature["20230401"] = -50.0
+    with pytest.raises(InputError) as e:
+        planner.plan(r)
+    assert e.value.code == "duplicate_date"
+
+
+@pytest.mark.parametrize("crop", ["maize", "winter_wheat"])
+def test_absurd_year_is_refused(crop):
+    r = request("2023-05-05")
+    r.crop, r.today, r.planting_date = crop, "9999-12-20", "9999-10-01"
+    if crop == "maize":
+        r.winter_wheat = None
+    with pytest.raises(InputError) as e:
+        planner.plan(r)
+    assert e.value.code == "invalid_date"
+
+
+def test_recorded_flowering_has_its_own_reasons():
+    wheat = {"flowering_date": "2023-05-28"}
+    with pytest.raises(InputError) as e:
+        planner.plan(request("2023-06-05", initial_date="2023-05-20", wheat=wheat))
+    assert e.value.code == "initial_before_flowering"
+    out = planner.plan(request("2023-06-05", initial_kind="unknown", wheat=wheat))
+    assert "history_before_flowering_ignored" in out["flags"]
+
+
+def test_event_after_missing_temperature_names_the_temperature():
+    r = request("2023-05-05", schedules={"my": {"2023-05-09": 20.0}})
+    del r.winter_wheat.temperature["2023-05-08"]
+    ex = planner.plan(r)["initialStates"]["recorded"]["branches"]["my"]["excludedEvents"]
+    assert [(x["date"], x["reason"]) for x in ex] == [("2023-05-09", "no_temperature_for_date")]
+
+
+def test_unknown_start_applies_to_the_soil_below_the_roots():
+    """Roots deepen by about 1 m in spring. With a full subsoil in every scenario the three starts converged to
+    within 1 mm by mid May (maths pre-check, F2); a dry start now means a dry subsoil too."""
+    out = planner.plan(request("2023-05-15", initial_kind="unknown"))
+    d = {k: v["currentDepletionMm"] for k, v in out["initialStates"].items()}
+    assert d["dry"] - d["intermediate"] > 10 and d["intermediate"] - d["wet"] > 10
+    for st in out["initialStates"].values():
+        for x in st["replay"]:
+            assert abs(x["residual"]) < 1e-6 and -1e-9 <= x["d_end"] <= x["taw"] + 1e-9
+    assert "subsoil_assumed_at_field_capacity" in planner.plan(request("2023-05-15"))["flags"]
+
+
+def test_flowering_without_a_winter_is_refused():  # F4; SYNTHETIC mild series
+    s = D(2022, 8, 10)
+    r = request("2023-02-20", first="2023-02-01", planting_date=s.isoformat(), initial_kind="unknown")
+    r.winter_wheat.temperature = {(s + i * DAY).isoformat(): 16.0 if s + i * DAY > D(2022, 9, 25) else 9.0 for i in range(210)}
+    r.winter_wheat.temperature.update({f"2023-01-{i:02d}": 5.0 for i in range(1, 32)})
+    r.winter_wheat.parameter_set = "early"
+    with pytest.raises(InputError) as e:
+        planner.plan(r)
+    assert e.value.code == "winter_wheat_no_winter"

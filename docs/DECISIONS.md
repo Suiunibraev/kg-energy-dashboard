@@ -300,7 +300,7 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-FA-15. Winter wheat stages come from temperature, experimental and off — Proposed (2026-12-22)
 - **Choice:** WOFOST-type development stage with the published responses of Rezaei et al. 2018, three parameter sets for the published range, and FAO-56 Kc, p and roots driven by that stage (MATHEMATICS §15.7a). Server flag `DALA_EXPERIMENTAL_WINTER_WHEAT=1` plus `winterWheat` in the request; never a single prescription.
 - **Alternatives:** the fixed Table 11 calendar (FAO-56 itself says it changes with winter length); APSIM's stage model (its cultivar sums could not be read from the available document); CropSyst values for Kyrgyz varieties (Sommer et al. 2013; table not reliably readable, other equations).
-- **The balance does not cross the winter:** a snow and frozen-soil model would add parameters with no local evidence. A new observation in spring is simpler and safer.
+- **The balance does not cross the winter:** a snow and frozen-soil model would add parameters with no local evidence. A new observation in spring is simpler and safer. Spring growth counts only if no later six-day cold run follows, which is stricter than the source, so a mild spell in Osh cannot start the balance too early.
 - **Engine version unchanged:** 300 seeded requests for the three existing crops give the same results as `main`, so saved results stay valid. Change it if the feature is ever offered on the page and its numbers change.
 
 ### D-FA-08. Fixture backend for browser tests — Accepted
