@@ -73,6 +73,13 @@ issue, by date and depth; a request without a log is treated as unknown. Base is
 then retarget to `main`. Needed before the first real forecast is frozen. See
 REVIEW_HANDOFF Entry P3.
 
+## Rain no longer ranked against another model's past years (2026-12-22, branch `claude/project-thread-26rhvw`, draft, not merged)
+
+A comparison with Kyrgyz stations showed that the dry-period notice was often false (KNOWN_ISSUES WX-12). The rank and
+notice are withheld with an explanation. Next: a comparable baseline, tested on held-out dates, before listing a pair
+in `drought.COMPARABLE_PRECIP`. The ERA5 tile build can go on, but nothing reads its tiles until then. See
+REVIEW_HANDOFF Entry W4.
+
 ## Irrigation after a forecast (2026-12-20, branch `claude/p7-11-irrigation-windows-1797756000`, draft, not merged)
 
 Readings taken after post-issue irrigation are now skipped in evaluation (P7-11). This branch is cut from the

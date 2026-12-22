@@ -623,7 +623,28 @@ P7, P30 = rainfall sums ending yesterday (Asia/Bishkek), CWB30 = Σ(P − ET₀_
 Any missing day ⇒ the sum is unknown (never a partial sum). Baseline: same 30-day window ending on the
 same calendar day in each year 1991..(Y−1), ERA5 via Open-Meteo archive. Empirical percentile =
 100 · #{baseline ≤ current} / n. A "drier than usual" notice is shown only if percentile ≤ 20 and n ≥ 20.
-Caveat: the current window comes from the forecast API's model past days, the baseline from ERA5.
+**Comparability (2026-12-22, KNOWN_ISSUES WX-12).** The rank is meaningful only if the current sum X and the baseline
+sums X_y measure the same quantity. If the two sources relate to the true rain T as X = a·T and X_y = b·T_y, the rule
+X_y ≤ X becomes T_y ≤ (a/b)·T: with a/b < 1 an ordinary month ranks as dry. The rank and the notice are therefore
+given only for the same source or a pair in `drought.COMPARABLE_PRECIP`, which is empty. a and b were estimated as
+Σ model / Σ gauge over the days with a gauge report (24-hour totals in station SYNOP reports, 03–03 UTC, explicit
+zeros included, days ≥ 100 mm left out as likely typing errors), 3 February 2024 to 15 December 2026, nearest 0.25°
+cell, ECMWF at leads of 6–30 h:
+
+| Station | Days | Gauge mm | a, ECMWF | b, ERA5 | a/b |
+| --- | --- | --- | --- | --- | --- |
+| Bishkek | 969 | 994 | 1.58 | 3.22 | 0.49 |
+| Talas | 971 | 671 | 1.65 | 2.96 | 0.56 |
+| Toktogul | 1002 | 1064 | 1.40 | 3.73 | 0.37 |
+| Jalal-Abad | 962 | 1243 | 1.33 | 1.41 | 0.94 |
+| Kara-Suu | 986 | 894 | 1.47 | 1.81 | 0.81 |
+| Naryn | 989 | 886 | 1.78 | 1.30 | 1.37 |
+
+a/b runs from 0.37 to 1.37, so one national factor cannot repair the rank. Effect at Talas, 134 dates from February
+2024 to December 2025: rank ≤ 20 on 59 % of dates with ECMWF against ERA5, 23 % with ERA5 against itself. Limits: gauges
+undercatch, mostly snow, so a and b are somewhat too high (a/b is not affected); both models assimilate station
+reports; under three years. Open-Meteo's forecast against ERA5 was not measured and is withheld because it was not
+shown to be comparable. The water-balance rank uses the same rain and is withheld with it.
 
 ### 15.7 Crop water use (`crops.py`)
 

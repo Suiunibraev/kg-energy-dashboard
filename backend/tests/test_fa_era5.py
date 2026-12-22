@@ -246,6 +246,14 @@ def test_store_is_a_different_release_from_the_daily_tiles():
 
 # ---------------------------------------------------------------- service
 
+@pytest.fixture(autouse=True)
+def _sources_declared_comparable(monkeypatch):
+    """No real pair is comparable today (WX-12, test_fa_rank_withheld.py). These tests keep the ranking itself
+    checked for the day one is, so they declare the pairs comparable."""
+    monkeypatch.setattr(drought, "COMPARABLE_PRECIP", frozenset({(drought.ECMWF_IFS, drought.ERA5),
+                                                                  (drought.OPEN_METEO_FORECAST, drought.ERA5)}))
+
+
 def era5_fetch(tile):
     calls = []
 

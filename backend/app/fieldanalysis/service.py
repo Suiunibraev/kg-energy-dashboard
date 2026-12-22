@@ -556,7 +556,12 @@ def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, 
                   "missingDays30": p30.missing, "cwbEt0": cwb_et0}
     baseline = {"status": "unavailable"}
     notice = None
-    if p30.value is not None and era5 is not None:
+    current_source = drought.ECMWF_IFS if era5 is not None else drought.OPEN_METEO_FORECAST
+    if p30.value is not None and not drought.precip_comparable(current_source, drought.ERA5):
+        # Every baseline is ERA5. Not requested either: it could not be used, and it costs provider quota.
+        baseline = {"status": "withheld", "reason": "precipitation_sources_differ", "comparable": False,
+                    "currentSource": current_source, "baselineSource": drought.ERA5}
+    elif p30.value is not None and era5 is not None:
         baseline, notice = _era5_comparison(p30, past, indicators["windowEnd"], clat, clon, fetch_archive, *era5)
     elif p30.value is not None:
         try:
@@ -585,6 +590,8 @@ def _summarize(days, meta, clat, clon, today, field_elevation_m, fetch_archive, 
             notice = drought.dry_notice(pp, base["n"], "30-day precipitation")
         except ProviderError as e:
             baseline = {"status": "unavailable", "reason": e.code}
+    if baseline["status"] == "ok":
+        baseline["comparable"] = True  # the page shows a rank only with this mark
     if any((d.snow_we_mm or 0) > 0 for d in days):
         flags.append("snowfall_in_window")
     if any(d.tmin is not None and d.tmin < 0 for d in days):

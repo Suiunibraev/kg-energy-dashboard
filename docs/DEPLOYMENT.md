@@ -155,6 +155,14 @@ browser job against the fixture backend; a Vercel preview is for appearance only
 set for Production only, so a preview cannot reach the production API. As of 2026-12-20 it is still set
 for both (KNOWN_ISSUES ENV-01).
 
+### Past-years comparison withheld (KNOWN_ISSUES WX-12)
+
+Either order works, and no variable or migration is needed. New backend with the old page: the page says that no
+long-term comparison is available. New page with the old backend: the page ignores a rank or notice that lacks
+`baseline.comparable`, also in results saved on a device. Check after both are live: an analysis of a fictional field
+shows the 30-day rain and "DALA does not compare this total with past years", and no percentile. Rollback: revert the
+merge; the false notices then return.
+
 ### ERA5 past-years baseline (PR #32, merged 2026-12-22)
 
 Until the baseline is built, the backend uses
@@ -175,9 +183,9 @@ merge itself changes nothing visible.
    not start extra runs to go faster (KNOWN_ISSUES WX-11). Nothing is submitted after the 265-minute budget, nor while the
    account has another job, also one started by hand on the Copernicus website. It creates the
    `weather-baseline` pre-release and pushes nothing to any branch.
-3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's
-   `baseline.source` starts with "ERA5 (Copernicus" and has `cwb30Percentile` (no `fallbackFrom`).
-   Also read `crossCheck` in the release's `manifest.json`: it must be `passed`, with the numbers compared.
+3. Check: the page and API do **not** change when the tiles appear. The backend does not read them while the
+   comparison is withheld (KNOWN_ISSUES WX-12): the weather response has `baseline.status` `withheld`.
+   Read `crossCheck` in the release's `manifest.json`: it must be `passed`, with the numbers compared.
    Until a cross-check has passed nothing is published: a run whose cross-check failed, or could not reach
    Open-Meteo, ends red and logs why in the build step (KNOWN_ISSUES WX-08). Do not publish by hand.
 4. Rollback: delete the `weather-baseline` release (the backend falls back to Open-Meteo's archive) or revert

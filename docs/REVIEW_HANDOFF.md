@@ -392,6 +392,31 @@ short burst limit into a hard failure. After merge and deploy, someone must run 
 `docs/DEPLOYMENT.md` on production and record real timings (FA-06); until then the satellite path on
 production is not LIVE VERIFIED.
 
+## Entry W4 — 2026-12-22, rain is not ranked against past years from another weather model (WX-12)
+
+**Branch** `claude/project-thread-26rhvw`, base `main` `bb48d7e`; no dependency on another open pull request.
+**Request:** hide the rainfall rank and dry-period notice whenever the current rain and the past years come from sources
+that are not comparable, with a plain explanation in their place; include WX-07 if it fits. **WX-07** was already
+fixed on every path by PR #32 (checked in `service._summarize` and `_era5_comparison`); no change needed.
+**Changed:** `drought.py` (`precip_comparable`, empty `COMPARABLE_PRECIP`), `service._summarize` (`baseline.status`
+`withheld`; no baseline request), `explain.ts` and `AnalysisPanel.tsx` (rank, notice and baseline credit only with
+`baseline.comparable`), `types.ts`, section title and one sentence in en/ru/ky, tests, documents.
+**Mathematics:** the condition for ranking (MATHEMATICS §15.6). No weather, ET₀ or water-balance value changes, so
+`ENGINE_VERSION` stays; saved results are covered by the missing `comparable` mark.
+**Reproduce:** `cd backend && python -m pytest -q tests/test_fa_rank_withheld.py` (5 of 6 fail on `bb48d7e`);
+`cd frontend && npx vitest run lib/land/analysis/__tests__/baseline-display.test.ts` (10 fail without the change).
+**Evidence for the decision:** NOAA GHCN hourly station reports (observations), ECMWF open data (6–30 h forecasts), ERA5
+through Open-Meteo (reanalysis). The analysis scripts are in the project's shared files, not in the repository, and
+have not been independently reviewed. The tests here use SYNTHETIC values and recorded fixtures.
+**Compatibility:** `origin/main`'s `describeWeather` given the new response prints the 30-day rain and "No long-term
+comparison is available right now."; the new page given an older response with a rank shows the explanation.
+**Results** (container, working tree of this entry's first commit): backend 700 passed, 6 skipped; shared analytics 29;
+`verify.py --quick` 278 checks, 0 failed; frontend unit 334 passed, 3 skipped; type check, lint and build clean;
+`field-analysis` 8/8 in Chromium and in Playwright WebKit, `i18n` 12/12 and `a11y` pass in Chromium, on fixtures.
+**Not checked:** production; the ru/ky wording by native speakers; Open-Meteo's forecast against the gauges.
+**Questions for the reviewer:** is any other place left that shows or stores the rank? Is withholding right also where
+the two models happen to be close (Jalal-Abad)?
+
 ## Entry P3 — 2026-12-20, what a frozen forecast knew about irrigation comes from its request (P7-13)
 
 | | |

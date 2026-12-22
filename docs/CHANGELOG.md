@@ -19,6 +19,15 @@ and labelled as such.
 - **Changed:** status documents only. No code. **Open:** the first run of `weather-ingest` and of `weather-baseline`.
   Details: REVIEW_HANDOFF Entry T5.
 
+## 2026-12-22 · 30-day rain is no longer ranked against past years from another model (draft)
+
+- **Fixed (KNOWN_ISSUES WX-12):** the rainfall rank, the water-balance rank and the dry-period notice compared ECMWF or
+  Open-Meteo rain with ERA5, which gave false dry periods. They are withheld, with a plain explanation in English,
+  Russian and Kyrgyz (ru/ky drafts), until both sides are comparable. The section title no longer promises a
+  dry-period check. The backend no longer requests the 35-year archive for it, which also saves Open-Meteo quota.
+- **Recorded:** station check of the temperature correction (WX-05). No calculation of weather, ET₀ or the water
+  balance changed.
+
 ## 2026-12-20 · Fixes from the fresh-thread review of PR #32 (at 92523a1)
 
 - **Fixed (M1):** an ERA5 series with impossible radiation or precipitation (wrong units or accumulation) is

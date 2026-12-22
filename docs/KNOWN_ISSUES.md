@@ -405,6 +405,12 @@ REVIEW_HANDOFF Entry F1.
   (MATHEMATICS §15.11). On clear, calm winter nights cold air pools in basins (inversions), and the real valley
   is colder than the cell, so the correction then makes Tmin too warm. The method is not checked against
   station observations. **Status:** Open (needs station data; FA-01).
+  *Update 2026-12-22 (checked against 11 stations, February 2024 to December 2026, analysis outside the repository):*
+  over the ten stations below 2,100 m the correction lowers the mean absolute error of 3-hourly temperature from 4.2 to
+  2.2 °C, and it helps at all nine stations more than 100 m from their cell's height. December–February night lows get
+  worse at Naryn (4.2 to 5.6 °C), Toktogul (3.3 to 4.7) and Bishkek (2.4 to 2.7) and better at Jalal-Abad and the
+  Issyk-Kul stations. Lapse rates tuned on the other stations were not reliably better, so 6.5 K/km stays. Naryn and Toktogul are
+  too warm even before the correction. **Status:** Open (known local error; no better rule shown).
 
 ### WX-06 · Low · ERA5 baseline days use hourly temperature samples, not period extremes
 - **Description:** the ERA5 time-series dataset has hourly 2 m temperature but not the maximum and minimum
@@ -416,6 +422,17 @@ REVIEW_HANDOFF Entry F1.
   (they enter only clear-sky radiation, an estimated 0.2 mm per 30 days per 100 m in July). **Proposed solution:** after the first real build, compare
   ERA5 and IFS daily ET0 over the dates both cover (2023 onwards) and record the mean difference.
   **Status:** Open.
+
+### WX-12 · High · Rain was ranked against past years from a different weather model, giving false dry-period notices
+- **Description:** the 30-day rain (ECMWF, or Open-Meteo's forecast) was ranked against ERA5's past years. Checked
+  against six lower Kyrgyz stations, ECMWF gives 1.3–1.8 times the gauge rain and ERA5 1.3–3.7 times, by a different
+  factor in each place (MATHEMATICS §15.6). At Talas the dry-period notice would have appeared on 59 % of 134 dates,
+  against 23 % when ERA5 is compared with itself. The new ERA5 tiles use the nearest cell and would probably have
+  made Bishkek worse. **Fix:** no rank, no notice and no baseline request unless the pair of sources is listed as
+  comparable; none is. The page gives the 30-day total and says why it is not compared. **Status:** Fix implemented and
+  tested, not deployed. **To bring the rank back:** make both sides comparable (for example a ratio per cell and
+  season over dates both models cover, or a baseline from ECMWF's own past forecasts once 20 years exist), show on
+  held-out dates that the notice appears about as often as intended, then list the pair in `COMPARABLE_PRECIP`.
 
 ### WX-07 · Low · With Open-Meteo weather, or the archive fallback, the rainfall percentile is given for any number of years
 - **Description:** the ERA5-tile path gives no percentile below 20 baseline years (`insufficient_baseline_years`,
