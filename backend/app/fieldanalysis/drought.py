@@ -23,7 +23,10 @@ DRY_PERCENTILE = 20.0  # notice threshold (provisional); "drier than 4 of 5 comp
 MIN_BASELINE_YEARS = 20
 
 # Precipitation sources, as named in the weather response's baseline section.
-ECMWF_IFS, OPEN_METEO_FORECAST, ERA5 = "ecmwf-ifs", "open-meteo-forecast", "era5"
+ECMWF_IFS, OPEN_METEO_FORECAST = "ecmwf-ifs", "open-meteo-forecast"
+# Two ERA5 baselines, listed separately: DALA's tiles take the nearest cell, Open-Meteo's archive picks a cell by
+# height, so their rain can differ and a check of one says nothing about the other.
+ERA5_TILES, ERA5_ARCHIVE = "era5-tiles", "era5-open-meteo-archive"
 # (current, baseline) pairs from different sources that were shown to be comparable, e.g. after a tested bias
 # adjustment. Empty: none has been (KNOWN_ISSUES WX-12).
 COMPARABLE_PRECIP: frozenset[tuple[str, str]] = frozenset()

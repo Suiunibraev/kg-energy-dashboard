@@ -34,7 +34,8 @@ record of one piece of work and keeps the branch names and counts of its day.
 ## Past-years comparison withheld, WX-12 (2026-12-22)
 
 - `backend/tests/test_fa_rank_withheld.py` (SYNTHETIC): no rank, notice or baseline request for ECMWF or Open-Meteo rain
-  against ERA5; an incomplete window keeps its own state; a listed pair is ranked and marked. `test_fa_era5.py` declares
+  against ERA5; an incomplete window keeps its own state; a listed pair is ranked and marked; listing the ERA5
+  tiles does not allow the Open-Meteo archive, nor the reverse. `test_fa_era5.py` declares
   the pairs comparable so the ranking code stays tested.
 - `frontend/lib/land/analysis/__tests__/baseline-display.test.ts`: reason shown and rank and notice hidden for the new
   response, an older backend's and a saved result, in en/ru/ky. `field-analysis.e2e.mjs` check 2 checks the page.

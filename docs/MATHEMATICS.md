@@ -626,7 +626,8 @@ same calendar day in each year 1991..(Y−1), ERA5 via Open-Meteo archive. Empir
 **Comparability (2026-12-22, KNOWN_ISSUES WX-12).** The rank is meaningful only if the current sum X and the baseline
 sums X_y measure the same quantity. If the two sources relate to the true rain T as X = a·T and X_y = b·T_y, the rule
 X_y ≤ X becomes T_y ≤ (a/b)·T: with a/b < 1 an ordinary month ranks as dry. The rank and the notice are therefore
-given only for the same source or a pair in `drought.COMPARABLE_PRECIP`, which is empty. a and b were estimated as
+given only for the same source or a pair in `drought.COMPARABLE_PRECIP`, which is empty (DALA's ERA5 tiles and Open-Meteo's ERA5
+archive are listed separately: they can use different cells). a and b were estimated as
 Σ model / Σ gauge over the days with a gauge report (24-hour totals in station SYNOP reports, 03–03 UTC, explicit
 zeros included, days ≥ 100 mm left out as likely typing errors), 3 February 2024 to 15 December 2026, nearest 0.25°
 cell, ECMWF at leads of 6–30 h:
@@ -796,8 +797,9 @@ before each step to 144 h), `mx2t6`/`mn2t6` (over the 6 h before each later step
   offline end-to-end run). One real point-day (42.75 N 74.5 E, 2026-12-21, run 2026121912) was recomputed with
   eccodes' own nearest-point lookup and written-out window arithmetic: P 3.174 mm, Rs 3.736 MJ, Tmax −4.31 °C,
   Tmin −10.60 °C, p 88.613 kPa, equal to the stored values within their rounding.
-- **Update (ERA5 baseline, §15.12):** with the ERA5 tiles available, the CWB30 percentile is no longer withheld;
-  it is computed on the grid-height basis described there.
+- **Update (ERA5 baseline, §15.12):** with the ERA5 tiles available, the CWB30 percentile has a baseline
+  on the grid-height basis described there. Since 2026-12-22 it is withheld again, with the rain rank, because the
+  rain on the two sides is not comparable (§15.6).
 
 ### 15.12 Past-years baseline from ERA5 (`era5_daily.py`, added 2026-12-20)
 
@@ -850,6 +852,7 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
   enforced in the backend (`service._baseline_era5`), not only by the builder's default years:
   `test_service_never_ranks_the_reference_year_against_itself` uses a tile that covers the reference year and
   fails if that year is used (review of 92523a1, m2).
+- **Used only for a listed pair of sources (§15.6); none is listed, so the ranks below are not computed today.**
 - **Current value compared** (ECMWF weather): P30 as shown, and CWB30* = Σ(P − ET₀,grid) over the same 30
   days, where ET₀,grid is DALA's ET₀ from the ECMWF day at the ECMWF grid point's latitude and height, dew point
   only (as the builder), before the field-height adjustment (§15.11), returned as `baseline.cwb30CompareMm`.

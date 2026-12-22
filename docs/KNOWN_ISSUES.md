@@ -342,6 +342,8 @@ REVIEW_HANDOFF Entry F1.
   nothing. Until one cross-check has passed, a run that cannot reach Open-Meteo also publishes nothing; the passed
   record is kept in the manifest and later runs need none (WX-08). The page now shows the water-balance rank, why it is
   withheld, and a fallback with its reason, in en/ru/ky (review m3).
+  *Update 2026-12-22:* both percentiles are withheld whatever baseline exists, because ECMWF and ERA5 rain are not
+  comparable (WX-12). The backend requests neither baseline until a pair is listed.
 
 ### WX-08 · Medium · The ERA5 conventions are unverified until the first real build passes its cross-check
 - **Description:** the CSV layout, units and accumulation convention are assumed from published client code.
@@ -423,16 +425,18 @@ REVIEW_HANDOFF Entry F1.
   ERA5 and IFS daily ET0 over the dates both cover (2023 onwards) and record the mean difference.
   **Status:** Open.
 
-### WX-12 · High · Rain was ranked against past years from a different weather model, giving false dry-period notices
+### WX-12 · High · Rain was ranked against past years from a different weather model, so the dry-period notice could be wrong
 - **Description:** the 30-day rain (ECMWF, or Open-Meteo's forecast) was ranked against ERA5's past years. Checked
   against six lower Kyrgyz stations, ECMWF gives 1.3–1.8 times the gauge rain and ERA5 1.3–3.7 times, by a different
   factor in each place (MATHEMATICS §15.6). At Talas the dry-period notice would have appeared on 59 % of 134 dates,
-  against 23 % when ERA5 is compared with itself. The new ERA5 tiles use the nearest cell and would probably have
+  against 23 % when ERA5 is compared with itself. Open-Meteo's forecast was not measured; it is
+  withheld as a precaution. The new ERA5 tiles use the nearest cell and would probably have
   made Bishkek worse. **Fix:** no rank, no notice and no baseline request unless the pair of sources is listed as
   comparable; none is. The page gives the 30-day total and says why it is not compared. **Status:** Fix implemented and
   tested, not deployed. **To bring the rank back:** make both sides comparable (for example a ratio per cell and
   season over dates both models cover, or a baseline from ECMWF's own past forecasts once 20 years exist), show on
   held-out dates that the notice appears about as often as intended, then list the pair in `COMPARABLE_PRECIP`.
+  DALA's ERA5 tiles and Open-Meteo's ERA5 archive are listed separately, because they can use different cells.
 
 ### WX-07 · Low · With Open-Meteo weather, or the archive fallback, the rainfall percentile is given for any number of years
 - **Description:** the ERA5-tile path gives no percentile below 20 baseline years (`insufficient_baseline_years`,

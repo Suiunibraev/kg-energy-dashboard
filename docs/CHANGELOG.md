@@ -22,7 +22,8 @@ and labelled as such.
 ## 2026-12-22 · 30-day rain is no longer ranked against past years from another model (draft)
 
 - **Fixed (KNOWN_ISSUES WX-12):** the rainfall rank, the water-balance rank and the dry-period notice compared ECMWF or
-  Open-Meteo rain with ERA5, which gave false dry periods. They are withheld, with a plain explanation in English,
+  Open-Meteo rain with ERA5. For ECMWF at Talas the notice would have appeared too often; Open-Meteo's forecast was not
+  measured and is withheld as a precaution. They are withheld, with a plain explanation in English,
   Russian and Kyrgyz (ru/ky drafts), until both sides are comparable. The section title no longer promises a
   dry-period check. The backend no longer requests the 35-year archive for it, which also saves Open-Meteo quota.
 - **Recorded:** station check of the temperature correction (WX-05). No calculation of weather, ET₀ or the water

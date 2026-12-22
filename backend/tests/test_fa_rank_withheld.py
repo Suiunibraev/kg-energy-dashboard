@@ -53,7 +53,7 @@ def test_incomplete_window_keeps_its_own_state():
 
 def test_comparable_sources_are_ranked_and_marked(monkeypatch):
     monkeypatch.setattr(service, "_baseline", _wet_history)
-    monkeypatch.setattr(drought, "COMPARABLE_PRECIP", frozenset({("open-meteo-forecast", "era5")}))
+    monkeypatch.setattr(drought, "COMPARABLE_PRECIP", frozenset({("open-meteo-forecast", "era5-open-meteo-archive")}))
     out = service._summarize(_om_days(), {"gridElevationM": 800.0}, 42.8, 74.6, "2026-12-11", None, None,
                              cwb_et0="provider", head={}, extra_flags=[], src={})
     assert out["baseline"]["comparable"] is True and out["baseline"]["p30Percentile"] == 0.0
@@ -61,6 +61,29 @@ def test_comparable_sources_are_ranked_and_marked(monkeypatch):
 
 
 def test_only_listed_pairs_or_one_source_are_comparable():
-    assert drought.precip_comparable("era5", "era5")
+    assert drought.precip_comparable("era5-tiles", "era5-tiles")
     for current in ("ecmwf-ifs", "open-meteo-forecast", "", "something-new"):
-        assert not drought.precip_comparable(current, "era5")
+        for baseline in (drought.ERA5_TILES, drought.ERA5_ARCHIVE):
+            assert not drought.precip_comparable(current, baseline)
+
+
+def _tiles_down(lat0, lon0):
+    raise service.ProviderError("era5-baseline-store", "http_error", "HTTP 500")
+
+
+def test_listing_the_tiles_does_not_also_allow_the_archive(monkeypatch):
+    """Pre-check of c5882fb, F1: DALA's ERA5 tiles and Open-Meteo's archive pick different cells, so each is listed on its own."""
+    monkeypatch.setattr(service, "_baseline", lambda *a: pytest.fail("the archive is not listed as comparable"))
+    monkeypatch.setattr(drought, "COMPARABLE_PRECIP", frozenset({(drought.ECMWF_IFS, drought.ERA5_TILES)}))
+    out = run_ecmwf(make_tile(), fetch_baseline=_tiles_down)
+    assert out["baseline"] == {"status": "unavailable", "reason": "http_error"} and out["notice"] is None
+    ok = run_ecmwf(make_tile(), fetch_baseline=era5_fetch(synthetic_tile(p=1.0, e=0.5)))["baseline"]
+    assert ok["comparable"] is True and ok["p30Percentile"] is not None
+
+
+def test_listing_the_archive_does_not_also_allow_the_tiles(monkeypatch):
+    monkeypatch.setattr(service, "_baseline", _wet_history)
+    monkeypatch.setattr(drought, "COMPARABLE_PRECIP", frozenset({(drought.ECMWF_IFS, drought.ERA5_ARCHIVE)}))
+    fetch = era5_fetch(synthetic_tile(p=1.0, e=0.5))
+    b = run_ecmwf(make_tile(), fetch_baseline=fetch)["baseline"]
+    assert fetch.calls == [] and b["source"] == "SYNTHETIC archive" and "fallbackFrom" not in b and b["comparable"] is True

@@ -240,7 +240,8 @@ def test_service_ecmwf_without_era5_tiles_withholds_cwb_percentile(monkeypatch):
         return {"years": "1991-2025", "n": 35, "p30": [float(i) for i in range(35)], "cwb30": [float(-i) for i in range(35)],
                 "source": "SYNTHETIC baseline"}
     monkeypatch.setattr(service, "_baseline", fake_baseline)
-    monkeypatch.setattr(service.drought, "COMPARABLE_PRECIP", frozenset({("ecmwf-ifs", "era5")}))  # not so today: WX-12
+    monkeypatch.setattr(service.drought, "COMPARABLE_PRECIP", frozenset({  # not so today: WX-12
+        ("ecmwf-ifs", "era5-tiles"), ("ecmwf-ifs", "era5-open-meteo-archive")}))
     out = run_ecmwf(make_tile())
     b = out["baseline"]
     assert b["status"] == "ok" and b["p30Percentile"] is not None

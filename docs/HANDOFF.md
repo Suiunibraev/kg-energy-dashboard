@@ -75,7 +75,8 @@ REVIEW_HANDOFF Entry P3.
 
 ## Rain no longer ranked against another model's past years (2026-12-22, branch `claude/project-thread-26rhvw`, draft, not merged)
 
-A comparison with Kyrgyz stations showed that the dry-period notice was often false (KNOWN_ISSUES WX-12). The rank and
+A comparison with Kyrgyz stations showed that ECMWF and ERA5 rain are not comparable, and that at Talas the
+dry-period notice would have appeared on 59% of dates against 23% like for like (KNOWN_ISSUES WX-12). The rank and
 notice are withheld with an explanation. Next: a comparable baseline, tested on held-out dates, before listing a pair
 in `drought.COMPARABLE_PRECIP`. The ERA5 tile build can go on, but nothing reads its tiles until then. See
 REVIEW_HANDOFF Entry W4.

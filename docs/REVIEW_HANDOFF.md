@@ -403,16 +403,24 @@ fixed on every path by PR #32 (checked in `service._summarize` and `_era5_compar
 `baseline.comparable`), `types.ts`, section title and one sentence in en/ru/ky, tests, documents.
 **Mathematics:** the condition for ranking (MATHEMATICS §15.6). No weather, ET₀ or water-balance value changes, so
 `ENGINE_VERSION` stays; saved results are covered by the missing `comparable` mark.
-**Reproduce:** `cd backend && python -m pytest -q tests/test_fa_rank_withheld.py` (5 of 6 fail on `bb48d7e`);
+**Reproduce:** `cd backend && python -m pytest -q tests/test_fa_rank_withheld.py` (5 of the first 6 fail on `bb48d7e`);
 `cd frontend && npx vitest run lib/land/analysis/__tests__/baseline-display.test.ts` (10 fail without the change).
 **Evidence for the decision:** NOAA GHCN hourly station reports (observations), ECMWF open data (6–30 h forecasts), ERA5
 through Open-Meteo (reanalysis). The analysis scripts are in the project's shared files, not in the repository, and
 have not been independently reviewed. The tests here use SYNTHETIC values and recorded fixtures.
 **Compatibility:** `origin/main`'s `describeWeather` given the new response prints the 30-day rain and "No long-term
 comparison is available right now."; the new page given an older response with a rank shows the explanation.
-**Results** (container, working tree of this entry's first commit): backend 700 passed, 6 skipped; shared analytics 29;
+**Results on `c5882fb`** (container, code of that commit): backend 700 passed, 6 skipped; shared analytics 29;
 `verify.py --quick` 278 checks, 0 failed; frontend unit 334 passed, 3 skipped; type check, lint and build clean;
 `field-analysis` 8/8 in Chromium and in Playwright WebKit, `i18n` 12/12 and `a11y` pass in Chromium, on fixtures.
+**Pre-check of `c5882fb`** (`dala-reviewer` role, not the independent review): no rank or notice shown wrongly.
+F1 (medium, latent): one name covered DALA's ERA5 tiles and Open-Meteo's archive, so listing one would have allowed
+the other; now separate, two tests that failed on `c5882fb`. F2 (medium): documents said the notice "gave false dry
+periods" and included Open-Meteo, which was not measured; reworded. F3 (medium): DEPLOYMENT, MATHEMATICS, KNOWN_ISSUES
+WX-02, ROADMAP and `/status` still described the archive as in use; corrected. F4 (low): duplicate number in `CLAUDE.md`;
+now 18. F5 (low): a code comment claimed too much; narrowed. F6 (low), **left open:** when the 30-day total is
+unknown the page keeps its older "right now" wording.
+**After the fixes:** backend 702 passed, 6 skipped; no frontend file changed since `c5882fb`, so its suites were not rerun locally.
 **Not checked:** production; the ru/ky wording by native speakers; Open-Meteo's forecast against the gauges.
 **Questions for the reviewer:** is any other place left that shows or stores the rank? Is withholding right also where
 the two models happen to be close (Jalal-Abad)?

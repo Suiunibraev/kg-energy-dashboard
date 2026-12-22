@@ -165,9 +165,8 @@ merge; the false notices then return.
 
 ### ERA5 past-years baseline (PR #32, merged 2026-12-22)
 
-Until the baseline is built, the backend uses
-Open-Meteo's archive as before (`baseline.fallbackFrom.reason` `http_error` or `outside_coverage`), so the
-merge itself changes nothing visible.
+The backend reads neither the tiles nor Open-Meteo's archive while the comparison is withheld (KNOWN_ISSUES
+WX-12), so building, changing or deleting the baseline changes nothing visible.
 
 1. Owner, once: create a free account at https://cds.climate.copernicus.eu, accept the licence on the ERA5
    time-series dataset page, copy the API key from the profile page, and add it as the repository secret
@@ -188,7 +187,7 @@ merge itself changes nothing visible.
    Read `crossCheck` in the release's `manifest.json`: it must be `passed`, with the numbers compared.
    Until a cross-check has passed nothing is published: a run whose cross-check failed, or could not reach
    Open-Meteo, ends red and logs why in the build step (KNOWN_ISSUES WX-08). Do not publish by hand.
-4. Rollback: delete the `weather-baseline` release (the backend falls back to Open-Meteo's archive) or revert
+4. Rollback: delete the `weather-baseline` release (nothing reads it while the comparison is withheld) or revert
    the merge.
 
 ## Environment variables

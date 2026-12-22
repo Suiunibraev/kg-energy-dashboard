@@ -517,13 +517,15 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
 
 ### D-WX-03. Rain is ranked against past years only when both come from comparable sources — Accepted (implemented on the coordinator's request; the owner can reverse it by not merging)
 - **Problem:** ECMWF and ERA5 rain differ by a factor that changes from place to place, so ranking one against the
-  other produced false dry-period notices (KNOWN_ISSUES WX-12, MATHEMATICS §15.6).
+  other can show a difference between models as a dry period: at Talas the notice would have appeared on 59 % of dates,
+  against 23 % like for like (KNOWN_ISSUES WX-12, MATHEMATICS §15.6).
 - **Alternatives:** keep the rank with a caveat (a farmer reads the notice, not the caveat); one national factor (the
   ratio runs from 0.37 to 1.37); a factor per cell and season (possible, needs its own validation); hide only the
   notice (the rank misleads in the same way).
 - **Choice:** the backend withholds both ranks and the notice unless the pair is in `drought.COMPARABLE_PRECIP`
   (empty), and does not request a baseline it cannot use. The page shows a rank only with `baseline.comparable`, so older
-  backends and saved results are covered too. The ranking code and its tests are kept.
+  backends and saved results are covered too. The ERA5 tiles and Open-Meteo's ERA5 archive are listed separately; a
+  fallback to an unlisted one gives `unavailable`, not a rank. The ranking code and its tests are kept.
 - **Trade-off:** farmers lose the dry-period information until a comparable baseline exists, also in places such as
   Jalal-Abad where the two models are close.
 
