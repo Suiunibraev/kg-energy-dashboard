@@ -239,13 +239,14 @@ def status():
             "providers": [
                 {"id": "ecmwf-open-data", "use": "weather (daily tiles built by the weather-ingest workflow, read from GitHub)",
                  "account": False, "terms": "CC BY 4.0, commercial use allowed"},
-                {"id": "era5-baseline", "use": "past-years comparison (ERA5 tiles built by the weather-baseline workflow "
-                 "from the Copernicus Climate Data Store, read from GitHub)", "account": False,
+                {"id": "era5-baseline", "use": "past-years comparison, withheld and not requested today (ERA5 tiles "
+                 "built by the weather-baseline workflow from the Copernicus Climate Data Store, read from GitHub)", "account": False,
                  "terms": "CC BY 4.0 (Copernicus), commercial use allowed"},
                 {"id": "copernicus-dem", "use": "field height for the weather height adjustment (GLO-90, AWS open data)",
                  "account": False, "terms": "free licence for any use, with attribution"},
                 {"id": "earth-search", "use": "Sentinel-2 L2A scenes (STAC API, S3 inventory fallback)", "account": False},
-                {"id": "open-meteo", "use": "weather fallback, past-years comparison fallback (ERA5 archive)", "account": False, "terms": "non-commercial free tier"},
+                {"id": "open-meteo", "use": "weather fallback; past-years comparison (ERA5 archive), withheld and not requested today",
+                 "account": False, "terms": "non-commercial free tier"},
                 {"id": "soilgrids", "use": "soil water retention prior", "account": False, "terms": "beta REST API, may be paused"},
             ],
             "limits": {"maxAreaHa": 500, "maxScenes": service.MAX_SCENES, "maxDateRangeDays": service.MAX_DATE_RANGE_DAYS,

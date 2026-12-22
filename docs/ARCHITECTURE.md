@@ -719,8 +719,8 @@ flowchart LR
 Privacy: the boundary is used in memory for one request. Weather and soil are queried for a point rounded
 to 0.01° (about 1 km); scene discovery uses a coarse bounding box. Since 2026-12-20 weather is normally read
 from a 1° ECMWF tile published by the `weather-ingest` workflow, so only the tile name leaves the server
-(DECISIONS D-WX-01); the past-years comparison likewise reads a 1° ERA5 tile from the `weather-baseline`
-release (D-WX-02).
+(DECISIONS D-WX-01); the past-years comparison is built to read a 1° ERA5 tile from the `weather-baseline`
+release (D-WX-02), but requests nothing while it is withheld (KNOWN_ISSUES WX-12).
 
 Versions: engine `ENGINE_VERSION` (`backend/app/fieldanalysis/__init__.py`, currently `dala-fa-0.2.1` after PR #27; `dala-fa-0.2.0` before);
 observation schema `dala.observation.v2`; water-balance schema `PLAN_SCHEMA` in `planner.py`, which must

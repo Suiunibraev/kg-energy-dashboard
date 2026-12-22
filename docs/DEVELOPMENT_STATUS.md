@@ -13,7 +13,8 @@ test run or recorded check is cited.
 
 ## Summary (2026-12-22)
 
-Nothing is FIELD VALIDATED. All phases below are on `main`.
+Nothing is FIELD VALIDATED. All phases below are on `main`. The dry-period percentile of phase 4 is
+withheld since the 2026-12-22 station check (KNOWN_ISSUES WX-12).
 
 | Phase | What exists | Status | Evidence | Main gaps |
 | --- | --- | --- | --- | --- |

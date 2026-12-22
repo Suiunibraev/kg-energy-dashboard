@@ -342,6 +342,8 @@ REVIEW_HANDOFF Entry F1.
   nothing. Until one cross-check has passed, a run that cannot reach Open-Meteo also publishes nothing; the passed
   record is kept in the manifest and later runs need none (WX-08). The page now shows the water-balance rank, why it is
   withheld, and a fallback with its reason, in en/ru/ky (review m3).
+  *Update 2026-12-22:* both percentiles are withheld whatever baseline exists, because ECMWF and ERA5 rain are not
+  comparable (WX-12). The backend requests neither baseline until a pair is listed.
 
 ### WX-08 · Medium · The ERA5 conventions are unverified until the first real build passes its cross-check
 - **Description:** the CSV layout, units and accumulation convention are assumed from published client code.
@@ -352,7 +354,8 @@ REVIEW_HANDOFF Entry F1.
   MAE ≤ 1 mm, annual P within 10 % or 10 mm, mean ET₀ ratio 0.8–1.25) is therefore required before anything
   is published (`--crosscheck auto`): until one has passed, a run that cannot reach Open-Meteo publishes
   nothing. Consequence: if Open-Meteo's quota is spent on the runner's address every day, the baseline is never
-  published and the page keeps using Open-Meteo's archive with `fallbackFrom` shown. **Proposed solution:**
+  published and the page keeps using Open-Meteo's archive with `fallbackFrom` shown (with the
+  WX-12 fix deployed, the comparison is withheld and neither baseline is requested). **Proposed solution:**
   after the first successful run, copy the `crossCheck` numbers into MATHEMATICS §15.12. If runs keep ending
   with "required (none has passed yet)" and `not_run`, compare one point by hand and decide with the owner.
   **Status:** Open (needs the CDS key).
@@ -405,6 +408,12 @@ REVIEW_HANDOFF Entry F1.
   (MATHEMATICS §15.11). On clear, calm winter nights cold air pools in basins (inversions), and the real valley
   is colder than the cell, so the correction then makes Tmin too warm. The method is not checked against
   station observations. **Status:** Open (needs station data; FA-01).
+  *Update 2026-12-22 (checked against 11 stations, February 2024 to December 2026, analysis outside the repository):*
+  over the ten stations below 2,100 m the correction lowers the mean absolute error of 3-hourly temperature from 4.2 to
+  2.2 °C, and it helps at all nine stations more than 100 m from their cell's height. December–February night lows get
+  worse at Naryn (4.2 to 5.6 °C), Toktogul (3.3 to 4.7) and Bishkek (2.4 to 2.7) and better at Jalal-Abad and the
+  Issyk-Kul stations. Lapse rates tuned on the other stations were not reliably better, so 6.5 K/km stays. Naryn and Toktogul are
+  too warm even before the correction. **Status:** Open (known local error; no better rule shown).
 
 ### WX-06 · Low · ERA5 baseline days use hourly temperature samples, not period extremes
 - **Description:** the ERA5 time-series dataset has hourly 2 m temperature but not the maximum and minimum
@@ -416,6 +425,20 @@ REVIEW_HANDOFF Entry F1.
   (they enter only clear-sky radiation, an estimated 0.2 mm per 30 days per 100 m in July). **Proposed solution:** after the first real build, compare
   ERA5 and IFS daily ET0 over the dates both cover (2023 onwards) and record the mean difference.
   **Status:** Open.
+
+### WX-12 · High · Rain was ranked against past years from a different weather model, so the dry-period notice could be wrong
+- **Description:** the 30-day rain (ECMWF, or Open-Meteo's forecast) was ranked against ERA5's past years. Checked
+  against nine Kyrgyz stations, ECMWF gives 1.0–4.0 times the gauge rain and ERA5 1.3–5.0 times, by a different
+  factor in each place (MATHEMATICS §15.6). ECMWF is relatively drier than ERA5 at eight of them, which makes dry
+  periods appear; at Naryn it is wetter, which could hide one. At Talas the dry-period notice would have appeared on 59 % of 134 dates,
+  against 23 % when ERA5 is compared with itself. Open-Meteo's forecast was not measured; it is
+  withheld as a precaution. The new ERA5 tiles use the nearest cell and would probably have
+  made Bishkek worse. **Fix:** no rank, no notice and no baseline request unless the pair of sources is listed as
+  comparable; none is. The page gives the 30-day total and says why it is not compared. **Status:** Fix implemented and
+  tested, not deployed. **To bring the rank back:** make both sides comparable (for example a ratio per cell and
+  season over dates both models cover, or a baseline from ECMWF's own past forecasts once 20 years exist), show on
+  held-out dates that the notice appears about as often as intended, then list the pair in `COMPARABLE_PRECIP`.
+  DALA's ERA5 tiles and Open-Meteo's ERA5 archive are listed separately, because they can use different cells.
 
 ### WX-07 · Low · With Open-Meteo weather, or the archive fallback, the rainfall percentile is given for any number of years
 - **Description:** the ERA5-tile path gives no percentile below 20 baseline years (`insufficient_baseline_years`,
@@ -680,6 +703,17 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Description:** on `80351dd` (documents only) checks 5 and 6 of the field-analysis suite timed out (a click, then a screenshot, 20 s each) on a run that was about twice as slow from the start; four other runs of the same code passed. Root cause not established: the timed-out locator was not printed, and the artifact could not be fetched from the development container. **Done:** failures now print Playwright's call log; check 5 always closes its context and saves a screenshot. No timeout raised. **Next:** on the next failure read the named locator and the screenshot; if it is renderer starvation under software WebGL, consider running the outage check without the map canvas. **Status:** Open.
 - **Update 2026-12-20 (PR #19):** cause found. The map is WebGL drawn in software on the runner; the phone context rendered at pixel ratio 2.6 and the first page stayed open, so screenshots took 9 to 16 s and some clicks up to 19.7 s against a 20 s limit (2 of 6 runs of unchanged code failed). Fixed in the suite: phone context at pixel ratio 1, first page closed after check 4, step limit 60 s. After the fix the slowest step in 12 hosted runs was 11.0 s and all 12 passed. No assertion changed. Details: REVIEW_HANDOFF Entry T3. **Status:** Fixed in PR #19, pending merge; keep watching the failure rate.
 - **Update 2026-12-20:** PR #19 merged. Status: Resolved, with the failure rate still to be watched (`docs/TARGET_ENVIRONMENT.md` asks for 20 consecutive green runs before any required check).
+
+### T-09 · Low (process) · The stage suite gave a chapter's text a fixed 2.5 s to appear
+- **Description:** on 2026-12-22 `stage.e2e.mjs` check 4 failed once in the WebKit job ("/ (after two more returns): a chapter's text
+  fades in when scrolled to", run 50989927161 on `b5b3c5f`, a commit that changed documents only; the commit before passed).
+  `revealWorks` slept 2.5 s and read the opacity once. **Measured** in the container (Playwright WebKit, 36 reveals, idle and
+  under CPU load): the text showed after 0.01–2.1 s, the slowest after a return, when one frame alone took 1.8 s because
+  the map is rebuilt with software WebGL; the page never scrolled away. A 3 s stall put in on purpose gives the same
+  failure. So a frame stall is the likely cause; the runner's own frame times were not recorded. **Fix:** wait for the text to show, at most 20 s, and print the time. With
+  scroll events blocked on purpose the check still fails. *Correction, same day (separate review of `d77bfc2`):* that first
+  version accepted a text that appears and then hides again, which the 2.5 s sleep had caught. The check now also needs the
+  text to be there 2.5 s after it appeared; a story changed on purpose to play by itself passes before and fails after. The product is unchanged. **Status:** Fix implemented and tested.
 
 ### T-08 · Medium (process) · Browser suites chose a file before the page had hydrated
 - **Description:** on 2026-12-20 the Chromium browser job failed on PR #27's head `b517ade` (run 50642196394,

@@ -392,6 +392,50 @@ short burst limit into a hard failure. After merge and deploy, someone must run 
 `docs/DEPLOYMENT.md` on production and record real timings (FA-06); until then the satellite path on
 production is not LIVE VERIFIED.
 
+## Entry W4 — 2026-12-22, rain is not ranked against past years from another weather model (WX-12)
+
+**Branch** `claude/project-thread-26rhvw`, base `main` `bb48d7e`; no dependency on another open pull request.
+**Request:** hide the rainfall rank and dry-period notice whenever the current rain and the past years come from sources
+that are not comparable, with a plain explanation in their place; include WX-07 if it fits. **WX-07** was already
+fixed on every path by PR #32 (checked in `service._summarize` and `_era5_comparison`); no change needed.
+**Changed:** `drought.py` (`precip_comparable`, empty `COMPARABLE_PRECIP`), `service._summarize` (`baseline.status`
+`withheld`; no baseline request), `explain.ts` and `AnalysisPanel.tsx` (rank, notice and baseline credit only with
+`baseline.comparable`), `types.ts`, section title and one sentence in en/ru/ky, tests, documents.
+**Mathematics:** the condition for ranking (MATHEMATICS §15.6). No weather, ET₀ or water-balance value changes, so
+`ENGINE_VERSION` stays; saved results are covered by the missing `comparable` mark.
+**Reproduce:** `cd backend && python -m pytest -q tests/test_fa_rank_withheld.py` (5 of the first 6 fail on `bb48d7e`);
+`cd frontend && npx vitest run lib/land/analysis/__tests__/baseline-display.test.ts` (10 fail without the change).
+**Evidence for the decision:** NOAA GHCN hourly station reports (observations), ECMWF open data (6–30 h forecasts), ERA5
+through Open-Meteo (reanalysis). The analysis scripts are in the project's shared files, not in the repository, and
+have not been independently reviewed. The tests here use SYNTHETIC values and recorded fixtures.
+**Compatibility:** `origin/main`'s `describeWeather` given the new response prints the 30-day rain and "No long-term
+comparison is available right now."; the new page given an older response with a rank shows the explanation.
+**Results on `c5882fb`** (container, code of that commit): backend 700 passed, 6 skipped; shared analytics 29;
+`verify.py --quick` 278 checks, 0 failed; frontend unit 334 passed, 3 skipped; type check, lint and build clean;
+`field-analysis` 8/8 in Chromium and in Playwright WebKit, `i18n` 12/12 and `a11y` pass in Chromium, on fixtures.
+**Pre-check of `c5882fb`** (`dala-reviewer` role, not the independent review): no rank or notice shown wrongly.
+F1 (medium, latent): one name covered DALA's ERA5 tiles and Open-Meteo's archive, so listing one would have allowed
+the other; now separate, with two tests (on `c5882fb` they fail because the separate names do not exist there;
+the second pre-check reproduced the wrong rank and notice on that commit). F2 (medium): documents said the notice "gave false dry
+periods" and included Open-Meteo, which was not measured; reworded. F3 (medium): DEPLOYMENT, MATHEMATICS, KNOWN_ISSUES
+WX-02, ROADMAP and `/status` still described the archive as in use; corrected. F4 (low): duplicate number in `CLAUDE.md`;
+now 19 (#36 uses 18). F5 (low): a code comment claimed too much; narrowed. F6 (low), **left open:** when the 30-day total is
+unknown the page keeps its older "right now" wording.
+**After the fixes:** backend 702 passed, 6 skipped; no frontend file changed since `c5882fb`, so its suites were not rerun locally.
+**Second pre-check, of `bd74b88`:** no code finding; 384 combinations of listed pairs, provider states and years
+matched a separate calculation, and only `baseline` and `notice` differ from `bb48d7e`. Four document points (R1–R4:
+old wording in ARCHITECTURE, WX-08, HANDOFF and DEPLOYMENT, the F1 test wording, the PR's test numbers) corrected.
+**Separate review of `d77bfc2`** (fresh thread, pull request review 6454785516; not external validation): the rain change is
+correct (256 combinations against a separately written rule, no difference). 1 (medium): the T-09 wait let a text that
+appears and hides again pass; reproduced with its change to `Story.tsx`, fixed (T-09). 2 (low): three of nine stations
+were left out of the table without saying so; recomputed from the study's daily table and added. 3 (low, optional): the page
+sentence named only a false dry period; it now also says that a real one could be missed (en, ru/ky drafts).
+**Browser suite:** the WebKit job failed once on `b5b3c5f` (documents only) in the home page's story check. `stage.e2e.mjs`
+now waits for the text instead of sleeping 2.5 s; measurements and the deliberate failures are in KNOWN_ISSUES T-09.
+**Not checked:** production; the ru/ky wording by native speakers; Open-Meteo's forecast against the gauges.
+**Questions for the reviewer:** is any other place left that shows or stores the rank? Is withholding right also where
+the two models happen to be close (Jalal-Abad)?
+
 ## Entry P3 — 2026-12-20, what a frozen forecast knew about irrigation comes from its request (P7-13)
 
 | | |

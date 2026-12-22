@@ -515,6 +515,20 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   Trade-off: if Open-Meteo's free quota is always spent on the runner's shared address, nothing is published
   and the page keeps the visible Open-Meteo fallback; publishing unchecked tiles was judged worse.
 
+### D-WX-03. Rain is ranked against past years only when both come from comparable sources — Accepted (implemented on the coordinator's request; the owner can reverse it by not merging)
+- **Problem:** ECMWF and ERA5 rain differ by a factor that changes from place to place, so ranking one against the
+  other can show a difference between models as a dry period: at Talas the notice would have appeared on 59 % of dates,
+  against 23 % like for like (KNOWN_ISSUES WX-12, MATHEMATICS §15.6).
+- **Alternatives:** keep the rank with a caveat (a farmer reads the notice, not the caveat); one national factor (the
+  ratio runs from 0.38 to 1.37); a factor per cell and season (possible, needs its own validation); hide only the
+  notice (the rank misleads in the same way).
+- **Choice:** the backend withholds both ranks and the notice unless the pair is in `drought.COMPARABLE_PRECIP`
+  (empty), and does not request a baseline it cannot use. The page shows a rank only with `baseline.comparable`, so older
+  backends and saved results are covered too. The ERA5 tiles and Open-Meteo's ERA5 archive are listed separately; a
+  fallback to an unlisted one gives `unavailable`, not a rank. The ranking code and its tests are kept.
+- **Trade-off:** farmers lose the dry-period information until a comparable baseline exists, also in places such as
+  Jalal-Abad where the two models are close.
+
 ### D-WX-01. ECMWF open data, aggregated once a day in GitHub Actions and published as release assets — Accepted (owner chose ECMWF)
 - **Problem:** Open-Meteo's free quota is per IP address, and Render's shared addresses use it up, so
   production weather fails (KNOWN_ISSUES PROD-02); its free tier is also non-commercial.

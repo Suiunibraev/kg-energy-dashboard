@@ -87,6 +87,15 @@ Synthetic benchmark values unchanged (one audit key added). Frontend not run (no
 (M1 late-entered irrigation, M2 re-dated duration, Low 1 synthetic irrigation). Evaluation and pilot suites
 together 104 passed. Full backend and root results are in REVIEW_HANDOFF Entry P2.
 
+## Past-years comparison withheld, WX-12 (2026-12-22)
+
+- `backend/tests/test_fa_rank_withheld.py` (SYNTHETIC): no rank, notice or baseline request for ECMWF or Open-Meteo rain
+  against ERA5; an incomplete window keeps its own state; a listed pair is ranked and marked; listing the ERA5
+  tiles does not allow the Open-Meteo archive, nor the reverse. `test_fa_era5.py` declares
+  the pairs comparable so the ranking code stays tested.
+- `frontend/lib/land/analysis/__tests__/baseline-display.test.ts`: reason shown and rank and notice hidden for the new
+  response, an older backend's and a saved result, in en/ru/ky. `field-analysis.e2e.mjs` check 2 checks the page.
+
 ## Session setup and readiness report (2026-12-20)
 
 `bash scripts/dala/bootstrap.sh` then `python scripts/dala/check_environment.py [--quick] [--network]`.

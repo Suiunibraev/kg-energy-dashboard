@@ -48,6 +48,8 @@ const IDLE_WINDOWS = 5;
 const IDLE_MAX_FRAMES = 12;
 /* The scene is removed 600 ms after the last slot goes (its fade takes 500 ms). */
 const SETTLE_MS = 2500;
+/* Upper bound for a chapter text's 0.6 s fade-in to show. Slowest measured: 2.1 s (KNOWN_ISSUES T-09). */
+const REVEAL_MS = 20000;
 
 const STYLE = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#6b7a5a" } }] };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -184,7 +186,7 @@ const stageState = (page) =>
  * Scroll the story's first chapter into view and check its text is shown and stays shown. The text's animation is
  * tied to the scroll position (a paused timeline whose progress follows the chapter, features/explore/Story.tsx).
  * A timeline that played on its own instead would end hidden after 1 s, and one that never followed the scroll stays
- * hidden, so the opacity is read 2.5 s after scrolling, when only a scroll-tied animation still shows the text.
+ * hidden. So the text must appear, and must still be there 2.5 s later, when only a scroll-tied animation shows it.
  */
 async function revealWorks(page) {
   await page.locator("[data-chapter] [data-reveal]").first().waitFor({ state: "attached" });
@@ -194,8 +196,19 @@ async function revealWorks(page) {
     const sec = document.querySelector("[data-chapter] [data-reveal]").closest("[data-chapter]");
     window.scrollTo(0, sec.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.1);
   });
-  await sleep(2500);
-  return page.evaluate(() => Number(getComputedStyle(document.querySelector("[data-chapter] [data-reveal]")).opacity) > 0.5);
+  // Wait for the fade itself, not a fixed 2.5 s: after a return the map is rebuilt with software WebGL and one
+  // frame alone took 1.8 s (KNOWN_ISSUES T-09). Without the animation the text stays hidden and this times out.
+  const started = Date.now();
+  const shown = await page.waitForFunction(
+    () => Number(getComputedStyle(document.querySelector("[data-chapter] [data-reveal]")).opacity) > 0.5,
+    null, { timeout: REVEAL_MS, polling: 100 },
+  ).then(() => true, (e) => { if (e?.name === "TimeoutError") return false; throw e; });
+  const ms = Date.now() - started;
+  // Read it again later: a timeline that played on its own has faded in and out by then.
+  if (shown) await sleep(2500);
+  const stays = shown && await page.evaluate(() => Number(getComputedStyle(document.querySelector("[data-chapter] [data-reveal]")).opacity) > 0.5);
+  console.log(`[reveal] ${shown ? `shown ${ms} ms after the scroll${stays ? "" : ", then hidden again"}` : `NOT shown in ${ms} ms`}`);
+  return stays;
 }
 
 /** No slot: nothing of the 3D stage may exist or run. */
