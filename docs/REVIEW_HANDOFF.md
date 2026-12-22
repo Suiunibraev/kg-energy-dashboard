@@ -147,6 +147,16 @@ pre-check of `7e885b1` found no blocking defect. Its Low finding is an accepted 
 version, so a result saved during an update with weather as its only successful section is not caught. Its document
 findings were corrected.
 
+**Fresh-thread review of `0a62fec` (2026-12-22), three findings, answered in the commit that adds this paragraph:**
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| 1 | Medium: with a saved result hidden, the page said "Nothing about this field has left your device" | Reproduced: `field-analysis` check 3 failed on the old text. Fixed: `AnalysisPanel.tsx` shows `savedOutdated` in three languages. Clearing a result gave the same false text (check 5 failed), and so did a cancelled run (from the code), so `nothingYet` no longer says what was sent before |
+| 2 | Low: no test that the key alone hides results of another engine | `inputsHash` takes the engine as a parameter; the new test in `audit2.test.ts` failed while the hash ignored it |
+| 3 | Low: weather from the old backend can feed a balance from the new one | Accepted limit, now stated in KNOWN_ISSUES FA-22 and DEPLOYMENT. Closing it needs a backend response change |
+
+The Russian and Kyrgyz sentences are drafts and need a native reader.
+
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 
 **Branch** `claude/project-thread-kmxnt0`, base `main` `26ec3a9`; the branch also carries the documents-only

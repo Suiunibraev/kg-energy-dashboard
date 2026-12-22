@@ -102,6 +102,8 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
 
   const hash = inputsHash(field, inputs);
   const stale = !!result && result.inputsHash !== hash;
+  // A stored result that freshResult refused: from another engine version, or from before the field was edited.
+  const outdated = !result && !!rec?.result;
 
   const update = (patch: Partial<AnalysisInputs>) => setInputs((i) => ({ ...i, ...patch }));
 
@@ -177,7 +179,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
 
           <div className="flex flex-wrap items-center gap-2">
             <ActionButton tone="primary" onClick={() => setConsentOpen(true)} disabled={running}>
-              {running ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}{result ? t.analysis.analyzeAgain : t.analysis.analyze}
+              {running ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}{result || outdated ? t.analysis.analyzeAgain : t.analysis.analyze}
             </ActionButton>
             {running && <ActionButton tone="ghost" onClick={() => { session.current.cancel(); setRunning(false); setLive({}); }}>{t.analysis.cancel}</ActionButton>}
             {(result || rec?.consentAt) && <ActionButton tone="ghost" onClick={clear}><Trash2 size={13} />{t.analysis.clear}</ActionButton>}
@@ -189,7 +191,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
           {running && Object.keys(live).length > 0 && <Results r={provisional(field.id, hash, live, t.analysis.stillWorking)} inputs={inputs} partial />}
 
           {!running && result && !stale && <Results r={result} inputs={inputs} />}
-          {!result && !running && <p className="text-[12.5px] text-muted">{t.analysis.nothingYet}</p>}
+          {!result && !running && <p role={outdated ? "status" : undefined} className="text-[12.5px] text-muted">{outdated ? t.analysis.savedOutdated : t.analysis.nothingYet}</p>}
         </div>
       </div>
 

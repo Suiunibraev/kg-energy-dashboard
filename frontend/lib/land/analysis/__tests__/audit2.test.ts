@@ -272,4 +272,11 @@ describe("response version (deployment compatibility, 2026-12-19)", () => {
     // A failed or skipped section, or one without a version, says nothing about the engine.
     expect(freshResult(mk({ balance: { status: "error", code: "network", message: "" }, history: { status: "skipped", reason: "" }, observations: ok() }), hash)).toBeDefined();
   });
+  it("results saved under another engine version are hidden by the key alone (FA-22)", () => {
+    // A weather-only result names no engine version, so only the key can tell that it is old.
+    const mk = (engine?: string) => ({ fieldId: "a", inputs: defaultInputs(field()), result: { inputsHash: inputsHash(field(), defaultInputs(field()), "", engine), weather: { status: "ok", data: {} } } }) as unknown as FieldAnalysisRecord;
+    const now = inputsHash(field(), defaultInputs(field()));
+    expect(freshResult(mk("dala-fa-0.2.0"), now)).toBeUndefined();
+    expect(freshResult(mk(), now)).toBeDefined();
+  });
 });

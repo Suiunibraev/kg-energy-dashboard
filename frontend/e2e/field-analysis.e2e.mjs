@@ -156,7 +156,7 @@ await check(1, "Privacy notice and consent: declining sends nothing", async (t) 
   await det.getByRole("button", { name: "Analyze field" }).click();
   const panel = page.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
   await panel.waitFor();
-  t.ok(await panel.getByText("Nothing about this field has left your device.").count() === 1, "empty state says nothing left");
+  t.ok(await panel.getByText("This field is sent for analysis only after you agree.").count() === 1, "empty state says when data is sent");
   await panel.getByRole("button", { name: "Analyze field" }).click();
   const consent = page.getByRole("alertdialog");
   await consent.waitFor();
@@ -218,6 +218,34 @@ await check(3, "Persist, reload, stale on input change", async (t) => {
   await panel.getByText(/^Analysed /).waitFor();
   t.ok(true, "restoring inputs shows the stored result again");
   await page.getByRole("button", { name: "Close analysis" }).click();
+
+  // Review of PR 34 at 0a62fec, finding 1: a result saved under another engine version is hidden, and the page must
+  // then say so. It said that nothing about the field had left the device, although the field had been analysed.
+  const changed = await page.evaluate(() => new Promise((res, rej) => {
+    const rq = indexedDB.open("dala-analysis");
+    rq.onerror = () => rej(rq.error);
+    rq.onsuccess = () => {
+      const tx = rq.result.transaction("byField", "readwrite");
+      const st = tx.objectStore("byField");
+      let n = 0;
+      st.getAll().onsuccess = (e) => { for (const r of e.target.result) if (r.result) { r.result.inputsHash = "0ld0ld00"; st.put(r); n += 1; } };
+      tx.oncomplete = () => { rq.result.close(); res(n); };
+      tx.onerror = () => rej(tx.error);
+    };
+  }));
+  t.ok(changed === 1, `stored results marked as from another version: ${changed}`);
+  await det.getByRole("button", { name: "Analyze field" }).click();
+  await panel.getByText(/saved results for this field are out of date/).waitFor({ timeout: 10000 });
+  t.ok(await panel.getByText(/^Analysed /).count() === 0, "outdated result hidden");
+  t.ok(await panel.getByText(/left your device|No analysis/).count() === 0, "no claim that nothing was sent");
+  t.ok(await panel.getByRole("button", { name: "Analyze again" }).count() === 1, "offers to analyze again");
+  for (const [lang, text] of [["ru", /Сохранённые результаты по этому полю устарели/], ["ky", /сакталган жыйынтыктар эскирген/], ["en", /out of date/]]) {
+    await page.locator('[role="dialog"] [data-testid="language-switcher"]').selectOption(lang);
+    await page.locator('[role="dialog"]').getByText(text).waitFor({ timeout: 10000 });
+    t.ok(true, `out-of-date message in ${lang}`);
+  }
+  t.ok(apiLog.length === before, "showing the message sends nothing");
+  await page.getByRole("button", { name: "Close analysis" }).click();
 });
 
 await check(4, "Deleting the field removes its stored analysis", async (t) => {
@@ -264,6 +292,10 @@ await check(5, "Provider outage: every section explains, field stays usable", as
   t.ok((txt.match(/Unavailable:/g) || []).length >= 3, "sections show Unavailable with reason");
   t.ok(/Weather is unavailable, so water use cannot be modelled/.test(txt), "balance skipped with reason");
   await shot(p, "analysis-outage.png");
+  // The field was sent, so clearing the result must not bring back a claim that nothing was.
+  await panel.getByRole("button", { name: "Clear" }).click();
+  await panel.getByText(/No analysis/).waitFor({ timeout: 10000 });
+  t.ok(await panel.getByText(/left your device/).count() === 0, "after clearing, no claim that nothing was sent");
   await p.getByRole("button", { name: "Close analysis" }).click();
   await det.getByRole("button", { name: "Edit details" }).click();
   t.ok(true, "field still editable after outage");

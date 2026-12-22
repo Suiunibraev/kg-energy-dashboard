@@ -152,8 +152,8 @@ export function manualLayers(inputs: AnalysisInputs): SoilLayerIn[] | null {
 }
 
 /** Stable string hash (FNV-1a, 32-bit) of everything that should invalidate a stored result. */
-export function inputsHash(field: Pick<Field, "boundary" | "crop" | "plantingDate" | "landClass" | "irrigation">, inputs: AnalysisInputs, extra = ""): string {
-  const s = JSON.stringify([ANALYSIS_MODEL_VERSION, field.boundary.geometry.coordinates, field.crop, field.plantingDate, field.landClass, field.irrigation, inputs, extra]);
+export function inputsHash(field: Pick<Field, "boundary" | "crop" | "plantingDate" | "landClass" | "irrigation">, inputs: AnalysisInputs, extra = "", engine = ANALYSIS_MODEL_VERSION): string {
+  const s = JSON.stringify([engine, field.boundary.geometry.coordinates, field.crop, field.plantingDate, field.landClass, field.irrigation, inputs, extra]);
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
