@@ -471,7 +471,7 @@ def test_api_runs_one_range_at_a_time_and_says_busy(monkeypatch):
 
 
 def test_a_queue_for_ranges_never_costs_anyone_the_balance(monkeypatch):
-    """Found after merging the request limits: ranges computed inside the balance's place made 12 of 40 balances fail (503)."""
+    """Found after merging the request limits: ranges computed inside the balance's place could use up the places of water balances (503)."""
     import time
 
     from app.api import fields

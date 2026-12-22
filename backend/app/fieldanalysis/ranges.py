@@ -32,7 +32,6 @@ VERSION = "dala.ranges.v1"
 RUNS = 4000
 SEED = 20261222
 LOW_PCT, HIGH_PCT = 10.0, 90.0
-# One at a time per process: a whole season needs about 26 MB while it runs, on a server with 512 MB in all.
 MIN_DAYS_CANNOT_TELL = 4  # with fewer projected days left, "today or tomorrow" is still an answer (J)
 MIN_USABLE = 200  # fewer distinct usable draws than this: no range
 RAIN_TABLE = Path(__file__).resolve().parent / "data" / "forecast_rain_misses.json"
@@ -376,7 +375,7 @@ def _spread(values: np.ndarray, best: float) -> dict:
 
 def ranges_or_reason(req: planner.PlanRequest, result: dict, soil_map: list[SoilMapLayer] | None) -> dict:
     """``irrigation_ranges`` for a server: a failure here must never remove the base result. The log names the kind
-    of failure only, never request data. The caller limits how many run at once (each takes up to 26 MB)."""
+    of failure only, never request data. The caller limits how many run at once."""
     try:
         block = irrigation_ranges(req, result, soil_map)
         json.dumps(block, allow_nan=False)  # an infinite value would otherwise fail later, outside this guard

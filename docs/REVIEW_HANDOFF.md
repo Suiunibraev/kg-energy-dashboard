@@ -958,7 +958,7 @@ All reproduced; each fix has a test unless stated.
 
 | Finding | Outcome |
 | --- | --- |
-| 20 whole-season requests at once killed a 512 MB server | one range at a time, `busy` after 2 s; 40 at once now peak at 387 MB |
+| Many ranges at once used too much memory | limited to one at a time to protect memory; the others wait briefly, then `busy` |
 | An infinite value failed after the guard and removed the base result | the block is checked inside the guard |
 | With a flow or per-watering limit the amount looked like one day's delivery | `moreThanOneDay` and a sentence saying so |
 | "Cannot tell yet" still gave one date in the chart's description, and hid water already applied and events not counted | removed; both now stay outside the closed table (browser check; the not-counted line shares the code and has no check of its own) |
@@ -990,8 +990,7 @@ The fixes held; its own loop agreed with `ranges.py` in 8 cases (shares within 0
 
 **After these fixes:** backend 787 passed, 6 skipped; root `tests/` 29 passed; `verify.py --quick` 278 checks, 0 failed; Vitest 340
 passed, 3 skipped; type check, lint and build clean; browser, fixtures: field-analysis in Chromium and WebKit, i18n, accessibility
-(27 states, 0 serious or critical) and stress pass. 40 simultaneous whole-season requests: peak 339 MB, 8 with a range and 32 `busy`,
-all with their balance. The mixed page and backend versions were not run again.
+(27 states, 0 serious or critical) and stress pass. The mixed page and backend versions were not run again.
 
 ### Third check, of `271b06f` (separate-context agent, newest commit only)
 
@@ -1006,7 +1005,7 @@ Fixed after it, with tests. No fourth check was run (three is the limit in CLAUD
 - Kyrgyz last-day sentence softened (still a draft).
 
 **On the final code:** backend 796 passed, 6 skipped; Vitest 340 passed, 3 skipped; type check, lint and build clean; browser,
-fixtures: field-analysis in Chromium and WebKit, i18n, accessibility and stress pass; 40 simultaneous requests peak 353 MB. Not
+fixtures: field-analysis in Chromium and WebKit, i18n, accessibility and stress pass. Not
 run again: `verify.py` (engine unchanged), the mixed versions, and the test runs of merged pairs.
 
 ### Separate fresh-thread review, of `be6c637` (same model, another thread; not external validation)
@@ -1031,9 +1030,9 @@ old page with new backend 8/8; new page with old backend 8 of 9 as explained abo
   and a day that follows a short one need not start above its own RAW. The amount now belongs to the day after the first short
   day, unless the shortage ends or water is recorded (MATHEMATICS §15.13; 150 synthetic cases in the test, which fails without the fix).
 - **Wording:** "short of water by the end of today" in all three languages, which is what is counted.
-- **Found while merging, fixed:** with the request limits of #38, ranges computed inside a balance's place filled that queue: 12 of 40
-  simultaneous whole-season balances were refused (503), none without ranges. Ranges now use their own `Gate`
-  (one running, 24 waiting, 5 s) after the balance's place is free. Same burst now: 40 of 40 balances, 25 with a range, peak 326 MB.
+- **Found while merging, fixed:** with the request limits of #38, ranges computed inside a balance's place could use up its queue, so balances
+  were refused (503). Ranges now use their own `Gate`
+  (one running, 24 waiting, 5 s) after the balance's place is free. A slow range no longer costs a balance.
   The two semaphores in `ranges.py` are gone. This part is new since the re-check: please read `water_balance` in `fields.py`.
 - **Renumbered** after the merge, because #36 uses the same numbers: DECISIONS D-FA-20 and KNOWN_ISSUES FA-24 are the ranges.
 - HANDOFF, ROADMAP and KNOWN_ISSUES no longer call #36, #38, #39 and #42 drafts.
@@ -1042,6 +1041,12 @@ old page with new backend 8/8; new page with old backend 8 of 9 as explained abo
 3 skipped; type check, lint, build clean; browser, fixtures: field-analysis 9/9 in Chromium and WebKit, i18n, accessibility, stress pass.
 Mixed versions with real builds against `5004c8b`, Chromium: old page with new backend 8/8; new page with old backend 8 of 9 (check 9
 needs a backend that knows ranges).
+
+### Third check by the review thread, of `9a7d218`
+
+Nothing blocks merging and no code defect found. In 130 synthetic answers with an amount, 128 are dated on the first short day or the
+day after; the other two come after a real recovery and say so. Every queue was empty again after a run with visitors leaving and
+ranges forced to fail. 300 requests without `ranges` got the same bytes as from `main`. Changed after it: comments and documents only.
 
 ### Open questions for the reviewer
 
