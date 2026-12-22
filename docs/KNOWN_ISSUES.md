@@ -275,12 +275,12 @@ REVIEW_HANDOFF Entry F1.
   deployed it; `rasterReady` is `true`; `/observations` and `/history` answer 200 on production for the
   fictional field (HANDOFF "Current state"). **Status:** Fixed, LIVE VERIFIED.
 
-### PROD-04 · High · Backend used more memory than it needs (fixed, merged as PR #42 on 2026-12-22)
+### PROD-04 · High · Backend used more memory than it needs (fixed in PR #42, merged 2026-12-22)
 - **Description:** measured on a local copy, not on production. The C library kept more memory pools than the service
   needs, and `overlap_weights` built more shapes than it needs.
 - **Fix:** `MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, and shapes only for outline pixels (DECISIONS D-PERF-01, D-PERF-02).
 - **Remaining:** a backend started outside this image does not get the setting. Days of continuous use were not tested.
-  **Status:** IMPLEMENTED and TESTED; not LIVE VERIFIED.
+  **Status:** IMPLEMENTED and TESTED. Deployed 2026-12-22 (the kept answers of the same pull request were seen live); the memory of the live server was not read, so the effect is not LIVE VERIFIED.
 
 ### PROD-02 · High · Weather is unavailable on production when Open-Meteo's free quota is used up
 - **Description:** `/weather` answered 503 `rate_limited` three times between 08:35 and 08:42 UTC and 503
@@ -777,6 +777,13 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   scroll events blocked on purpose the check still fails. *Correction, same day (separate review of `d77bfc2`):* that first
   version accepted a text that appears and then hides again, which the 2.5 s sleep had caught. The check now also needs the
   text to be there 2.5 s after it appeared; a story changed on purpose to play by itself passes before and fails after. The product is unchanged. **Status:** Fix implemented and tested.
+
+### T-10 · Low (process) · The stage suite gave the 3D scene a fixed 2.5 s to be removed
+- **Description:** on 2026-12-22 `stage.e2e.mjs` check 4 failed twice in the Chromium job ("/my-land (after /): no terrain canvas (found 1)"), on
+  `main` `23a815b` and on `d75c328`; neither changed the frontend. The page removes the scene 600 ms after its last slot, by a timer that a slow
+  frame holds up. **Measured** in the container: gone before the 2.5 s were over without load; with eight busy processes on four cores it
+  was once still there and went 408 ms later. **Fix:** wait for the removal, at most 20 s, and print the time. A scene that is never removed still
+  fails. The product is unchanged. **Status:** Fix implemented and tested.
 
 ### T-08 · Medium (process) · Browser suites chose a file before the page had hydrated
 - **Description:** on 2026-12-20 the Chromium browser job failed on PR #27's head `b517ade` (run 50642196394,

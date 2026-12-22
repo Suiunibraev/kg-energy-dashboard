@@ -454,7 +454,7 @@ record; deleting data is a separate, explicit step.
 - **Choice:** `ENV MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, so it travels with the code and not with a hosting setting.
 - **Trade-off:** threads share pools and may wait for each other. The same local workload took about 4% longer (one run each).
 
-### D-PERF-02. Shapes only for outline pixels — Accepted
+### D-PERF-02. Shapes only for outline pixels — Accepted, replaced by D-PERF-04
 - **Problem:** the exact overlap of every pixel with the field was computed as a shape, ten or more times per scene.
 - **Choice:** a pixel the outline does not cross is wholly inside or outside, which its centre decides; only the others are
   intersected. The areas stay exact, so results and `ENGINE_VERSION` do not change. The point query uses a private copy
@@ -469,6 +469,26 @@ record; deleting data is a separate, explicit step.
   answer was made. `retrieved_at` still states when the data was loaded.
 - **Alternative:** `Cache-Control` for Vercel's edge cache. It would also save the request itself, but Vercel's behaviour
   for a proxied backend was not checked.
+
+### D-PERF-04. Pixel overlap summed along the outline — Accepted (draft pull request), replaces D-PERF-02
+- **Problem:** D-PERF-02 still made one shape operation for each pixel on the outline, which is slow for detailed outlines.
+- **Choice:** sum the covered area of each pixel from the pieces of the outline (Green's theorem, MATHEMATICS §15.2). No shape
+  operations and no point queries. Edges are handled in groups to use less memory.
+- **`ENGINE_VERSION` stays 0.2.1:** weights differ from the earlier ones by at most 10⁻⁹ of a pixel in 12,816 random cases, and by up to
+  3·10⁻⁸ on very detailed outlines, where the earlier method was the less exact one. A result can change visibly only at an exact tie: when
+  exactly half (or a tenth) of the area lies below a median (or P10), the neighbouring value can be taken (8 of the 12,816 cases, all on outlines
+  snapped to a 5 or 10 m grid), and when exactly 60% of the area is valid, the quality gate can go either way (shown with made-up
+  cases). A field drawn in longitude and latitude practically never lands on such a tie.
+- **Alternatives:** cut the field into blocks before the shape operations (still slower for detailed outlines).
+
+### D-PERF-05. Analyse only fields that fit one satellite read — Accepted (draft pull request)
+- **Problem:** a satellite read has a limit of 160,000 pixels at 10 m, about 16 km² of box around the field. A field above it was accepted, every
+  read was refused, and the page then said that there was no image. Fields are also limited in extent, as they are in area.
+- **Choice:** `parse_boundary` refuses such a field at once (`too_spread_out`), measured on the grid of each UTM zone that may cover it, and any
+  field whose box is more than 10 km from corner to corner. A square 500 ha field has 3.2 km and a box of 5 to 10 km².
+- **Trade-off:** satellite observations and earlier seasons are refused for such a field, with a message in three languages. Weather, soil and
+  the water balance do not use the outline and go on working. Long diagonal strips are the likely case; they can be drawn as parts.
+- **Alternatives:** a larger read limit (more memory for each analysis); a limit on the length of the outline (tried first, harder to explain).
 
 ## Phase 6 decisions (interface languages, 2026-12-18)
 

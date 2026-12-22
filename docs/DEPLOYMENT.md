@@ -232,10 +232,18 @@ WX-12), so building, changing or deleting the baseline changes nothing visible.
 
 ## Backend memory and kept answers (2026-12-22)
 
-Backend only; merge PR #38 first. Old and current pages work with it: responses are unchanged. `MALLOC_ARENA_MAX=2` comes
+Backend only (PRs #38 and #42, merged 2026-12-22). Old and current pages work with it: responses are unchanged. `MALLOC_ARENA_MAX=2` comes
 with the image, so nothing is set in Render. After the deploy, check `/health`, open the home page twice, run one
 analysis of a fictional field, and compare the memory graph in Render with the days before. To roll back, redeploy the
 previous backend commit.
+
+**Fields that stretch too far (draft follow-up).** Deploy the frontend first. An older page has no text for the new refusal: Russian and
+Kyrgyz readers see only the English words "too spread out", without an explanation (English also shows the server's sentence). A newer page with an
+older backend never receives the code. A merge starts both deploys, so an old page can meet the new backend for a short time and
+in tabs left open; a reload fixes it and nothing is lost.
+
+**If this and the ranges (PR #43) are released at once,** the two orders above differ. Release the page first: the new page works with the old
+backend and shows the water balance without ranges until the backend follows, which is milder than a refusal without an explanation.
 
 ## Environment variables
 

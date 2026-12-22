@@ -885,6 +885,45 @@ reading are not independent. (2) Irrigation depth carries the area's uncertainty
 the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
 them. (4) P7-11 is handled in #26. No test applies (documents only).
 
+## Entry C2 — 2026-12-22, pixel overlap summed along the outline; fields that fit one satellite read
+
+**Branch** `claude/project-thread-4f0v1i`, cut from `main` `5004c8b` after PRs #38 and #42 merged; no other pull request is
+needed first. **Request:** a follow-up to the review of PR #42, so that the time of an analysis depends less on the field's outline.
+
+**What changed**
+- `overlap_weights` in `backend/app/fieldanalysis/zonal.py` (method: MATHEMATICS §15.2, reasons: DECISIONS D-PERF-04).
+- `parse_boundary` in `geometry.py`: code `too_spread_out` (D-PERF-05), and its message in `frontend/lib/i18n/{en,ru,ky}.ts`.
+- Status lines of PRs #38 and #42 in the documents. **No change** to response schemas or `ENGINE_VERSION`.
+
+**Evidence** (synthetic shapes and values, local; the comparison scripts are not in the repository, so repeat them with your own)
+- Old against new, 12,816 random cases, most of them snapped to a grid or rectangular: largest weight difference 8·10⁻¹⁰ of a
+  pixel, the same pixels counted, the same quality gates, eight ties (D-PERF-04).
+- The `dala-math` role, on `d75c328`, against its own exact rational reference: 3,027 shapes, largest error 10⁻⁹ of a pixel (dropped slivers apart); 5,766 fields with the
+  same counts and gates as before, four ties.
+- `test_no_shape_operation_per_pixel` and the refusals in `test_how_far_a_field_may_stretch` fail on the earlier code.
+  (`test_edges_added_in_groups_give_the_same_areas` also fails there, only because the constant did not exist.)
+
+**Pre-checks** (`dala-reviewer`, `dala-math`; not independent review). The first commit (`b41cb2b`) limited the length of the outline instead;
+that did not bound the work and was removed. On `d75c328`: areas correct; the extent of a field had no limit; four statements in the documents corrected. On `f181a2f` (third
+and last round): areas and time as intended; fields under the new 10 km limit could still be too large for a satellite read, and the page then gave a false reason.
+Fixed after that round and tested, but not pre-checked again: `_fits_one_read`, `test_every_accepted_field_fits_in_one_satellite_read` (fails on `f181a2f`).
+
+**To check**
+1. `cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_fa_service.py`
+2. `overlap_weights` against your own reference: outlines on and beside grid lines, holes and parts in both drawing directions, fields
+   partly outside the grid on each side, 2,000 vertices.
+3. Whether leaving `ENGINE_VERSION` unchanged is justified, and whether the limits could refuse a real field.
+4. The page with a refused field: satellite and earlier seasons explain it, weather, soil and water balance go on.
+
+**Also here:** `frontend/e2e/stage.e2e.mjs` waits for the 3D scene to be removed instead of a fixed time (KNOWN_ISSUES T-10); it failed on `main` too.
+
+**Separate review** (fresh thread, at `8f778e6`): nothing blocks merging; weights, holes, parts, grid edges, ties, zone edges and ten
+deliberate breaks checked. Two small points fixed after it: the refusal message could be confused with the 500 ha limit, so it now says
+"too long or too spread out for one satellite image"; `docs/DEPLOYMENT.md` now says to release the frontend first, because `main`'s page shows Russian and
+Kyrgyz readers only the bare code. One further speed idea (reuse work between images on the same grid) is left for a later change.
+
+**Limits of this change:** a person has not read the Russian and Kyrgyz messages. The drawing tool does not warn before the analysis.
+
 ## Entry C1 — 2026-12-22, lower backend memory and reused dashboard answers (KNOWN_ISSUES PROD-04)
 
 **Branch** `claude/project-thread-4f0v1i`, cut from PR #38's branch and containing it. **Merge order: #38, then this one**,
@@ -1047,7 +1086,7 @@ test race on `main`, not this branch (KNOWN_ISSUES T-08 in the pull request from
 
 | | |
 | --- | --- |
-| Branch | `claude/project-thread-d5zguv`, base `main` `bb48d7e`. No dependency on other open work; overlap with #37 below |
+| Branch | `claude/project-thread-d5zguv`, base `main` `d89fe6c`. **Merge PR #45 first**: its head `9684821` is contained here (see "PR #45 merged into this branch" below) |
 | Owner's request | "Show farmers a range instead of one watering date and amount?" answered "Show ranges": farmers see for example "9 to 14 July, best estimate 12 July", or "cannot tell yet" when the range is too wide |
 | Changed | `backend/app/fieldanalysis/ranges.py` and `data/forecast_rain_misses.json` (new), `backend/app/api/fields.py` (optional `ranges`), `frontend/lib/land/analysis/ranges.ts` (new), `explain.ts`, `run.ts`, `types.ts`, `AnalysisPanel.tsx`, texts in three languages, `scripts/fieldanalysis/forecast_misses.py` (new) |
 | Mathematics | New: MATHEMATICS §15.13. Unchanged: the planner, its results, `ENGINE_VERSION`, `PLAN_SCHEMA` |
@@ -1135,7 +1174,7 @@ requests without `ranges` got the same bytes as from `main`. Its four points, al
 | An amount dated days after the first shortage read like advice to wait | `refill.afterRecovery`; the page says the amount is for the next shortage and not to wait for that day |
 | "Cannot tell yet" could hide that most runs are short today | `shortage.likelyToday` (more than half of the runs); the page says "check the field now", for every wide range |
 | "New page with old backend 9/9" above is wrong | **Correction:** 8 of 9. Check 9 needs a backend that knows ranges and fails by design on the old one; the page itself works (checks 1 to 8, and check 9's own played old backend on the new one) |
-| DEPLOYMENT gave the time on a full core only | Says so now |
+| DEPLOYMENT gave the time on a full core only | Said so then; it gives no time any more |
 
 **At `18c482a`:** backend 798 passed, 6 skipped; Vitest 342 passed, 3 skipped; type check, lint, build clean; browser, fixtures:
 field-analysis 9/9 in Chromium and WebKit, i18n, accessibility, stress pass. Mixed versions with real builds against `bb48d7e`, Chromium:
@@ -1175,7 +1214,24 @@ ranges forced to fail. 300 requests without `ranges` got the same bytes as from 
   tuples), `test_a_ranges_option_cannot_carry_a_place`, one in `forecast-file.test.ts` for both backends, and check 9.
 - A file saved by the page in check 9 (fictional field, dates moved to today) was stored with the real command `pilot.py snapshot`.
 - **Results:** backend 1136 passed, 6 skipped; root `tests/` 34 passed; Vitest 384 passed, 3 skipped; type check, lint, build clean; browser,
-  fixtures: field-analysis 9/9 in Chromium and WebKit, i18n, accessibility, stress pass. Mixed versions not run again.
+  fixtures: field-analysis 9/9 in Chromium and WebKit, i18n, accessibility, stress pass. Mixed versions: run by the review thread, next section.
+
+### Fourth check by the review thread, of `e78521a`
+
+Nothing blocks merging and no code finding. Four forecast files from the page's own code, with a new and an old backend and with map soil and
+own soil values, held the request that was answered, and the pilot code stored them. 144 requests with `ranges` gave the same bytes as
+`9a7d218`, 300 without gave the same bytes as `main` `d89fe6c`; malformed map values got 422. Mixed versions with `d89fe6c`, fixtures, Chromium: old page with
+new backend 8/8; new page with old backend 8 of 9 (check 9 needs a ranges answer). Not run on WebKit.
+
+### PR #45 merged into this branch before it reached `main`
+
+- **Why:** both change `HANDOFF` and `KNOWN_ISSUES`, so whichever merged second would have conflicted. This branch now contains #45's reviewed
+  head `9684821`. **Merge order: #45, then this one, each with "Create a merge commit".** Merging this one first would also bring in #45.
+- **Conflicts:** three places that recorded #38 and #42 as merged in different words; #45's text is kept because it says more. No code conflict.
+- **Release order:** #45 asks for the page first, the ranges preferred the backend first. `docs/DEPLOYMENT.md` now says what to do when both go out at once.
+- **Results on the combined code:** backend 1153 passed, 6 skipped; root `tests/` 34 passed; `verify.py --quick` 278 checks, 0 failed; Vitest 384 passed,
+  3 skipped; type check, lint, build clean; browser, fixtures: field-analysis 9/9 in Chromium and WebKit, i18n 12/12, accessibility (27 states,
+  0 serious), stress and stage 8/8 in Chromium. Mixed versions not run again on this commit.
 
 ### Open questions for the reviewer
 

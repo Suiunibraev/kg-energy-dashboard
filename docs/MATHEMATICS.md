@@ -556,9 +556,14 @@ Units: dimensionless. NDMI is a canopy-water index; it is never presented as soi
 ### 15.2 Field–pixel overlap and zonal statistics (`zonal.py`)
 
 The field polygon is projected to the scene's UTM CRS (pyproj, always_xy). For each pixel *i* the
-weight w_i = area(pixel_i ∩ field) in m² is computed exactly with shapely; weights below
-10⁻⁶ of a pixel's area are zeroed (floating slivers). Only pixels the outline passes through are intersected as
-shapes: any other pixel is wholly inside (w_i = pixel area) or wholly outside (0), and its centre decides which. Over valid pixels *V*:
+weight w_i = area(pixel_i ∩ field) in m² is summed along the outline; weights below 10⁻⁶ of a pixel's area are zeroed.
+
+Derivation: in pixel units (column x to the right, row y down), cut every edge where it crosses a grid line. By Green's
+theorem, the part of a pixel (row r, column c) covered by a region equals Σ Δy · (c + 1 − x̄) over the outline pieces inside
+the pixel, plus Σ Δy over the pieces in the same row further left. Δy is the signed height of a piece (positive when it descends, with
+the field's inside on its left on the map) and x̄ the column of its midpoint; the formula is exact because a piece is straight. Holes
+count with the opposite sign. The share times the pixel area gives w_i. Shares within
+10⁻⁹ of 1 are set to 1, which is the largest error of a pixel that is kept; rounding alone stays near 10⁻¹¹ for UTM coordinates. Over valid pixels *V*:
 
 - mean = Σ w_i x_i / Σ w_i; variance = Σ w_i (x_i − mean)² / Σ w_i; std = √variance.
 - Weighted quantile (median, P10, P90): lower weighted quantile, the smallest x with cumulative weight

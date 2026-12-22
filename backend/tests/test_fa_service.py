@@ -8,13 +8,17 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import shapely
+from pyproj import Transformer
+from shapely import affinity
 
 from app.fieldanalysis import drought, planner, service, soil as soilmod, weather as wx
 from app.fieldanalysis.fao56 import InputError
-from app.fieldanalysis.geometry import coarse_point, mgrs_tile, parse_boundary
+from app.fieldanalysis.geometry import coarse_point, mgrs_tile, parse_boundary, to_crs, utm_epsg
 from app.fieldanalysis.providers.http import ProviderError
+from app.fieldanalysis.providers.raster import MAX_WINDOW_PIXELS, snap_bounds, window_for_bounds
 from app.fieldanalysis.providers.sentinel import deduplicate, parse_item, same_pass_groups
-from app.fieldanalysis.satellite import analyze_scene
+from app.fieldanalysis.satellite import CLOUD_BUFFER_PX_20M, analyze_scene
 from app.fieldanalysis.waterbalance import SoilLayer
 
 from fa_synthetic import SyntheticReader, make_scene, utm_square_lonlat
@@ -99,6 +103,44 @@ def test_boundary_validation_limits():
     with pytest.raises(InputError) as e:
         parse_boundary(utm_square_lonlat(470000, 4740000, 3000, 3000))  # 900 ha
     assert e.value.code == "too_large"
+
+
+def strip(length, width, angle, x=470000, y=4740000, epsg=32643):
+    """FICTIONAL rectangle turned by ``angle`` degrees, as GeoJSON."""
+    box = affinity.rotate(shapely.box(x, y, x + length, y + width), angle)
+    to_lonlat = Transformer.from_crs(f"EPSG:{epsg}", "EPSG:4326", always_xy=True)
+    return {"type": "Polygon", "coordinates": [[list(to_lonlat.transform(*c)) for c in box.exterior.coords]]}
+
+
+def accepted(geo):
+    try:
+        return parse_boundary(geo)
+    except InputError as e:
+        assert e.code == "too_spread_out"
+        return None
+
+
+@pytest.mark.parametrize("length,width,angle,ok", [
+    (2230, 2230, 45, True), (9900, 500, 0, True), (9900, 500, 90, True), (10100, 100, 0, False), (10100, 100, 90, False),
+    (5100, 300, 45, True), (5700, 300, 45, False), (9000, 500, 45, False),
+])
+def test_how_far_a_field_may_stretch(length, width, angle, ok):
+    assert (accepted(strip(length, width, angle)) is not None) == ok
+
+
+@pytest.mark.parametrize("x,epsg", [(470000, 32643), (257000, 32643), (742000, 32642), (742000, 32643)])  # the last three are beside a zone edge
+def test_every_accepted_field_fits_in_one_satellite_read(x, epsg):
+    rng = np.random.default_rng(7)
+    seen = {True: 0, False: 0}
+    for _ in range(150):
+        length = rng.uniform(3000, 9900)
+        b = accepted(strip(length, min(4.9e6 / length, rng.uniform(50, 1500)), rng.uniform(0, 180), x, epsg=epsg))
+        seen[b is not None] += 1
+        for zone in {utm_epsg(b.centroid[0] + d, b.centroid[1]) for d in (-0.5, 0.5)} if b else ():
+            bounds = snap_bounds(to_crs(b.polygon, zone).bounds, 200000.0, 4900000.0)
+            win = window_for_bounds(bounds, (20.0, 0, 200000.0, 0, -20.0, 4900000.0), (50000, 50000), CLOUD_BUFFER_PX_20M + 1)
+            assert 4 * win.width * win.height <= MAX_WINDOW_PIXELS
+    assert min(seen.values()) >= 20
 
 
 def test_dedup_and_same_pass_grouping():
