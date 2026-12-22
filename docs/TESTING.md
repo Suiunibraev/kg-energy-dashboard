@@ -172,6 +172,14 @@ Run on the branch head, bootstrap report 8 ready, 0 missing.
   field-analysis smoke 7/7; `SMOKE_SUITE=i18n.e2e.mjs` 12/12 in one run (check 6b passed; it is intermittent,
   KNOWN_ISSUES T-06). Not run: my-land suite, WebKit locally, any deployed environment.
 
+## No dry or wet labels on modelled flow (HY-01, 2026-12-22)
+
+`backend/tests/test_flow_claims.py` (API text, deprecated fields, downloads), `tests/test_flow_claims.py` (renders three
+Streamlit pages offline and reads their text) and `frontend/lib/flow.test.ts` (chart options with old and new API
+payloads, and a scan of the page source for the old wording) and `frontend/features/flowClaims.test.ts` (added after the
+pre-check: titles, readings, downloads, colours, and the warning on each page). Page and API versions were also crossed in Chromium
+(`docs/DEPLOYMENT.md`). Results on the head commit: REVIEW_HANDOFF Entry H1.
+
 ## Sequential-merge simulation, #15 then #16 (2026-12-19)
 
 `git checkout -B sim origin/main && git merge --no-ff <#15 head> && git merge --no-ff <#16 head>` (local only):
@@ -389,6 +397,7 @@ is not a pass: the account store is untested in any run that shows these skips.
 | `test_schema_contract.py` | 3 | `PLAN_SCHEMA` equals the frontend's `BALANCE_SCHEMA` |
 | `test_land_sync.py` | skipped without PostgreSQL | account store, row-level security |
 | `test_pilot.py`, `test_pilot_versions.py` | 32, 8 | pilot records, store, export, deletion, correction history |
+| `test_pilot_gaps.py` | 79 | soil-core records, forecast file into a snapshot, command line |
 | `test_evaluation.py`, `test_evaluation_review3.py`, `test_evaluation_review4.py` | 19, 17, 20 | pairs, splits, metrics, evidence status, issue-time baselines |
 | `test_dala_tooling.py`, `test_dala_merge_check.py`, `test_dala_environment.py`, `test_dala_agents.py` | 18, 22, 13, 12 | skills validator, irrigation check, merge rehearsal arguments, readiness report, role files |
 | `test_dala_docs.py` (added after the counts above) | 9 | relative links in Markdown resolve; `CLAUDE.md` keeps the mistakes list and the self-review loop |

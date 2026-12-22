@@ -1,6 +1,6 @@
 # Deployment
 
-*Updated 2026-12-22 against `main` at `5004c8b`.* Nothing here touches the Streamlit deployment; `app.py`
+*Updated 2026-12-22 against `main` at `d89fe6c`.* Nothing here touches the Streamlit deployment; `app.py`
 keeps working as before. Nothing is deployed without the owner's authorization. Vercel builds production
 from `main` automatically (observed below), so **a merge to `main` is a production release** of the
 frontend. Render is understood to do the same for the API; its deployed commit was not read.
@@ -106,6 +106,24 @@ analysis reports "unavailable" and the others continue. There is no fallback dat
 1. Import the repository in Vercel and set **Root Directory** to `frontend`.
 2. Add the environment variable `BACKEND_URL` = your API URL (for example `https://kg-energy-api.onrender.com`).
 3. Deploy. The browser calls `/api/v1/*` on the Vercel domain and Next.js forwards it to the backend, so no CORS setup is needed.
+
+## River flow without dry and wet labels (2026-12-22, HY-01)
+
+Neither order breaks a page; **backend first** is better, because the new page repeats the old API's wording until the
+backend deploys (second row). If both deploy from `main` by themselves, the page usually finishes first and this lasts
+until Render is live. Tested in Chromium on `/water`, `/methodology` and the home story, with the packaged data and no
+page errors:
+
+| Page | API | Result |
+| --- | --- | --- |
+| new | new | no labels, no count |
+| new | old (`bb48d7e`) | no labels in charts, readings or figures. Under the charts the old API's text still shows ("Dry/wet = more than 20% below/above", "read it as wetter or drier than usual"), beside the new warning, and the "Full CSV" has no `flow_basis` column |
+| old (`bb48d7e`) | new | works as before and still shows its labels. Its "in a row" figure shows a dash |
+
+The new API keeps sending `classification` and `threshold_pct` because without them the old page would say "Seasons
+more than 20% below average: none", which is false. Once the new page is live and older tabs have had time to close,
+remove the deprecated fields in a small follow-up (KNOWN_ISSUES HY-01). Rollback: redeploy either side alone. The
+Streamlit app deploys by itself from `main`.
 
 ## Rolling out field analysis v2 (PRs #12–#16, 2026-12-19)
 

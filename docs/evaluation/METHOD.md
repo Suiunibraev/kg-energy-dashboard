@@ -36,7 +36,10 @@ a later reading with the same day's. Uncalibrated readings are excluded unless `
 1. **Issue time ≠ outcome time.** A pair needs `observed_at > issued_at` and lead 1–7 (lead 0, the
    partly observed issue day, is skipped and counted).
 2. **Forecast vs hindcast.** Snapshots from the pilot store are forecasts (the store refuses a snapshot
-   written after its outcomes). Anything replayed later is run with `--hindcast`, labelled HINDCAST, and
+   written after its outcomes). **Since 2026-12-22:** a snapshot read from a file saved on the web page carries
+   `frozen_at`; a reading taken by then is skipped as `measured_before_freeze` and counted, because a soil core is
+   entered long after it is taken and the store cannot see it when the snapshot is written. A core dried outside
+   100–110 °C or under 24 h, or with more water than pore space by over 0.03 m³/m³, is skipped as `core_not_reliable`. Anything replayed later is run with `--hindcast`, labelled HINDCAST, and
    never pooled with forecasts (integrity check).
 3. **Information at issue time.** Persistence uses only readings observed *and entered* by `issued_at`.
 4. **Temporal split with purging.** Train = outcome before `train_end`; test = issued ≥ `train_end`
@@ -106,6 +109,11 @@ a prediction from any model):
 | < 10 | any | `insufficient_data` (no metric exists) |
 | 10–29, or < 5 dates | — | `descriptive_only` |
 | ≥ 30 | ≥ 5 | `eligible` |
+
+**Late retractions (2026-12-22).** A retracted forecast is not scored. If any was retracted after a later moisture reading
+of its field existed, no comparison, the final period included, is better than `descriptive_only`, the input audit is not
+ready, and `because` and `result` say so: dropping forecasts whose outcome is known can improve a score. `retractions`
+in the report lists every id, field, reason and time.
 
 The report's own `comparison.status` is the temporal split's status, lowered to `descriptive_only` if the input
 audit is not ready or any split is inadequate. `result` is "scored" only when it is `eligible`; "not scored:

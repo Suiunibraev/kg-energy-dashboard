@@ -341,6 +341,9 @@ export interface AnalysisInputs {
   dataSaver?: boolean;
 }
 
+/** Body of POST /water-balance, as built by waterBalanceRequest(). */
+export type WaterBalanceRequest = ReturnType<typeof import("./payload").waterBalanceRequest>;
+
 export interface AnalysisResult {
   fieldId: string;
   inputsHash: string;
@@ -350,6 +353,8 @@ export interface AnalysisResult {
   weather: Section<WeatherResponse>;
   soil: Section<SoilResponse>;
   balance: Section<WaterBalanceResponse>;
+  /** The exact water-balance request and when its answer arrived, for "Save forecast file". Absent in results saved before this was added. */
+  balanceSent?: { issuedAt: string; request: WaterBalanceRequest };
 }
 
 export type Section<T> = { status: "ok"; data: T } | { status: "error"; code: string; message: string } | { status: "skipped"; reason: string };

@@ -160,7 +160,7 @@ export function waterBalanceRequest(inputs: AnalysisInputs, weather: WeatherResp
     layers,
     areaHa,
     initialKind: inputs.initial.kind,
-    initialDate: inputs.initial.kind === "depletion" ? inputs.initial.date : null,
+    initialDate: (inputs.initial.kind === "depletion" && inputs.initial.date) || null, // a cleared date input is ""
     initialDepletionMm: inputs.initial.kind === "depletion" ? inputs.initial.depletionMm : null,
     efficiency: inputs.rainFed ? null : inputs.efficiency,
     flowLps: inputs.rainFed ? null : inputs.flowLps,

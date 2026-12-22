@@ -15,7 +15,7 @@ from energy_dashboard.data_sources import (  # noqa: F401
     load_regional_dataset,
     national_data_mode,
 )
-from energy_dashboard.derived import dry_season_streak, ensure_national_metrics  # noqa: F401
+from energy_dashboard.derived import ensure_national_metrics  # noqa: F401
 from energy_dashboard.forecasting import RANGE_Z, SCENARIOS, forecast_from_month  # noqa: F401
 from energy_dashboard.policy import (  # noqa: F401
     ASSESSMENT_WINDOW_MONTHS,

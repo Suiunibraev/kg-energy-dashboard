@@ -8,6 +8,7 @@ import { ANALYSES, AnalysisChart, analysis } from "@/features/analyses";
 import { useOverview, useRisk } from "@/features/data";
 import { MetricItem } from "@/features/MetricItem";
 import type { AnalysisId } from "@/lib/store";
+import { FLOW_CAVEAT } from "@/lib/flow";
 import { scoreTone } from "@/lib/format";
 
 const PREVIEWS: AnalysisId[] = ["flow", "seasons", "reservoir", "balance", "forecast", "regions"];
@@ -101,7 +102,7 @@ export function Overview({ onOpen }: { onOpen: (id: AnalysisId) => void }) {
           {PREVIEWS.map((id) => <ChartCard key={id} id={id} onOpen={onOpen} className="h-[140px] lg:h-auto" />)}
         </div>
       </div>
-      <p className="mt-2 text-[11px] text-faint">{ANALYSES.length} analyses in Analytics. Click any chart to expand it.</p>
+      <p className="mt-2 text-[11px] text-faint">{ANALYSES.length} analyses in Analytics. Click any chart to expand it. <span className="text-muted">River flow: {FLOW_CAVEAT}</span></p>
     </div>
   );
 }
