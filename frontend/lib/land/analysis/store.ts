@@ -36,22 +36,22 @@ export function memoryAnalysisStore(): AnalysisStore {
 
 export const STORAGE_WAIT_MS = 5000;
 
-/** Browser storage can fail to answer at all. Fail instead, so that the panel says so and stays usable; a late answer is ignored. */
-function answered<T>(work: Promise<T>, waitMs: number): Promise<T> {
+/** Waits for storage at most ``waitMs``: true when it answered, false when it is still working (the work goes on). Rejects if it failed. */
+export function answersInTime(work: Promise<unknown>, waitMs = STORAGE_WAIT_MS): Promise<boolean> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("storage did not answer")), waitMs);
-    work.then(resolve, reject).finally(() => clearTimeout(timer));
+    const timer = setTimeout(() => resolve(false), waitMs);
+    work.then(() => resolve(true), reject).finally(() => clearTimeout(timer));
   });
 }
 
-export function indexedDbAnalysisStore(dbName = ANALYSIS_DB, waitMs = STORAGE_WAIT_MS): AnalysisStore {
+export function indexedDbAnalysisStore(dbName = ANALYSIS_DB): AnalysisStore {
   let dbp: Promise<IDBPDatabase> | null = null;
   const db = () => (dbp ??= openDB(dbName, 1, { upgrade(d) { d.createObjectStore(STORE, { keyPath: "fieldId" }); } }));
   return {
-    async get(id) { return answered(db().then((d) => d.get(STORE, id)), waitMs); },
-    async put(rec) { await answered(db().then((d) => d.put(STORE, rec)), waitMs); },
-    async remove(id) { await answered(db().then((d) => d.delete(STORE, id)), waitMs); },
-    async clear() { await answered(db().then((d) => d.clear(STORE)), waitMs); },
+    async get(id) { return (await db()).get(STORE, id); },
+    async put(rec) { await (await db()).put(STORE, rec); },
+    async remove(id) { await (await db()).delete(STORE, id); },
+    async clear() { await (await db()).clear(STORE); },
   };
 }
 

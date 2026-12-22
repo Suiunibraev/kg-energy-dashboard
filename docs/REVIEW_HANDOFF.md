@@ -146,6 +146,10 @@ analytics 34; frontend unit 364 passed, 3 skipped; type check, lint, build clean
 Playwright WebKit, `stage` 9/9, `i18n` 12/12, `a11y` passed. `my-land` (22/22 before this merge) and `stress` were not rerun: `main` brought no change to
 the map page.
 
+**Re-check of `551e578`.** R1 (medium, data loss) and R2 (low), both from the 5 s limit in `83de9d8`: reproduced as checks 11 and 12, which fail on `551e578`, and
+fixed. R3 (low): these checks and check 9 hold the store until the test releases it, not for a fixed time. The limit is no longer in the store but in the form, and the form never writes over a record it has not read (LT-12). New sentence
+`storageKept` in three languages (ru/ky drafts). @@S@@
+
 **For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are the masks of 24 older passes and 4 further
 analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` still opens only 2 or 3 images
 per season and says so: is that enough? (4) The new Russian and Kyrgyz sentences are unreviewed drafts.

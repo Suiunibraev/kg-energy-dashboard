@@ -28,7 +28,7 @@ record of one piece of work and keeps the branch names and counts of its day.
   limit, and values outside it, to `/water-balance`. `test_reporting.py` covers the scenario text, `test_api.py` and `tests/test_app_monthly.py` (runs the Streamlit page) the 12-month peaks.
 - `frontend/lib/land/analysis/__tests__/live-findings.test.ts` and `frontend/lib/declutter.test.ts`: messages in three languages, input
   limits, label choice.
-- Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet), 9 (wrong values, slow storage) and 10 (storage that never answers), `stage.e2e.mjs` check 9 (short windows, map
+- Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet), 9 (wrong values, slow storage) 10 (storage that never answers) and 11 and 12 (slow storage), `stage.e2e.mjs` check 9 (short windows, map
   labels, Water page), `a11y.e2e.mjs` one more state (a marked wrong value).
 
 ## ECMWF weather, PR #29 (2026-12-20)

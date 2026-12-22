@@ -346,6 +346,34 @@ await check(6, "Phone layout", async (t) => {
   await mctx.close();
 });
 
+/** Keeps the store of saved analyses busy with another transaction, so that everything else waits, until releaseStore. */
+const holdStore = (p) => p.evaluate(() => new Promise((ready, fail) => {
+  const open = indexedDB.open("dala-analysis", 1);
+  open.onupgradeneeded = () => open.result.createObjectStore("byField", { keyPath: "fieldId" });
+  open.onerror = () => fail(open.error);
+  open.onsuccess = () => {
+    const tx = open.result.transaction("byField", "readwrite");
+    window.__storeBusy = true;
+    window.__releaseStore = false;
+    tx.oncomplete = () => { window.__storeBusy = false; open.result.close(); };
+    const spin = () => { if (!window.__releaseStore) tx.objectStore("byField").count().onsuccess = spin; };
+    spin();
+    ready();
+  };
+}));
+const releaseStore = async (p) => {
+  await p.evaluate(() => { window.__releaseStore = true; });
+  await p.waitForFunction(() => window.__storeBusy === false);
+};
+const savedAnalyses = (p) => p.evaluate(() => new Promise((done, fail) => {
+  const open = indexedDB.open("dala-analysis", 1);
+  open.onerror = () => fail(open.error);
+  open.onsuccess = () => {
+    const all = open.result.transaction("byField").objectStore("byField").getAll();
+    all.onsuccess = () => { open.result.close(); done(all.result); };
+  };
+}));
+
 /* Live test of 2026-12-22, findings 3 and 8: an efficiency of 7 was sent and came back as "The request was not
    accepted"; and every empty number box was announced as "Not a number". */
 await check(9, "A wrong value is named in the form and nothing is sent", async (t) => {
@@ -355,29 +383,18 @@ await check(9, "A wrong value is named in the form and nothing is sent", async (
   try {
     await importFields(p);
     const det = await openField(p, "Demo maize plot");
-    // Slow device storage: another transaction keeps the store busy, so the saved inputs arrive 2 s late. What was
-    // typed before that used to be replaced by them without a word (seen as a random failure of this check in CI).
-    await p.evaluate(() => new Promise((ready, fail) => {
-      const open = indexedDB.open("dala-analysis", 1);
-      open.onupgradeneeded = () => open.result.createObjectStore("byField", { keyPath: "fieldId" });
-      open.onerror = () => fail(open.error);
-      open.onsuccess = () => {
-        const tx = open.result.transaction("byField", "readwrite"), until = performance.now() + 2000;
-        window.__storeBusy = true;
-        tx.oncomplete = () => { window.__storeBusy = false; open.result.close(); };
-        const spin = () => { if (performance.now() < until) tx.objectStore("byField").count().onsuccess = spin; };
-        spin();
-        ready();
-      };
-    }));
+    // Slow device storage: what was typed before the saved inputs arrived used to be replaced by them without a word
+    // (seen as a random failure of this check in CI).
+    await holdStore(p);
     await det.getByRole("button", { name: "Analyze field" }).click();
     const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
     await panel.waitFor();
     const before = apiLog.length;
     const eff = panel.getByRole("textbox", { name: /^Irrigation efficiency/ });
-    t.ok(await p.evaluate(() => window.__storeBusy), "saved inputs still loading when the form is opened");
-    await eff.fill("0.55");
-    await p.waitForFunction(() => window.__storeBusy === false);
+    const typed = eff.fill("0.55"); // goes in at once if the form is open, else as soon as it unlocks
+    await p.waitForTimeout(500);
+    await releaseStore(p);
+    await typed;
     await p.waitForTimeout(500);
     t.ok(await eff.inputValue() === "0.55", `typed value kept after the saved inputs loaded (${await eff.inputValue()})`);
     const names = await panel.getByRole("textbox").evaluateAll((els) => els.map((e) => [...(e.labels ?? [])].map((l) => l.textContent).join(" ")));
@@ -457,6 +474,85 @@ await check(10, "Storage that never answers: the form unlocks and says so, and a
     await sctx.close();
   }
 });
+
+/* Re-review of PR 41 at 551e578 (R1, R2): storage that is slow, not silent. */
+const UNREAD = /Stored analyses could not be read on this device/, UNSAVED = /This result could not be saved on this device/, KEPT = /Entries saved earlier for this field were found/;
+async function slowStorage(t, steps) {
+  const lctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
+  await stub(lctx);
+  const { page: p, errors: errs } = await newPage(lctx);
+  try {
+    await importFields(p);
+    const det = await openField(p, "Demo maize plot");
+    const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+    const eff = panel.getByRole("textbox", { name: /^Irrigation efficiency/ });
+    const open = async () => { await det.getByRole("button", { name: "Analyze field" }).click(); await panel.waitFor(); };
+    const close = async () => { await panel.getByRole("button", { name: "Close analysis" }).click(); await panel.waitFor({ state: "detached" }); };
+    const fill = async () => { // efficiency 0.7 and a watering of 42 mm
+      await eff.fill("0.7");
+      await panel.getByRole("button", { name: /Add a watering/ }).click();
+      await panel.getByRole("textbox", { name: "Net depth in mm", exact: true }).fill("42");
+    };
+    const analyze = async () => {
+      await panel.getByRole("button", { name: /^Analyze/ }).click();
+      const c = p.getByRole("alertdialog");
+      await c.getByRole("checkbox").check();
+      await c.getByRole("button", { name: "Send and analyze" }).click();
+    };
+    const finished = () => panel.getByRole("button", { name: "Analyze again" }).waitFor();
+    await steps({ p, panel, eff, open, close, fill, analyze, finished });
+    t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  } finally {
+    await lctx.close();
+  }
+}
+
+await check(11, "Slow storage: saved waterings the form has not read are never overwritten", (t) => slowStorage(t, async ({ p, panel, eff, open, close, fill, analyze, finished }) => {
+  await open();
+  await fill();
+  await analyze();
+  await finished();
+  const first = await savedAnalyses(p);
+  t.ok(first.length === 1 && first[0].inputs.efficiency === 0.7 && first[0].inputs.irrigationLog[0].netMm === 42, "saved: efficiency 0.7 and 42 mm");
+  await close();
+  for (const [when, early] of [["after the analysis", false], ["before the analysis", true]]) {
+    await holdStore(p);
+    await open();
+    await panel.getByText(UNREAD).waitFor();
+    await eff.fill("0.55");
+    if (early) await releaseStore(p);
+    await analyze();
+    await finished();
+    if (!early) await releaseStore(p);
+    await p.waitForTimeout(1000);
+    t.ok(JSON.stringify(await savedAnalyses(p)) === JSON.stringify(first), `storage answers ${when}: the saved record is unchanged`);
+    t.ok(await panel.getByText(KEPT).count() === 1 && await eff.inputValue() === "0.55", `storage answers ${when}: the page says so and keeps the form`);
+    await close();
+  }
+  await open();
+  await p.waitForTimeout(500);
+  t.ok(await eff.inputValue() === "0.7", "the saved entries are shown when the form is opened again");
+}));
+
+await check(12, "Slow storage: a late save is not called lost, and a late read fills an untouched form", (t) => slowStorage(t, async ({ p, panel, eff, open, close, fill, analyze, finished }) => {
+  await open();
+  await fill();
+  await holdStore(p);
+  await analyze();
+  await panel.getByText(UNSAVED).waitFor();
+  await releaseStore(p);
+  await finished();
+  await p.waitForTimeout(1000);
+  t.ok(await panel.getByText(UNSAVED).count() === 0 && (await savedAnalyses(p))[0]?.inputs.efficiency === 0.7, "saved late, and the message is taken back");
+  await close();
+  await holdStore(p);
+  await open();
+  await panel.getByText(UNREAD).waitFor();
+  t.ok(await eff.inputValue() === "", "opened without the saved values");
+  await releaseStore(p);
+  await p.waitForTimeout(1000);
+  t.ok(await panel.getByText(UNREAD).count() === 0 && await eff.inputValue() === "0.7", "the saved values are loaded when they arrive");
+}));
 
 /* Review of PR 32 at 92523a1 (m3, m4): an ERA5 past-years baseline shows the water-balance rank and a licence
    link. The fixture backend's weather answer is patched with a SYNTHETIC baseline (no real ERA5 values). */

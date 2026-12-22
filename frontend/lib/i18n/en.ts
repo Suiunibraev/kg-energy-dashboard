@@ -250,6 +250,7 @@ const en = {
     tooLarge: (ha: string, max: number) => `This field is ${ha} ha. Water use is modelled only for fields up to ${max} ha; split it into smaller fields for a water estimate.`,
     storageRead: "Stored analyses could not be read on this device (browser storage unavailable). New results are shown but may not be kept.",
     storageWrite: "This result could not be saved on this device (browser storage is full or unavailable). It is shown now but will be gone after you close the panel.",
+    storageKept: "Entries saved earlier for this field were found after you started using the form. They are kept, so this analysis is not saved. Close the panel and open it again to see the saved entries.",
     storageRemove: "The stored analysis could not be removed from this device's storage. Try again, or clear site data in the browser settings.",
     partial: "Partial results, still working",
     analysed: (when: string) => `Analysed ${when}`,

@@ -8,7 +8,7 @@ import { AnalysisSession } from "@/lib/land/analysis/client";
 import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, et0ComparisonText, floor1, knownText, newerUnreadText, noClearImageText, pastYearsComparable, reasonText, seasonStatusText } from "@/lib/land/analysis/explain";
 import { defaultInputs, INPUT_LIMITS, inputLimitProblem, inputsHash, type InputLimit, MAX_ANALYSIS_AREA_HA, modelCropFor, overwateredDates } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
-import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
+import { answersInTime, freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
 import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
 import type { Field, FieldMeasurement } from "@/lib/land/types";
 import { ActionButton } from "../parts";
@@ -61,26 +61,43 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [live, setLive] = useState<Partial<Record<SectionName, Section<unknown>>>>({});
-  const [storageNote, setStorageNote] = useState<"storageRead" | "storageWrite" | "storageRemove" | null>(null);
+  const [storageNote, setStorageNote] = useState<"storageRead" | "storageWrite" | "storageRemove" | "storageKept" | null>(null);
   const clearGen = useRef(0);
+  /** The saved record was read, or the user removed it. Until then nothing is written over it: it may hold waterings that exist nowhere else. */
+  const readSaved = useRef(false);
+  const touched = useRef(false);
 
   useEffect(() => {
     let alive = true;
+    let late = false;
     const s = session.current;
-    store.get(field.id).then(
-      (r) => {
-        if (!alive) return;
-        const base = r?.inputs ?? defaultInputs(field);
-        setRec(r ?? { fieldId: field.id });
-        setInputs(base);
-        setResult(freshResult(r, inputsHash(field, base)) ?? null);
-      },
-      () => {
-        if (!alive) return;
-        setRec({ fieldId: field.id });
-        setStorageNote("storageRead");
-      },
-    );
+    readSaved.current = false;
+    touched.current = false;
+    const read = store.get(field.id).then((r) => {
+      if (!alive || readSaved.current) return;
+      if (late && touched.current) {
+        // The form is already in use: keep it, and keep the saved record too.
+        if (r) setStorageNote("storageKept");
+        else {
+          readSaved.current = true;
+          setStorageNote((n) => (n === "storageRead" ? null : n));
+        }
+        return;
+      }
+      readSaved.current = true;
+      const base = r?.inputs ?? defaultInputs(field);
+      setRec(r ?? { fieldId: field.id });
+      setInputs(base);
+      setResult(freshResult(r, inputsHash(field, base)) ?? null);
+      setStorageNote((n) => (n === "storageRead" ? null : n));
+    });
+    const openUnread = () => {
+      if (!alive) return;
+      late = true;
+      setRec({ fieldId: field.id });
+      setStorageNote("storageRead");
+    };
+    answersInTime(read).then((inTime) => { if (!inTime) openUnread(); }, openUnread);
     return () => { alive = false; s.cancel(); };
   }, [field, store]);
 
@@ -106,6 +123,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   const outdated = !result && !!rec?.result;
 
   const update = (patch: Partial<AnalysisInputs>) => {
+    touched.current = true;
     setBlocked(false);
     setInputs((i) => ({ ...i, ...patch }));
   };
@@ -120,8 +138,32 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     else setConsentOpen(true);
   };
 
+  /** Shows ``note`` if the storage work fails or is slow, and takes it back when slow work succeeds after all. */
+  const watchStorage = useCallback(async (work: Promise<void>, note: "storageWrite" | "storageRemove") => {
+    const done = work.then(() => setStorageNote((n) => (n === note ? null : n)));
+    if (!(await answersInTime(done).catch(() => false))) setStorageNote(note);
+    done.catch(() => setStorageNote(note));
+  }, []);
+
+  const save = useCallback(async (next: FieldAnalysisRecord, gen: number) => {
+    if (!readSaved.current) {
+      if (await store.get(field.id)) {
+        if (!readSaved.current) {
+          setStorageNote("storageKept");
+          return;
+        }
+      }
+      readSaved.current = true;
+    }
+    if (gen !== clearGen.current) return;
+    await store.put(next);
+    // A clear that started while the write was in flight wins: remove what was just written.
+    if (gen !== clearGen.current) await store.remove(field.id);
+  }, [field.id, store]);
+
   const start = useCallback(async () => {
     setConsentOpen(false);
+    touched.current = true;
     const consentAt = new Date().toISOString();
     const { token, signal } = session.current.begin(field.id);
     const gen = clearGen.current;
@@ -137,20 +179,14 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
       const next = { fieldId: field.id, inputs, consentAt, result: res };
       setRec(next);
       setResult(res);
-      try {
-        await store.put(next);
-        // A clear that started while the write was in flight wins: remove what was just written.
-        if (gen !== clearGen.current) await store.remove(field.id);
-      } catch {
-        setStorageNote("storageWrite");
-      }
+      await watchStorage(save(next, gen), "storageWrite");
     } catch {
       /* cancelled: nothing to show */
     } finally {
       if (session.current.isCurrent(token, field.id)) setRunning(false);
       setLive({});
     }
-  }, [field, m, inputs, store]);
+  }, [field, m, inputs, save, watchStorage]);
 
   const clear = async () => {
     clearGen.current += 1;
@@ -159,12 +195,9 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     setResult(null);
     setRunning(false);
     setLive({});
-    try {
-      await store.remove(field.id);
-      setStorageNote(null);
-    } catch {
-      setStorageNote("storageRemove");
-    }
+    readSaved.current = true;
+    setStorageNote(null);
+    await watchStorage(store.remove(field.id), "storageRemove");
   };
 
   const cropInfo = modelCropFor(field.crop);
@@ -189,7 +222,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
 
         <div ref={body} className="grid flex-1 gap-3 overflow-y-auto p-4">
           {/* Locked until the saved inputs are read: they replace the form, so anything typed before would be lost. */}
-          <fieldset disabled={!rec} className="min-w-0">
+          <fieldset disabled={!rec} className="min-w-0" onInput={() => { touched.current = true; }}>
             <InputsForm field={field} inputs={inputs} update={update} cropReason={cropInfo.reason} />
           </fieldset>
 
