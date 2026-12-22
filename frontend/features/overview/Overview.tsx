@@ -74,7 +74,6 @@ export function Overview({ onOpen }: { onOpen: (id: AnalysisId) => void }) {
                 ))
               : Array.from({ length: 5 }).map((_, i) => <div key={i} className="skeleton h-16" />)}
           </div>
-          <p className="mt-3 text-[11.5px] leading-snug text-muted">River flow: {FLOW_CAVEAT}</p>
           {r && (
             <button type="button" onClick={() => onOpen("risk")} data-flip-id="chart-risk" className="mt-3 border-t border-line pt-3 text-left">
               <div className="flex items-center justify-between">
@@ -101,7 +100,7 @@ export function Overview({ onOpen }: { onOpen: (id: AnalysisId) => void }) {
           {PREVIEWS.map((id) => <ChartCard key={id} id={id} onOpen={onOpen} className="h-[140px] lg:h-auto" />)}
         </div>
       </div>
-      <p className="mt-2 text-[11px] text-faint">{ANALYSES.length} analyses in Analytics. Click any chart to expand it.</p>
+      <p className="mt-2 text-[11px] text-faint">{ANALYSES.length} analyses in Analytics. Click any chart to expand it. <span className="text-muted">River flow: {FLOW_CAVEAT}</span></p>
     </div>
   );
 }

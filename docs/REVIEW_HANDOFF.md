@@ -850,6 +850,15 @@ combined rehearsal of all open pull requests, not on this branch alone.
   The new tests fail on `main` (`docs/TESTING.md`). Old and new page and API crossed in Chromium (`docs/DEPLOYMENT.md`).
 - **Merge rehearsal** (`git merge-tree`, heads of 2026-12-22): no conflict with any of #36 to #43, in either order. Among
   the others, #39 with #41 and #37 with #43 conflict with each other whether or not this branch is present.
+- **Pre-check** (`dala-reviewer` role at `1de49a5`; not the separate review): no blocker, no number changed, six medium
+  findings, all fixed: Overview showed the flow without the warning; a "12 of the last 12 months" count remained; the
+  rollout table left out the old API's note; the page tests missed 8 of 13 deliberate breaks (`flowClaims.test.ts` was
+  added; the same 8 are now caught); "8 of 29" did not say that it cannot be reproduced from this repository; the API
+  reference left out `flow_basis`. Left as is: the heatmap runs from sand to blue, labelled "above" and "below".
+- **After those fixes:** Streamlit and core 34 passed; frontend unit 345 passed, 3 skipped; API and document tests 108
+  passed; type check, lint and build clean; `stage` 8/8 and `a11y` clean. The rest of the backend suite and `my-land`
+  were not rerun locally, because nothing they cover changed; CI runs the backend suite. A first version of the
+  Overview sentence pushed two indicators out of view at 1440×900, so it stands below the charts.
 - **Not checked:** the live site; Safari or a physical phone; whether monthly differences agree with official values;
   how readers understand the new sentence. The site's water pages are English only, so there is no translation.
 - **For the reviewer:** is any page, download or API text left that calls a season dry or wet from modelled flow? Is

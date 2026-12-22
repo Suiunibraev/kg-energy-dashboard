@@ -24,7 +24,7 @@ export interface AnalysisDef {
 
 export const ANALYSES: AnalysisDef[] = [
   { id: "flow", title: "Modelled Naryn flow", question: "How does modelled Naryn flow compare with usual?", group: "Water", kind: "modelled", yearRange: true, exportId: "river-flow" },
-  { id: "seasons", title: "Modelled growing-season flow", question: "How did modelled flow in each growing season compare with average?", group: "Water", kind: "modelled", yearRange: true, exportId: "growing-seasons" },
+  { id: "seasons", title: "Modelled season flow", question: "How did modelled flow in each growing season compare with average?", group: "Water", kind: "modelled", yearRange: true, exportId: "growing-seasons" },
   { id: "heatmap", title: "Seasonal fingerprint", question: "How did each month's modelled flow compare with usual?", group: "Water", kind: "modelled", yearRange: true, exportId: "river-flow" },
   { id: "reservoir", title: "Toktogul reservoir", question: "What do we know about Toktogul's volume?", group: "Water", kind: "reported", exportId: "toktogul" },
   { id: "carryover", title: "Modelled summer flow → next year's hydropower", question: "Does modelled summer flow line up with next year's hydropower?", group: "Water", kind: "derived" },
