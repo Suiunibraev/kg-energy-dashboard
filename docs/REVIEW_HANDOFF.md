@@ -242,7 +242,7 @@ python -m venv /tmp/pcse && /tmp/pcse/bin/pip install pcse==6.1.1
 ```
 
 ### Evidence
-- Backend 820 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 126 are new; shared analytics 29 passed; frontend unit
+- Backend 821 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 127 are new; shared analytics 29 passed; frontend unit
   322 passed, 3 skipped; type check, lint and build clean; browser suites `field-analysis` 8/8 (rerun after the fixes) and
   `stress` (Chromium, fixture backend). `my-land`, `i18n` and `a11y` not rerun: no frontend file changed; the frontend unit tests, type
   check, lint and build ran on `bbbffa4` for the same reason.
@@ -313,6 +313,10 @@ R5 and the new-value checks pass there, as they close gaps in the tests, not in 
 | R6 | `replay_start` in the pilot evaluation used another start | uses the planner's season |
 | R7 | **Open.** PR #37's forecast-file check does not check dates inside `winterWheat` | for whichever merges second (KNOWN_ISSUES FA-02) |
 | Q4 | autumn Kc 0.4 too low on unfrozen soil | flag `autumn_kc_assumes_frozen_soil` |
+
+Pre-check of `ba69cf3` (`dala-reviewer`): 16,496 requests against its own tracker and the date table recomputed, no high or medium defect. Five
+low ones fixed: a crop reported mature could later be called unripe; the autumn flag stopped before emergence; the source effect was
+understated; two texts were out of date.
 
 ### For the reviewer
 1. Is the balance right to refuse the winter, and is DVS 0.5 a sensible limit for returning to it? It has no source.

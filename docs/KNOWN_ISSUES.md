@@ -511,9 +511,9 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   1. **Parameters:** none is from a Kyrgyz variety. Published ranges put flowering 3 to 4 weeks apart in Chuy and more in Naryn. Needs observed heading or flowering dates for local varieties (for example from Sommer et al. 2013 or the pilot).
   2. **Temperatures since sowing:** the weather endpoint gives at most 92 past days, less than an autumn sowing needs in spring. The caller must supply the series, or an observed flowering date.
   3. **Page:** no input for winter wheat, no texts for its reasons, no en/ru/ky strings.
-  4. **Winter:** snow storage, melt and frozen soil are not modelled, so the balance starts at spring growth from a new observation or named scenarios.
+  4. **Winter:** snow storage, melt and frozen soil are not modelled, so after a winter rest the balance starts at spring growth from a new observation or named scenarios.
   5. **Cold spring weeks:** the rule for a return to winter rest uses development stage 0.5, which has no source. In Naryn it still ends the balance after a cold week in early May (REVIEW_HANDOFF WW1, Q1).
-  6. **Temperature source:** ERA5 and ERA5-Land give flowering dates about 8 to 13 days apart (MATHEMATICS §15.7a). Choose and check one source before use.
+  6. **Temperature source:** ERA5 and ERA5-Land give central flowering dates 8 to 17 days apart in the same season (MATHEMATICS §15.7a). Choose and check one source before use.
   7. **Pilot records:** a frozen winter wheat forecast is marked only by its crop name; score it apart from the other crops. The forecast-file check of PR #37 does not yet check the dates inside `winterWheat` (temperature dates, `floweringDate`); whichever of the two pull requests merges second must add that.
 - **Status:** Open; rice, alfalfa, orchards, pasture and greenhouse crops unchanged.
 

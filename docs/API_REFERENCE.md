@@ -283,7 +283,7 @@ Experimental, since 2026-12-22: `winterWheat` in the water-balance request, with
 
 - Request: `{latitude (36–46, one decimal is enough), temperature: [{date, tMean}] (°C, ≤ 421 days, from sowing to the last
   projected day), floweringDate?, sowingDepthMm? (10–120, default 50)}`.
-- Response: the same `dala.waterbalance.v2` plus `phenology` (dormancy, spring growth, and per parameter set the dates, DVS,
+- Response: the same `dala.waterbalance.v2` plus `phenology` (dormancy, spring growth, `secondWinterStart` for a crop that did not ripen, and per parameter set the dates, DVS,
   stage and table Kc today). `crop.stages` is null, `window.seasonEnd` is null until maturity falls inside the supplied temperatures,
   `singlePrescriptionAllowed` is always false. `out_of_season` has a `reasonCode`: `not_sown_yet`, `winter_dormancy`, `did_not_ripen`, `after_maturity`.
   `eventsNotUsed` lists supplied irrigation, rain and planned events that no balance used, and the soil-water observation when no day

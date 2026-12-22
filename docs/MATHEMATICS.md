@@ -682,7 +682,7 @@ warm run, spring growth is dated on the flowering day. Runs are looked for up to
 on the day after it ends and a forecast cannot start spring. If no winter rest came before spring growth (a mild
 winter without six cold days in a row), the balance is not interrupted and can start at sowing.
 
-**Second winter.** A six-day run below 5 °C from 1 August of the harvest year on that finds the crop unripe ends the season:
+**Second winter.** A six-day run below 5 °C from 1 August of the harvest year on that finds the crop unripe on its last day ends the season:
 `out_of_season` with `did_not_ripen`. Sary-Tash (3,180 m) is such a place with ERA5. The date is DALA's choice without a source.
 
 No balance is given in the winter rest: FAO-56 chapter 11 calls ET₀ "of limited
@@ -741,7 +741,8 @@ model named in the request, fetched 2026-12-22:
 | Naryn | ERA5 | 24 Mar – 9 May | 7–20 June (29 May … 11 July) | 1–14 Aug |
 | | ERA5-Land | 6 Apr – 9 May | 15 June – 3 July (7 June … 15 Aug) | 10–26 Aug, one season not ripe by 31 Aug |
 
-So the choice of temperature source alone moves these ranges by about 8 to 13 days, with the same crop parameters. Neither source was
+So the choice of temperature source alone matters, with the same crop parameters. Season by season ERA5-Land is later than ERA5 by 8–12
+days for central flowering in Chuy and Osh and 8–17 in Naryn, 9–16 for maturity, and up to 40 for late flowering in Naryn. Neither source was
 compared with a thermometer here.
 
 FAO GIEWS gives the national harvest as June to August, which does not contradict this and is far too coarse to confirm it.

@@ -57,7 +57,8 @@ T_RANGE_C = (-60.0, 50.0)
 MAX_DAYS = 420
 RETURN_MAX_DVS = 0.5  # DALA's choice, no source: half way from emergence to flowering
 SECOND_WINTER_FROM = (8, 1)  # DALA's choice, no source: a six-day cold run from this day of the harvest year ends an unripe crop
-# Input check only, not a prediction: the early set never flowers before 25 April (Osh, ERA5, harvests 2015-2024).
+# Input check only, not a prediction: the early set never flowers before 25 April (Osh, ERA5,
+# sown 1 October 2014-2023); sown in August it can be mid April (Batken).
 EARLIEST_FLOWERING = (4, 1)
 
 
@@ -227,7 +228,9 @@ def _winter(temperature: dict[str, float | None], sowing: dt.date, new_year: dt.
 def _second_winter(temperature: dict[str, float | None], sowing: dt.date, yesterday: dt.date, maturity: dt.date | None) -> dt.date | None:
     """First day of a six-day cold run that finds the crop still unripe after the summer, or None."""
     cold = first_span(temperature, dt.date(sowing.year + 1, *SECOND_WINTER_FROM), yesterday, above=False)
-    return cold if cold is not None and (maturity is None or cold <= maturity) else None
+    if cold is None or (maturity is not None and maturity < cold + dt.timedelta(days=SPAN_DAYS)):
+        return None  # ripe before the run was known: the reason given on those days stays
+    return cold
 
 
 # ----------------------------------------------------------------- season model used by the planner

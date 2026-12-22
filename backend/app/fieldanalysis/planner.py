@@ -547,7 +547,7 @@ def plan(req: PlanRequest) -> dict:
             flags.add("freezing_days_after_spring_growth" if season.balance_start > planting else "freezing_days_after_sowing")
         if any((temps.get(d.isoformat()) or 0.0) < 0.0 for d in _days(max(start, today), min(horizon_end, season_end))):
             flags.add("freezing_days_in_projection")
-        if season.balance_start == planting and (season.regrowth is None or start < season.regrowth):
+        if season.balance_start == planting and (season.growth_start is None or start < season.growth_start):
             flags.add("autumn_kc_assumes_frozen_soil")  # FAO-56 Table 12: 0.4 on frozen soil, 0.7 where it does not freeze
         if recorded:
             flags.add("subsoil_assumed_at_field_capacity")

@@ -648,7 +648,9 @@ def test_second_winter_cut_off_and_ripe_crops():
             temps[(first + i * DAY).isoformat()] = 4.0
         assert ww._second_winter(temps, s, D(2023, 9, 1), None) == expected
         assert ww._second_winter(temps, s, D(2023, 8, 5), None) is None  # five days known
-        assert ww._second_winter(temps, s, D(2023, 9, 1), D(2023, 7, 30)) is None
+        # ripe on the sixth cold day: 'after_maturity' was already the answer, so it stays; one day later is unripe
+        assert expected is None or ww._second_winter(temps, s, D(2023, 9, 1), expected + 5 * DAY) is None
+        assert ww._second_winter(temps, s, D(2023, 9, 1), D(2023, 8, 8)) == expected
     r = cold(request("2023-08-20", first="2023-08-01", initial_kind="unknown"), D(2023, 8, 2), 10, 2.0)
     assert planner.plan(r)["reasonCode"] == "after_maturity"
     # with a recorded flowering date the same rule holds
@@ -757,3 +759,14 @@ def test_pilot_evaluation_uses_the_same_start_as_the_planner():
     assert replay_start(b) == D(2023, 2, 19)
     del b["winterWheat"]
     assert replay_start(b) == D(2023, 2, 19)
+
+
+def test_autumn_flag_until_emergence():
+    """Pre-check of ba69cf3, L2. SYNTHETIC 6 C: spring growth is dated 1 January, emergence comes later, Kc is still 0.4."""
+    r = request("2023-05-05", initial_kind="unknown")
+    r.planting_date, r.today = "2022-12-26", "2023-01-10"
+    r.winter_wheat.temperature = constant(6.0, D(2022, 12, 26), D(2023, 1, 17))
+    r.weather = [planner.WeatherInput((D(2023, 1, 5) + i * DAY).isoformat(), "model_past", 1.0, 0.0, 0.0, 2.0, 45.0) for i in range(13)]
+    out = planner.plan(r)
+    assert out["phenology"]["regrowthStart"] == "2023-01-01" and out["initialStates"]["wet"]["replay"][0]["kc"] == 0.4
+    assert "autumn_kc_assumes_frozen_soil" in out["flags"]
