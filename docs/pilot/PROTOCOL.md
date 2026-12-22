@@ -56,7 +56,8 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
    - the grower's own estimate → `farmer_estimate` (typically ±0.25 ha or wider).
    Never record a reference without an uncertainty; the comparison is unfair without it.
 4. Record the field: crop, planting date if known, irrigation method, centre rounded to 0.01°
-   (`units.round_location`). Do NOT store the boundary; it stays on the grower's phone.
+   (`units.round_location`). Do NOT write the boundary in the records. Running an analysis
+   on the page sends it to DALA's server; tell the grower so.
 5. Ask the feedback questions in `FEEDBACK_QUESTIONS.md` section A.
 
 ## 5. During the season (only with the moisture and follow-up ticks)
@@ -66,6 +67,8 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
   outcomes exist is refused by the store.
   On the web page, open "Keep this forecast for a field trial" under the water result, press "Save forecast file",
   then run `pilot.py snapshot --forecast FILE --field F-… --id S-…` the same day (within 24 hours).
+  Carry the file by cable or memory card, not by a messenger, and delete it from the phone and the computer once it
+  is in the store.
 - **Soil cores.** Weigh the core wet, dry it at 105 °C for at least 24 hours, weigh it dry, and record both weights,
   the empty container, the core's volume and its top and bottom depth (`core` in the data dictionary).
 - **Observations.** Rain (gauge, mm), irrigation (amount, whether it is gross delivered water or net
@@ -89,7 +92,8 @@ set of worked cases and data-quality lessons, not an accuracy figure for Kyrgyzs
 - Contacts: separate file, separate folder, never exported, deleted with the participant.
 - Export: CSV + `bundle.json` per kind; synthetic and real records are never mixed in one export.
 - Deletion: atomic rewrite without the participant's records, logged in `deletions.log` (id and counts
-  only).
+  only). It covers the store and the contacts file. Delete earlier exports, forecast files on phones and
+  computers, and paper copies by hand.
 - Nothing is uploaded anywhere by these tools. Where the store lives (encrypted laptop, etc.) is an
   owner decision.
 

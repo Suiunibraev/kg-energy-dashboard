@@ -20,8 +20,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from .records import (
-    PARTICLE_DENSITY_G_CM3, PILOT_TZ, SCHEMA_VERSION, Correction, FieldRecord, Observation, Participant, PredictionSnapshot, Record, Withdrawal, parse_record, record_id,
+    PILOT_TZ, SCHEMA_VERSION, CoreSample, Correction, FieldRecord, Observation, Participant, PredictionSnapshot, Record, Withdrawal, parse_record, record_id,
 )
+
+
+USUAL_BULK_DENSITY = (0.8, 1.9)  # g/cm³, mineral field soils; a judgement, only gives a warning
 
 
 class PilotError(ValueError):
@@ -80,7 +83,8 @@ class PilotStore:
         rid = record_id(r)
         prev = idx[r.kind].get(rid)
         if prev is not None:
-            if _dump(prev) == _dump(r):
+            same = {**_dump(prev), "frozen_at": None} == {**_dump(r), "frozen_at": None} if isinstance(r, PredictionSnapshot) else _dump(prev) == _dump(r)
+            if same:
                 return AddResult("repeat", [f"{rid} already stored with identical content; not added again"])
             raise PilotError(f"{rid} already exists with different content; record a Correction instead of re-entering")
         warnings = self._check(r, idx, now or datetime.now(timezone.utc))
@@ -122,19 +126,21 @@ class PilotStore:
                 raise PilotError("the participant did not agree to the area check")
             if r.observed_at > now + timedelta(minutes=5):
                 raise PilotError("observed_at is in the future")
-            if r.entered_at - r.observed_at > timedelta(days=3):
-                w.append(f"{r.observation_id}: entered {(r.entered_at - r.observed_at).days} days after it happened; recall may be poor")
+            due = r.observed_at + timedelta(hours=r.core.dried_hours if r.core else 0)  # a core is known only once it is dry
+            if r.entered_at - due > timedelta(days=3):
+                w.append(f"{r.observation_id}: entered {(r.entered_at - due).days} days after it happened; recall may be poor")
             for o in idx["observation"].values():
                 if (o.field_id, o.obs_kind, o.observed_at, o.value, o.depth_cm) == (r.field_id, r.obs_kind, r.observed_at, r.value, r.depth_cm):
                     w.append(f"{r.observation_id}: possible duplicate of {o.observation_id} (same field, kind, time and value)")
             if r.obs_kind == "soil_moisture" and r.calibration and r.calibration.method == "none":
                 w.append(f"{r.observation_id}: uncalibrated sensor; use for timing and trend only, not absolute depletion")
             if r.core is not None:
-                if not 100 <= r.core.oven_temp_c <= 110 or r.core.dried_hours < 24:
-                    w.append(f"{r.observation_id}: dried {r.core.dried_hours:g} h at {r.core.oven_temp_c:g} °C; the standard is 105 °C for at least 24 h, so some water may remain")
-                pores = 1 - r.core.bulk_density() / PARTICLE_DENSITY_G_CM3
-                if r.core.theta() > pores:
-                    w.append(f"{r.observation_id}: more water ({r.core.theta():.2f}) than pore space ({pores:.2f} m³/m³); check the masses and the volume")
+                w += [f"{r.observation_id}: {d}" for d in r.core.doubts()]
+                lo, hi = USUAL_BULK_DENSITY
+                if not lo <= r.core.bulk_density() <= hi:
+                    w.append(f"{r.observation_id}: bulk density {r.core.bulk_density():.2f} g/cm³ is unusual for a field soil ({lo}–{hi}); check the volume and the masses")
+                if r.core.volume_cm3 is None and r.core.tare_g == 0:
+                    w.append(f"{r.observation_id}: the empty container is 0 g; with a disturbed sample the value is too low unless the scale was zeroed with the container on it")
             return w
         if isinstance(r, Withdrawal):
             p = idx["participant"].get(r.participant_id)
@@ -274,6 +280,7 @@ class PilotStore:
                 "irrigation_without_end_time": sum(o["obs_kind"] == "irrigation" and not o.get("irrigation_end_at") for o in obs),
                 "moisture_readings": len(moist),
                 "moisture_uncalibrated": uncalibrated,
+                "moisture_cores_in_doubt": sum(bool(o.get("core")) and bool(CoreSample(**o["core"]).doubts()) for o in obs if o["obs_kind"] == "soil_moisture"),
                 "moisture_from_cores": sum(o["obs_kind"] == "soil_moisture" and bool(o.get("core")) for o in obs),
                 "moisture_depths_cm": sorted({o["depth_cm"] for o in obs if o["obs_kind"] == "soil_moisture"}),
                 "moisture_gaps_over_days": {"days": moisture_gap_days, "gaps": gaps},

@@ -185,6 +185,20 @@ class CoreSample(BaseModel):
         """Volumetric water content, m³/m³, at full precision."""
         return (self.wet_mass_g - self.dry_mass_g) / self.dry_soil_g * self.bulk_density()
 
+    def porosity(self) -> float:
+        return 1 - self.bulk_density() / PARTICLE_DENSITY_G_CM3
+
+    def doubts(self) -> list[str]:
+        """Why this core should not be scored as a reference measurement (empty: no reason found)."""
+        out = []
+        if self.oven_temp_c < 100 or self.dried_hours < 24:
+            out.append(f"dried {self.dried_hours:g} h at {self.oven_temp_c:g} °C; the standard is 105 °C for at least 24 h, so some water may remain")
+        if self.oven_temp_c > 110:
+            out.append(f"dried at {self.oven_temp_c:g} °C; above 110 °C organic matter and bound water are lost too, so the value may be too high")
+        if self.theta() > self.porosity():
+            out.append(f"more water ({self.theta():.2f}) than pore space ({self.porosity():.2f} m³/m³); check the masses and the volume")
+        return out
+
     @model_validator(mode="after")
     def _physical(self) -> CoreSample:
         if self.bottom_cm <= self.top_cm:
@@ -250,7 +264,9 @@ class Observation(_Base):
         if k in ("rain", "irrigation") and not (0 <= v <= 300):
             raise ValueError(f"{k} {v} mm is outside 0–300 mm for one event")
         if k == "soil_moisture":
-            if not (0 < v <= 0.65):
+            if self.core is not None and not (0 <= v < 1):  # the weighings prove it, so loose or organic soil may exceed 0.65
+                raise ValueError(f"volumetric water content {v} m³/m³ is outside 0–1; was it a percentage?")
+            if self.core is None and not (0 < v <= 0.65):
                 raise ValueError(f"volumetric water content {v} m³/m³ is outside 0–0.65; was it a percentage?")
             if self.depth_cm is None:
                 raise ValueError("soil moisture needs the sensor depth (depth_cm)")
@@ -279,7 +295,7 @@ class Observation(_Base):
             raise ValueError("a core is measured directly: leave calibration and sensor_model empty, and record a sensor reading separately")
         if abs(v - c.theta()) > CORE_VALUE_TOLERANCE + 1e-9:
             raise ValueError(f"value {v} does not match the core weighings, which give {c.theta():.4f} m³/m³")
-        if abs(self.depth_cm - (c.top_cm + c.bottom_cm) / 2) > 0.5:
+        if abs(self.depth_cm - (c.top_cm + c.bottom_cm) / 2) > 0.5 + 1e-9:
             raise ValueError(f"depth_cm must be the middle of the core, {(c.top_cm + c.bottom_cm) / 2:g} cm")
         if self.entered_at - self.observed_at < timedelta(hours=c.dried_hours):
             raise ValueError("entered_at is earlier than the end of drying; observed_at is when the core was taken, entered_at when the dry weight was written down")

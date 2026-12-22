@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
 from app.pilot.records import parse_record  # noqa: E402
-from app.pilot.snapshot import snapshot_from_export, snapshot_from_response  # noqa: E402
+from app.pilot.snapshot import read_export, snapshot_from_export, snapshot_from_response  # noqa: E402
 from app.pilot.store import ContactBook, PilotError, PilotStore  # noqa: E402
 
 
@@ -49,21 +49,27 @@ def main(argv=None) -> int:
             if Path(args.contacts).resolve().parent == Path(args.store).resolve():
                 print("refusing: keep the contacts file outside the store folder", file=sys.stderr)
                 return 2
+            if not Path(args.contacts).is_file():
+                print("refused: the contacts file was not found, so the name would be left behind; nothing was deleted", file=sys.stderr)
+                return 1
             print(json.dumps(store.delete_participant(args.participant, contacts=ContactBook(args.contacts))))
+            print("This store and the contacts file only. Also delete by hand: earlier exports, and forecast files on phones and computers.", file=sys.stderr)
         elif args.cmd == "snapshot":
             now, warnings = datetime.now(timezone.utc), []
             if bool(args.forecast) == bool(args.request or args.response) or bool(args.request) != bool(args.response):
                 print("refused: give --forecast, or both --request and --response", file=sys.stderr)
                 return 2
             if args.forecast:
-                snap, warnings = snapshot_from_export(json.loads(Path(args.forecast).read_text(encoding="utf-8")), snapshot_id=args.id,
+                snap, warnings = snapshot_from_export(read_export(Path(args.forecast)), snapshot_id=args.id,
                                                       field=store.get_field(args.field), now=now, shown_to_grower=args.shown)
             else:
                 snap = snapshot_from_response(snapshot_id=args.id, field_id=args.field, request=json.loads(Path(args.request).read_text()),
                                               response=json.loads(Path(args.response).read_text()), issued_at=now, shown_to_grower=args.shown)
             res = store.add(snap)
             print(f"{args.id}: {res.status}" + "".join(f"\n  warning: {w}" for w in [*warnings, *res.warnings]))
-    except (PilotError, ValueError) as err:
+            if args.forecast:
+                print("  The forecast is now in the store; delete the file from the phone and this computer.")
+    except (PilotError, ValueError, OSError) as err:
         print(f"refused: {err}", file=sys.stderr)
         return 1
     return 0

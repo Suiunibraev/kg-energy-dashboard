@@ -138,6 +138,9 @@ and labelled as such.
 - **Added (P8-12):** a soil-moisture record can hold the weighings of a soil core instead of a sensor calibration.
 - **Changed (P8-13):** consent draft v0.2 and `docs/pilot/CONSENT_LAW_REVIEW.md`, a reading of the Digital Code from an
   unofficial copy, for a lawyer to confirm. Draft v0.1 wrongly said the field outline stays on the phone.
+- **Changed (evaluation):** a reading taken before a forecast file was put in the store, and a badly dried core, are not
+  scored (`measured_before_freeze`, `core_not_reliable`).
+- **Changed:** `pilot.py delete` refuses a contacts file that does not exist, instead of leaving the name behind.
 - **Status:** IMPLEMENTED and TESTED with fictional data. No calculation of the product changed. Russian and Kyrgyz
   texts are drafts. Details: REVIEW_HANDOFF Entry P4.
 

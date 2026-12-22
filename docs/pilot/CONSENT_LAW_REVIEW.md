@@ -51,7 +51,7 @@ behind fails; a signature is the simplest proof, and a recording might also do.
 | 5 | "Shared with reviewers" and "a school report" were vague | 79 (4) | Lines for the names and the country | Owner: who exactly |
 | 6 | Nothing about sending data abroad | 89 | A choice between "stays in Kyrgyzstan" and a named country | Lawyer: what else is needed to use a school, reviewer, laptop or cloud storage abroad |
 | 7 | Records were called "anonymised" while the contacts list could still identify the grower | 78; ICNL's reading of the anonymisation order [C3] | Says that they are not anonymous while the list exists | Lawyer: when are they anonymous? A 1 km location may still point to one farm (KNOWN_ISSUES P8-04) |
-| 8 | "We do not keep the outline; it stays on your phone" left out that the web page sends the outline to DALA's server for the analysis | 79 (4), informed | Says so | Lawyer: Render, Vercel and other hosts are outside Kyrgyzstan (Articles 86, 89). This concerns the website too, not only the pilot |
+| 8 | "We do not keep the outline; it stays on your phone" left out that the web page sends the outline to DALA's server for the analysis | 79 (4), informed | Says what the page sends and to whom | Lawyer: Render, Vercel and other hosts are outside Kyrgyzstan (Articles 86, 89). This concerns the website too, not only the pilot |
 | 9 | No right to see or correct records, and no complaint route | 84 and the articles on rights | Added | |
 | 10 | No check of age or of who decides about the field | 81 | One tick | Owner: adults only, as drafted? |
 | 11 | The records did not mention planting date, soil, weather and forecast data | 79 (4) | Added | |
@@ -61,6 +61,7 @@ the name, a rounded location, no sensitive data, and contacts kept apart.
 
 The software has one related limit: a withdrawal applies to a participant's whole record, so a grower who stops
 one point only (allowed by the draft) needs a manual note until the store can record it (KNOWN_ISSUES P8-14).
+The export also does not leave out growers who said no to point 4, so it must not be used for a report yet (P8-15).
 
 ## Questions for the lawyer or the agency
 

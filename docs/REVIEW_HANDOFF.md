@@ -485,17 +485,32 @@ short, for the owner to confirm with a lawyer.
 4. Older stores and older saved results still load.
 5. The consent documents claim no more than was read. The official text was not read.
 
-**Evidence** (fictional data; unit suites on `75c1aee`, `main` merged in; browser suites on the same page code before that merge).
+**Evidence** (fictional data; all suites rerun after the pre-check fixes, with `main` `bb48d7e` merged in).
 
 | Check | Result |
 | --- | --- |
-| `cd backend && python -m pytest -q` | 726 passed, 6 skipped |
+| `cd backend && python -m pytest -q` | 759 passed, 6 skipped |
 | `python -m pytest -q tests` | 29 passed |
 | `cd frontend && npx vitest run`, `tsc --noEmit`, `eslint .`, `npm run build` | 326 passed, 3 skipped; clean; clean; built |
-| Browser: `field-analysis` | Chromium 8 of 8. The new checks compare the file byte for byte with the request sent |
+| Browser: `field-analysis` | Chromium 8 of 8 with `node e2e/run-smoke.mjs` (check 7 runs only there). The new checks compare the file byte for byte with the request sent |
 | Browser: `i18n`, `a11y` | Chromium, passed |
 | Browser file through `snapshot_from_export` and a store | accepted, no warnings (by hand, fictional field) |
 | WebKit | not run locally (system libraries missing in the container); left to CI |
+
+**Pre-checks of `683c7ef`** (`dala-reviewer`, `dala-math`, `dala-security`; same model, started by this thread; not the
+fresh-thread review).
+
+| Finding | Outcome |
+| --- | --- |
+| A file frozen after a core was taken, but before it was entered, was scored as a forecast (Medium) | Fixed: `measured_before_freeze`; `test_reading_taken_before_the_file_was_stored_is_not_scored` |
+| The file reader accepted a wrong version, status, crop, days, NaN, impossible depletion, extra fields such as a name or a coordinate, and free text; damaged files gave a traceback (Medium) | Fixed: the request is checked against the API's own model, the answer against `_check_export_response`; 33 refusal cases. 63 real planner answers (3 crops, 3 planting dates, 3 starts, complete and partial weather) are accepted (throwaway script) |
+| `PROTOCOL.md` still said the outline stays on the phone; the consent text named only DALA's server (Medium) | Fixed |
+| Badly dried cores were scored; no warning for unusual bulk density or a forgotten container (Medium) | Fixed: not scored, and warned |
+| Real wet loose soil above 0.65 refused; depth limit rounding; wrong text above 110 °C; long drying called late (Low) | Fixed, tested |
+| Repeating the same command was refused with a misleading message; a missing file gave a traceback (Low) | Fixed, tested |
+| Copies of the file on phones and computers survive a deletion (Medium) | Reminder printed, protocol step added; still a manual step |
+| Export ignores consent point 4 and withdrawal (High before real use, older than this PR) | **Open**, P8-15 |
+| CSV formulas in typed notes; full-precision area (Low) | **Open**, P8-16 |
 
 **Limits.** The issue time comes from the phone's clock and the file can be edited. The 24-hour limit, the 5 % area
 warning and the 0.005 m³/m³ tolerance are judgements. Russian and Kyrgyz texts are drafts. The pilot plan is still a

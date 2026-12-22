@@ -35,14 +35,17 @@ weather, watering and soil-moisture readings, and a location rounded to about 1 
 your name and phone number, to arrange visits, and this sheet. While we hold that list, the code can still be
 linked to you, so your records are not anonymous.
 
-**Your field's outline.** We do not write it in the records. When the DALA web page analyses a field, it sends
-the outline over the internet to DALA's server, which calculates the result. The page asks before it does this.
+**What the web page sends.** We do not write your field's outline in the records. When the DALA web page analyses a
+field, it asks first. Then it sends the outline, the dates, the crop, the area and the soil and watering numbers over
+the internet to DALA's server, which calculates the result and does not keep the outline. For satellite, weather, soil
+and height data that server passes on only a position rounded to about 1 km. The map pictures and the place search come
+from other companies, which can see the area you look at.
 
 **How long.** Until [date or event, e.g. the end of the report]. Then we delete the private list and this
 sheet, and [delete the records / keep only records that can no longer be linked to you].
 
-**Where.** On [an encrypted laptop] held by [name]. [We do not send it outside Kyrgyzstan. / It will be sent to
-(country) for (purpose).]
+**Where.** On [an encrypted laptop] held by [name]. [These records do not leave Kyrgyzstan. / These records
+will be sent to (country) for (purpose).] The web page's server is in [country].
 
 **What DALA is not.** It is a test. Its advice can be wrong. Please keep watering as you normally
 would; do not let a crop suffer because of a DALA prediction.

@@ -45,6 +45,8 @@ describe("forecast file (P8-11)", () => {
   it("is absent without a usable forecast", async () => {
     expect(forecastFile((await run({ schema: "dala.waterbalance.v2", status: "out_of_season", reason: "x", flags: [] })).res)).toBeNull();
     expect(forecastFile((await run({ ...balance, initialStates: { intermediate: state([]) } })).res)).toBeNull();
+    expect(forecastFile((await run({ ...balance, status: "incomplete_history" })).res)).toBeNull();
+    expect(forecastFile((await run({ ...balance, status: "partial_projection" })).res)).not.toBeNull();
     const failed = (await run({ schema: "dala.waterbalance.v1" })).res;
     expect(failed.balance.status).toBe("error");
     expect(failed.balanceSent).toBeUndefined();

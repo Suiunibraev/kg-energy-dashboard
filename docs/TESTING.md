@@ -342,7 +342,7 @@ is not a pass: the account store is untested in any run that shows these skips.
 | `test_schema_contract.py` | 3 | `PLAN_SCHEMA` equals the frontend's `BALANCE_SCHEMA` |
 | `test_land_sync.py` | skipped without PostgreSQL | account store, row-level security |
 | `test_pilot.py`, `test_pilot_versions.py` | 32, 8 | pilot records, store, export, deletion, correction history |
-| `test_pilot_gaps.py` | 31 | soil-core records, forecast file into a snapshot, command line |
+| `test_pilot_gaps.py` | 64 | soil-core records, forecast file into a snapshot, command line |
 | `test_evaluation.py`, `test_evaluation_review3.py`, `test_evaluation_review4.py` | 19, 17, 20 | pairs, splits, metrics, evidence status, issue-time baselines |
 | `test_dala_tooling.py`, `test_dala_merge_check.py`, `test_dala_environment.py`, `test_dala_agents.py` | 18, 22, 13, 12 | skills validator, irrigation check, merge rehearsal arguments, readiness report, role files |
 | `test_dala_docs.py` (added after the counts above) | 9 | relative links in Markdown resolve; `CLAUDE.md` keeps the mistakes list and the self-review loop |

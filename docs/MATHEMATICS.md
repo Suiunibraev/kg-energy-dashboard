@@ -867,10 +867,14 @@ IMPLEMENTED and unit-tested. Applied only on explicit request; unknown units rai
 θ = 60 / 200 = 0.300 m³/m³; ρ_b = 270 / 200 = 1.35 g/cm³; w = 60 / 270 = 0.222. Limits: ρ_b < 2.65 g/cm³ (density of
 quartz-dominated minerals) is required, and θ above the porosity 1 − ρ_b / 2.65 gives a warning, not a refusal,
 because the particle density of a given soil is not measured. Taking ρ_w as 1 is within 0.8 % up to 40 °C. Method:
-oven-dry at 105 °C, FAO field exercise P06b ([S1] in `docs/pilot/PILOT_PLAN.md`). Error: with one core,
+oven-dry at 105 °C, FAO field exercise P06b ([S1] in `docs/pilot/PILOT_PLAN.md`; it covers drying and mass-based water
+content; the step to volume is the definition of ρ_b). For a core of known volume the container weight cancels in θ;
+for a disturbed sample it does not, and a forgotten 50 g container turns 0.300 into 0.253. Error, for one core of
+known volume,
 u(θ)² ≈ 2 (u_m / V)² + (θ u_V / V)²; with u_m = 0.1 g, V = 206 cm³, u_V / V = 5 % (ILLUSTRATIVE) and θ = 0.25,
 u(θ) ≈ 0.013 m³/m³, almost all from the volume. Spatial variation in the field is not included and is usually
-what limits a single core.
+what limits a single core. A disturbed sample adds the relative error of ρ_b: 5 % of it gives about 0.013 and 10 %
+about 0.025 at the same θ.
 
 Phase 7 will convert a moisture reading to observed depletion with D_obs = (θ_FC − θ_obs) × Z_r × 1000
 (mm, Z_r in m), using the same θ_FC as the prediction's soil profile. Sensor error scales with root depth: an

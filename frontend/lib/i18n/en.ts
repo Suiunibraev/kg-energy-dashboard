@@ -313,7 +313,7 @@ const en = {
   },
   forecastFile: {
     title: "Keep this forecast for a field trial",
-    note: "Saves a file on this device with the forecast and the numbers behind it: crop, planting date, area, soil, weather and watering. It does not contain the field's name, notes or location. Nothing is sent.",
+    note: "Saves a file on this device with the forecast and the numbers behind it: crop, planting date, area, soil, weather and watering. It does not contain the field's name, notes or exact location; the weather and soil values can hint at the general area. Nothing is sent.",
     button: "Save forecast file",
   },
   results: {

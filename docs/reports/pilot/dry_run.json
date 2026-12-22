@@ -173,6 +173,7 @@
     "irrigation_without_end_time": 0,
     "moisture_readings": 4,
     "moisture_uncalibrated": 1,
+    "moisture_cores_in_doubt": 0,
     "moisture_from_cores": 0,
     "moisture_depths_cm": [
      20.0
@@ -200,6 +201,7 @@
     "irrigation_without_end_time": 0,
     "moisture_readings": 0,
     "moisture_uncalibrated": 0,
+    "moisture_cores_in_doubt": 0,
     "moisture_from_cores": 0,
     "moisture_depths_cm": [],
     "moisture_gaps_over_days": {

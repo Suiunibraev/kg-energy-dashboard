@@ -35,11 +35,13 @@ def test_frontend_type_matches():
 
 def test_forecast_file_schema_matches_the_page():
     """P8-11: pilot.py refuses a file whose schema the page did not write."""
-    from app.pilot.snapshot import FORECAST_EXPORT_SCHEMA
+    from app.pilot.snapshot import FORECAST_EXPORT_SCHEMA, FREEZABLE_STATUS
 
     src = (ROOT / "frontend" / "lib" / "land" / "analysis" / "forecast-file.ts").read_text()
     m = re.search(r'export const FORECAST_EXPORT_SCHEMA = "([^"]+)"', src)
     assert m and m.group(1) == FORECAST_EXPORT_SCHEMA
+    m = re.search(r"export const FREEZABLE_STATUS: readonly string\[\] = \[([^\]]+)\]", src)
+    assert m and tuple(re.findall(r'"([^"]+)"', m.group(1))) == FREEZABLE_STATUS
 
 
 def test_status_reports_the_schema_for_rollout_checks():

@@ -134,10 +134,24 @@ NOW = datetime(2026, 6, 10, 4, tzinfo=timezone.utc)  # 10:00 in Bishkek
 def export(**kw):
     rows = [{"date": f"2026-06-{d}", "d_end": 10.0 + d, "taw": 100.0, "raw": 50.0} for d in range(10, 18)]
     base = {"schema": "dala.forecast.export.v1", "issuedAt": "2026-06-10T03:00:00.000Z",
-            "request": {"crop": "potato", "today": "2026-06-10", "areaHa": 1.0, "irrigationLog": {}},
-            "response": {"schema": "dala.waterbalance.v2", "status": "ok", "engineVersion": "dala-fa-0.2.1",
+            "request": {"crop": "potato", "plantingDate": "2026-05-01", "today": "2026-06-10", "areaHa": 1.0, "irrigationLog": {}, "weather": [],
+                        "layers": [{"topM": 0, "bottomM": 1, "thetaFc": 0.3, "thetaWp": 0.14}]},
+            "response": {"schema": "dala.waterbalance.v2", "status": "ok", "engineVersion": "dala-fa-0.2.1", "crop": {"key": "potato"},
                          "initialStates": {"recorded": {"replay": [], "branches": {"no_additional_irrigation": {"rows": rows, "firstRawCrossing": None}}}}}}
     return {**base, **kw}
+
+
+def edited(part, **kw):
+    ex = export()
+    ex[part] = {**ex[part], **kw}
+    return ex
+
+
+def with_rows(change):
+    ex = export()
+    b = ex["response"]["initialStates"]["recorded"]["branches"]["no_additional_irrigation"]
+    b["rows"] = change([dict(r) for r in b["rows"]])
+    return ex
 
 
 def freeze(tmp_path, ex, now=NOW, **field):
@@ -159,10 +173,29 @@ def test_forecast_file_becomes_a_snapshot(tmp_path):
     ({"issuedAt": "yesterday"}, "no valid issue time"),
     ({"issuedAt": "2026-06-10T03:00:00"}, "no UTC offset"),
     ({"issuedAt": "2026-06-10T04:06:00Z"}, "in the future"),
-    ({"request": {"crop": "maize", "today": "2026-06-10"}}, "another field"),
-    ({"request": {"crop": "potato", "today": "2026-06-09"}}, "starts on 2026-06-09"),
-    ({"request": {"crop": "potato", "today": "2026-06-10", "boundary": []}}, "must not be stored"),
-    ({"response": {"status": "ok"}}, "engine version"),
+    (edited("request", crop="maize"), "another field"),
+    (edited("request", today="2026-06-09"), "starts on 2026-06-09"),
+    *[(edited("request", **{k: "x"}), "must not be stored") for k in ("boundary", "farmerName", "fieldName", "lat", "comment", "geometry")],
+    (edited("request", areaHa=None), "areaHa"),
+    (edited("request", areaHa=float("nan")), "not a number"),
+    (edited("request", irrigationLog={"call 0555 123456": 3.0}), "unreadable date"),
+    (edited("request", schedules={"Farmer X": {}}), "free text"),
+    (edited("response", engineVersion=None), "engine version"),
+    (edited("response", engineVersion="=HYPERLINK(1)"), "engine version"),
+    (edited("response", schema="dala.waterbalance.v1"), "response version"),
+    (edited("response", schema=None), "response version"),
+    (edited("response", status="out_of_season"), "no usable forecast"),
+    (edited("response", status="incomplete_history"), "no usable forecast"),
+    (edited("response", crop={"key": "maize"}), "another crop than its request"),
+    (edited("response", initialStates=[]), "damaged"),
+    (edited("response", initialStates={"recorded": "x"}), "damaged"),
+    (with_rows(lambda r: []), "do not follow on"),
+    (with_rows(lambda r: r[5:]), "do not follow on"),
+    (with_rows(lambda r: r[:2] + r[3:]), "do not follow on"),
+    (with_rows(lambda r: [{**r[0], "d_end": None}]), "damaged"),
+    (with_rows(lambda r: [{"d_end": 1, "taw": 2, "raw": 1}]), "damaged"),
+    (with_rows(lambda r: [{**r[0], "d_end": -500}]), "not physical"),
+    (with_rows(lambda r: [{**r[0], "d_end": 101}]), "not physical"),
 ])
 def test_unusable_forecast_files_are_refused(tmp_path, change, message):
     with pytest.raises(ValueError, match=message):
@@ -181,7 +214,20 @@ def test_issue_day_is_the_bishkek_day(tmp_path):
     assert freeze(tmp_path, export(issuedAt="2026-06-09T19:00:00Z"))[0].issued_at.day == 9
 
 
+def test_request_keys_of_the_page_are_all_accepted():
+    """The page's request and the API model must agree, or every saved file would be refused."""
+    import re
+
+    from app.api.fields import WaterBalanceRequest
+
+    src = (ROOT / "frontend" / "lib" / "land" / "analysis" / "payload.ts").read_text(encoding="utf-8")
+    body = src[src.index("export function waterBalanceRequest"):]
+    keys = re.findall(r"^    (\w+)[:,]", body[body.index("  return {"):body.index("\n  };")], re.M)
+    assert len(keys) >= 19 and set(keys) <= set(WaterBalanceRequest.model_fields)
+
+
 def test_other_area_warns(tmp_path):
+    assert "no recorded area" in freeze(tmp_path / "none", export(), dala_area_ha=None)[1][0]
     assert "same field" in freeze(tmp_path, export(), dala_area_ha=1.2)[1][0]
 
 
@@ -213,6 +259,58 @@ def test_late_file_is_refused_once_a_later_reading_is_known(tmp_path):
         st.add(snap("SYN-S-0002", late), now=late)
 
 
+def test_reading_taken_before_the_file_was_stored_is_not_scored(tmp_path):
+    """Review F1: a core is entered days after it was taken, so the store cannot see it when the file is frozen."""
+    from app.evaluation.dataset import build_pairs
+
+    st = make_store(tmp_path)
+    f = st.get_field("SYN-F-TEST")
+    frozen = datetime(2026, 6, 11, 17, 30, tzinfo=BISHKEK)
+    s, _ = snapshot_from_export(export(issuedAt="2026-06-10T18:00:00+06:00"), snapshot_id="SYN-S-0001", field=f, now=frozen)
+    assert st.add(s, now=frozen).status == "added"
+    for i, at in (("SYN-O-BEFORE", frozen), ("SYN-O-AFTER", frozen + timedelta(minutes=1))):
+        o = core_obs(observation_id=i, observed_at=at, entered_at=at + timedelta(hours=26), value=0.25, core={"wet_mass_g": 370})
+        st.add(o, now=o.entered_at)
+    pairs, skipped = build_pairs([s], st.observation_versions())
+    assert [p.observation_id for p in pairs] == ["SYN-O-AFTER"] and skipped == {"measured_before_freeze": 1}
+    old = {k: v for k, v in s.model_dump(mode="json").items() if k != "frozen_at"}  # written before the field existed
+    assert len(build_pairs([old], st.observation_versions())[0]) == 2
+
+
+def test_core_in_doubt_is_not_scored():
+    from test_evaluation import build_pairs, obs, snap, t
+
+    row = {**obs("O-D1", t(1, 15), 0.26), "calibration": None}
+    for bad in ({"dried_hours": 1}, {"oven_temp_c": 130}, {"wet_mass_g": 420}):
+        pairs, skipped = build_pairs([snap()], [{**row, "core": {**CORE, **bad}}])
+        assert pairs == [] and skipped == {"core_not_reliable": 1}
+
+
+@pytest.mark.parametrize("core, value, message", [
+    ({"volume_cm3": 2000}, 0.03, "bulk density 0.14"),
+    ({"wet_mass_g": 700, "dry_mass_g": 510}, 0.95, "bulk density 2.30"),
+    ({"volume_cm3": None, "bulk_density_g_cm3": 1.35, "bulk_density_source": "core SYN-O-CORE0", "tare_g": 0}, 0.253, "empty container is 0 g"),
+    ({"oven_temp_c": 130}, 0.30, "may be too high"),
+])
+def test_doubtful_cores_warn(tmp_path, core, value, message):
+    r = core_obs(core, value=value)
+    assert any(message in w for w in make_store(tmp_path).add(r, now=T + timedelta(hours=27)).warnings)
+
+
+def test_core_limits_follow_the_weighings():
+    # loose wet soil: 132 g of water in 200 cm³ is 0.66, above the 0.65 limit for sensors
+    assert core_obs({"wet_mass_g": 342, "dry_mass_g": 210}, value=0.66).value == 0.66
+    assert core_obs({"wet_mass_g": 320}, value=0).value == 0
+    assert core_obs({"top_cm": 0.1, "bottom_cm": 10.2}, depth_cm=5.65).depth_cm == 5.65
+    with pytest.raises(ValueError, match="percentage"):
+        core_obs(value=30)
+
+
+def test_long_drying_is_not_called_late(tmp_path):
+    r = core_obs({"dried_hours": 73}, entered_at=T + timedelta(hours=74))
+    assert make_store(tmp_path).add(r, now=T + timedelta(hours=75)).warnings == []
+
+
 def _cli():
     spec = importlib.util.spec_from_file_location("pilot_cli", ROOT / "scripts" / "pilot" / "pilot.py")
     m = importlib.util.module_from_spec(spec)
@@ -224,7 +322,10 @@ def test_command_line_reads_the_forecast_file(tmp_path, capsys):
     make_store(tmp_path)
     now = datetime.now(timezone.utc)
     ex = export(issuedAt=now.isoformat())
-    ex["request"]["today"] = now.astimezone(BISHKEK).date().isoformat()
+    today = now.astimezone(BISHKEK).date()
+    ex["request"]["today"] = today.isoformat()
+    for i, r in enumerate(ex["response"]["initialStates"]["recorded"]["branches"]["no_additional_irrigation"]["rows"]):
+        r["date"] = (today + timedelta(days=i)).isoformat()
     f = tmp_path / "forecast.json"
     f.write_text(json.dumps(ex), encoding="utf-8")
     common = ["snapshot", "--store", str(tmp_path / "store"), "--field", "SYN-F-TEST"]
@@ -232,6 +333,17 @@ def test_command_line_reads_the_forecast_file(tmp_path, capsys):
     assert cli.main([*common, "--id", "SYN-S-0001", "--forecast", str(f)]) == 0
     assert "SYN-S-0001: added" in capsys.readouterr().out
     assert cli.main([*common, "--id", "SYN-S-0002", "--forecast", str(f)]) == 1  # the same forecast again
+    assert cli.main([*common, "--id", "SYN-S-0001", "--forecast", str(f)]) == 0  # the same command again
+    assert "repeat" in capsys.readouterr().out
+    assert cli.main([*common, "--id", "SYN-S-0003", "--forecast", str(tmp_path / "missing.json")]) == 1
+    deep = tmp_path / "deep.json"
+    deep.write_text("[" * 200_000, encoding="utf-8")
+    assert cli.main([*common, "--id", "SYN-S-0003", "--forecast", str(deep)]) == 1
+    deep.write_text(" " * 5_000_001, encoding="utf-8")
+    assert cli.main([*common, "--id", "SYN-S-0003", "--forecast", str(deep)]) == 1
+    assert "too large" in capsys.readouterr().err
+    assert cli.main(["delete", "--store", str(tmp_path / "store"), "--contacts", str(tmp_path / "typo.json"), "--participant", "SYN-P-TEST"]) == 1
+    assert PilotStore(tmp_path / "store").get_field("SYN-F-TEST")  # nothing was deleted
     assert cli.main([*common, "--id", "SYN-S-0003"]) == 2
     assert cli.main([*common, "--id", "SYN-S-0003", "--forecast", str(f), "--request", str(f)]) == 2
     assert cli.main([*common[:-1], "SYN-F-NONE", "--id", "SYN-S-0003", "--forecast", str(f)]) == 1

@@ -22,7 +22,7 @@ in code and covered by `backend/tests/test_pilot.py` and `test_pilot_gaps.py` un
 | participant_id | str | `P-XXXX` |
 | consent_version | str | exact text and language, e.g. `en-0.2` |
 | consent_given_at | datetime | offset required |
-| consent_area_check, consent_moisture_readings, consent_prediction_followup, consent_anonymised_reuse | bool | one tick each; the store refuses records the grower did not agree to |
+| consent_area_check, consent_moisture_readings, consent_prediction_followup, consent_anonymised_reuse | bool | one tick each; the store refuses records the grower did not agree to. The last one is not applied to exports yet (KNOWN_ISSUES P8-15) |
 | language | `ky`/`ru`/`en` | language used for consent |
 | withdrawn_at | datetime? | after this, new records for the participant are refused |
 
@@ -77,12 +77,14 @@ and trend, not absolute depletion.
 | wet_mass_g, dry_mass_g, tare_g | weights including the container, and the empty container (0 if the scale was zeroed with it) |
 | volume_cm3 | inside volume of the core cylinder, or |
 | bulk_density_g_cm3, bulk_density_source | for a disturbed sample: a dry bulk density measured earlier at the same place and depth, and which core it came from |
-| oven_temp_c, dried_hours | a warning unless 100–110 °C and at least 24 h |
+| oven_temp_c, dried_hours | the standard is 105 °C for at least 24 h |
 
 `value` must agree with the weighings within 0.005 m³/m³ (MATHEMATICS §17), so a mass-based percentage typed by
-mistake is refused with the right value in the message. `observed_at` is when the core was taken; `entered_at` is
+mistake is refused with the right value in the message. The 0–0.65 limit applies to sensors only. `observed_at` is when the core was taken; `entered_at` is
 when the dry weight was written down, and cannot be earlier than the end of drying. Refused: a dry core heavier
-than the wet one, bulk density of 2.65 g/cm³ or more. Warned: more water than pore space. A core's value cannot be
+than the wet one, bulk density of 2.65 g/cm³ or more. Warned: bulk density outside 0.8–1.9 g/cm³, a container of 0 g with
+a disturbed sample, drying outside 100–110 °C or under 24 h, more water than pore space. The last two also keep the core
+out of scoring (`core_not_reliable`), and the audit counts them (`moisture_cores_in_doubt`). A core's value cannot be
 corrected on its own: retract the record and enter a new one. Example:
 
 `{"kind": "observation", "observation_id": "SYN-O-CORE1", "field_id": "SYN-F-TEST", "obs_kind": "soil_moisture",
@@ -135,8 +137,11 @@ forecast (field, issue time and inputs) cannot be stored under two ids.
 `schema`, `issuedAt` (the phone's clock, UTC), `request` and `response`, exactly as sent and received. It has no
 field name, id, note, outline or point. `pilot.py snapshot --forecast FILE --field F-… --id S-…` refuses it when it is
 older than 24 hours, dated in the future, starts on another Bishkek day than its issue time, or is for another crop
-than the field's; a different area (more than 5 %) gives a warning. The file is plain text and could be edited, so
-the check against later outcomes in the store still applies.
+than the field's; a different area (more than 5 %) gives a warning. The request may hold only the fields of the
+water-balance API, and the answer must be `dala.waterbalance.v2`, usable (`ok` or `partial_projection`), for the same
+crop, start on the issue day without gaps and be physical. The file is plain text: a careful edit within these limits is
+not detected. A reading taken before `frozen_at` is not scored against the forecast (`measured_before_freeze`), also
+when it is entered later, as a soil core always is.
 
 ## Exports
 
