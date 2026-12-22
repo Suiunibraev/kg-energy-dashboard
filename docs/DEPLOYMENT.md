@@ -139,7 +139,8 @@ when it arrives but is not shown again after the panel is reopened; the grower r
 Exception, if the backend changes over in the middle of one analysis: the page passes the ET₀ from `/weather` to
 `/water-balance`, and `/weather` names no engine version, so a balance labelled with the new engine can hold ET₀
 from the old one and is kept (KNOWN_ISSUES FA-22).
-Rolling back only the backend hides saved results in the same way until both are on one version.
+Rolling back only the backend hides saved results in the same way until both are on one version. Until then the
+page calls a recent result out of date, and analyzing again shows it once but does not keep it visible.
 
 ## Previews and staging (2026-12-20)
 

@@ -156,7 +156,8 @@ await check(1, "Privacy notice and consent: declining sends nothing", async (t) 
   await det.getByRole("button", { name: "Analyze field" }).click();
   const panel = page.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
   await panel.waitFor();
-  t.ok(await panel.getByText("This field is sent for analysis only after you agree.").count() === 1, "empty state says when data is sent");
+  await panel.getByText("This field is sent for analysis only after you agree.").waitFor(); // shown once storage was read
+  t.ok(true, "empty state says when data is sent");
   await panel.getByRole("button", { name: "Analyze field" }).click();
   const consent = page.getByRole("alertdialog");
   await consent.waitFor();

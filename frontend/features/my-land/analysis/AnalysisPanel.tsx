@@ -191,7 +191,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
           {running && Object.keys(live).length > 0 && <Results r={provisional(field.id, hash, live, t.analysis.stillWorking)} inputs={inputs} partial />}
 
           {!running && result && !stale && <Results r={result} inputs={inputs} />}
-          {!result && !running && <p role={outdated ? "status" : undefined} className="text-[12.5px] text-muted">{outdated ? t.analysis.savedOutdated : t.analysis.nothingYet}</p>}
+          {rec && !result && !running && <p role={outdated ? "status" : undefined} className="text-[12.5px] text-muted">{outdated ? t.analysis.savedOutdated : t.analysis.nothingYet}</p>}
         </div>
       </div>
 

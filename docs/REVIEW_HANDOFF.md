@@ -155,7 +155,12 @@ findings were corrected.
 | 2 | Low: no test that the key alone hides results of another engine | `inputsHash` takes the engine as a parameter; the new test in `audit2.test.ts` failed while the hash ignored it |
 | 3 | Low: weather from the old backend can feed a balance from the new one | Accepted limit, now stated in KNOWN_ISSUES FA-22 and DEPLOYMENT. Closing it needs a backend response change |
 
-The Russian and Kyrgyz sentences are drafts and need a native reader.
+The Russian and Kyrgyz sentences are drafts and need a native reader. On `b0aa3bb`: backend 656 passed, 5 skipped;
+shared analytics 29; frontend unit 322 passed, 3 skipped; type check, lint and build clean; `field-analysis` 8/8 in
+Chromium and in Playwright WebKit, `i18n` 12/12 and `a11y` passed in Chromium, all on fixtures. A separate-context
+pre-check of `b0aa3bb` found no blocking defect and four low points, corrected in the next commit: the hash test now
+also covers the default engine, the empty text waits until storage was read, and DEPLOYMENT and this entry were
+completed. `docs/HANDOFF.md` and the status tables are left to PR #33, which edits them.
 
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 

@@ -276,6 +276,7 @@ describe("response version (deployment compatibility, 2026-12-19)", () => {
     // A weather-only result names no engine version, so only the key can tell that it is old.
     const mk = (engine?: string) => ({ fieldId: "a", inputs: defaultInputs(field()), result: { inputsHash: inputsHash(field(), defaultInputs(field()), "", engine), weather: { status: "ok", data: {} } } }) as unknown as FieldAnalysisRecord;
     const now = inputsHash(field(), defaultInputs(field()));
+    expect(now).toBe(inputsHash(field(), defaultInputs(field()), "", ANALYSIS_MODEL_VERSION)); // the default names this page's engine
     expect(freshResult(mk("dala-fa-0.2.0"), now)).toBeUndefined();
     expect(freshResult(mk(), now)).toBeDefined();
   });
