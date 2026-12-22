@@ -232,6 +232,75 @@ CI evidence: runs for `0481e5d` (baseline, 4 of 6 passed), `6bdba96` (6 of 6), `
 
 ---
 
+## Entry B1 — 2026-12-20, public name: "by DALA" added (KNOWN_ISSUES DOC-03)
+
+- **Branch:** `claude/project-thread-io66sq`, cut from `main` at `b40ddbb`. Draft, not merged, not deployed.
+- **Dependencies:** none in code. Pull request #22 (documents and `scripts/dala/check_docs.py`) was open at the
+  same time and is a sibling off the same base: both add entries to this file, `HANDOFF`, `KNOWN_ISSUES`,
+  `TESTING` and `PROJECT_CONTEXT`. Rehearsed locally on a throwaway branch, never pushed: `main` `b40ddbb`, then
+  #22 at `71ec9f5`, then this branch at `1350a92` merged with no conflict; on the result the backend suite gave
+  418 passed, 1 skipped, the frontend unit tests 290 passed, 3 skipped, and `check_docs.py` 0 broken links.
+  Repeated after the pre-check fixes (this branch at its following commit): no conflict, backend 419 passed,
+  1 skipped, frontend unit tests 293 passed, 3 skipped, 0 broken links. The reverse order was not rehearsed.
+  Re-run the rehearsal if either head changes.
+- **Owner's request:** choose the public name; apply it everywhere in one change. The owner chose "keep the old
+  name, add 'by DALA'" (DECISIONS D-BRAND-01).
+- **Changed:** new `frontend/lib/brand.ts` and its test; `frontend/app/layout.tsx` (title, template,
+  `applicationName`); `frontend/components/nav/SiteNav.tsx` (logo text and accessible name);
+  `frontend/features/explore/Story.tsx` (headline lines only, three lines; no scene code);
+  `backend/app/main.py` (FastAPI title); `backend/tests/test_brand.py`; `app.py` (Streamlit page title and
+  sidebar line); `frontend/README.md`; documents.
+- **Mathematics, data, API contract:** none changed. `BALANCE_SCHEMA`, `PLAN_SCHEMA`, routes and response bodies
+  are untouched; only OpenAPI `info.title` differs, and the page does not read it. Frontend and backend can
+  deploy in either order.
+- **Acceptance checks:** (1) every page's browser title ends "by DALA"; (2) the header logo and home headline
+  show it and the logo link's accessible name says it; (3) `GET /openapi.json` reports the new title; (4) the
+  old wording without the byline no longer appears in product code; (5) no layout overflow at 390 px.
+- **Reproduce:** `cd frontend && npm test && npm run typecheck && npm run lint && npm run build`;
+  `cd backend && python -m pytest -q tests/test_brand.py`; then `npx next start` and open `/`, `/water`,
+  `/my-land`. Results and what was not run: `docs/TESTING.md`, section of the same date.
+- **Limits:** the header, home page and browser titles are English only, so nothing was translated and there is
+  no Russian or Kyrgyz text to review in this change. On phone widths the logo text is hidden (unchanged), so
+  the byline appears in the headline and browser title only. No Open Graph or manifest metadata exists.
+- **Reviewer questions:** is "· by DALA" legible enough in the header at 10.5 px; should the Streamlit app
+  keep being updated at all.
+- **Self-review:** three passes by the implementing thread (correctness, failure modes, user journey). Not a
+  fresh-thread review; none has been run on this branch yet.
+- **Pre-check findings** (`dala-reviewer` role started by the implementing thread on `c862d8f`; same model, not
+  independent):
+  1. Major, fixed: `frontend/lib/brand.test.ts` passed with the byline removed from the header, logo label and
+     title. It now asserts each surface uses the bylined wording; seen failing on that mutation. A test for the
+     Streamlit titles was added to `backend/tests/test_brand.py`.
+  2. Minor, left to #22: `docs/HANDOFF.md` "Current state" says no pull request is open. #22 rewrites that line;
+     editing it here too would conflict. Update it after the merges.
+  3. Minor, fixed: `ARCHITECTURE.md`, `PROJECT_CONTEXT.md` and the DOC-03 entry described the name as former
+     or still current.
+  4. Low, open (owner's call): on phones the logo text is hidden, so the byline shows in the headline and title
+     only.
+  5. Note: the legacy PDF report (`energy_dashboard/reporting.py`) still says "Kyrgyzstan Energy Intelligence
+     Dashboard", an older name outside DOC-03; not changed.
+- **Fresh-thread review of `e17d755`** (GitHub review, 2026-12-20): verdict ready. Points and outcomes:
+  1. Cosmetic, fixed in `57fbe7a`: the logo label read "…Intelligence by DALA, home"; it now reads
+     "…Intelligence, by DALA, home", matching the titles. The unit test asserts the new wording.
+  2. Already declared out of scope: the legacy PDF name.
+  3. Recorded: i18n check 6b fails intermittently, also on `main` (KNOWN_ISSUES T-06). Not caused by this branch.
+- **Refresh after #22 and #23 merged:** `main` `135eebf` merged into this branch in `5c4cfc1` (merge commit, no
+  rebase). Conflicts only in `CHANGELOG`, `HANDOFF` and `REVIEW_HANDOFF`, each two new entries at the top; both
+  kept. The `HANDOFF` "Current state" section still describes the state before #22 and #23 merged; it is left
+  for the post-merge update so that it does not conflict with the other open branches. Checks on the merged tree
+  are in `docs/TESTING.md`.
+
+**Refresh on `main` `26ec3a9` (after #24 merged), 2026-12-20.** `main` merged in, no rebase. Conflicts only in
+CHANGELOG, DECISIONS, TESTING and this file; both sides kept, each entry once. The log entries sit below those of
+#24, the pilot plan and #19, so that the open sibling pull requests (#26 to #29) insert at different places and
+none conflicts after another merges. KNOWN_ISSUES: `main` already had T-06 for the same intermittent check 6b
+(added by #24), so this branch's second T-06 was folded into that entry instead of duplicating the id. No code
+change in the refresh. On the merge result: backend 436 passed, 1 skipped (psycopg absent); root 29 passed;
+frontend unit 293 passed, 3 skipped; lint, type check and production build clean. Browser suites were run on the
+combined rehearsal of all open pull requests, not on this branch alone.
+
+---
+
 ## Entry T2 (PR #17) — 2026-12-19, independent review of `1ce757f`: merge-check hardening, safe test cleanup, three-PR rehearsal
 
 | | |

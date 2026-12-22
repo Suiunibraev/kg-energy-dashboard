@@ -15,7 +15,7 @@ the original proposal for accounts, and §6.2a describes what is IMPLEMENTED beh
 
 | Item | Value | Source |
 | --- | --- | --- |
-| App object | `app = FastAPI(title="Kyrgyzstan Water & Energy Intelligence API", version=meta.API_VERSION, lifespan=lifespan)` | `backend/app/main.py` |
+| App object | `app = FastAPI(title="Kyrgyzstan Water & Energy Intelligence API, by DALA", version=meta.API_VERSION, lifespan=lifespan)` | `backend/app/main.py` |
 | API version string | `"2.0.0"` (`API_VERSION`) | `backend/app/api/meta.py` |
 | Prefix | `/api/v1` (`Settings.api_prefix`) for routers `overview`, `water`, `electricity`, `meta`, `fields`, `land`; `/health` is unprefixed | `backend/app/core/config.py`, `backend/app/main.py` |
 | OpenAPI / Swagger | FastAPI defaults: `/openapi.json`, `/docs`, `/redoc` (not disabled; `/docs` returned 200 in a TestClient check) | `backend/app/main.py` |

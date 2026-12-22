@@ -29,6 +29,35 @@ vitest 288 passed, 3 skipped; eslint, `tsc --noEmit` and build clean; `field-ana
 in Chromium and 7/7 in Playwright WebKit on Linux (fixtures; not Safari). `a11y`, `i18n`, `stress` and
 `my-land` were not rerun: no frontend or backend product file changed.
 
+## Public name "by DALA" (branch `claude/project-thread-io66sq`, 2026-12-20)
+
+Run on the branch head, bootstrap report 8 ready, 0 missing.
+
+- Regression tests written first and seen failing: `frontend/lib/brand.test.ts` (wording, and that the layout,
+  header and home page read it from `lib/brand` instead of repeating it) and `backend/tests/test_brand.py`
+  (API and OpenAPI title).
+- Frontend: `npm test` 290 passed, 3 skipped (14 files); `npm run typecheck`, `npm run lint`, `npm run build` clean.
+- Backend: `python -m pytest -q` in `backend/` 410 passed, 1 skipped. Streamlit tests: `python -m pytest tests -q`
+  29 passed.
+- Browser, local production build, no backend: Chromium and Playwright WebKit (not Safari) at 1440×900 and
+  390×844 read the titles of `/`, `/water` and `/my-land`, the `application-name` tag, the logo link's
+  accessible name and visible text, and checked for horizontal overflow (none). On the phone width the logo text
+  is hidden as before, so "by DALA" shows there in the headline and browser title only.
+- `npm run test:e2e:smoke` (field-analysis suite, Chromium, fixtures): 7/7 passed.
+- Not run: the full my-land and i18n browser suites (no code they cover changed), the Streamlit app in a browser,
+  any deployed environment.
+- After the pre-check review (REVIEW_HANDOFF Entry B1, "Pre-check findings"): the frontend name test now
+  requires each surface to use the bylined wording and was seen failing (2 of 5) on a copy with the byline removed
+  from the header, logo label and browser title; a backend test now covers the Streamlit titles and failed when
+  the sidebar byline was removed. Re-run: `npm test` 293 passed, 3 skipped (14 files); type check and lint clean;
+  backend 411 passed, 1 skipped; Streamlit tests 29 passed; `validate_skills.py` 0 problems. Build and browser
+  checks not re-run (only tests and documents changed).
+- After merging `main` `135eebf` (#22, #23) into the branch and adding the logo-label comma: `npm test` 293 passed,
+  3 skipped; type check, lint and build clean; backend 420 passed, 1 skipped; Streamlit tests 29 passed;
+  `check_docs.py` 64 files, 0 broken links; `validate_skills.py` 0 problems. Browser, Chromium, fixtures:
+  field-analysis smoke 7/7; `SMOKE_SUITE=i18n.e2e.mjs` 12/12 in one run (check 6b passed; it is intermittent,
+  KNOWN_ISSUES T-06). Not run: my-land suite, WebKit locally, any deployed environment.
+
 ## Sequential-merge simulation, #15 then #16 (2026-12-19)
 
 `git checkout -B sim origin/main && git merge --no-ff <#15 head> && git merge --no-ff <#16 head>` (local only):

@@ -47,6 +47,12 @@ The intermittent Chromium failure (T-04) was slow software rendering against a 2
 defect. Fixed in the suite only; see REVIEW_HANDOFF Entry T3. Open product follow-up: T-05 (hidden 3D scene on
 My Land).
 
+## Public name (2026-12-20, branch `claude/project-thread-io66sq`, draft, not merged)
+
+The owner chose to keep "Kyrgyzstan Water & Energy Intelligence" and add "by DALA" (DECISIONS D-BRAND-01,
+KNOWN_ISSUES DOC-03). The wording is in `frontend/lib/brand.ts`; the API title and the Streamlit titles repeat it.
+See REVIEW_HANDOFF Entry B1. Open: the header, home page and browser titles are still English only.
+
 ## Evaluation verdicts (2026-12-19, PR #16, draft)
 
 Read the comparison verdict from `report["comparison"]["status"]`, not from `audit["evidence_ready"]` (input

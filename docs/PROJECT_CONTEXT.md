@@ -3,10 +3,10 @@
 ## What DALA is
 
 DALA is a public, evidence-first intelligence site about water, energy and agriculture in the Kyrgyz
-Republic. It was previously called "Kyrgyzstan Water & Energy Intelligence" (and before that the
+Republic. Its public site is named "Kyrgyzstan Water & Energy Intelligence" (before that the
 "Kyrgyzstan Energy Intelligence Dashboard"). The repository is still named `kg-energy-dashboard`, and
-the site title in `frontend/app/layout.tsx` still reads "Kyrgyzstan · Water & Energy Intelligence";
-the DALA name appears in the My Land workspace, the IndexedDB name (`dala-my-land`), the export schema
+by the owner's decision of 2026-12-20 the site keeps that descriptive name and adds "by DALA" (wording in
+`frontend/lib/brand.ts`; DECISIONS D-BRAND-01); the DALA name also appears in the My Land workspace, the IndexedDB name (`dala-my-land`), the export schema
 (`dala.fields.v1`) and the API schema names (`dala.observation.v2`, `dala.waterbalance.v2`). The meaning
 of the name is not recorded in the repository.
 

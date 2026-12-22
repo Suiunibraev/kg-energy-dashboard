@@ -1,6 +1,6 @@
 # Architecture
 
-DALA (formerly "Kyrgyzstan Water & Energy Intelligence"; repository `kg-energy-dashboard`).
+DALA (public site name "Kyrgyzstan Water & Energy Intelligence, by DALA", DECISIONS D-BRAND-01; repository `kg-energy-dashboard`).
 *Updated 2026-12-20 against `main` at `e49a6f6`.* Sections 1, 3, 5, 10, 11 and 12 were brought up to date
 and §15 was added for everything built after Phase 1 (field analysis, accounts, languages, pilot,
 evaluation, tooling). Sections 2, 4, 6–9, 13 and 14 were written on 2026-12-18 for branch

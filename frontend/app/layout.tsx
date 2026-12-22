@@ -2,10 +2,12 @@ import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import { Providers } from "@/components/Providers";
+import { BRAND } from "@/lib/brand";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Kyrgyzstan · Water & Energy Intelligence", template: "%s · Kyrgyzstan Water & Energy" },
+  title: { default: BRAND.titleDefault, template: BRAND.titleTemplate },
+  applicationName: BRAND.product,
   description: "Explore the relationship between rivers, agriculture and electricity across Kyrgyzstan, with public, sourced data.",
 };
 
