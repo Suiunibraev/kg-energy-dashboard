@@ -483,7 +483,7 @@ These predate My Land and are unchanged. IDs follow the existing-system audit of
 | D1 | High | National fallback is a synthetic formula series (2000–2024), not real data; electricity endpoints keep serving it, labelled `availability: "fallback"`; only the PDF is blocked | Balance, forecast, risk, overview | Mitigated (labelled) |
 | D2 | High | River flow is modelled GloFAS for one grid cell, not gauged; relative anomalies can also be wrong in sign and size (HY-01) | Water page | Documented |
 | D4 | High | Monthly electricity history is synthetic (annual totals × fixed weights) | Forecast, Security Index | Documented |
-| D7 | High | Toktogul volumes: only 4 press-quoted values; official figures restricted since May 2025 | Water page | Documented |
+| D7 | High | Toktogul volumes: only 4 press-quoted values are shown; ICWC bulletins print more (HY-02) | Water page | Documented |
 | D3 | Medium | GloFAS baseline limited to 1997–2024 and includes the evaluated years | Flow anomaly | Documented |
 | D5 | Medium | Forecast range (±1.64 σ) uncalibrated and constant width | Forecast chart | Partly documented |
 | D6 | Medium | Forecast anchored to January after the last data year; long extrapolation to today | Forecast | Documented |
@@ -523,18 +523,19 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Cause:** not known. GloFAS gives about 32 % of the official inflow in 1997–2018 and about 26 % in 2019–2026.
 - **Fixed on the branch of REVIEW_HANDOFF Entry H1:** labels, colours and count removed; warning added (D-HY-01). This
   also ends the two definitions of "dry" (D15).
+- **Merged** as #44 on 2026-12-22. The new API and the new page text were read on production the same day.
 - **Open:** (1) `classification`, `threshold_pct` and `dry_season_streak` (always null) stay in the API for older pages;
   remove them, `SEASON_THRESHOLD_PCT` and their two tests after the new page is live. (2) The size of the modelled
   differences is still likely too low for recent years; the page warns but does not correct it. (3) Monthly differences
   use the same model and were not checked against official values. (4) Showing official inflow waits for its reuse terms.
 
-### HY-02 · Medium (accuracy) · The site says that regular Toktogul volumes are not public, but they are (found 2026-12-22)
-- **Issue:** the pages say that only a few public volume figures exist and that regular figures have been restricted
+### HY-02 · Medium (accuracy) · The site said that regular Toktogul volumes are not public, but they are (found 2026-12-22)
+- **Issue:** the pages said that only a few public volume figures exist and that regular figures had been restricted
   since May 2025. The bulletins named in HY-01 go on printing the volume: no. 113 gives 11,374 million m³ for 1 October
   2025 and no. 121 gives 11,400 for 1 October 2026. The claim is older than PR #44, which does not change it.
 - **Where:** `frontend/features/analyses.tsx` (reservoir reading), `features/explore/Story.tsx`,
   `components/map/MapOverlay.tsx`, `app.py`, `backend/app/api/water.py` (reservoirs note), and D7 above.
-- **Status:** open. Correct the wording first; showing the volumes themselves waits for the bulletins' reuse terms.
+- **Status:** wording corrected in the pull request of REVIEW_HANDOFF Entry H2. Open: showing the volumes themselves waits for the bulletins' reuse terms.
 
 ## 5. Phase 5 accounts and sync (development flag, added 2026-12-18)
 

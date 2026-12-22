@@ -112,7 +112,7 @@ Frontend usage was found by grepping `frontend/` (excluding My Land files). Hook
 - Frontend: `useSeasons()` in `WaterPage.tsx`, `analyses.tsx`, `Story.tsx`.
 
 ### GET `/api/v1/water/reservoirs` → `Reservoirs` (`water.py::reservoirs`)
-- Purpose: Toktogul volumes quoted by officials (packaged CSV).
+- Purpose: Toktogul volumes quoted in the press (packaged CSV).
 - `data: ReservoirData`: `name: str`, `lat: 41.79`, `lon: 72.85` (hard-coded), `reports: list[ReservoirReport{date: "YYYY-MM-DD", volume_bcm: float, reported_by, source_publication, source_url, note: str}]`, `restriction_note: str` (contains the URL `https://en.fergana.agency/news/138144/`, not a sentence).
 - `meta.availability="packaged"`, `kind="reported"`; `meta.sources` are built from distinct (publication, url) pairs in the CSV.
 - Does not 503 when river flow is unavailable.

@@ -1226,6 +1226,25 @@ combined rehearsal of all open pull requests, not on this branch alone.
 
 ---
 
+## Entry H2 — 2026-12-22, Toktogul volumes are still public (KNOWN_ISSUES HY-02)
+
+- **Branch:** `claude/project-thread-o123ec`, restarted from `main` `d89fe6c` after #44 merged. Draft, not deployed.
+- **Why:** finding 1 of the fresh-thread review of #44. Checked again here: ICWC bulletin no. 113 prints 11,374 million m³
+  and no. 121 prints 11,400 for the end of September 2025 and 2026.
+- **Changed:** wording only, in `analyses.tsx`, `Story.tsx`, `MapOverlay.tsx`, `app.py`, `backend/app/api/water.py`,
+  `README.md` and one note in `data/toktogul_volume_reports.csv`. No field, number or chart changed, so page and API work
+  in either order. Until both are deployed, one of them still shows the old sentence.
+- **Tests:** three checks added to the HY-01 test files; they fail on `d89fe6c`.
+- **Pre-check** (`dala-reviewer` role at `4ec1eb0`): no blocker; no number or field changed. It found the old claim in
+  `docs/DEVELOPMENT_STATUS.md`, #44 still called a draft in HANDOFF, HY-02 in the present tense and an unsupported note
+  in the CSV. All fixed (documents and that note only).
+- **Fresh-thread review** at `daf4889`: nothing blocks merging. One low finding: "officials gave" the figures is not true
+  of all four (two were published by Electric Stations JSC itself and repeated by the press). Every place that said so now
+  says "quoted in the press"; a check in `frontend/lib/flow.test.ts` and one in `backend/tests/test_flow_claims.py` cover it.
+- **Not done:** the bulletin volumes are not shown, because their reuse terms were not checked.
+
+---
+
 ## Entry H1 — 2026-12-22, no dry or wet labels on modelled river flow (KNOWN_ISSUES HY-01)
 
 - **Branch:** `claude/project-thread-o123ec`, cut from `main` `bb48d7e`. Draft, not merged, not deployed. No dependency

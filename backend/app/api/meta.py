@@ -31,7 +31,7 @@ SOURCES = [
                kind="measured", cadence="Annual report, packaged"),
     SourceInfo(id="statkg", name="National Statistical Committee of the Kyrgyz Republic", url="https://stat.gov.kg/",
                provides="Population by oblast, 1 January 2025", licence="Public document", kind="measured", cadence="Annual, packaged"),
-    SourceInfo(id="toktogul", name="Toktogul volume reports (press quotes of officials)", url="https://en.fergana.agency/news/138144/",
+    SourceInfo(id="toktogul", name="Toktogul volume reports (quoted in the press)", url="https://en.fergana.agency/news/138144/",
                provides="Scattered reported reservoir volumes", licence="Quoted figures with links", kind="reported", cadence="Irregular"),
     SourceInfo(id="season", name="Antipova et al. (2002), Water International 27(4)", url="http://caee.webhost.utexas.edu/prof/mckinney/papers/aral/28-Antipova-WI-02.pdf",
                provides="April–September vegetation (irrigation) season convention for the Syr Darya basin", licence="Citation",
@@ -95,7 +95,7 @@ def geography() -> dict:
             "name": "Toktogul Reservoir",
             "latest_volume_bcm": float(latest.volume_bcm) if latest is not None else None,
             "latest_date": f"{latest.date:%Y-%m-%d}" if latest is not None else None,
-            "design_capacity_note": "Volumes are as reported by officials; see /water/reservoirs for sources.",
+            "design_capacity_note": "Volumes are as quoted in the press; see /water/reservoirs for sources.",
         },
     }
 
