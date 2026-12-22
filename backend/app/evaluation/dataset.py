@@ -176,7 +176,8 @@ def replay_start(inputs: dict) -> date | None:
     (``planner.py``, start of the replay). A recorded state (depletion or theta) is the state at the START
     of ``initialDate``, or of ``today`` when no date was given. Otherwise the replay begins at the earlier of
     the first weather day and ``today``, but not before ``plantingDate`` (only applied when no stage override
-    shifts the season). None when the request does not say (no lower bound is applied)."""
+    shifts the season). Winter wheat starts no earlier than the planner's own season start (spring growth or
+    recorded flowering). None when the request does not say (no lower bound is applied)."""
     today = date.fromisoformat(inputs["today"]) if inputs.get("today") else None
     if inputs.get("initialKind") in ("depletion", "theta"):
         return date.fromisoformat(inputs["initialDate"]) if inputs.get("initialDate") else today
@@ -186,7 +187,23 @@ def replay_start(inputs: dict) -> date | None:
     start = min(days + ([today] if today else []))
     if inputs.get("plantingDate") and not inputs.get("stageOverride"):
         start = max(start, date.fromisoformat(inputs["plantingDate"]))
+        if inputs.get("winterWheat") and today:
+            start = max(start, _winter_wheat_start(inputs, today) or start)
     return start
+
+
+def _winter_wheat_start(inputs: dict, today: date) -> date | None:
+    from app.fieldanalysis import winter_wheat  # only these requests need the crop model
+
+    w = inputs["winterWheat"]
+    try:
+        season = winter_wheat.build_season(
+            winter_wheat.WinterWheatInput(w["latitude"], {t["date"]: t.get("tMean") for t in w["temperature"]}, w.get("floweringDate"),
+                                          w.get("sowingDepthMm", winter_wheat.DEFAULT_SOWING_DEPTH_MM)),
+            date.fromisoformat(inputs["plantingDate"]), today, today)
+    except (KeyError, TypeError, ValueError):  # InputError is a ValueError; the earlier bound excludes more, never less
+        return None
+    return season.balance_start
 
 
 def _log_dates(log: dict) -> dict[date, float]:

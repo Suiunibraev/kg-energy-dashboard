@@ -214,8 +214,8 @@ repository; https on `github.com` or GitHub's download hosts only). Production c
 release). The `weather-baseline` workflow also calls `archive-api.open-meteo.com` once per run for its
 cross-check (coordinates of one grid point and dates only). The CDS key is a GitHub Actions secret (`CDS_API_KEY`) and is never set on Render or Vercel.
 
-Production must leave these unset: `DALA_EXPERIMENTAL_OPTIMIZER`, `DALA_LAND_SYNC`,
-`NEXT_PUBLIC_LAND_SYNC`, `DALA_ENV`, `DALA_AUTH_TEST_JWKS`. The first three switch on features that are
+Production must leave these unset: `DALA_EXPERIMENTAL_OPTIMIZER`, `DALA_EXPERIMENTAL_WINTER_WHEAT`, `DALA_LAND_SYNC`,
+`NEXT_PUBLIC_LAND_SYNC`, `DALA_ENV`, `DALA_AUTH_TEST_JWKS`. The first four switch on features that are
 off by default by the project's rules; the last two are for tests only.
 
 ## Accounts and cloud copy (not deployable yet)

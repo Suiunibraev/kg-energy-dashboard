@@ -15,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.fieldanalysis import ENGINE_VERSION, planner, selfcheck, service
+from app.fieldanalysis import ENGINE_VERSION, planner, selfcheck, service, winter_wheat
 from app.fieldanalysis.fao56 import InputError
 from app.fieldanalysis.providers.http import ProviderError
 from app.fieldanalysis.waterbalance import SoilLayer
@@ -95,6 +95,21 @@ class DayIn(BaseModel):
     rhMin: float | None = Field(None, ge=0, le=100)
 
 
+class TemperatureIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    date: str
+    tMean: float | None = Field(ge=winter_wheat.T_RANGE_C[0], le=winter_wheat.T_RANGE_C[1])
+
+
+class WinterWheatIn(BaseModel):
+    """Experimental. Latitude only (day length); one decimal is enough, so no field position is needed."""
+    model_config = ConfigDict(extra="forbid")
+    latitude: float = Field(ge=36, le=46)
+    temperature: list[TemperatureIn] = Field(max_length=winter_wheat.MAX_DAYS + 1)
+    floweringDate: str | None = None
+    sowingDepthMm: float = Field(winter_wheat.DEFAULT_SOWING_DEPTH_MM, ge=10, le=120)
+
+
 class WaterBalanceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     crop: str
@@ -124,6 +139,7 @@ class WaterBalanceRequest(BaseModel):
     sensitivity: bool = True
     experimentalOptimizer: bool = False
     optimizerStepMm: float = Field(5.0, ge=1, le=50)
+    winterWheat: WinterWheatIn | None = None
 
 
 def _err(status: int, code: str, message: str, **extra) -> JSONResponse:
@@ -187,7 +203,25 @@ def to_plan_request(b: WaterBalanceRequest) -> planner.PlanRequest:
         irrigation_log=b.irrigationLog, schedules=b.schedules, refill_target_fraction_of_raw=b.refillTargetFractionOfRaw,
         max_net_per_event_mm=b.maxNetPerEventMm, rotation_dates=b.rotationDates,
         experimental_optimizer=b.experimentalOptimizer, optimizer_step_mm=b.optimizerStepMm,
+        winter_wheat=_winter_wheat_input(b.winterWheat),
     )
+
+
+def _winter_wheat_input(b: WinterWheatIn | None) -> winter_wheat.WinterWheatInput | None:
+    if b is None:
+        return None
+    temperature: dict[str, float | None] = {}
+    for row in b.temperature:
+        if row.date in temperature:
+            raise InputError("duplicate_date", f"temperature has two rows for {row.date}")
+        temperature[row.date] = row.tMean
+    return winter_wheat.WinterWheatInput(b.latitude, temperature, b.floweringDate, b.sowingDepthMm)
+
+
+def winter_wheat_enabled() -> bool:
+    """Winter wheat stages are not validated on any field: the server operator must switch them on
+    (DALA_EXPERIMENTAL_WINTER_WHEAT=1). Off in every deployment by default."""
+    return os.environ.get("DALA_EXPERIMENTAL_WINTER_WHEAT", "") == "1"
 
 
 def optimizer_enabled() -> bool:
@@ -200,6 +234,8 @@ def optimizer_enabled() -> bool:
 async def water_balance(body: WaterBalanceRequest, request: Request):
     if body.experimentalOptimizer and not optimizer_enabled():
         return _err(422, "feature_disabled", "the experimental scheduler is not enabled on this server")
+    if body.winterWheat is not None and not winter_wheat_enabled():
+        return _err(422, "feature_disabled", "experimental winter wheat stages are not enabled on this server")
 
     def go():
         req = to_plan_request(body)
@@ -257,6 +293,7 @@ def status():
             "limits": {"maxAreaHa": 500, "maxScenes": service.MAX_SCENES, "maxDateRangeDays": service.MAX_DATE_RANGE_DAYS,
                        "maxHistoryYears": service.MAX_HISTORY_YEARS, "maxBodyBytes": MAX_BODY_BYTES},
             "experimentalOptimizer": optimizer_enabled(),
+            "experimentalWinterWheat": winter_wheat_enabled(),
             "privacy": "Boundaries are processed in memory for one request and not stored or logged.",
         },
         headers=NO_STORE,

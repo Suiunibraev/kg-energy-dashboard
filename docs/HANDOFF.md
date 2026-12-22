@@ -89,6 +89,12 @@ KNOWN_ISSUES P7-11 (irrigation after the issue time is scored as forecast error)
 the plan are proposals; record the owner's accepted values in `DECISIONS.md` before the first reading. See
 REVIEW_HANDOFF Entry P1.
 
+## Winter wheat, experimental (2026-12-22, branch `claude/project-thread-ms0pmw`, draft, not merged)
+
+Backend only, off unless `DALA_EXPERIMENTAL_WINTER_WHEAT=1`. Model and sources: MATHEMATICS §15.7a. Resume point: get observed
+flowering dates for Kyrgyz varieties, then a source of daily temperatures since sowing, then the page (KNOWN_ISSUES FA-02).
+See REVIEW_HANDOFF Entry WW1.
+
 ## Mathematics verification (2026-12-20, branch `claude/project-thread-d8e9rg`, draft)
 
 Every formula in MATHEMATICS §11 and §15–§18 was checked against FAO-56 and separate reference code

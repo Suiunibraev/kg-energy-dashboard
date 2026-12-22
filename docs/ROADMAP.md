@@ -89,7 +89,8 @@ In order. Each needs the owner's decision before it starts.
 - **Current status (2026-12-18):** IMPLEMENTED in the release candidate: Open-Meteo weather (60 past + 7 forecast days), own FAO-56 ET₀ (Example 18 reproduced), 30-day rainfall and climatic-water-balance percentiles vs ERA5 1991–(Y−1) (withheld since 2026-12-22, KNOWN_ISSUES WX-12), SoilGrids soil prior, 7-day root-zone balance with scenarios and irrigation comparison, sensitivity ranking. No alerts or notifications (out of scope). NOT field-validated.
 - **Audit 2 (2026-12-18, draft PR):** reviewer fixes, time convention v2, experimental constrained scheduler (off). See REVIEW_HANDOFF Entry 3.
 - **Update 2026-12-20:** merged to `main` (PRs #11, #12). The water-balance response is `dala.waterbalance.v2`; the page refuses other versions (`CLAUDE.md`, "Frontend and backend versions").
-- **Remaining work:** winter wheat and GDD staging; forecast ensembles; the spring water outlook; a field pilot (docs/reports/fieldanalysis/VALIDATION.md §8).
+- **Winter wheat (2026-12-22, draft PR):** stages from temperature are IMPLEMENTED and TESTED in the backend, experimental and off; not offered on the page (KNOWN_ISSUES FA-02).
+- **Remaining work:** local parameters, a temperature history and the page for winter wheat; forecast ensembles; the spring water outlook; a field pilot (docs/reports/fieldanalysis/VALIDATION.md §8).
 - **Recommended next steps:** run the pilot protocol on 3–5 fields before showing irrigation numbers to farmers as advice.
 
 ## Phase 5 — Database and user accounts

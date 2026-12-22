@@ -456,6 +456,7 @@ dynamic `new URL` references). They increase deploy size only; users do not down
 | `WARM_CACHE_ON_STARTUP` | Background warm-up | same | no |
 | `PORT` | Container port | `backend/Dockerfile`, `frontend/Dockerfile` | set by host |
 | `DALA_EXPERIMENTAL_OPTIMIZER` | `1` enables the experimental constrained irrigation scheduler | `backend/app/api/fields.py` | no (leave unset: off) |
+| `DALA_EXPERIMENTAL_WINTER_WHEAT` | `1` accepts winter wheat with stages from temperature (experimental) | `backend/app/api/fields.py` | no (leave unset: off) |
 | `DALA_LAND_SYNC` | `1` enables the account store routes | `backend/app/api/land.py` | no (leave unset: off) |
 | `DALA_LAND_DATABASE_URL` | PostgreSQL URL of the least-privilege application login role | `backend/app/api/land.py` | only with sync |
 | `DALA_LAND_MIGRATION_URL` | PostgreSQL URL of the owner role, used by `python -m app.land.migrate` only | `backend/app/land/migrate.py` | only to migrate |
@@ -731,6 +732,10 @@ any other water-balance version instead of rendering it.
 
 The constrained irrigation scheduler (`scheduler.py`) is experimental and runs only when the server sets
 `DALA_EXPERIMENTAL_OPTIMIZER=1`. The status route reports `experimentalOptimizer`.
+
+Winter wheat stages (`winter_wheat.py`, pure functions) are experimental and run only when the server sets
+`DALA_EXPERIMENTAL_WINTER_WHEAT=1` and the request has `winterWheat`. `planner.py` then takes Kc, root depth and the season
+limits from that module instead of days after planting. The status route reports `experimentalWinterWheat`.
 
 Browser tests do not reach providers: `scripts/fieldanalysis/fixture_backend.py` runs the real API with
 synthetic Sentinel-2 scenes and recorded weather and soil for a fictional point.

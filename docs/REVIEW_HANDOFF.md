@@ -220,6 +220,110 @@ pre-check of `b0aa3bb` found no blocking defect and four low points, corrected i
 also covers the default engine, the empty text waits until storage was read, and DEPLOYMENT and this entry were
 completed. `docs/HANDOFF.md` and the status tables are left to PR #33, which edits them.
 
+## Entry WW1 — 2026-12-22, winter wheat growth stages (FA-02, experimental, off by default)
+
+**Branch** `claude/project-thread-ms0pmw`, cut from `main` `bb48d7e`; no dependency on another open pull request. The ids
+D-FA-16 and mistake 20 leave D-FA-15, 18 and 19 to other open pull requests.
+**Owner's request:** ten heavy tasks to run unattended; this one is winter wheat (FA-02), designed from sourced methods, checked by an
+independent route, one draft PR, off by default, saying where published parameters may not suit Kyrgyz varieties.
+
+### What changed
+- `winter_wheat.py` (new, pure functions); `planner.py` (stage source, season limits, `phenology`, no single prescription);
+  `api/fields.py` (`winterWheat`, server flag, status field). No frontend file. Formulas, sources, limits: MATHEMATICS §15.7a.
+- Response version and engine version unchanged. Old page + new backend: the page never sends `winterWheat`, and results
+  for the three existing crops are unchanged. An old backend refuses the new field (422), and no page sends it.
+- Deployment: nothing to set. Rollback: unset the flag, or revert.
+
+### Reproduce
+```bash
+cd backend && python -m pytest -q tests/test_fa_winter_wheat.py
+python -m venv /tmp/pcse && /tmp/pcse/bin/pip install pcse==6.1.1
+/tmp/pcse/bin/python scripts/fieldanalysis/independent/pcse_phenology.py   # rewrites the reference file; git diff must be empty
+```
+
+### Evidence
+- Backend 821 passed, 6 skipped (local PostgreSQL, eccodes and CDS client absent), of which 127 are new; shared analytics 29 passed; frontend unit
+  322 passed, 3 skipped; type check, lint and build clean; browser suites `field-analysis` 8/8 (rerun after the fixes) and
+  `stress` (Chromium, fixture backend). `my-land`, `i18n` and `a11y` not rerun: no frontend file changed; the frontend unit tests, type
+  check, lint and build ran on `bbbffa4` for the same reason.
+- PCSE 6.1.1 comparison: 21 runs, every date within one day (MATHEMATICS §15.7a). Same-model check of the existing crops: 300
+  seeded SYNTHETIC requests give identical output on `main` and on this branch (278 valid plans; the optimiser's run time excluded).
+- 33 deliberate faults (among them the reviewer's eight; parameters, six-day rule, DVS limit, event list, forecast leakage, return to winter, winter refusal, single prescription) each fail a test.
+- Data: Open-Meteo's default model mix at three public places and ERA5 at two (model values, not observations); soil, ET₀ and rain in the tests are SYNTHETIC.
+- Not checked: any real flowering date, production, a run with the flag on outside the tests.
+
+### Pre-checks of `bbbffa4` (same model, started by this thread; not the fresh-thread review)
+`dala-reviewer` and `dala-math`. Formulas confirmed against a second implementation written from §15.7a before reading the code
+(1207 series × 3 sets, no difference in dates); 120 random seasons in the reviewer's own balance; the PCSE file reproduced byte
+for byte. The defects below were reproduced; 11 new tests failed on `bbbffa4` and pass now.
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| A | today's temperature missing: roots fell back to 0.15 m, so depletion was 15 mm instead of 102 mm | start of the day = end of the last known day |
+| B | events vanished in the winter-rest and after-maturity answers | `eventsNotUsed` with date, amount and reason |
+| C | six mild days ended the winter for good; Osh 2021 ran through −6.1 °C | a later cold run returns the crop to its winter rest (narrowed by P3 and P4 below); shorter freezes are flagged |
+| D | a January "flowering" date switched off the winter refusal | refused before 1 April or without spring growth |
+| E | one date written two ways passed the duplicate check | checked after parsing |
+| F | year 9999 gave HTTP 500, also for maize on `main` | years outside 1900–2200 are refused for every crop |
+| G, H, I | wrong reason texts (flowering, missing temperature, unsupported crop) | own codes and texts |
+| M-F2 | a full subsoil made the wet, intermediate and dry starts meet within 1 mm | the scenario also applies below the roots |
+| M-F3 | unstated conventions; "heading (flowering)" is in FAO-56 chapter 5, not 6 | §15.7a corrected |
+| M-F4 | Kc jumped from 0.4 to 1.15 when a mild series flowers before spring | refused (`winter_wheat_no_winter`) |
+| M-F5 | the stage sensitivity can skip one side when the soil is almost empty | not changed: it is listed as skipped |
+
+### Second pre-checks, of `d6d27db` (same two roles)
+Own implementations again: about 5,000 random SYNTHETIC seasons for the stages and about 270,000 day rows through the planner agree to
+2e-13 mm; an own day-by-day tracker agrees on 4,000 series of warm and cold runs; 398 of 400 requests with the flag off equal `main`
+(the other two are the reworded refusal). 14 new tests fail on `d6d27db` (one of them because it calls a changed function) and pass now.
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| P1 | with a gap in history or forecast, or after the horizon or maturity, events still vanished | every unused event is listed with its own reason |
+| P2 | a soil-water observation vanished when no balance is given | listed as `observation` |
+| P3 | the return to winter (fix C) refused the rest of the season, and an observed flowering date too, after a cold week in May (Chuy) | no return to winter from DVS 0.5 on; an observed flowering date needs only that spring growth had once begun |
+| P4 | six cold days in May set Kc from about 0.9 back to 0.4 and threw away the water history | same limit; Kc counts from the first spring growth |
+| P5 | the frost flag was lost when dates were written `YYYYMMDD` | normalised dates |
+| P6 | one watering date written two ways dropped one amount, for every crop and on `main` | refused (`duplicate_date`) |
+| P7 | gaps and one wrong sentence in §15.7a | corrected |
+| P8 | frost broken every few days by a day of 5 °C is never a winter rest; a crop that would flower in autumn gets one day of Kc 1.15 before it is refused | not changed: contrived or flagged, stated in Limits (frost) and here |
+
+### Third and last pre-check, of `b05035e` (`dala-reviewer`)
+Own tracker: 19,876 mornings, no difference in state. 6,622 requests: every irrigation, rain and schedule event used or listed once. Balance recomputed
+for 503,843 day rows. The code fixes below were not pre-checked again (limit of three rounds), only tested.
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| Q1 | **Open.** In Naryn DVS 0.5 comes at the end of May, so a cold week in early May still returns the crop to winter and refuses the older observation | statements corrected, limit documented and fixed in a test; a better criterion needs observed stages |
+| Q2 | an observation on a day without weather was not listed | listed |
+| Q3 | an observation dated in the future was echoed in the winter rest | refused |
+| Q4 | **Open, also on `main`.** `areaHa` 5e-324 gives HTTP 500 for every crop | not changed here: needs a realistic minimum area |
+
+### Fresh-thread review of `f6356aa` (separate thread; not external validation)
+[Review](https://github.com/Suiunibraev/kg-energy-dashboard/pull/36#pullrequestreview-6455030544): formulas, balance, off switch and the
+existing crops confirmed with separate code; not ready because of R1 and R2. All reproduced. 6 new tests fail on `f6356aa`; the tests for
+R5 and the new-value checks pass there, as they close gaps in the tests, not in the code.
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| R1 | medium: a crop that never ripens got a balance through a second winter (Sary-Tash, Kc 1.08) | `did_not_ripen` from 1 August on; 24 sowings at Sary-Tash and Naryn with ERA5 give no balance after ten freezing days |
+| R2 | medium: temperatures called ERA5 were Open-Meteo's default mix (ERA5-Land, then ECMWF IFS) | confirmed day by day; labels corrected, date table made again with ERA5 and ERA5-Land named, the size of the difference added |
+| R3 | a winter without a cold run lost its history in January (Batken 2023/24) | the balance can start at sowing |
+| R4 | frost in the forecast not flagged; sowing into frozen ground | flag `freezing_days_in_projection`; the second is stated in Limits |
+| R5 | eight deliberate faults passed the tests, among them the server flag accepting any value | each now fails a test |
+| R6 | `replay_start` in the pilot evaluation used another start | uses the planner's season |
+| R7 | **Open.** PR #37's forecast-file check does not check dates inside `winterWheat` | for whichever merges second (KNOWN_ISSUES FA-02) |
+| Q4 | autumn Kc 0.4 too low on unfrozen soil | flag `autumn_kc_assumes_frozen_soil` |
+
+Pre-check of `ba69cf3` (`dala-reviewer`): 16,496 requests against its own tracker and the date table recomputed, no high or medium defect. Five
+low ones fixed: a crop reported mature could later be called unripe; the autumn flag stopped before emergence; the source effect was
+understated; two texts were out of date.
+
+### For the reviewer
+1. Is the balance right to refuse the winter, and is DVS 0.5 a sensible limit for returning to it? It has no source.
+2. Roots follow DVS, so they are shallow when spring growth starts (about 0.3–0.5 m). Is that acceptable against Annex 8?
+3. Does the page-to-text reading of [R], [A], [B] and [V] match the originals? A person or a session with access should check.
+4. `kc_ini` 0.4 is used in autumn as well; Table 12 gives 0.7 for non-frozen soils.
+
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 
 **Branch** `claude/project-thread-kmxnt0`, base `main` `26ec3a9`; the branch also carries the documents-only

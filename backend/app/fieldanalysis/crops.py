@@ -92,7 +92,7 @@ CROPS: dict[str, CropParams] = {
 
 # Selections that look similar but need a different model. Returned as explicit reasons.
 UNSUPPORTED: dict[str, str] = {
-    "winter_wheat": "Winter wheat needs dormancy and frozen-soil handling (Table 12 lists separate Kc_ini); not modelled yet.",
+    "winter_wheat": "Winter wheat needs stages from temperature. That model is experimental: the server must enable it and the request must include winterWheat.",
     "rice": "Flooded rice needs a ponded-water balance, not the root-zone model.",
     "alfalfa": "Alfalfa needs individual cutting cycles (FAO-56 Figure 35).",
     "orchard": "Orchards need cover-crop and canopy-fraction models.",
