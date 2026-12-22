@@ -575,6 +575,45 @@ await check(12, "Slow storage: a late save is not called lost, and a late read f
   t.ok(await panel.getByText(UNREAD).count() === 0 && await eff.inputValue() === "0.7", "the saved values are loaded when they arrive");
 }));
 
+/* Re-check of PR 41 at ccfb7a1 (R4): a first save still waiting for slow storage must not outlive the field. */
+await check(14, "Slow storage: deleting the field also removes an analysis that was still being saved", (t) => slowStorage(t, async ({ p, panel, open, close, analyze, finished }) => {
+  await open(); // creates the store, which holdStore needs
+  await close();
+  await holdStore(p);
+  await open();
+  await panel.getByText(UNREAD).waitFor();
+  await analyze();
+  await panel.getByText(UNSAVED).waitFor();
+  await finished();
+  await close();
+  await p.locator('section[aria-label="Field Demo maize plot"]').getByRole("button", { name: "Delete field" }).click();
+  await p.getByRole("dialog").getByRole("button", { name: "Delete field" }).click();
+  await p.locator('section[aria-label="Field Demo maize plot"]').waitFor({ state: "detached" });
+  await releaseStore(p);
+  await p.waitForTimeout(1000);
+  const left = await savedAnalyses(p);
+  t.ok(left.length === 0, `analyses left on the device: ${left.length}`);
+}));
+
+await check(15, "Slow storage: of two analyses run while it is busy, the last one is saved", (t) => slowStorage(t, async ({ p, panel, eff, open, close, analyze, finished }) => {
+  await open(); // creates the store, which holdStore needs
+  await close();
+  await holdStore(p);
+  await open();
+  await panel.getByText(UNREAD).waitFor();
+  for (const v of ["0.55", "0.65"]) {
+    await eff.fill(v);
+    await analyze();
+    await panel.getByText(UNSAVED).waitFor();
+    await finished();
+  }
+  await releaseStore(p);
+  await p.waitForTimeout(1000);
+  const saved = await savedAnalyses(p);
+  t.ok(saved.length === 1 && saved[0].inputs.efficiency === 0.65, `saved efficiency: ${saved[0]?.inputs.efficiency}`);
+  t.ok(await panel.getByText(KEPT).count() === 0, "its own first save is not called an earlier entry");
+}));
+
 /* Review of PR 32 at 92523a1 (m3, m4): an ERA5 past-years baseline shows the water-balance rank and a licence
    link. The fixture backend's weather answer is patched with a SYNTHETIC baseline (no real ERA5 values). */
 await check(8, "ERA5 baseline: water-balance rank and licence link shown", async (t) => {

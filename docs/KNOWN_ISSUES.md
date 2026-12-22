@@ -558,6 +558,12 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
   change for 0.8 s as still, so a stalled frame loop can end the wait early. That is the likely cause from the code, not reproduced on
   purpose. This suite does not run in CI. **Proposed solution:** wait for MapLibre's own `isMoving()` to be false. **Status:** Open.
 
+### LT-13 · Low (testing) · A click in the My Land suite passes its 15 s limit on a busy computer
+- **Description:** `my-land.e2e.mjs` check 2, the click on "Analytics", failed at its limit while the stage suite ran beside it; `main` `d89fe6c` failed the
+  same way in 2 of 2 such runs. Measured by the reviewer of PR #41: 2.6 to 6.2 s on a quiet computer on both versions; with 3 of 4 cores busy 8.5 s on
+  average on `main` and 9.3 s at `ccfb7a1`, 6 clicks each, too few to call a difference. The cause of the slow click is not known. **Until then:** run this
+  suite on its own; do not raise the limit without measurements. This suite does not run in CI. **Status:** Open.
+
 ### LT-12 · Medium · A value typed right after opening the analysis form could be replaced
 - **Description:** the form could be used before the inputs saved on the device were read; when they arrived they replaced what had been
   typed, without a word. Older than PR #41; found because check 9 of `field-analysis.e2e.mjs` failed in CI, on Chromium at `238646b` and on
@@ -567,7 +573,9 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
   could not be read (check 10). The first version of that limit (`83de9d8`) lost data: when storage was only slow, the next analysis replaced the saved
   record, recorded waterings included (re-check, R1). **Rule now:** nothing is written over a saved record that the form has not read. A late record fills an
   untouched form; if the form is in use, the record is kept, the new analysis is not saved, and the page says so. A save that succeeds late takes its
-  message back (R2). TESTED with slow storage (checks 11 and 12, Chromium and WebKit). Two tabs open on the same field still overwrite each other, as before.
+  message back (R2). A first save that still waits for
+  storage is one step in the database, so deleting the field or clearing removes it too (R4, check 14; at `ccfb7a1` one analysis stayed on the device), and
+  a second analysis in the same form replaces the first (check 15). TESTED with slow storage (checks 11, 12, 14 and 15, Chromium and WebKit). Two tabs open on the same field still overwrite each other, as before.
 
 ## 3. Pre-existing issues (water and electricity analytics, backend, process)
 
@@ -735,7 +743,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **The late end can move by up to about 3 days** between seeds when few runs reach it; the seed is fixed, so a user does not see it move for equal inputs.
 - **Saved results** from before the change, answers from an older backend and maps without low and high values show the single date, called a rough estimate.
 - **Very small efficiency values** (below about 1e-305) make the answer infinite: without ranges some still end in HTTP 500, as on `main`.
-- **Entries typed while saved inputs are still loading are lost** (a moment after the panel opens; seen by an automated test in WebKit; the loading code is the same on `main`). **Status:** Open.
+- **Entries typed while saved inputs are still loading are lost** (a moment after the panel opens; seen by an automated test in WebKit). Fixed by the form lock of PR #41 (LT-12). **Status:** Open for the other points.
 
 ### FA-21 · Medium · Overcast days raised ET₀ through a negative net longwave term (found 2026-12-20, fixed)
 - **Description:** FAO-56 eq. 39 was applied with Rs/Rso limited above only. Below 0.26 the cloud factor is negative and Rnl < 0, which adds energy and raises ET₀ (0.15–0.30 mm/d on synthetic overcast days; MATHEMATICS §19.2, M1-03). **Fix:** Rs/Rso limited to 0.3–1.0 (ASCE-EWRI 2005 eq. 18), flag `rs_rso_below_0.3_limited`, regression tests in `backend/tests/test_fa_math_verification.py`, engine `dala-fa-0.2.1`. **Status:** Resolved (pending review).

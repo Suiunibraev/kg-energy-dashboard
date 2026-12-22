@@ -68,12 +68,15 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   /** The saved record was read, or the user removed it. Until then nothing is written over it: it may hold waterings that exist nowhere else. */
   const readSaved = useRef(false);
   const touched = useRef(false);
+  /** Whether this form wrote the record of a field it could not read: it may then replace it with a newer analysis. */
+  const form = useRef({ saved: false });
 
   useEffect(() => {
     let alive = true;
     let late = false;
     const s = session.current;
     readSaved.current = false;
+    form.current = { saved: false };
     touched.current = false;
     const read = store.get(field.id).then((r) => {
       if (!alive || readSaved.current) return;
@@ -149,15 +152,13 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
 
   const save = useCallback(async (next: FieldAnalysisRecord, gen: number) => {
     if (!readSaved.current) {
-      if (await store.get(field.id)) {
-        if (!readSaved.current) {
-          setStorageNote("storageKept");
-          return;
-        }
-      }
-      readSaved.current = true;
+      // One step, so that deleting the field or clearing, asked for later, also removes what this saves.
+      const saved = await store.putFirst(next, form.current);
+      if (gen !== clearGen.current) return;
+      if (saved) readSaved.current = true;
+      else setStorageNote("storageKept");
+      return;
     }
-    if (gen !== clearGen.current) return;
     await store.put(next);
     // A clear that started while the write was in flight wins: remove what was just written.
     if (gen !== clearGen.current) await store.remove(field.id);

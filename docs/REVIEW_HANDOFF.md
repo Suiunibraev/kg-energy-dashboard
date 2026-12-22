@@ -69,7 +69,7 @@ ECMWF tiles) describes the design and stays; HANDOFF says no tiles exist yet.
 
 | | |
 | --- | --- |
-| Branch and base | `claude/project-thread-yl8qtc`, cut from `main` `6c8cd30`, with `main` `bb48d7e` (#35) merged in. No dependency on another pull request |
+| Branch and base | `claude/project-thread-yl8qtc`, cut from `main` `6c8cd30`, refreshed with `main` several times. Since the last refresh it contains #43 (`b237457`), so merge #43 first |
 | Request | The owner asked to test the live site ("test everything and verify it all works"); this pull request fixes what that found. The problems are KNOWN_ISSUES LT-01 to LT-09 |
 | Backend | `fieldanalysis/service.py` (which passes are read, statuses, counts), `satellite.py` (`read_mask_fractions`), `api/electricity.py` (peaks), `energy_dashboard/policy.py` (scenario text), `app.py` |
 | Frontend | `AnalysisPanel.tsx`, `payload.ts` (`INPUT_LIMITS`), `explain.ts`, three languages, `scene/Markers.tsx` with `lib/declutter.ts`, Overview, Water page, phone sheet |
@@ -152,6 +152,18 @@ fixed. R3 (low): these checks and check 9 hold the store until the test releases
 without conflicts. Results on the combined tree: backend 1073 passed, 6 skipped; analytics 39; frontend unit 393 passed, 3 skipped; type check, lint, build clean;
 `field-analysis` 12/12 on Chromium and Playwright WebKit, `stage` 9/9, `i18n` 12/12, `a11y` passed. `my-land` 22/22 and `stress` passed with the storage
 fix, before #37 and #44 were merged in.
+
+**Re-check of `ccfb7a1`: passed, nothing blocks merging.** R4 (low): an analysis still waiting for slow storage was written after its field had been
+deleted, because the save read and wrote in two steps. Now `putFirst` does both in one database transaction, so a delete or clear asked for later always comes
+after it. Check 14 fails on the page of `ccfb7a1` (one analysis left). A first version of this fix kept the older of two analyses run while storage
+was busy; found while rereading it, check 15 fails on that version. **This fix (`store.ts`, `save` in `AnalysisPanel.tsx`) came after the re-check.** The
+reviewer's note on the My Land suite is LT-13.
+
+**Merged with #43 at `b237457`**, which contains `main` `4635cb5` (#45, #46). Conflicts only in the state lines of DEVELOPMENT_STATUS, HANDOFF and ROADMAP. Both
+branches had added a check 9 to `field-analysis.e2e.mjs`; the ranges check is now **13** (the entry of #43 still calls it check 9). The typing problem noted under FA-24 is the
+one the form lock fixes. Results on the combined tree: backend 1199 passed, 6 skipped; analytics 39; frontend unit 419 passed, 3 skipped; type check, lint,
+build clean; `field-analysis` 15/15 on Chromium and Playwright WebKit; `stage` 9/9, `i18n` 12/12, `my-land` 22/22, `a11y` and
+`stress` passed (Chromium).
 
 **For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are the masks of 24 older passes and 4 further
 analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` still opens only 2 or 3 images

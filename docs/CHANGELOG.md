@@ -31,7 +31,7 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
 - **Not fixed, soil (LT-02):** SoilGrids is slow at the provider; asking for less was tried and not shown to help.
 - **Fixed, form (LT-12):** the analysis form is locked until the inputs saved on the device are read, so they no longer replace a value typed
   just after opening it. If the browser's storage does not answer within 5 s, the form unlocks and says so; saved
-  entries that were not read are never overwritten.
+  entries that were not read are never overwritten. Deleting the field also removes an analysis that was still being saved.
 - **Fixed, form (LT-03, LT-08):** a value outside the backend's limits is named under its box and nothing is sent; empty boxes
   are no longer read out as "Not a number".
 - **Fixed, electricity (LT-04, LT-07):** the scenario text no longer says that the wet year improves an index that is the same in
