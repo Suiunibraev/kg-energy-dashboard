@@ -498,6 +498,10 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   verified); only tiles the manifest names are uploaded; a lost manifest is rebuilt from the release's asset
   names and republished even when nothing needs building; the prune keeps the previous manifest's files for one more run and removes nothing
   without one; only well-named files are uploaded; the key is sent only to the CDS host.
+- **Request rate (2026-12-22, first real run):** requests were sent four at a time and some were rejected. ECMWF asks
+  for sequential requests and may suspend accounts (forum.ecmwf.int/t/15481; it publishes no number), so the builder
+  now sends one at a time, waits minutes after a rejection and stops when the service keeps refusing. Slower, but the
+  build is resumable and runs once a year after the first time.
 - **Limits:** the first build takes several runs (960 points); the CDS time-series service is labelled
   experimental; hourly temperature samples (WX-06); a separate release because the daily publish step prunes
   every asset its manifest does not name.

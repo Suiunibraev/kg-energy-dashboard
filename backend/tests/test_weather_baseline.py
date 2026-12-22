@@ -383,3 +383,140 @@ def test_auto_checks_again_when_the_year_range_moves(tmp_path):
     rc, calls = _build_auto(tmp_path, {"status": "passed", "year": 2019}, "passed")
     man = json.loads((tmp_path / "out/manifest.json").read_text())
     assert rc == 0 and len(calls) == 1 and man["crossCheck"] == {"status": "passed", "reason": "x"}
+
+
+# ---------------------------------------------------------------- CDS rate limits (first real run, 2026-12-22)
+
+class _Cds:
+    """Stand-in for cdsapi.Client: ``outcomes`` are exceptions or CSV texts, the last one repeats. SYNTHETIC."""
+
+    def __init__(self, *outcomes):
+        self.outcomes, self.calls = list(outcomes), 0
+
+    def retrieve(self, dataset, request):
+        self.calls += 1
+        out = self.outcomes.pop(0) if len(self.outcomes) > 1 else self.outcomes[0]
+        if isinstance(out, Exception):
+            raise out
+
+        class R:
+            def download(self, target):
+                Path(target).write_text(out)
+        return R()
+
+
+@pytest.fixture
+def waits(monkeypatch):
+    got = []
+    monkeypatch.setattr(bl.time, "sleep", got.append)
+    return got
+
+
+def _cds_fetcher(cds, key="SECRET-KEY"):
+    f = bl.Fetcher(from_csv=Path("."), key=key)
+    f.from_csv, f.client = None, cds
+    return f
+
+
+def test_a_rejected_request_is_retried_after_minutes(waits):
+    cds = _Cds(RuntimeError("too many queued requests"), RuntimeError("too many queued requests"), "csv")
+    assert _cds_fetcher(cds).series(42.0, 74.0, YEARS) == "csv"
+    assert waits == [60, 300] and cds.calls == 3
+
+
+def test_the_rejection_reason_is_reported_without_the_key(waits, capsys):
+    with pytest.raises(bl.CdsError, match="too many queued requests") as e:
+        _cds_fetcher(_Cds(RuntimeError("too many\nqueued requests SECRET-KEY"))).series(42.0, 74.0, YEARS)
+    assert waits == list(bl.RETRY_WAITS_S) and not e.value.fatal
+    assert "SECRET-KEY" not in str(e.value) + capsys.readouterr().out
+
+
+@pytest.mark.parametrize("status,fatal", [(400, True), (401, True), (403, True), (408, False), (429, False), (503, False)])
+def test_a_refused_key_licence_or_request_is_not_repeated(waits, status, fatal):
+    class HTTPError(Exception):
+        response = type("R", (), {"status_code": status})
+    cds = _Cds(HTTPError("no"))
+    with pytest.raises(bl.CdsError) as e:
+        _cds_fetcher(cds).series(42.0, 74.0, YEARS)
+    assert e.value.fatal is fatal and cds.calls == (1 if fatal else 4)
+
+
+def test_a_failed_download_of_a_finished_result_is_retried(waits):
+    class NotFound(Exception):
+        response = type("R", (), {"status_code": 404})
+
+    class Cds:
+        def retrieve(self, dataset, request):
+            class R:
+                def download(self, target):
+                    raise NotFound("gone")
+            return R()
+    with pytest.raises(bl.CdsError) as e:
+        _cds_fetcher(Cds()).series(42.0, 74.0, YEARS)
+    assert not e.value.fatal and len(waits) == 3
+
+
+def _main_with_cds(tmp_path, monkeypatch, fail, *args):
+    """main() on three tiles where ``fail(lat0, lon0)`` may raise instead of building."""
+    built = []
+
+    def fake(fetcher, lat0, lon0, years, workers, generated):
+        assert workers == 1
+        built.append((lat0, lon0))
+        exc = fail(lat0, lon0)
+        if exc:
+            raise exc
+        return {"points": []}
+    monkeypatch.setattr(bl, "build_tile", fake)
+    monkeypatch.setattr(bl, "Fetcher", lambda *a: type("F", (), {})())
+    rc = bl.main(["--out", str(tmp_path / "out"), "--years", "2020-2020", *args])
+    return rc, built
+
+
+def test_the_run_stops_when_the_cds_keeps_refusing(tmp_path, monkeypatch):
+    rc, tried = _main_with_cds(tmp_path, monkeypatch,
+                               lambda la, lo: None if (la, lo) == (42, 74) else bl.CdsError("rejected"))
+    assert rc == 1 and len(tried) == 3  # one built, then two refused in a row; the other 57 are not asked for
+    assert list(json.loads((tmp_path / "out/manifest.json").read_text())["tiles"]) == ["n42e074"]
+
+
+def test_refusals_that_are_not_in_a_row_do_not_stop_the_run(tmp_path, monkeypatch):
+    n = iter(range(100))
+    rc, tried = _main_with_cds(tmp_path, monkeypatch, lambda la, lo: bl.CdsError("x") if next(n) % 2 else None)
+    assert rc == 1 and len(tried) == 60
+
+
+def test_a_fatal_refusal_stops_the_run_at_once(tmp_path, monkeypatch):
+    rc, tried = _main_with_cds(tmp_path, monkeypatch, lambda la, lo: bl.CdsError("licence", fatal=True))
+    assert rc == 1 and len(tried) == 1
+
+
+@pytest.mark.parametrize("built_first,rc", [(True, 0), (False, 1)])
+def test_a_tile_cut_off_by_the_time_budget(tmp_path, monkeypatch, built_first, rc):
+    got, tried = _main_with_cds(tmp_path, monkeypatch, lambda la, lo: None if built_first and (la, lo) == (42, 74)
+                                else bl.BudgetReached())
+    assert got == rc and len(tried) == 1 + built_first
+    assert (tmp_path / "out/manifest.json").exists() == built_first
+
+
+def test_no_request_or_wait_goes_past_the_deadline(waits):
+    cds = _Cds(RuntimeError("rejected"))
+    f = _cds_fetcher(cds)
+    f.deadline = bl.time.monotonic() + 100  # room for the 60 s wait but not for the 300 s one
+    with pytest.raises(bl.BudgetReached):
+        f.series(42.0, 74.0, YEARS)
+    assert waits == [60] and cds.calls == 2
+    f.deadline = bl.time.monotonic() - 1
+    with pytest.raises(bl.BudgetReached):
+        f.series(42.0, 74.0, YEARS)
+    assert cds.calls == 2
+
+
+def test_cds_requests_are_never_parallel(tmp_path, monkeypatch):
+    monkeypatch.setenv("CDSAPI_KEY", "k")
+    with pytest.raises(SystemExit):
+        bl.main(["--out", str(tmp_path / "out"), "--workers", "2"])
+    wf = (ROOT / ".github/workflows/weather-baseline.yml").read_text()
+    assert "--workers" not in wf
+    # the job's own limit must leave room for the overrun and the upload
+    assert 280 + bl.OVERRUN_MINUTES < 330 and "--max-minutes 280" in wf and "timeout-minutes: 330" in wf

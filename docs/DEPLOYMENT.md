@@ -167,7 +167,10 @@ merge itself changes nothing visible.
 2. After the merge: GitHub → Actions → **weather-baseline** → **Run workflow**. A run stops starting tiles
    after 280 minutes and the daily schedule resumes; the Chuy valley tiles come first. A tile that fails is
    skipped with a warning, the run is marked failed, and the tile is tried again on the next run; finished tiles
-   are still published (after a failed build step; behaviour after a job time-out has not been seen yet). It creates the
+   are still published (after a failed build step; behaviour after a job time-out has not been seen yet). Requests
+   go to Copernicus one at a time; a rejected one is retried after 1, 5 and 15 minutes. The run stops when two tiles
+   in a row are refused, or at once when the key, licence or request is refused; the build log gives the reason. Do
+   not start extra runs to go faster (KNOWN_ISSUES WX-11). It creates the
    `weather-baseline` pre-release and pushes nothing to any branch.
 3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's
    `baseline.source` starts with "ERA5 (Copernicus" and has `cwb30Percentile` (no `fallbackFrom`).

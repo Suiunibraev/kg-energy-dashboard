@@ -7,6 +7,19 @@ describe the day they were written (all pull requests up to #32 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry W3 — 2026-12-22, ERA5 build: sequential requests
+
+**Request:** the owner reported that Copernicus rejects some requests as too many in a short time. **Base** `main`
+`6c8cd30`. **Changed:** `scripts/weather/era5_baseline.py` (one request at a time, waits of 1/5/15 min, `CdsError`,
+`BudgetReached`, stop rules), tests in `backend/tests/test_weather_baseline.py`, documents. **Mathematical changes:**
+none. **Reproduce:** `cd backend && python -m pytest -q tests/test_weather_baseline.py`. The CDS is replaced by
+stand-ins; no real request was made from the container. **Assumption:** a rejection arrives as the client's
+`ProcessingFailedError` (status `rejected`, read in ecmwf-datastores-client 0.6.0) or HTTP 429, which that client
+itself retries every 60 s. **Not checked:** a real run with this version; the duration of one request.
+**Production, same day:** `weather-ingest` run 50965427526 succeeded (60 tiles) and three fictional points
+(42.81 N 74.64 E, 40.52 N 72.80 E, 41.43 N 76.00 E) were answered from ECMWF tiles without `fallbackFrom`: ECMWF weather
+is LIVE VERIFIED at the API. The past-years baseline still came from Open-Meteo's archive.
+
 ## Entry T5 — 2026-12-22, PRs #25 to #32 merged; status documents updated
 
 **Merged by the owner**, with merge commits, in this order: #25, #26, #27, #28, #29, #30, #31, #32 (03:08 to 03:13 UTC).

@@ -14,7 +14,8 @@ The work is resumable: tiles that ``--previous`` already holds for the same year
 built nearest to the Chuy valley first, and no new tile is started after ``--max-minutes``. ``OUT`` gets
 the new tiles and a manifest naming every finished tile (earlier ones included), or nothing when there
 was nothing to do. A point whose series cannot be read stops its tile (a tile is complete or not written); the
-run goes on with the next tile, publishes what it built and exits 1 if any tile failed. The manifest is
+run goes on with the next tile, publishes what it built and exits 1 if any tile failed. Requests go to the
+CDS one at a time; a refused one is retried after minutes, and the run stops when the CDS keeps refusing. The manifest is
 rewritten after every finished tile, and a manifest lost from the release is rebuilt from its asset names.
 
 Needs ``CDSAPI_KEY`` (a free Climate Data Store account's API key, with the ERA5 licence accepted) unless
@@ -96,12 +97,35 @@ def _csv_text(blob: bytes) -> str:
     return blob.decode("utf-8")
 
 
+# Requests go to the CDS one after another: its operators ask for sequential requests, not parallel ones, and may
+# suspend accounts that do not comply (forum.ecmwf.int/t/15481). A refused or failed request is tried again after
+# these waits; a rejection for "too many requests" needs minutes, not seconds.
+RETRY_WAITS_S = (60, 300, 900)
+MAX_CDS_FAILURES_IN_A_ROW = 2  # tiles; then the service is refusing us, and asking on would only make it worse
+OVERRUN_MINUTES = 30           # a tile in progress may run this long past --max-minutes
+
+
+class CdsError(RuntimeError):
+    """The CDS did not deliver one series. ``fatal``: every other request would fail the same way."""
+
+    def __init__(self, message: str, fatal: bool = False):
+        super().__init__(message)
+        self.fatal = fatal
+
+
+class BudgetReached(Exception):
+    """The run's time is over in the middle of a tile."""
+
+
 class Fetcher:
     """One hourly series per point, from the CDS or from local CSV files."""
+
+    deadline = math.inf  # time.monotonic() after which no request is started or waited for
 
     def __init__(self, from_csv: Path | None = None, key: str | None = None, url: str = CDS_URL):
         self.from_csv = from_csv
         self.client = None
+        self.key = key
         if from_csv is None:
             if not key:
                 raise SystemExit("CDSAPI_KEY is not set (or pass --from-csv)")
@@ -109,6 +133,11 @@ class Fetcher:
                 raise SystemExit("CDSAPI_URL must be on https://cds.climate.copernicus.eu/")
             import cdsapi
             self.client = cdsapi.Client(url=url, key=key, quiet=True, progress=False, retry_max=20, sleep_max=60)
+
+    def _reason(self, exc: Exception) -> str:
+        """The service's own words on one line (why a request was rejected), never the key."""
+        text = " ".join(str(exc).split())
+        return (text.replace(self.key, "***") if self.key else text)[:300]
 
     def series(self, lat: float, lon: float, years: tuple[int, int]) -> str:
         if self.from_csv is not None:
@@ -118,16 +147,29 @@ class Fetcher:
                    "date": [f"{years[0] - 1}-12-31/{years[1]}-12-31"], "data_format": "csv"}
         with tempfile.TemporaryDirectory() as d:
             target = Path(d) / "series"
-            for attempt in range(3):
+            for wait in (*RETRY_WAITS_S, None):
+                if time.monotonic() > self.deadline:
+                    raise BudgetReached
+                result = None
                 try:
-                    self.client.retrieve(e5.DATASET, request).download(str(target))
+                    result = self.client.retrieve(e5.DATASET, request)
+                    result.download(str(target))
                     return _csv_text(target.read_bytes())
                 except e5.SeriesError:
                     raise
-                except Exception as exc:  # network or service errors: retry, then give up on this tile
-                    if attempt == 2:
-                        raise RuntimeError(f"CDS request failed for {lat:.2f},{lon:.2f}: {type(exc).__name__}") from None
-                    time.sleep(30 * (attempt + 1))
+                except Exception as exc:  # network or service errors: wait and retry, then give up on this tile
+                    where = f"{lat:.2f},{lon:.2f}: {type(exc).__name__}: {self._reason(exc)}"
+                    status = getattr(getattr(exc, "response", None), "status_code", None)
+                    if result is None and status is not None and 400 <= status < 500 and status not in (408, 429):
+                        # The key, licence or request was refused (not the download of a finished result): the same
+                        # for every point, and repeated invalid requests can get the account disabled.
+                        raise CdsError(f"CDS refused the request for {where}", fatal=True) from None
+                    if wait is None:
+                        raise CdsError(f"CDS request failed for {where}") from None
+                    if time.monotonic() + wait > self.deadline:
+                        raise BudgetReached from None
+                    print(f"CDS request for {where}; trying again in {wait} s", flush=True)
+                    time.sleep(wait)
         raise AssertionError("unreachable")
 
 
@@ -261,7 +303,7 @@ def main(argv=None) -> int:
     ap.add_argument("--years", type=parse_years)
     ap.add_argument("--tiles", help="comma-separated tile names, e.g. n42e074 (default: all)")
     ap.add_argument("--max-minutes", type=float, default=300.0)
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--workers", type=int, default=1, help="only with --from-csv; CDS requests are sequential")
     ap.add_argument("--from-csv", type=Path)
     ap.add_argument("--crosscheck", choices=("off", "optional", "required", "auto"), default="off",
                     help="compare the first built tile with Open-Meteo's ERA5; a mismatch always stops the run, "
@@ -270,6 +312,8 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.max_minutes <= 0 or not 1 <= a.workers <= 8:
         ap.error("--max-minutes must be > 0 and --workers 1..8")
+    if a.workers > 1 and a.from_csv is None:
+        ap.error("CDS requests must be sequential: --workers above 1 needs --from-csv")
     years = a.years or default_years(dt.date.today())
     tiles = all_tiles()
     if a.tiles:
@@ -292,7 +336,8 @@ def main(argv=None) -> int:
     generated = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     t0 = time.monotonic()
     manifest_tiles = dict(published)
-    built, failed = 0, []
+    fetcher.deadline = t0 + (a.max_minutes + OVERRUN_MINUTES) * 60
+    built, failed, refused = 0, [], 0
     cross, mode = None, a.crosscheck
     if mode == "auto":
         # The conventions are the same for every tile and run: once a cross-check has passed, its record is kept
@@ -314,11 +359,26 @@ def main(argv=None) -> int:
         t1 = time.monotonic()
         try:
             tile = build_tile(fetcher, lat0, lon0, years, a.workers, generated)
+            refused = 0
+        except BudgetReached:
+            print(f"::warning::{name} not finished within the time budget; the next run starts it again")
+            if built == 0:
+                failed.append(name)  # a run that achieved nothing must not look green
+            break
+        except CdsError as exc:
+            failed.append(name)
+            refused += 1
+            print(f"::warning::{name} not built: {exc}", flush=True)
+            if exc.fatal or refused >= MAX_CDS_FAILURES_IN_A_ROW:
+                print("::error::the Climate Data Store is refusing requests; stopping. Finished tiles are published "
+                      "and the next daily run continues")
+                break
+            continue
         except (e5.SeriesError, RuntimeError, OSError, ValueError) as exc:
             # One bad point must not discard the tiles already built, nor block the tiles after it
             # (pre-check review of 00d24a7, F1); the next run tries this tile again.
             failed.append(name)
-            print(f"::warning::{name} not built: {type(exc).__name__}: {str(exc)[:200]}")
+            print(f"::warning::{name} not built: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
             continue
         if mode != "off" and cross is None:
             cross = crosscheck(tile["points"][0], years)
@@ -345,7 +405,7 @@ def main(argv=None) -> int:
             (a.out / "previous-manifest.json").write_text(json.dumps(
                 {"schema": e5.BASELINE_SCHEMA, "tiles": dict(sorted(published.items()))}, indent=1))
         write_manifest(a.out, manifest_tiles, generated, cross)
-        print(f"{name}: {len(body) / 1e6:.1f} MB in {time.monotonic() - t1:.0f} s")
+        print(f"{name}: {len(body) / 1e6:.1f} MB in {time.monotonic() - t1:.0f} s", flush=True)
     if failed:
         print(f"{len(failed)} tile(s) failed: {', '.join(failed)}")
     return 1 if failed else 0  # a red run shows a tile that keeps failing; what was built is still published
