@@ -823,6 +823,40 @@ combined rehearsal of all open pull requests, not on this branch alone.
 
 ---
 
+## Entry H1 — 2026-12-22, no dry or wet labels on modelled river flow (KNOWN_ISSUES HY-01)
+
+- **Branch:** `claude/project-thread-o123ec`, cut from `main` `bb48d7e`. Draft, not merged, not deployed. No dependency
+  on another pull request; it can merge in any place among #36 to #43.
+- **Owner's request:** go ahead with the recommendation of the label check: remove the dry and wet labels and the "in a
+  row" count, say plainly that the flow is modelled and can differ from official inflow, and find every place that
+  repeats the claims. The page and the backend deploy separately, so each must work with the other's previous version.
+- **Changed:** `backend/app/api/water.py`, `overview.py`, `meta.py` (exports), `models/schemas.py`; `app.py`,
+  `energy_dashboard/ui.py`, `water.py`, `derived.py` (`dry_season_streak` deleted); `frontend/lib/flow.ts` (new: the one
+  warning sentence), `analyses.tsx`, `Story.tsx`, `WaterPage.tsx`, `MethodologyPage.tsx`, `MetricItem.tsx`,
+  `MapOverlay.tsx`, `visualizations/options.ts`, `lib/types.ts`, `lib/format.ts` (`toneFor` deleted); documents.
+- **Mathematics:** no calculation changed. The class was a display rule; the anomalies are the same numbers.
+- **Kept on purpose:** `classification` and `threshold_pct` in `/water/seasons` for older pages, marked deprecated
+  (`docs/DEPLOYMENT.md` gives the reason and the follow-up); the sentence "a dry summer can mean less water for both",
+  which explains the river and labels no year; the "Dry year" and "Wet year" electricity scenarios; `docs/VERIFICATION.md`,
+  a dated record.
+- **Looked at, nothing to change:** the PDF briefing (`energy_dashboard/reporting.py`, `policy.py`) has no river-flow
+  figure; the server's CSV exports had no class column.
+- **Evidence for the claim:** bulletins of the Interstate Commission for Water Coordination, read on 2026-12-22. The 8 of
+  29 result was computed outside this repository and no test here reproduces it. The official values are not committed,
+  because their reuse terms were not checked.
+- **Tests on `a1301c1`:** backend 707 passed, 6 skipped (in two halves); Streamlit and core 33 passed; frontend unit
+  327 passed, 3 skipped; type check, lint and build clean; Chromium suites `stage` 8/8, `a11y` 27 states with no serious
+  failure, `my-land` 22/22. The first `my-land` run was cut off by a 280 s limit set on the command; the full run passed.
+  The new tests fail on `main` (`docs/TESTING.md`). Old and new page and API crossed in Chromium (`docs/DEPLOYMENT.md`).
+- **Merge rehearsal** (`git merge-tree`, heads of 2026-12-22): no conflict with any of #36 to #43, in either order. Among
+  the others, #39 with #41 and #37 with #43 conflict with each other whether or not this branch is present.
+- **Not checked:** the live site; Safari or a physical phone; whether monthly differences agree with official values;
+  how readers understand the new sentence. The site's water pages are English only, so there is no translation.
+- **For the reviewer:** is any page, download or API text left that calls a season dry or wet from modelled flow? Is
+  keeping the deprecated `classification` for one release the right trade?
+
+---
+
 ## Entry T2 (PR #17) — 2026-12-19, independent review of `1ce757f`: merge-check hardening, safe test cleanup, three-PR rehearsal
 
 | | |
