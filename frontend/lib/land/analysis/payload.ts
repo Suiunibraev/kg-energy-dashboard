@@ -71,6 +71,27 @@ export function isModelCrop(x: unknown): x is ModelCrop {
   return typeof x === "string" && (MODEL_CROPS as readonly string[]).includes(x);
 }
 
+/**
+ * Ranges the form accepts. Every value inside them must be accepted by the service
+ * (backend/tests/test_schema_contract.py), so a wrong entry is named here, next to its box, and nothing is sent.
+ */
+export const INPUT_LIMITS = {
+  thetaFc: { min: 0.05, max: 1 },
+  thetaWp: { min: 0, max: 0.95 },
+  soilDepthM: { min: 0.1, max: 5 },
+  rootDepthMaxM: { min: 0.1, max: 3 },
+  depletionMm: { min: 0, max: 2000 },
+  efficiency: { min: 0.1, max: 1 },
+  flowLps: { min: 0.1, max: 10000 },
+  waterMm: { min: 0, max: 1000 },
+} as const;
+export type InputLimit = keyof typeof INPUT_LIMITS;
+
+/** True when a value was entered and lies outside its range. An empty box is not a wrong value. */
+export function inputLimitProblem(key: InputLimit, v: number | null): boolean {
+  return v !== null && (v < INPUT_LIMITS[key].min || v > INPUT_LIMITS[key].max);
+}
+
 /** Largest field the analysis service accepts (matches backend MAX_AREA_HA). Larger fields are refused, never resized. */
 export const MAX_ANALYSIS_AREA_HA = 500;
 

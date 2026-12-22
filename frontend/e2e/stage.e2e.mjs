@@ -490,6 +490,53 @@ try {
     await ctx.close();
   });
 
+  /* Live test of 2026-12-22, findings 5, 6 and 9. */
+  await check(9, "Short desktop windows show every indicator; map labels do not overlap; the Water page is current", async (t) => {
+    for (const [width, height] of [[1024, 768], [1440, 789], [1440, 900]]) {
+      const ctx = await newContext(browser, { ...DESKTOP, viewport: { width, height } });
+      const { page } = await newPage(ctx);
+      await page.goto(BASE + "/?view=overview", { waitUntil: "load" });
+      await page.locator('aside[aria-label="Indicators"] [data-flip-id^="m-"]').nth(4).waitFor();
+      const cut = await page.evaluate(() => {
+        const aside = document.querySelector('aside[aria-label="Indicators"]');
+        const scrolls = [...aside.querySelectorAll("*")].filter((e) => /auto|scroll|hidden/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1 && !e.matches(".truncate"));
+        const box = aside.getBoundingClientRect();
+        const out = [...aside.querySelectorAll("[data-flip-id]")].filter((e) => e.getBoundingClientRect().bottom > box.bottom + 1);
+        return { scrolls: scrolls.length, out: out.length, n: aside.querySelectorAll('[data-flip-id^="m-"]').length };
+      });
+      t.ok(cut.n === 5 && cut.scrolls === 0 && cut.out === 0, `${width}x${height}: ${cut.n} indicators, ${cut.scrolls} hidden scroll areas, ${cut.out} outside the panel`);
+      await ctx.close();
+    }
+    for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 }]) {
+      const ctx = await newContext(browser, { ...DESKTOP, viewport });
+      const { page } = await newPage(ctx);
+      await page.goto(BASE + "/electricity", { waitUntil: "load" });
+      await page.locator(SCENE).first().waitFor();
+      await page.waitForFunction(() => { // every label is there (they arrive in groups) and has finished fading in
+        const now = [...document.querySelectorAll(".geo-label")].map((e) => `${e.textContent}:${Number(e.style.opacity).toFixed(2)}`).join("|");
+        const settled = now === window.__labels && (now.match(/GWh:0\.[1-9]|GWh:1/g) ?? []).length > 5;
+        window.__labels = now;
+        return settled;
+      }, null, { polling: 1000 });
+      const overlaps = () => page.evaluate(() => {
+        const L = [...document.querySelectorAll(".geo-label")].filter((e) => Number(e.style.opacity) > 0.05 && getComputedStyle(e).visibility === "visible").map((e) => [e.textContent, e.getBoundingClientRect()]).filter(([, r]) => r.width > 0);
+        const pairs = [];
+        L.forEach(([a, r], i) => L.slice(i + 1).forEach(([b, q]) => { if (r.left < q.right - 2 && q.left < r.right - 2 && r.top < q.bottom - 2 && q.top < r.bottom - 2) pairs.push(`${a} / ${b}`); }));
+        return { shown: L.length, pairs };
+      });
+      let o = await overlaps();
+      for (let i = 0; i < 20 && o.pairs.length; i += 1) { await sleep(500); o = await overlaps(); } // the camera is still arriving
+      t.ok(o.shown > 5 && o.pairs.length === 0, `${viewport.width} px: ${o.shown} labels shown, overlapping: ${o.pairs.slice(0, 3).join(", ") || "none"}`);
+      await ctx.close();
+    }
+    const ctx = await newContext(browser, DESKTOP);
+    const { page } = await newPage(ctx);
+    await page.goto(BASE + "/water", { waitUntil: "load" });
+    await page.getByText("Find your land on satellite imagery").waitFor({ state: "attached" });
+    t.ok((await page.getByText(/planned and not available yet/).count()) === 0, "/water: does not call the field analysis unavailable");
+    await ctx.close();
+  });
+
   await check(8, "No request left the machine", async (t) => {
     t.ok(!LOCAL_ONLY || blocked.length === 0, LOCAL_ONLY ? `${blocked.length} blocked external request(s) ${[...new Set(blocked)].join(", ")}` : "not enforced (E2E_LOCAL_ONLY unset)");
   });

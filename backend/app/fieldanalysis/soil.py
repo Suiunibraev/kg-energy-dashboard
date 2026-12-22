@@ -24,14 +24,19 @@ ALLOWED_HOSTS = frozenset({"rest.isric.org"})
 DEPTHS = ("0-5cm", "5-15cm", "15-30cm", "30-60cm", "60-100cm", "100-200cm")
 
 
+# Only the statistic ``to_layers`` uses. The provider computes the answer per request: measured 2026-12-22 at two
+# points, 4.4 and 7.4 s for mean, Q0.05 and Q0.95 against 1.6 and 2.1 s for the mean alone.
+VALUES = ("mean",)
+
+
 def fetch(lat: float, lon: float, session=None) -> dict:
     params = [("lon", lon), ("lat", lat)] + [("property", p) for p in ("wv0010", "wv0033", "wv1500", "cfvo")]
-    params += [("depth", d) for d in DEPTHS] + [("value", v) for v in ("mean", "Q0.05", "Q0.95")]
+    params += [("depth", d) for d in DEPTHS] + [("value", v) for v in VALUES]
     return get_json(URL, provider=PROVIDER, allowed=ALLOWED_HOSTS, params=params, timeout=20, retries=1)
 
 
 def parse(resp: dict) -> list[dict]:
-    """Returns one dict per depth with theta values (m3/m3) for mean, Q0.05, Q0.95."""
+    """Returns one dict per depth with theta values (m3/m3) for each requested statistic."""
     layers = {}
     for lay in resp.get("properties", {}).get("layers", []):
         name = lay.get("name")

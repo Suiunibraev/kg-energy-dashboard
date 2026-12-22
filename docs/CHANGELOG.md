@@ -12,6 +12,23 @@ and labelled as such.
 - **Changed:** status documents only. No code. **Open:** the first run of `weather-ingest` and of `weather-baseline`.
   Details: REVIEW_HANDOFF Entry T5.
 
+## 2026-12-22 · Nine problems found by the live test, fixed (draft PR, not merged)
+
+Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1.
+
+- **Fixed, satellite (LT-01):** when none of the newest 6 passes is clear, `/observations` now looks further back (cloud mask
+  only, up to 24 older passes) and analyses the clear ones. "No clear image" is said only when every pass was checked;
+  otherwise the page says how many were. `/history` gives the same counts per season.
+- **Changed, soil (LT-02):** one SoilGrids statistic is requested instead of three, because only the mean was used. The live
+  time-outs were not reproduced, so this lowers the load but is not proven to end them.
+- **Fixed, form (LT-03, LT-08):** a value outside the backend's limits is named under its box and nothing is sent; empty boxes
+  are no longer read out as "Not a number".
+- **Fixed, electricity (LT-04, LT-07):** the scenario text no longer says that the wet year improves an index that is the same in
+  all cases; the busiest months come from the same 12 months as the total beside them (web and Streamlit).
+- **Fixed, pages (LT-05, LT-06, LT-09):** Water page sentence, indicators on short windows, overlapping map labels, map credits
+  behind the phone sheet, and the "0 days" ET₀ comparison.
+- **Recorded:** PRs #33 and #34 are merged. No calculation, schema name or engine version changed.
+
 ## 2026-12-20 · Fixes from the fresh-thread review of PR #32 (at 92523a1)
 
 - **Fixed (M1):** an ERA5 series with impossible radiation or precipitation (wrong units or accumulation) is

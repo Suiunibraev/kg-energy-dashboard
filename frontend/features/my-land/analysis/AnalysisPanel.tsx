@@ -5,8 +5,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { Label } from "@/components/ui";
 import { AnalysisSession } from "@/lib/land/analysis/client";
-import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, floor1, knownText, reasonText } from "@/lib/land/analysis/explain";
-import { defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
+import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, et0ComparisonText, floor1, knownText, noClearImageText, reasonText, seasonStatusText } from "@/lib/land/analysis/explain";
+import { defaultInputs, INPUT_LIMITS, inputLimitProblem, inputsHash, type InputLimit, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
 import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
 import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
@@ -105,7 +105,20 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   // A stored result that freshResult refused: from another engine version, or from before the field was edited.
   const outdated = !result && !!rec?.result;
 
-  const update = (patch: Partial<AnalysisInputs>) => setInputs((i) => ({ ...i, ...patch }));
+  const update = (patch: Partial<AnalysisInputs>) => {
+    setBlocked(false);
+    setInputs((i) => ({ ...i, ...patch }));
+  };
+
+  const body = useRef<HTMLDivElement>(null);
+  const [blocked, setBlocked] = useState(false);
+  /** A box marked as wrong stops the analysis: text that is not a number leaves the last good value in use unseen. */
+  const askConsent = () => {
+    const wrong = body.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
+    setBlocked(!!wrong);
+    if (wrong) wrong.focus();
+    else setConsentOpen(true);
+  };
 
   const start = useCallback(async () => {
     setConsentOpen(false);
@@ -174,17 +187,18 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
           </div>
         </header>
 
-        <div className="grid flex-1 gap-3 overflow-y-auto p-4">
+        <div ref={body} className="grid flex-1 gap-3 overflow-y-auto p-4">
           <InputsForm field={field} inputs={inputs} update={update} cropReason={cropInfo.reason} />
 
           <div className="flex flex-wrap items-center gap-2">
-            <ActionButton tone="primary" onClick={() => setConsentOpen(true)} disabled={running}>
+            <ActionButton tone="primary" onClick={askConsent} disabled={running}>
               {running ? <LoaderCircle size={14} className="animate-spin" /> : <RefreshCw size={14} />}{result || outdated ? t.analysis.analyzeAgain : t.analysis.analyze}
             </ActionButton>
             {running && <ActionButton tone="ghost" onClick={() => { session.current.cancel(); setRunning(false); setLive({}); }}>{t.analysis.cancel}</ActionButton>}
             {(result || rec?.consentAt) && <ActionButton tone="ghost" onClick={clear}><Trash2 size={13} />{t.analysis.clear}</ActionButton>}
             {stale && <span className="chip" role="status">{t.analysis.stale}</span>}
           </div>
+          {blocked && <p role="alert" className="text-[12px] text-warn">{t.analysis.fixInputs}</p>}
           {m.areaHa > MAX_ANALYSIS_AREA_HA && <p role="status" className="text-[12px] text-warn">{t.analysis.tooLarge(fmtN(m.areaHa, 0), MAX_ANALYSIS_AREA_HA)}</p>}
           {storageNote && <p role="status" className="text-[12px] text-warn">{t.analysis[storageNote]}</p>}
           {running && <p className="text-[12px] text-muted" role="status" aria-live="polite">{t.analysis.working} {SECTION_ORDER.map((n) => t.analysis.status(t.analysis.sectionName[n], live[n] ? (live[n]!.status === "ok" ? t.analysis.sectionDone : live[n]!.status === "skipped" ? t.analysis.sectionSkipped : t.analysis.sectionFailed) : t.analysis.sectionWaiting)).join(" · ")}</p>}
@@ -238,9 +252,12 @@ function ConsentDialog({ onCancel, onAccept }: { onCancel: () => void; onAccept:
  * Number field that accepts a decimal comma or point ("0,3" or "0.3") whatever the browser
  * language. type="number" follows the browser's locale, not the page's, so a Russian or Kyrgyz
  * grower typing "0,3" in an English browser would silently get an empty value.
+ * A wrong entry is explained under the box, in an element that exists only then: a permanent hidden message
+ * was read out as part of every box's name (live test of 2026-12-22, finding 8).
  */
-function DecimalInput({ value, onChange, className, invalidId, ...rest }: { value: number | null; onChange: (v: number | null) => void; className: string; invalidId?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) {
-  const { locale } = useI18n();
+function DecimalInput({ value, onChange, className, limit, problem, ...rest }: { value: number | null; onChange: (v: number | null) => void; className: string; limit: InputLimit; problem?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) {
+  const { t, locale } = useI18n();
+  const messageId = useId();
   const show = (v: number | null) => (v == null ? "" : inputText(locale, v));
   const [text, setText] = useState(() => show(value));
   const [seen, setSeen] = useState<{ value: number | null; locale: string }>({ value, locale });
@@ -253,8 +270,14 @@ function DecimalInput({ value, onChange, className, invalidId, ...rest }: { valu
       setBad(false);
     }
   }
+  const { min, max } = INPUT_LIMITS[limit];
+  const message = rest.disabled ? undefined
+    : bad ? t.inputs.invalidNumber
+    : inputLimitProblem(limit, value) ? t.inputs.outOfRange(inputText(locale, min), inputText(locale, max))
+    : problem;
   return (
-    <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={text} aria-invalid={bad || undefined} aria-describedby={bad ? invalidId : undefined}
+    <>
+    <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={text} aria-invalid={message ? true : undefined} aria-describedby={message ? messageId : undefined}
       onChange={(e) => {
         const raw = e.target.value;
         setText(raw);
@@ -271,21 +294,21 @@ function DecimalInput({ value, onChange, className, invalidId, ...rest }: { valu
           onChange(n);
         }
       }}
-      className={`${className} ${bad ? "!border-warn" : ""}`} />
+      className={`${className} ${message ? "!border-warn" : ""}`} />
+    {message && <span id={messageId} className="text-[11px] text-warn">{message}</span>}
+    </>
   );
 }
 
-function NumberInput({ label, value, onChange, min, max, unit, hint }: { label: string; value: number | null; onChange: (v: number | null) => void; step?: string; min?: number; max?: number; unit?: string; hint?: string }) {
-  const { t } = useI18n();
+function NumberInput({ label, value, onChange, limit, problem, unit, hint }: { label: string; value: number | null; onChange: (v: number | null) => void; limit: InputLimit; problem?: string; unit?: string; hint?: string }) {
   const id = useId();
   return (
-    <label className="grid min-w-0 gap-1 text-[11.5px] text-muted">
-      <span>{label}{unit ? ` (${unit})` : ""}</span>
-      <DecimalInput value={value} onChange={onChange} invalidId={`${id}-bad`} data-min={min} data-max={max}
+    <div className="grid min-w-0 content-start gap-1 text-[11.5px] text-muted">
+      <label htmlFor={id}>{label}{unit ? ` (${unit})` : ""}{hint && <span className="sr-only">. {hint}</span>}</label>
+      <DecimalInput id={id} value={value} onChange={onChange} limit={limit} problem={problem}
         className="w-full min-w-0 border border-line bg-transparent px-2 py-1.5 text-[13px] text-fg" />
-      <span id={`${id}-bad`} className="sr-only">{t.inputs.invalidNumber}</span>
-      {hint && <span className="text-[10.5px] text-muted">{hint}</span>}
-    </label>
+      {hint && <span aria-hidden="true" className="text-[10.5px] text-muted">{hint}</span>}
+    </div>
   );
 }
 
@@ -326,12 +349,12 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
         </label>
         {inputs.soilSource === "manual" && inputs.manualSoil && (
           <>
-            <NumberInput label={T.fieldCapacity} unit="m³/m³" value={inputs.manualSoil.thetaFc} min={0.05} max={0.6} step="0.01" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, thetaFc: v ?? 0.3 } })} />
-            <NumberInput label={T.wiltingPoint} unit="m³/m³" value={inputs.manualSoil.thetaWp} min={0} max={0.5} step="0.01" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, thetaWp: v ?? 0.15 } })} />
-            <NumberInput label={T.soilDepth} unit={t.units.m} value={inputs.manualSoil.depthM} min={0.1} max={3} step="0.1" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, depthM: v ?? 1 } })} />
+            <NumberInput label={T.fieldCapacity} unit="m³/m³" value={inputs.manualSoil.thetaFc} limit="thetaFc" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, thetaFc: v ?? 0.3 } })} />
+            <NumberInput label={T.wiltingPoint} unit="m³/m³" value={inputs.manualSoil.thetaWp} limit="thetaWp" problem={inputs.manualSoil.thetaWp >= inputs.manualSoil.thetaFc ? T.wiltingTooHigh : undefined} onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, thetaWp: v ?? 0.15 } })} />
+            <NumberInput label={T.soilDepth} unit={t.units.m} value={inputs.manualSoil.depthM} limit="soilDepthM" onChange={(v) => update({ manualSoil: { ...inputs.manualSoil!, depthM: v ?? 1 } })} />
           </>
         )}
-        <NumberInput label={T.maxRoot} unit={t.units.m} value={inputs.rootDepthMaxM} min={0.1} max={3} step="0.1" onChange={(v) => update({ rootDepthMaxM: v })} hint={T.maxRootHint} />
+        <NumberInput label={T.maxRoot} unit={t.units.m} value={inputs.rootDepthMaxM} limit="rootDepthMaxM" onChange={(v) => update({ rootDepthMaxM: v })} hint={T.maxRootHint} />
         <label className="grid min-w-0 gap-1 text-[11.5px] text-muted">
           <span>{T.startWater}</span>
           <select value={inputs.initial.kind} onChange={(e) => update({ initial: e.target.value === "depletion" ? { kind: "depletion", date: bishkekDate(new Date(Date.now() - 20 * 864e5)), depletionMm: 0 } : { kind: "unknown" } })} className="w-full min-w-0 border border-line bg-ink px-2 py-1.5 text-[13px] text-fg">
@@ -344,7 +367,7 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
             <label className="grid min-w-0 gap-1 text-[11.5px] text-muted"><span>{T.onDate}</span>
               <input type="date" value={inputs.initial.date} onChange={(e) => update({ initial: { ...(inputs.initial as { kind: "depletion"; date: string; depletionMm: number }), date: e.target.value } })} className="border border-line bg-transparent px-2 py-1.5 text-[13px] text-fg" />
             </label>
-            <NumberInput label={T.depletion} unit={T.depletionUnit} value={inputs.initial.depletionMm} min={0} step="1" onChange={(v) => update({ initial: { ...(inputs.initial as { kind: "depletion"; date: string; depletionMm: number }), depletionMm: v ?? 0 } })} hint={T.depletionHint} />
+            <NumberInput label={T.depletion} unit={T.depletionUnit} value={inputs.initial.depletionMm} limit="depletionMm" onChange={(v) => update({ initial: { ...(inputs.initial as { kind: "depletion"; date: string; depletionMm: number }), depletionMm: v ?? 0 } })} hint={T.depletionHint} />
           </>
         )}
         <label className="grid gap-0.5 text-[11.5px] text-muted sm:col-span-2">
@@ -354,8 +377,8 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
         <label className="flex items-center gap-2 text-[11.5px] text-muted"><input type="checkbox" checked={inputs.rainFed} onChange={(e) => update(e.target.checked ? { rainFed: true, candidate: null } : { rainFed: false })} />{T.rainFed}</label>
         {!inputs.rainFed && (
           <>
-            <NumberInput label={T.efficiency} unit="0–1" value={inputs.efficiency} min={0.1} max={1} step="0.05" onChange={(v) => update({ efficiency: v })} hint={T.efficiencyHint(t.labels.irrigation[field.irrigation])} />
-            <NumberInput label={T.flow} unit={t.units.lps} value={inputs.flowLps} min={0} step="1" onChange={(v) => update({ flowLps: v })} hint={T.flowHint} />
+            <NumberInput label={T.efficiency} unit="0–1" value={inputs.efficiency} limit="efficiency" onChange={(v) => update({ efficiency: v })} hint={T.efficiencyHint(t.labels.irrigation[field.irrigation])} />
+            <NumberInput label={T.flow} unit={t.units.lps} value={inputs.flowLps} limit="flowLps" onChange={(v) => update({ flowLps: v })} hint={T.flowHint} />
           </>
         )}
       </div>
@@ -363,18 +386,18 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
         <div className="grid gap-2 border-t border-line pt-2">
           <span className="text-[11.5px] text-muted">{T.applied}</span>
           {inputs.irrigationLog.map((r, k) => (
-            <div key={k} className="flex items-center gap-2 text-[12px]">
+            <div key={k} className="flex flex-wrap items-center gap-2 text-[12px]">
               <input type="date" aria-label={`${T.wateringDate} ${k + 1}`} value={r.date} onChange={(e) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, date: e.target.value } : x)) })} className="border border-line bg-transparent px-2 py-1" />
-              <DecimalInput value={r.netMm} onChange={(v) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, netMm: v ?? 0 } : x)) })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.netDepth} />
+              <DecimalInput limit="waterMm" value={r.netMm} onChange={(v) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, netMm: v ?? 0 } : x)) })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.netDepth} />
               <span className="text-muted">{t.units.mm}</span>
               <button type="button" className="text-muted hover:text-fg" onClick={() => update({ irrigationLog: inputs.irrigationLog.filter((_, j) => j !== k) })} aria-label={T.remove}>×</button>
             </div>
           ))}
           <button type="button" className="w-fit text-[12px] text-agri" onClick={() => update({ irrigationLog: [...inputs.irrigationLog, { date: bishkekDate(new Date()), netMm: 30 }] })}>{T.addWatering}</button>
           <span className="text-[11.5px] text-muted">{T.planned}</span>
-          <div className="flex items-center gap-2 text-[12px]">
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
             <input type="date" aria-label={T.plannedDate} value={inputs.candidate?.date ?? ""} onChange={(e) => update({ candidate: e.target.value ? { date: e.target.value, netMm: inputs.candidate?.netMm ?? 30 } : null })} className="border border-line bg-transparent px-2 py-1" />
-            <DecimalInput value={inputs.candidate?.netMm ?? null} onChange={(v) => update({ candidate: inputs.candidate ? { ...inputs.candidate, netMm: v ?? 0 } : null })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.plannedDepth} disabled={!inputs.candidate} />
+            <DecimalInput limit="waterMm" value={inputs.candidate?.netMm ?? null} onChange={(v) => update({ candidate: inputs.candidate ? { ...inputs.candidate, netMm: v ?? 0 } : null })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.plannedDepth} disabled={!inputs.candidate} />
             <span className="text-muted">{T.mmNet}</span>
           </div>
         </div>
@@ -412,7 +435,7 @@ function SatelliteBlock({ r }: { r: AnalysisResult }) {
   return (
     <Block title={t.results.satelliteTitle} kind="observation"
       source={<>Contains modified Copernicus Sentinel-2 data {latest?.acquiredAt.slice(0, 4) ?? ""}, Level-2A, via Element 84 Earth Search ({d.search.adapter}). NDVI = (B08 − B04)/(B08 + B04) at 10 m; NDMI = (B8A − B11)/(B8A + B11) at 20 m. Cloud, shadow, snow and water pixels are excluded using the 20 m scene classification.</>}>
-      {!latest ? <p className="text-[12.5px] text-warn">{reasonText(d.status, L)} {t.results.searched(d.search.from, d.search.to)}</p> : (
+      {!latest ? <p className="text-[12.5px] text-warn">{noClearImageText(d, L)} {t.results.searched(d.search.from, d.search.to)}</p> : (
         <>
           <p className="text-[12.5px]">{describeObservation(latest, L)}</p>
           {latest.indices.map((i) => <p key={i.name} className="text-[12.5px] text-muted">{describeIndex(i, L)}</p>)}
@@ -459,7 +482,7 @@ function HistoryBlock({ r }: { r: AnalysisResult }) {
           {d.seasons.map((x) => (
             <tr key={x.year} className="border-t border-line">
               <td>{x.year}</td><td>{fmt(x.summary?.NDVI?.median)}</td><td>{fmt(x.summary?.NDMI?.median)}</td>
-              <td>{x.summary?.NDVI?.n ?? 0}</td><td className="text-muted">{x.status !== "ok" ? reasonText(x.status, L) : x.summary.NDVI.n < 2 ? t.results.oneScene : `MAD ${fmt(x.summary.NDVI.mad, 3)}`}</td>
+              <td>{x.summary?.NDVI?.n ?? 0}</td><td className="text-muted">{x.status !== "ok" ? seasonStatusText(x, L) : x.summary.NDVI.n < 2 ? t.results.oneScene : `MAD ${fmt(x.summary.NDVI.mad, 3)}`}</td>
             </tr>
           ))}
         </tbody>
@@ -482,6 +505,8 @@ function WeatherBlock({ r }: { r: AnalysisResult }) {
   if (s.status !== "ok") return <Block title={t.results.weatherTitle} kind="estimate"><SectionError s={s} /></Block>;
   const w = s.data;
   const days = w.days.slice(-37);
+  // Only Open-Meteo sends its own ET₀; with ECMWF tiles there is no second line and nothing to compare.
+  const provider = days.flatMap((d) => (d.et0_provider_mm == null ? [] : [{ x: d.date, y: d.et0_provider_mm }]));
   return (
     <Block title={t.results.weatherTitle} kind="estimate"
       source={<>{w.source?.attribution ?? "Weather data by Open-Meteo.com"} ({w.source?.licence ?? "CC BY 4.0"}), model grid at {w.grid.gridLatitude}°N {w.grid.gridLongitude}°E, {w.grid.gridElevationM} m.{w.grid.elevationCorrection?.applied && w.grid.fieldElevationM != null ? ` Adjusted to the field's height (${Math.round(w.grid.fieldElevationM)} m) at ${w.grid.elevationCorrection.lapseRateKPerKm} °C per km.` : ""}{w.source?.elevationAttribution ? ` Terrain: ${w.source.elevationAttribution}.` : ""}{w.issueTime ? ` Model run ${w.issueTime}.` : ""}{w.fallbackFrom ? ` ECMWF tiles were unavailable (${w.fallbackFrom.reason}), so Open-Meteo was used.` : ""} Retrieved {w.retrievedAt ?? "—"}. {w.issueTimeNote}{w.baseline.status === "ok" ? <> Baseline: {w.baseline.attribution ?? (w.baseline.source?.includes("Open-Meteo") ? "ERA5 via Open-Meteo.com" : "ERA5 (Copernicus Climate Change Service)")}{w.baseline.licence ? <> ({w.baseline.licenceUrl?.startsWith("https://") ? <a className="underline" href={w.baseline.licenceUrl} target="_blank" rel="noopener noreferrer">{w.baseline.licence}</a> : w.baseline.licence})</> : null}.{w.baseline.citation ? ` ${w.baseline.citation}.` : ""}</> : null} Days are Asia/Bishkek local days.</>}>
@@ -489,8 +514,8 @@ function WeatherBlock({ r }: { r: AnalysisResult }) {
       <Bars unit={t.units.mm} items={days.map((d) => ({ x: d.date, y: d.precip_mm, muted: d.kind === "forecast" || d.kind === "today_partial" }))} />
       <LineChart xs={days.map((d) => d.date)} todayX={w.today} yLabel={t.results.et0Axis}
         lines={[{ label: t.results.et0Dala, color: "#a3c98b", points: days.flatMap((d) => (d.et0_mm == null ? [] : [{ x: d.date, y: d.et0_mm }])) },
-                { label: t.results.et0Provider, color: "#7fb3d5", dashed: true, points: days.flatMap((d) => (d.et0_provider_mm == null ? [] : [{ x: d.date, y: d.et0_provider_mm }])) }]} />
-      <p className="text-[11px] text-muted">{t.results.weatherNote(w.et0Comparison.n, fmt(w.et0Comparison.meanDifferenceMm))}</p>
+                ...(provider.length ? [{ label: t.results.et0Provider, color: "#7fb3d5", dashed: true, points: provider }] : [])]} />
+      <p className="text-[11px] text-muted">{t.results.weatherNote} {et0ComparisonText(w.et0Comparison, L)}</p>
     </Block>
   );
 }

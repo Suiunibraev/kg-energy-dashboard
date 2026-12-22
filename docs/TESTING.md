@@ -17,6 +17,17 @@ record of one piece of work and keeps the branch names and counts of its day.
   (rank, reasons and fallback lines in en/ru/ky, English ordinals); `frontend/e2e/field-analysis.e2e.mjs`
   check 8 (a SYNTHETIC ERA5 baseline patched into the fixture backend's answer shows the rank and a licence link).
 
+## Live-test fixes, Entry L1 (2026-12-22)
+
+- `backend/tests/test_fa_pass_search.py`: synthetic passes with chosen cloud, tile and read failures: the older clear image is found,
+  "none" only when all were judged, limits at and beyond their boundary, history counts. No network.
+- `test_schema_contract.py::test_form_limits_are_accepted_by_the_api` reads `INPUT_LIMITS` from the page's source and sends each limit
+  to the API. `test_reporting.py` covers the scenario text, `test_api.py` the 12-month peaks, `test_fa_service.py` the soil request.
+- `frontend/lib/land/analysis/__tests__/live-findings.test.ts` and `frontend/lib/declutter.test.ts`: messages in three languages, input
+  limits, label choice.
+- Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet) and 9 (wrong values), `stage.e2e.mjs` check 9 (short windows, map
+  labels, Water page), `a11y.e2e.mjs` one more state (a marked wrong value).
+
 ## ECMWF weather, PR #29 (2026-12-20)
 
 - `backend/tests/test_fa_ecmwf.py`: windows, hand-calculated daily values at leads 6, 126 and 150 h, packing

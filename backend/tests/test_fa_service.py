@@ -171,6 +171,19 @@ def test_drought_baseline_from_recorded_era5_window():
     assert drought.dry_notice(10.0, 34, "x")["level"] == "dry_period"
 
 
+def test_soil_request_asks_only_for_the_values_the_model_uses(monkeypatch):
+    """Live test of 2026-12-22, finding 2: the request timed out twice at 20 s. It asked for three statistics per
+    layer and used one; the provider needed 4.4-7.4 s for three and 1.6-2.1 s for one at the same points."""
+    sent = {}
+    monkeypatch.setattr(soilmod, "get_json", lambda url, **k: sent.update(k) or fixture("soilgrids_demo_point.json"))
+    resp = soilmod.fetch(42.8, 74.6)
+    q = sent["params"]
+    assert [v for k, v in q if k == "value"] == ["mean"]
+    assert {v for k, v in q if k == "property"} == {"wv0010", "wv0033", "wv1500", "cfvo"}
+    assert len([1 for k, _ in q if k == "depth"]) == 6
+    assert soilmod.to_layers(soilmod.parse(resp))
+
+
 def test_soilgrids_parse_units():
     rows = soilmod.parse(fixture("soilgrids_demo_point.json"))
     assert rows[0]["wv0033"]["mean"] == pytest.approx(0.330) and rows[0]["wv1500"]["mean"] == pytest.approx(0.171)

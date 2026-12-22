@@ -1,9 +1,17 @@
 # Deployment
 
-*Updated 2026-12-22 against `main` at `18f664f`.* Nothing here touches the Streamlit deployment; `app.py`
+*Updated 2026-12-22 against `main` at `6c8cd30`.* Nothing here touches the Streamlit deployment; `app.py`
 keeps working as before. Nothing is deployed without the owner's authorization. Vercel builds production
 from `main` automatically (observed below), so **a merge to `main` is a production release** of the
 frontend. Render is understood to do the same for the API; its deployed commit was not read.
+
+## Live-test fixes (Entry L1, draft, not merged)
+
+Page and backend change, in either order: no schema name or engine version changes, only added fields and two added status values.
+An old page shows a new status as plain words ("no clear scene in checked passes"); a new page that gets an old answer without
+counts says that not every pass may have been checked. The tested pairs are in REVIEW_HANDOFF Entry L1. After the merge, on
+production with a fictional field: run one analysis and read `search.passesFound`, `passesChecked` and `allPassesChecked`, and time
+`/soil` three times (KNOWN_ISSUES LT-02). Rollback: revert the merge; nothing is stored on the server.
 
 ## After PRs #25 to #32 merged (2026-12-22)
 

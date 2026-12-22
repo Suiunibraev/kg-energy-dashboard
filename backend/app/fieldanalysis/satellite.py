@@ -42,7 +42,8 @@ class SceneArrays:
     stats: list[dict]
 
 
-def read_scene(scene: SceneRef, boundary: Boundary, reader: Reader = read_window) -> tuple[SceneArrays, object]:
+def _windows(scene: SceneRef, boundary: Boundary) -> tuple[object, Window, Window, tuple, tuple]:
+    """The field in the scene's projection, and its 20 m and 10 m read windows with their transforms."""
     poly = to_crs(boundary.polygon, scene.epsg)
     a20 = scene.assets["scl"]
     a10 = scene.assets["red"]
@@ -55,6 +56,24 @@ def read_scene(scene: SceneRef, boundary: Boundary, reader: Reader = read_window
     t10 = w10.transform(a10.transform)
     if abs(t20[2] - t10[2]) > 1e-6 or abs(t20[5] - t10[5]) > 1e-6:
         raise ReadError("grid_mismatch", "10 m and 20 m windows are not co-registered")
+    return poly, w20, w10, t20, t10
+
+
+def read_mask_fractions(scene: SceneRef, boundary: Boundary, reader: Reader = read_window) -> tuple[float, float]:
+    """(imaged share, valid share) of the field area from the 20 m scene classification alone: one small read
+    instead of five. The valid share uses the same mask and cloud buffer as ``analyze_arrays``, so a scene whose
+    share is below the quality gate cannot pass the full analysis."""
+    poly, w20, _, t20, _ = _windows(scene, boundary)
+    scl, _ = reader(scene.assets["scl"].href, w20, scene.assets["scl"].transform)
+    if scl.shape != (w20.height, w20.width):
+        raise ReadError("short_read", "scl window truncated at tile edge")
+    w = overlap_weights(poly, t20, scl.shape)
+    valid = scl_valid_mask(scl, CLOUD_BUFFER_PX_20M)
+    return float(w[scl != 0].sum() / poly.area), float(w[valid].sum() / poly.area)
+
+
+def read_scene(scene: SceneRef, boundary: Boundary, reader: Reader = read_window) -> tuple[SceneArrays, object]:
+    poly, w20, w10, t20, t10 = _windows(scene, boundary)
     stats = []
     arrs = {}
     for key, win in (("scl", w20), ("red", w10), ("nir", w10), ("nir08", w20), ("swir16", w20)):

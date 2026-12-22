@@ -316,6 +316,12 @@ await check(6, "Phone layout", async (t) => {
   const { page: p, errors: errs } = await newPage(mctx);
   await importFields(p);
   const sheet = p.getByRole("region", { name: "My Land panel" });
+  // Live test of 2026-12-22, finding 9: the map credits lay behind the sheet and showed through its text.
+  await sheet.getByRole("button", { name: "Expand panel" }).waitFor();
+  const credits = await p.locator(".maplibregl-ctrl-attrib").boundingBox();
+  const collapsed = await sheet.boundingBox();
+  t.ok(credits && collapsed && credits.y + credits.height <= collapsed.y + 1, `map credits above the collapsed sheet (${Math.round(credits?.y + credits?.height)} <= ${Math.round(collapsed?.y)})`);
+  t.ok(await sheet.evaluate((el) => /^rgb\(/.test(getComputedStyle(el).backgroundColor)), "the sheet is opaque");
   if (await sheet.getByRole("button", { name: "Expand panel" }).count()) await sheet.getByRole("button", { name: "Expand panel" }).click();
   const det = await openField(p, "Demo maize plot");
   if (!(await det.getByRole("button", { name: "Analyze field" }).isVisible()) && (await sheet.getByRole("button", { name: "Expand panel" }).count())) await sheet.getByRole("button", { name: "Expand panel" }).click();
@@ -335,6 +341,49 @@ await check(6, "Phone layout", async (t) => {
   await shot(p, "analysis-phone-balance.png");
   t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
   await mctx.close();
+});
+
+/* Live test of 2026-12-22, findings 3 and 8: an efficiency of 7 was sent and came back as "The request was not
+   accepted"; and every empty number box was announced as "Not a number". */
+await check(9, "A wrong value is named in the form and nothing is sent", async (t) => {
+  const vctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
+  await stub(vctx);
+  const { page: p, errors: errs } = await newPage(vctx);
+  try {
+    await importFields(p);
+    const det = await openField(p, "Demo maize plot");
+    await det.getByRole("button", { name: "Analyze field" }).click();
+    const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+    await panel.waitFor();
+    const before = apiLog.length;
+    const eff = panel.getByRole("textbox", { name: /^Irrigation efficiency/ });
+    const names = await panel.getByRole("textbox").evaluateAll((els) => els.map((e) => [...(e.labels ?? [])].map((l) => l.textContent).join(" ")));
+    t.ok(names.length > 2 && names.every((n) => !/not a number/i.test(n)), "empty boxes are not named as wrong");
+    const analyze = panel.getByRole("button", { name: "Analyze field" });
+    const consent = p.getByRole("alertdialog");
+    for (const [value, message] of [["7", "Enter a value from 0.1 to 1."], ["0.09", "Enter a value from 0.1 to 1."], ["0,7x", /Not a number/]]) {
+      await eff.fill(value);
+      await panel.getByText(message).waitFor();
+      t.ok(await eff.getAttribute("aria-invalid") === "true", `${value} marked`);
+      t.ok(await eff.evaluate((el) => !!document.getElementById(el.getAttribute("aria-describedby"))), `${value}: box linked to its message`);
+      await analyze.click();
+      await panel.getByText("Correct the marked values in the form first. Nothing was sent.").waitFor();
+      t.ok(await consent.count() === 0 && await eff.evaluate((el) => el === document.activeElement), `${value}: not started, box focused`);
+    }
+    await panel.locator("select").filter({ hasText: "SoilGrids" }).selectOption("manual");
+    await eff.fill("1");
+    t.ok(await panel.locator('input[aria-invalid="true"]').count() === 0, "the limit itself is accepted");
+    await panel.getByRole("textbox", { name: /^Wilting point/ }).fill("0.3");
+    await panel.getByText("Must be lower than the field capacity.").waitFor();
+    await panel.getByRole("textbox", { name: /^Wilting point/ }).fill("0.29");
+    await analyze.click();
+    await consent.waitFor();
+    t.ok(true, "corrected form can be analyzed");
+    t.ok(apiLog.length === before, "nothing was sent");
+    t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  } finally {
+    await vctx.close();
+  }
 });
 
 /* Review of PR 32 at 92523a1 (m3, m4): an ERA5 past-years baseline shows the water-balance rank and a licence

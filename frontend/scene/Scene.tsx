@@ -8,7 +8,7 @@ import { centroid, contains, loadGeo, REGION_TO_PES, type GeoMeta, type HeightFi
 import { stage, store, useApp } from "@/lib/store";
 import type { Envelope, Geography, RegionsData } from "@/lib/types";
 import { CameraRig } from "./CameraRig";
-import { Flows, Gauge, PlaceLabels, Plants, Regions, Toktogul } from "./Markers";
+import { Flows, Gauge, LabelDeclutter, PlaceLabels, Plants, Regions, Toktogul } from "./Markers";
 import { Naryn, Rivers } from "./Rivers";
 import { labelLayer } from "./runtime";
 import { Terrain } from "./Terrain";
@@ -76,6 +76,7 @@ export default function Scene({ interactive, preset, active }: { interactive: bo
             <Naryn hf={geo.hf} vectors={geo.vectors} />
             <Toktogul hf={geo.hf} vectors={geo.vectors} interactive={interactive} />
             <Regions hf={geo.hf} vectors={geo.vectors} interactive={interactive} />
+            <LabelDeclutter />
             <PlaceLabels hf={geo.hf} meta={geo.meta} vectors={geo.vectors} />
             {geography.data && (
               <>

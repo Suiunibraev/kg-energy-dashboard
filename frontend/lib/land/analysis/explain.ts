@@ -2,7 +2,7 @@
  * Plain-language text built only from returned values. No value is invented: when a number is
  * missing, the sentence says it is missing and why.
  */
-import type { Branch, IndexResult, ObservationV2, WaterBalanceResponse, WeatherResponse } from "./types";
+import type { Branch, IndexResult, ObservationsResponse, ObservationV2, SeasonEntry, WaterBalanceResponse, WeatherResponse } from "./types";
 import { formatDate, formatNumber, type Locale } from "@/lib/i18n/core";
 import en, { type Messages } from "@/lib/i18n/en";
 
@@ -32,6 +32,30 @@ export function knownText(text: string, L: Lang = EN): string {
 
 export const reasonText = (code: string, L: Lang = EN) => (L.t.reasons as Record<string, string>)[code] ?? code.replaceAll("_", " ");
 
+/**
+ * Why there is no clear image. "None was clear" is said only when every pass was checked: services before
+ * 2026-12-22 checked the newest passes only and reported the same code, so their answer is not taken at its word.
+ */
+export function noClearImageText(d: Pick<ObservationsResponse, "status" | "search">, L: Lang = EN): string {
+  const s = d.search;
+  if (s.allPassesChecked === undefined) {
+    return reasonText(d.status === "no_clear_scene" && s.found > s.passesAnalysed ? "no_clear_scene_in_checked_passes" : d.status, L);
+  }
+  const text = reasonText(d.status, L);
+  // When the search was cut off, the number of passes is not known and no total is shown.
+  const partial = d.status === "no_clear_scene_in_checked_passes" && s.passesChecked! < s.passesFound!;
+  return partial ? `${text} ${L.t.results.passesChecked(s.passesChecked!, s.passesFound!)}` : text;
+}
+
+/** The same rule for an earlier season, where only the least cloudy passes are read. */
+export function seasonStatusText(x: Pick<SeasonEntry, "status" | "passes">, L: Lang = EN): string {
+  return reasonText(x.status === "no_clear_scene" && !x.passes?.allPassesChecked ? "no_clear_scene_in_checked_passes" : x.status, L);
+}
+
+/** Empty when no day has two ET₀ values: the ECMWF tiles carry no second one. */
+export function et0ComparisonText(c: WeatherResponse["et0Comparison"], L: Lang = EN): string {
+  return c.n > 0 && c.meanDifferenceMm != null ? L.t.results.et0Compared(c.n, formatNumber(L.locale, c.meanDifferenceMm, 2, 2)) : "";
+}
 
 
 export function describeIndex(i: IndexResult, L: Lang = EN): string {

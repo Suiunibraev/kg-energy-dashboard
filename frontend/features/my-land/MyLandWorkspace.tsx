@@ -1179,7 +1179,7 @@ function MobileSheet({ open, onToggle, summary, children }: { open: boolean; onT
   };
   return (
     <motion.div
-      className="land-panel absolute inset-x-0 bottom-0 z-20 flex max-h-[72%] flex-col !border-x-0 !border-b-0"
+      className="land-panel land-sheet absolute inset-x-0 bottom-0 z-20 bg-ink flex max-h-[72%] flex-col !border-x-0 !border-b-0"
       initial={false}
       animate={{ height: open ? "72%" : "auto" }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}

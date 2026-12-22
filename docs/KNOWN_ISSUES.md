@@ -428,6 +428,71 @@ REVIEW_HANDOFF Entry F1.
 ### DOC-05 · Note · Documents written on 2026-12-18 use an older set of status words
 - **Description:** `VERIFIED` in those documents means "an automated test or recorded check is cited", never field validation. The words now in use are in `docs/SKILLS.md`. Old entries are kept as written; `docs/README.md` explains the difference. **Status:** By design.
 
+## Live test of the deployed site (added 2026-12-22)
+
+Found by using https://kg-energy-dashboard.vercel.app on `main` `64a6f23` with one fictional field. All fixes below are in one
+draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE VERIFIED**.
+
+### LT-01 · High · "No clear image" was said when one existed
+- **Description:** `/observations` read only the newest 6 passes and then answered `no_clear_scene`. For 7 Nov to 22 Dec 2026 it
+  said that no pass was clear, while the earlier-seasons table used a clear image of 8 Nov from the same window: 6 of 11 passes
+  had been checked. Reproduced from the container against live Earth Search. **Cause:** the pass limit was applied before looking
+  at the clouds, and the answer did not say that passes were left out. `/history` had the same fault: it reads 1 to 3 images per
+  season, chosen by the cloud cover of the whole tile, and said `no_clear_scene` if they failed.
+- **Fix:** if none of the newest passes is usable, the 20 m cloud mask of up to 24 older passes is read (one small read each,
+  four at a time) and the newest up to 4 clear ones are analysed. `no_clear_scene` needs every pass found to be read, a search
+  that was not cut off and no unreadable image; otherwise the status is `no_clear_scene_in_checked_passes`, or
+  `scenes_unreadable` when nothing could be read. `search` and each season carry the counts. `/history` still reads the same
+  number of images; it now says how many of how many.
+- **Cost:** nothing more when a newest pass is clear. Otherwise at most one more search, 24 mask reads and 4 full analyses.
+  One live run from the container: 6.2 s against 4.7 s before. **Remaining limits:** a window can hold more than 30 passes
+  where tiles or orbits overlap, and the S3 fallback is not searched again when it was cut off; both are stated in the answer.
+
+### LT-02 · Medium · Soil data is slow and sometimes fails
+- **Description:** on the live site `/soil` failed twice after about 42 s and answered once after 33 s; without soil there is no
+  water balance unless the grower types soil values. The backend asked SoilGrids for the mean, Q0.05 and Q0.95 and used only the
+  mean. **Measured from the container (2026-12-22, two points):** provider time 4.4 and 7.4 s for three statistics, 1.6 and 2.1 s
+  for the mean alone. The one-statistic requests ran second, so provider caching may have helped them.
+- **Fix:** only the mean is requested. The time limit (20 s) and the single retry are unchanged. **Status:** the smaller request is
+  TESTED; **the time-outs themselves were not reproduced and their cause on Render was not measured, so this stays open.** Next
+  step: time `/soil` on production after the merge. If it still fails, a stored copy of SoilGrids for Kyrgyzstan would remove
+  the dependency (larger work, owner decision).
+
+### LT-03 · Medium · A value out of range failed the whole water balance without naming the field
+- **Description:** an irrigation efficiency of 7 was sent and came back as "invalid request". **Fix:** `INPUT_LIMITS`
+  (`frontend/lib/land/analysis/payload.ts`) marks the box, says the allowed range and stops the analysis before consent.
+  `test_schema_contract.py` checks each limit against the API. The API also refuses a wilting point at or above field
+  capacity; the form now says so.
+
+### LT-04 · Medium · The briefing said that the wet year improves an index that does not change
+- **Description:** "The wet-year case improves the index to 39.0/100", the same as the dry year. The numbers are right: the reserve
+  margin is below -20 % in all three cases (-26.5, -23.6 and -22.0 %), where that part of the index gives 0 of 25 points. **Fix:**
+  the wording only (`scenario_impact_analysis`): equal indexes are called equal, with the reason and the three balances.
+  **Limit:** the index still cannot tell the cases apart below that margin; changing it is a product decision.
+
+### LT-05 · Medium · The Water page said that field analysis was not available
+- **Fix:** the sentence now points to My Land.
+
+### LT-06 · Low · Indicators were hidden in a scroll box on short windows
+- **Description:** at 1024 × 768 only 198 of 368 px of the indicator list was visible, without a hint. **Fix:** the page grows instead.
+
+### LT-07 · Low · The busiest month lay outside the 12 months named beside it
+- **Description:** "Demand over the next 12 months" named December 2027, from the 18-month chart. **Fix:** the peaks come from the first
+  12 forecast months, in `/electricity/forecast` and in the Streamlit app.
+
+### LT-08 · Low (accessibility) · Every empty number box was announced as "Not a number"
+- **Fix:** the message exists only while the value is wrong and is linked with `aria-describedby`. Checked through the accessible
+  names in Chromium; not with a real screen reader.
+
+### LT-09 · Low · Display faults: ET₀ comparison "over 0 days", overlapping map labels, credits behind the phone sheet
+- **Fix:** the comparison and its line appear only when Open-Meteo's own ET₀ exists; a label that would cover a more important one
+  is hidden (`frontend/lib/declutter.ts`); the credits sit above the sheet, which is now opaque. **Limit:** on a phone some
+  plant names are hidden until the map is zoomed or turned; the charts and tables still list them.
+
+### LT-10 · Low (UX) · Seen in the same test, not changed
+- Navigation labels wrap to two lines at 1024 px, the phone sheet repeats "My Land" and "Add field", and the Methodology source
+  table does not list the field-analysis sources. **Status:** Open.
+
 ## 3. Pre-existing issues (water and electricity analytics, backend, process)
 
 These predate My Land and are unchanged. IDs follow the existing-system audit of 2026-12-18.

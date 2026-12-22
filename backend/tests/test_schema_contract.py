@@ -42,3 +42,28 @@ def test_status_reports_the_schema_for_rollout_checks():
     assert r.status_code == 200
     assert r.json()["waterBalanceSchema"] == planner.PLAN_SCHEMA
     assert r.json()["engineVersion"] == "dala-fa-0.2.1"
+
+
+def test_form_limits_are_accepted_by_the_api():
+    """The page refuses a value outside INPUT_LIMITS before anything is sent. Every value it lets through must be
+    accepted here, or the grower sees "the request was not accepted" without the name of the box (2026-12-22)."""
+    from app.api.fields import WaterBalanceRequest
+
+    src = (ROOT / "frontend" / "lib" / "land" / "analysis" / "payload.ts").read_text()
+    block = re.search(r"export const INPUT_LIMITS = \{(.*?)\n\} as const", src, re.S)
+    assert block, "INPUT_LIMITS not found in payload.ts"
+    limits = {k: (float(a), float(b)) for k, a, b in re.findall(r"(\w+): \{ min: ([\d.]+), max: ([\d.]+) \}", block.group(1))}
+    assert set(limits) == {"thetaFc", "thetaWp", "soilDepthM", "rootDepthMaxM", "depletionMm", "efficiency", "flowLps", "waterMm"}
+
+    def body(**kw):
+        layer = {"topM": 0, "bottomM": kw.pop("soilDepthM", 1.0), "thetaFc": kw.pop("thetaFc", 0.3), "thetaWp": kw.pop("thetaWp", 0.1)}
+        if "depletionMm" in kw:
+            kw |= {"initialKind": "depletion", "initialDate": "2025-07-01", "initialDepletionMm": kw.pop("depletionMm")}
+        if "waterMm" in kw:
+            mm = kw.pop("waterMm")
+            kw |= {"irrigationLog": {"2025-07-02": mm}, "schedules": {"your_plan": {"2025-07-05": mm}}}
+        return {"crop": "maize", "plantingDate": "2025-05-01", "today": "2025-07-04", "weather": [], "layers": [layer], "areaHa": 1, **kw}
+
+    for key, ends in limits.items():
+        for value in ends:
+            WaterBalanceRequest(**body(**{key: value}))

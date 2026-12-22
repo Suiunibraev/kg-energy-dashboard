@@ -28,6 +28,36 @@ ECMWF tiles) describes the design and stays; HANDOFF says no tiles exist yet.
 
 **Not checked:** an analysis on production after the merges; a real phone; either weather workflow (no run exists yet).
 
+## Entry L1 — 2026-12-22, nine problems found by the live test, fixed (draft, not merged)
+
+| | |
+| --- | --- |
+| Branch and base | `claude/project-thread-yl8qtc` on `main` `6c8cd30`. No dependency on another pull request; PR #35 (ERA5 build) touches other code and can merge before or after |
+| Request | The owner asked to test the live site ("test everything and verify it all works"); this pull request fixes what that found. The problems are KNOWN_ISSUES LT-01 to LT-09 |
+| Backend | `fieldanalysis/service.py` (which passes are read, statuses, counts), `satellite.py` (`read_mask_fractions`), `soil.py` (one statistic), `api/electricity.py` (peaks), `energy_dashboard/policy.py` (scenario text), `app.py` |
+| Frontend | `AnalysisPanel.tsx`, `payload.ts` (`INPUT_LIMITS`), `explain.ts`, three languages, `scene/Markers.tsx` with `lib/declutter.ts`, Overview, Water page, phone sheet |
+| Mathematics | No formula, threshold or engine version changed. New is which passes are chosen (MATHEMATICS §15.4) and which months the peaks come from |
+| Status | IMPLEMENTED and TESTED. Not LIVE VERIFIED |
+
+**Reproduce.** LT-01: `backend/tests/test_fa_pass_search.py` (synthetic scenes, no network); live, `/observations` for a fictional field
+near Bishkek, 2026-11-07 to 2026-12-22, answered `no_clear_scene` with 6 of 11 passes on `main` and finds 2026-11-08 here (11 of 11
+checked, 6.2 s from the container). LT-03, LT-08, LT-09: `field-analysis.e2e.mjs` checks 6 and 9. LT-05, LT-06, LT-09: `stage.e2e.mjs`
+check 9. LT-04: `tests/test_reporting.py`. LT-07: `test_forecast_peaks_belong_to_the_next_12_months`.
+
+**Tests before the fix.** Run on the code before each fix, these failed: 15 pass-search tests, 18 frontend unit tests, 2 on the scenario
+text, 2 on the peaks, 1 on the soil request, and the form-limits contract. The new browser checks run against the page of `main`: stage check 9
+fails on every point (hidden indicators, 35 labels drawn with overlaps at both widths, the Water sentence), and field-analysis checks 6 and 9 fail.
+
+**Old and new versions together (Chromium, fixtures).** New page with the backend of `main`: field-analysis 9/9. Page of `main` with the
+new backend: its own field-analysis suite, 8/8. The fixtures have a clear image, so the old page with a new status was
+checked in the code only: it shows an unknown status code as plain words.
+
+**For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are 24 mask reads and 4 further
+analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` reads the same
+images as before and only counts better: is that enough? (4) The new Russian and Kyrgyz sentences are unreviewed drafts.
+
+**Not checked:** production (`/soil` timing above all, LT-02), a real phone, a real screen reader, Safari.
+
 ## Entry W2 (follow-up to PR #29) — 2026-12-20, past-years comparison from ERA5
 
 **Branch** cut from PR #29's head `05964f8` (a linear chain: it contains #29 and merges after it).

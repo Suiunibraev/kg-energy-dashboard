@@ -1,11 +1,11 @@
 # DALA handoff
 
-## Current state (2026-12-22, `main` at `18f664f`)
+## Current state (2026-12-22, `main` at `6c8cd30`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
-describes the pull request when the section was written. As of 2026-12-22 no pull request from that
-series is open:
+describes the pull request when the section was written. Open pull requests
+are listed on GitHub; the last row is the draft that added this line:
 
 | Pull requests | State |
 | --- | --- |
@@ -13,6 +13,8 @@ series is open:
 | #18 (setup, fresh-thread review, role files), #19 (intermittent browser check, T-04), #20 and #21 (documentation audit and its follow-up) | **merged** to `main` on 2026-12-20 |
 | #22 (recurring mistakes, self-review loop, link check), #23 (pilot plan), #24 (satellite reads fixed on production) | **merged** to `main` on 2026-12-20 |
 | #25 (public name), #26 (P7-11), #27 (maths verification, engine 0.2.1), #28 (hidden 3D scene, T-05 and T-07), #29 (ECMWF weather), #30 (browser suites and hydration, T-08), #31 (P7-13), #32 (ERA5 baseline) | **merged** to `main` on 2026-12-22 by the owner. The result is identical to the tree that was tested before the merges (REVIEW_HANDOFF Entry T5) |
+| #33 (status documents), #34 (saved results keep to the backend's engine version, FA-22) | **merged** to `main` on 2026-12-22 by the owner |
+| Live-test fixes (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1) | **draft, not merged**; IMPLEMENTED and TESTED, not LIVE VERIFIED |
 
 The sections below that say "draft" or "not merged" for #18 to #32 were written before they merged.
 
@@ -31,6 +33,10 @@ FA-05), the page finished in 17 s with no page errors. **Satellite reads on prod
 (PROD-01 closed).** Weather is still unavailable while Open-Meteo's shared free quota is spent (PROD-02);
 free replacements were tested and are listed under PROD-02. The water balance needs weather, so it is
 skipped on such days.
+
+**Live test of the deployed site, 2026-12-22 (`main` `64a6f23`, one fictional field).** Satellite, earlier seasons, ECMWF weather,
+soil and the water balance answered, and the 60-day balance matched a separate recalculation. Nine problems were found
+and are fixed on a draft pull request (KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1).
 
 **Weather, later on 2026-12-20 (draft PR #29, owner chose ECMWF).** The branch replaces Open-Meteo with daily
 ECMWF open-data tiles built by a GitHub Actions workflow (`weather-ingest`) and published as release assets;
