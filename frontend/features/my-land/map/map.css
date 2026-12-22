@@ -21,6 +21,13 @@
   cursor: crosshair;
 }
 
+/* Phone: keep the map credits and scale above the collapsed bottom sheet (94 px). Behind it they were unreadable
+   and showed through its text. */
+.land-root:has(.land-sheet) .maplibregl-ctrl-bottom-right,
+.land-root:has(.land-sheet) .maplibregl-ctrl-bottom-left {
+  bottom: 94px;
+}
+
 /* ── attribution ── */
 .land-map .maplibregl-ctrl-attrib {
   background: rgb(6 9 13 / 0.78);

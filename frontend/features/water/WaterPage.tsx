@@ -134,7 +134,7 @@ function FieldEntry() {
         <Label className="flex items-center gap-2.5"><span className="h-px w-5 bg-agri" />Your field</Label>
         <p className="mt-2 text-[17px] tracking-[-0.01em]">Analyze a field</p>
         <p className="t-body mt-1 text-[13.5px]">
-          Find your land on satellite imagery, draw its boundary and get its area in hectares. Fields stay on your device. Satellite vegetation analysis for fields is planned and not available yet.
+          Find your land on satellite imagery, draw its boundary and get its area in hectares. Fields are saved on your device. If you agree, the field is sent for an analysis of satellite images, weather, soil and crop water use.
         </p>
       </div>
       <Link href="/my-land" className="btn shrink-0 !border-agri !text-agri hover:!bg-agri/10">

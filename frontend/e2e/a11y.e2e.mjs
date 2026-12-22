@@ -94,7 +94,10 @@ for (const [locale, viewport, label] of [["en", { width: 1440, height: 900 }, "d
     await scan(page, `${locale} ${label}: analysis results`);
     // known start, flow, a watering today and a plan: the per-day delivery table and notices
     await panel.locator('select:has(option[value="depletion"])').selectOption("depletion");
-    await panel.locator("input[data-max='1']").fill(locale === "en" ? "0.8" : "0,8");
+    const efficiency = panel.getByLabel(/^(Irrigation efficiency|КПД полива|Сугаттын натыйжалуулугу)/);
+    await efficiency.fill("7");
+    await scan(page, `${locale} ${label}: wrong value marked`);
+    await efficiency.fill(locale === "en" ? "0.8" : "0,8");
     await panel.getByLabel(/\((L\/s|л\/с)\)/).fill("10");
     await panel.getByRole("button", { name: /Add a watering|Добавить полив|Сугат кошуу/ }).click();
     await panel.locator("input[type='date']").last().fill("2025-08-16");

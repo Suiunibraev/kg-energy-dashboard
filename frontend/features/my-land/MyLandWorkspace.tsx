@@ -40,7 +40,7 @@ import { type CropType, type Farm, type Field, type FieldMeasurement, type LngLa
 import type { BasemapId, DrawMode, LandMapHandle, MapView } from "./map/LandMap";
 import { AnalysisPanel } from "./analysis/AnalysisPanel";
 import { CloudSyncButton } from "./sync/CloudSync";
-import { getAnalysisStore } from "@/lib/land/analysis/store";
+import { answersInTime, getAnalysisStore } from "@/lib/land/analysis/store";
 import { DRAFT_FIELD_ID } from "./map/constants";
 import type { PlaceResult } from "./map/search";
 import { ActionButton, AreaHeadline, ConfirmDialog, DeviceNotice, Dialog, emptyForm, FieldForm, IconButton, IssueList, MeasureTable, NEW_FARM, PlaceSearch, totalArea, type FieldFormValues } from "./parts";
@@ -404,7 +404,7 @@ export function MyLandWorkspace() {
       label: t.confirm.deleteFieldAction,
       run: async () => {
         await actions.deleteField(f.id);
-        await getAnalysisStore().remove(f.id).catch(() => undefined);
+        await answersInTime(getAnalysisStore().remove(f.id)).catch(() => undefined);
         setPanel({ kind: "none" });
         toast(t.toast.deletedField(f.name));
       },
@@ -420,7 +420,7 @@ export function MyLandWorkspace() {
       run: async () => {
         await actions.deleteFarm(farm.id);
         const store = getAnalysisStore();
-        await Promise.all(ids.map((id) => store.remove(id).catch(() => undefined)));
+        await Promise.all(ids.map((id) => answersInTime(store.remove(id)).catch(() => undefined)));
         setPanel({ kind: "none" });
         toast(t.toast.deletedFarm(farm.name));
       },
@@ -1179,7 +1179,7 @@ function MobileSheet({ open, onToggle, summary, children }: { open: boolean; onT
   };
   return (
     <motion.div
-      className="land-panel absolute inset-x-0 bottom-0 z-20 flex max-h-[72%] flex-col !border-x-0 !border-b-0"
+      className="land-panel land-sheet absolute inset-x-0 bottom-0 z-20 bg-ink flex max-h-[72%] flex-col !border-x-0 !border-b-0"
       initial={false}
       animate={{ height: open ? "72%" : "auto" }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}

@@ -71,6 +71,37 @@ export function isModelCrop(x: unknown): x is ModelCrop {
   return typeof x === "string" && (MODEL_CROPS as readonly string[]).includes(x);
 }
 
+/**
+ * Ranges the form accepts, checked against the service in backend/tests/test_schema_contract.py, so that a wrong
+ * entry is named next to its box and nothing is sent. The upper ends are the service's. Some lower ends are stricter:
+ * the service takes any efficiency, flow, soil depth or field capacity above 0. The largest depletion depends on the
+ * soil, so the service checks that one and names it.
+ */
+export const INPUT_LIMITS = {
+  thetaFc: { min: 0.05, max: 1 },
+  thetaWp: { min: 0, max: 0.95 },
+  soilDepthM: { min: 0.1, max: 5 },
+  rootDepthMaxM: { min: 0.15, max: 3 },
+  depletionMm: { min: 0, max: 2000 },
+  efficiency: { min: 0.1, max: 1 },
+  flowLps: { min: 0.1, max: 10000 },
+  waterMm: { min: 0, max: 300 },
+  plannedMm: { min: 0.1, max: 300 },
+} as const;
+export type InputLimit = keyof typeof INPUT_LIMITS;
+
+/** True when a value was entered and lies outside its range. An empty box is not a wrong value. */
+export function inputLimitProblem(key: InputLimit, v: number | null): boolean {
+  return v !== null && (v < INPUT_LIMITS[key].min || v > INPUT_LIMITS[key].max);
+}
+
+/** Dates whose waterings together exceed what the service accepts for one day (it takes one total per day). */
+export function overwateredDates(rows: { date: string; netMm: number }[]): Set<string> {
+  const total = new Map<string, number>();
+  for (const r of rows) if (r.date) total.set(r.date, (total.get(r.date) ?? 0) + r.netMm);
+  return new Set([...total].filter(([, mm]) => mm > INPUT_LIMITS.waterMm.max).map(([d]) => d));
+}
+
 /** Largest field the analysis service accepts (matches backend MAX_AREA_HA). Larger fields are refused, never resized. */
 export const MAX_ANALYSIS_AREA_HA = 500;
 

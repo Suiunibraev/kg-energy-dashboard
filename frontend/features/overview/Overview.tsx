@@ -41,7 +41,9 @@ export function Overview({ onOpen }: { onOpen: (id: AnalysisId) => void }) {
   const metrics = ov.data?.data.metrics ?? [];
   const r = risk.data?.data;
   return (
-    <div className="mx-auto flex min-h-[100svh] max-w-[1680px] flex-col px-4 pb-24 pt-[calc(var(--nav-h)+20px)] md:px-6 lg:h-[100svh] lg:pb-20">
+    // Fills the window when everything fits and grows past it on a short one (a 1440×789 laptop, 1024×768): with a
+    // fixed height, two of the five indicators were hidden in a small scroll area that gave no sign of it.
+    <div className="mx-auto flex min-h-[100svh] max-w-[1680px] flex-col px-4 pb-24 pt-[calc(var(--nav-h)+20px)] md:px-6 lg:pb-20">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Label>Overview · national system</Label>
@@ -50,7 +52,7 @@ export function Overview({ onOpen }: { onOpen: (id: AnalysisId) => void }) {
         <p className="max-w-[520px] text-[12.5px] text-muted">{ov.data?.data.year_over_year ?? ""}</p>
       </div>
 
-      <div className="mt-4 grid min-h-0 flex-1 gap-3 lg:grid-cols-12 lg:grid-rows-[1fr_auto]">
+      <div className="mt-4 grid flex-1 gap-3 lg:grid-cols-12 lg:grid-rows-[1fr_auto]">
         {/* map */}
         <StageSlot preset="overview" className="panel ticks min-h-[52svh] overflow-hidden lg:col-span-8 lg:min-h-0">
           <div className="absolute left-3 top-3 flex flex-col gap-2"><LayerControls compact /></div>
@@ -63,9 +65,9 @@ export function Overview({ onOpen }: { onOpen: (id: AnalysisId) => void }) {
         </StageSlot>
 
         {/* indicators */}
-        <aside className="panel ticks flex min-h-0 flex-col p-4 lg:col-span-4" aria-label="Indicators">
+        <aside className="panel ticks flex flex-col p-4 lg:col-span-4" aria-label="Indicators">
           <Label>Indicators</Label>
-          <div className="scroll-y mt-3 grid flex-1 grid-cols-2 content-start gap-x-4 gap-y-5">
+          <div className="mt-3 grid flex-1 grid-cols-2 content-start gap-x-4 gap-y-5">
             {metrics.length
               ? metrics.map((m) => (
                   <div key={m.key} className={`border-t border-line pt-3 ${m.key === "season_deviation" ? "col-span-2" : ""}`}>

@@ -662,3 +662,31 @@ def test_command_line_reads_the_forecast_file(tmp_path, capsys):
     assert cli.main([*common, "--id", "SYN-S-0003"]) == 2
     assert cli.main([*common, "--id", "SYN-S-0003", "--forecast", str(f), "--request", str(f)]) == 2
     assert cli.main([*common[:-2], "SYN-F-NONE", "--not-shown", "--id", "SYN-S-0003", "--forecast", str(f)]) == 1
+
+
+def _asked_with_ranges(soil_map):
+    """A real answer of the API to a request that asks for ranges, as the page saves it (synthetic field)."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    weather = [{"date": f"2026-06-{d:02d}", "kind": "model_past" if d < 10 else "forecast", "et0": 5.0, "rain": 0.0, "u2": 2.0, "rhMin": 40.0} for d in range(1, 18)]
+    request = {**export()["request"], "weather": weather, "initialKind": "depletion", "initialDate": "2026-06-10", "initialDepletionMm": 20.0,
+               "ranges": {"soilMap": soil_map}}
+    r = TestClient(app).post("/api/v1/fields/analysis/water-balance", json=request)
+    assert r.status_code == 200 and r.json()["ranges"]["status"] == "ok", r.text[:300]
+    return export(request=request, response=r.json())
+
+
+@pytest.mark.parametrize("soil_map", [None, [{"topM": 0, "bottomM": 1, "fc": [0.24, 0.3, 0.36], "wp": [0.1, 0.14, 0.18], "stones": [0, 0, 0]}]])
+def test_a_forecast_asked_with_ranges_is_accepted_and_keeps_the_request(tmp_path, soil_map):
+    """Merge of PRs 37 and 43: strict checking refused the three map values, so no file of a mapped soil could be stored."""
+    ex = json.loads(json.dumps(_asked_with_ranges(soil_map)))
+    snap, warnings = freeze(tmp_path, ex)
+    assert warnings == [] and snap.inputs["ranges"] == {"soilMap": soil_map}
+
+
+def test_a_ranges_option_cannot_carry_a_place(tmp_path):
+    for ranges in ({"soilMap": None, "lat": 42.8}, {"soilMap": [{"topM": 0, "bottomM": 1, "fc": ["0.2", 0.3, 0.4], "wp": [0.1, 0.1, 0.1], "stones": [0, 0, 0]}]},
+                   {"soilMap": [{"topM": 0, "bottomM": 1, "fc": [0.2, 0.3], "wp": [0.1, 0.1, 0.1], "stones": [0, 0, 0]}]}):
+        with pytest.raises(ValueError):
+            freeze(tmp_path, edited("request", ranges=ranges))

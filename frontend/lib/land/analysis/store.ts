@@ -20,6 +20,9 @@ export interface FieldAnalysisRecord {
 export interface AnalysisStore {
   get(fieldId: string): Promise<FieldAnalysisRecord | undefined>;
   put(rec: FieldAnalysisRecord): Promise<void>;
+  /** Saves unless the field has a record that ``form`` did not write, in one step: a removal asked for later always comes
+   * after it. False if another record was there and is kept. Sets ``form.saved``, so that the same form may save again. */
+  putFirst(rec: FieldAnalysisRecord, form: { saved: boolean }): Promise<boolean>;
   remove(fieldId: string): Promise<void>;
   clear(): Promise<void>;
 }
@@ -29,9 +32,25 @@ export function memoryAnalysisStore(): AnalysisStore {
   return {
     async get(id) { const v = m.get(id); return v ? structuredClone(v) : undefined; },
     async put(rec) { m.set(rec.fieldId, structuredClone(rec)); },
+    async putFirst(rec, form) {
+      if (m.has(rec.fieldId) && !form.saved) return false;
+      form.saved = true;
+      m.set(rec.fieldId, structuredClone(rec));
+      return true;
+    },
     async remove(id) { m.delete(id); },
     async clear() { m.clear(); },
   };
+}
+
+export const STORAGE_WAIT_MS = 5000;
+
+/** Waits for storage at most ``waitMs``: true when it answered, false when it is still working (the work goes on). Rejects if it failed. */
+export function answersInTime(work: Promise<unknown>, waitMs = STORAGE_WAIT_MS): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(false), waitMs);
+    work.then(() => resolve(true), reject).finally(() => clearTimeout(timer));
+  });
 }
 
 export function indexedDbAnalysisStore(dbName = ANALYSIS_DB): AnalysisStore {
@@ -40,6 +59,16 @@ export function indexedDbAnalysisStore(dbName = ANALYSIS_DB): AnalysisStore {
   return {
     async get(id) { return (await db()).get(STORE, id); },
     async put(rec) { await (await db()).put(STORE, rec); },
+    async putFirst(rec, form) {
+      const tx = (await db()).transaction(STORE, "readwrite");
+      const free = (await tx.store.getKey(rec.fieldId)) === undefined || form.saved;
+      if (free) {
+        form.saved = true;
+        await tx.store.put(rec);
+      }
+      await tx.done;
+      return free;
+    },
     async remove(id) { await (await db()).delete(STORE, id); },
     async clear() { await (await db()).clear(STORE); },
   };

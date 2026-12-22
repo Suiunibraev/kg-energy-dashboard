@@ -302,11 +302,19 @@ The default preserves distinct source farms. It first matches local IDs, then un
 ### D-FA-12. Pump hours are checked per calendar date, sharing the day with recorded water — Accepted (2026-12-19)
 - Recorded water on a date is assumed to come from the same supply (stated in `deliveryAssumptions`). The per-event cap applies to the new event alone. A date whose recorded water already exceeds 24 h gets no additional water; the recorded water itself is history and is not flagged. Hours over several days may exceed 24 in total. Shown capacities round down.
 
+### D-FA-20. Farmers see a range for the watering date and amount, or "cannot tell yet" — Accepted (owner, 2026-12-22)
+- **Choice:** the owner chose ranges over a single date. The page gives the middle 80 % of repeated calculations in plain words with the planner's own value as "best estimate", and no percentage, because the ranges are not calibrated. When every projected day is possible it says it cannot tell yet, names the paired moisture reading that helps, and folds the single-estimate table away.
+- **Design:** an optional, separately versioned block, so either side can be released or rolled back alone; computed on the server from the same request; engine and `PLAN_SCHEMA` unchanged. The spread is centred on SoilGrids' mean, the value DALA already uses, not its median.
+- **Tradeoff:** "cannot tell yet" will be common, for example when the last full watering was weeks ago. Several input ranges are judgements (marked J in MATHEMATICS §15.13). A known wet bias of the rain is stated, not corrected, because correcting it would have to change the planner as well. Revisit when pilot readings show how often the real date falls inside.
+
 ### D-FA-13. Events outside the modelled days are reported, never simulated — Accepted (2026-12-19)
 - Chosen over rejecting the request: the grower still sees the rest of the comparison, and each excluded event with its reason. The season is never extended to include an event.
 
 ### D-FA-14. A version mismatch is refused, not adapted — Accepted (2026-12-19)
 - The v2 page does not render `dala.waterbalance.v1`: v1 lacks the per-day pump limit and the excluded-event report, so an adapter would show advice the review found unsafe. A mismatch shows its own message and the other sections still work. Backend first is the preferred rollout; either order is safe.
+
+### D-FA-15. Look back with the cloud mask only, and count what was checked — Accepted (2026-12-22)
+- Chosen over analysing every pass (five reads each, up to about 30 passes) and over a longer first list for everyone: the usual case, a clear recent pass, costs nothing more. The limits are 24 older passes, 4 further analyses and 45 s, in batches of four that stop at the first usable image or when the provider stops answering. A claim about "all" passes is made only when all were judged; otherwise the answer gives the counts. Tile-wide cloud cover from the catalogue is not used to skip passes, because a small field can be clear under a cloudy tile.
 
 ### D-FA-08. Fixture backend for browser tests — Accepted
 - `scripts/fieldanalysis/fixture_backend.py` runs the real API with providers replaced by recorded responses and synthetic scenes, so the UI is tested offline and deterministically; the browser clock is frozen at 2025-08-16 to match the recorded weather.
@@ -465,7 +473,7 @@ record; deleting data is a separate, explicit step.
 - **Alternative:** `Cache-Control` for Vercel's edge cache. It would also save the request itself, but Vercel's behaviour
   for a proxied backend was not checked.
 
-### D-PERF-04. Pixel overlap summed along the outline — Accepted (draft pull request), replaces D-PERF-02
+### D-PERF-04. Pixel overlap summed along the outline — Accepted (PR #45, merged), replaces D-PERF-02
 - **Problem:** D-PERF-02 still made one shape operation for each pixel on the outline, which is slow for detailed outlines.
 - **Choice:** sum the covered area of each pixel from the pieces of the outline (Green's theorem, MATHEMATICS §15.2). No shape
   operations and no point queries. Edges are handled in groups to use less memory.
@@ -476,7 +484,7 @@ record; deleting data is a separate, explicit step.
   cases). A field drawn in longitude and latitude practically never lands on such a tie.
 - **Alternatives:** cut the field into blocks before the shape operations (still slower for detailed outlines).
 
-### D-PERF-05. Analyse only fields that fit one satellite read — Accepted (draft pull request)
+### D-PERF-05. Analyse only fields that fit one satellite read — Accepted (PR #45, merged)
 - **Problem:** a satellite read has a limit of 160,000 pixels at 10 m, about 16 km² of box around the field. A field above it was accepted, every
   read was refused, and the page then said that there was no image. Fields are also limited in extent, as they are in area.
 - **Choice:** `parse_boundary` refuses such a field at once (`too_spread_out`), measured on the grid of each UTM zone that may cover it, and any
@@ -568,6 +576,8 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   and to wait, and drop a waiting request when its visitor leaves. A started one keeps its place until it ends,
   and a free place is given without first asking whether the visitor is still there.
 - **Trade-off:** in a rush some growers see "busy, try again in a minute" instead of a long wait.
+- **Ranges (D-FA-20, 2026-12-22):** one at a time, 24 waiting, 5 s, after the balance has given its place back. A refused
+  range leaves the balance as it is.
 - **Limits:** counted per process. With more than one process each has its own places. Not
   per visitor: many phones share one address.
 

@@ -5,7 +5,7 @@ import { AnalysisSession, postJson } from "../client";
 import { describeBalance, describeIndex, reasonText } from "../explain";
 import { coarsePoint, defaultInputs, inputsHash, modelCropFor, observationRequest, waterBalanceRequest } from "../payload";
 import { runAnalysis } from "../run";
-import { freshResult, indexedDbAnalysisStore, memoryAnalysisStore } from "../store";
+import { answersInTime, freshResult, indexedDbAnalysisStore, memoryAnalysisStore } from "../store";
 import type { IndexResult, WeatherResponse } from "../types";
 
 const ring = (x: number, y: number) => [[x, y], [x + 0.004, y], [x + 0.004, y + 0.002], [x, y + 0.002], [x, y]] as [number, number][];
@@ -158,5 +158,32 @@ describe("store", () => {
     await s.put({ fieldId: "y" });
     await s.clear();
     expect(await s.get("y")).toBeUndefined();
+  });
+
+  it.each([["IndexedDB", () => indexedDbAnalysisStore("dala-analysis-first")], ["memory", memoryAnalysisStore]] as const)("a form that read nothing saves only where no other record exists (%s)", async (_, open) => {
+    const s = open();
+    const form = { saved: false }, other = { saved: false };
+    expect(await s.putFirst({ fieldId: "x", consentAt: "first" }, form)).toBe(true);
+    expect(await s.putFirst({ fieldId: "x", consentAt: "other" }, other)).toBe(false);
+    expect(other.saved).toBe(false);
+    expect((await s.get("x"))?.consentAt).toBe("first");
+    // The form that wrote it may replace it, also while its first save is still waiting.
+    expect(await Promise.all([s.putFirst({ fieldId: "x", consentAt: "a" }, form), s.putFirst({ fieldId: "x", consentAt: "b" }, form)])).toEqual([true, true]);
+    expect((await s.get("x"))?.consentAt).toBe("b");
+  });
+
+  it.each([["IndexedDB", () => indexedDbAnalysisStore("dala-analysis-late")], ["memory", memoryAnalysisStore]] as const)("a removal asked for after a first save wins, although neither was awaited (%s)", async (_, open) => {
+    const s = open();
+    await Promise.all([s.putFirst({ fieldId: "x" }, { saved: false }), s.remove("x")]);
+    expect(await s.get("x")).toBeUndefined();
+  });
+
+  it("tells slow storage from storage that failed, and lets slow work finish", async () => {
+    let finish = () => {};
+    const slow = new Promise<void>((r) => { finish = r; });
+    expect(await answersInTime(slow, 10)).toBe(false);
+    finish();
+    expect(await answersInTime(slow, 10)).toBe(true);
+    await expect(answersInTime(Promise.reject(new Error("full")), 10)).rejects.toThrow("full");
   });
 });

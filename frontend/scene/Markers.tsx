@@ -2,12 +2,13 @@
 
 import { Html, Line } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef, type RefObject } from "react";
+import { useCallback, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import type { Line2 } from "three-stdlib";
 import { VSCALE, centroid, polygons, sampleHeight, toScene, type GeoMeta, type HeightField, type Vectors } from "@/lib/geo";
 import { store, useApp, type Selection } from "@/lib/store";
 import type { Plant, RegionRow } from "@/lib/types";
+import { hiddenLabels } from "@/lib/declutter";
 import { labelLayer, runtime } from "./runtime";
 import type { Layers } from "./presets";
 
@@ -16,9 +17,34 @@ const lift = (hf: HeightField, lon: number, lat: number, dy = 0): THREE.Vector3 
   return new THREE.Vector3(x, sampleHeight(hf, lon, lat) * VSCALE + dy, z);
 };
 
+/** Labels on the stage and their rank when two would be drawn on top of each other (higher stays). */
+const labels = new Map<HTMLElement, number>();
+const DECLUTTER_S = 0.25;
+
+/** Hides labels that would overlap a more important one. Runs a few times a second: it has to read the layout. */
+export function LabelDeclutter() {
+  const wait = useRef(0);
+  useFrame((_, dt) => {
+    wait.current -= dt;
+    if (wait.current > 0) return;
+    wait.current = DECLUTTER_S;
+    const shown = [...labels].map(([el, rank]) => ({ el, r: el.getBoundingClientRect(), weight: Number(el.style.opacity) * 10 + rank }))
+      .filter((l) => l.r.width > 0 && Number(l.el.style.opacity) > 0.05);
+    const hidden = hiddenLabels(shown.map(({ r, weight }) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, weight })));
+    shown.forEach((l, i) => { l.el.style.visibility = hidden[i] ? "hidden" : ""; });
+  });
+  return null;
+}
+
 /** An HTML label whose opacity follows one layer. */
-function Label({ position, layer, children, className = "", min = 0, yieldToFlows = false }: { position: THREE.Vector3; layer: keyof Layers; children: React.ReactNode; className?: string; min?: number; yieldToFlows?: boolean }) {
+function Label({ position, layer, children, className = "", min = 0, rank = 1, yieldToFlows = false }: { position: THREE.Vector3; layer: keyof Layers; children: React.ReactNode; className?: string; min?: number; rank?: number; yieldToFlows?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  // A ref callback, not an effect: drei renders the label in a React root of its own, after this component's effects.
+  const register = useCallback((el: HTMLDivElement | null) => {
+    if (ref.current) labels.delete(ref.current);
+    ref.current = el;
+    if (el) labels.set(el, rank);
+  }, [rank]);
   useFrame(() => {
     // context labels step back while the supply arcs carry their own labels
     const k = yieldToFlows ? 1 - 0.85 * runtime.layers.flows : 1;
@@ -26,7 +52,7 @@ function Label({ position, layer, children, className = "", min = 0, yieldToFlow
   });
   return (
     <Html position={position} center zIndexRange={[10, 0]} style={{ pointerEvents: "none" }} portal={labelLayer as RefObject<HTMLElement>}>
-      <div ref={ref} className={`geo-label ${className}`} style={{ opacity: 0 }}>
+      <div ref={register} className={`geo-label ${className}`} style={{ opacity: 0 }}>
         {children}
       </div>
     </Html>
@@ -55,7 +81,7 @@ export function PlaceLabels({ hf, meta, vectors }: { hf: HeightField; meta: GeoM
             <sphereGeometry args={[0.012, 8, 8]} />
             <meshBasicMaterial color="#f1f5f9" />
           </mesh>
-          <Label position={lift(hf, lon, lat, 0.05)} layer="labels" min={1} yieldToFlows>
+          <Label position={lift(hf, lon, lat, 0.05)} layer="labels" min={1} rank={2} yieldToFlows>
             {name}
           </Label>
         </group>
@@ -200,7 +226,7 @@ export function Flows({ hf, regions, plants }: { hf: HeightField; regions: Regio
       {arcs.map((a, i) => (
         <group key={a.key}>
           <Line ref={(el) => { refs.current[i] = el as Line2 | null; }} points={a.points} color="#2dd4bf" lineWidth={a.width} transparent depthWrite={false} toneMapped={false} />
-          <Label position={a.end.clone().add(new THREE.Vector3(0, 0.16, 0))} layer="flows" className="!text-teal-200/90">
+          <Label position={a.end.clone().add(new THREE.Vector3(0, 0.16, 0))} layer="flows" rank={3} className="!text-teal-200/90">
             {a.row.region.replace(" service territory", "")} {Math.round(a.row.useful_supply_gwh).toLocaleString()} GWh
           </Label>
         </group>
