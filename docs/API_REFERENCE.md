@@ -266,7 +266,7 @@ replaced by the contracts below (`frontend/lib/land/analysis/types.ts`). Router:
 
 Limits (2026-12-22, `backend/app/core/limits.py`): a body above 256 KB is refused on every route with 413 `too_large`,
 whether or not its length was declared. Satellite, weather and soil, and water-balance requests each have a fixed number
-of running and waiting places; when they are full, or after 20 s of waiting, the answer is 503 `busy` with `Retry-After`
+of running and waiting places; when they are full, or after 60 s of waiting (satellite) or 20 s (the others), the answer is 503 `busy` with `Retry-After`
 (seconds). `userRain` and `irrigationLog` take at most 400 dates, each schedule 60.
 
 Common rules: JSON bodies ≤ 256 KB; unknown fields are rejected (422) so names, notes or ids cannot be

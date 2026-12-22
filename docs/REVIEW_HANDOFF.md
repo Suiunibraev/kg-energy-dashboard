@@ -300,7 +300,7 @@ lapse-rate correction against stations (WX-05).
 - `backend/app/core/limits.py`: `BodyLimit` (reads and counts the body before anything parses it, then hands it on) and
   `Gate` (fixed running and waiting places; waiting holds no worker thread).
 - `backend/app/api/fields.py`: three gates. Satellite 2 running and 8 waiting, weather and soil 12 and 24, water balance
-  4 and 24, each waiting at most 20 s. Record counts capped. The per-route size check is gone because the middleware covers it.
+  4 and 24. Satellite waits at most 60 s, because the page stops after 90 s; the others 20 s. Record counts capped. The per-route size check is gone because the middleware covers it.
 - `backend/app/main.py`: the middleware, inside CORS; `/health` answers from the event loop.
 
 **No change** to calculations, `ENGINE_VERSION`, response schemas or the frontend. The page already shows `busy` in
@@ -310,8 +310,9 @@ three languages. A request with more than 400 rain readings or waterings gets a 
 in several parts reaches the app whole; streamed CSV and PDF downloads still work.
 `cd backend && python -m pytest -q tests/test_request_limits.py` (synthetic input, no network).
 
-**Limits of this change:** the numbers are for one process and are a judgement for the present server size, not a
-measured optimum. There is still no limit per visitor (KNOWN_ISSUES B4–B11). A cloud copy whose batch of 100 fields
+**Limits of this change:** the numbers are for one process. The satellite places were compared with other settings
+in a local run held to the present server size (synthetic scenes, one run each); the 60 s wait and the other places are
+a judgement. There is still no limit per visitor (KNOWN_ISSUES B4–B11). A cloud copy whose batch of 100 fields
 exceeds 5 MB is refused; accounts are not deployed.
 
 ## Entry F1 (PR #24) — 2026-12-20, first field analysis on production; satellite reads fixed in the image

@@ -1,8 +1,10 @@
 """Limits that keep the API responsive under load (backend/app/core/limits.py). Synthetic input, no network."""
 import asyncio
 import json
+import re
 import threading
 import time
+from pathlib import Path
 
 import httpx
 import pytest
@@ -214,3 +216,12 @@ def test_health_does_not_use_the_worker_threads():
 
     from app.main import health
     assert inspect.iscoroutinefunction(health)
+
+
+def test_a_satellite_request_waits_long_enough_to_be_useful_and_answers_before_the_page_gives_up():
+    run_ts = (Path(__file__).parents[2] / "frontend/lib/land/analysis/run.ts").read_text(encoding="utf-8")
+    page_limits_s = [int(ms.replace("_", "")) / 1000 for path in ("/observations", "/history")
+                     for ms in re.findall(rf'postJson<?[^(]*\("{path}".*?timeoutMs: ([\d_]+)', run_ts)]
+    assert len(page_limits_s) == 2
+    assert fields.SATELLITE.wait_s >= 60
+    assert fields.SATELLITE.wait_s + 30 <= min(page_limits_s)  # time left to do the work after waiting

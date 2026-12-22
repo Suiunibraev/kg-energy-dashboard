@@ -29,7 +29,7 @@ NO_STORE = {"Cache-Control": "no-store"}
 
 # Work admitted at the same time, per kind, so slow providers never use up the worker threads that every
 # other page shares (40 by default). SATELLITE.running equals the service's own limit on heavy analyses.
-SATELLITE = Gate("satellite", running=2, waiting=8)
+SATELLITE = Gate("satellite", running=2, waiting=8, wait_s=60)  # the page gives up after 90 s
 LOOKUPS = Gate("lookups", running=12, waiting=24)
 BALANCES = Gate("balances", running=4, waiting=24)
 GATES = (SATELLITE, LOOKUPS, BALANCES)
