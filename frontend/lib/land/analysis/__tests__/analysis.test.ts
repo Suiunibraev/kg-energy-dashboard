@@ -5,7 +5,7 @@ import { AnalysisSession, postJson } from "../client";
 import { describeBalance, describeIndex, reasonText } from "../explain";
 import { coarsePoint, defaultInputs, inputsHash, modelCropFor, observationRequest, waterBalanceRequest } from "../payload";
 import { runAnalysis } from "../run";
-import { freshResult, indexedDbAnalysisStore, memoryAnalysisStore } from "../store";
+import { answersInTime, freshResult, indexedDbAnalysisStore, memoryAnalysisStore } from "../store";
 import type { IndexResult, WeatherResponse } from "../types";
 
 const ring = (x: number, y: number) => [[x, y], [x + 0.004, y], [x + 0.004, y + 0.002], [x, y + 0.002], [x, y]] as [number, number][];
@@ -160,13 +160,12 @@ describe("store", () => {
     expect(await s.get("y")).toBeUndefined();
   });
 
-  it("fails instead of waiting for storage that never answers", async () => {
-    const open = vi.spyOn(indexedDB, "open").mockReturnValue(Object.assign(Object.create(IDBOpenDBRequest.prototype), { addEventListener() {} }));
-    try {
-      const s = indexedDbAnalysisStore("dala-analysis-silent", 20);
-      for (const call of [s.get("x"), s.put({ fieldId: "x" }), s.remove("x"), s.clear()]) await expect(call).rejects.toThrow("did not answer");
-    } finally {
-      open.mockRestore();
-    }
+  it("tells slow storage from storage that failed, and lets slow work finish", async () => {
+    let finish = () => {};
+    const slow = new Promise<void>((r) => { finish = r; });
+    expect(await answersInTime(slow, 10)).toBe(false);
+    finish();
+    expect(await answersInTime(slow, 10)).toBe(true);
+    await expect(answersInTime(Promise.reject(new Error("full")), 10)).rejects.toThrow("full");
   });
 });

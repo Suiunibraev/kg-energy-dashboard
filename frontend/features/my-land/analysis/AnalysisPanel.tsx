@@ -8,12 +8,13 @@ import { AnalysisSession } from "@/lib/land/analysis/client";
 import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, et0ComparisonText, floor1, knownText, newerUnreadText, noClearImageText, reasonText, seasonStatusText, pastYearsComparable } from "@/lib/land/analysis/explain";
 import { defaultInputs, INPUT_LIMITS, inputLimitProblem, inputsBasis, inputsHash, savedInputs, type InputLimit, MAX_ANALYSIS_AREA_HA, modelCropFor, overwateredDates } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
-import { freshResult, getAnalysisStore, hasAnyData, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
+import { answersInTime, freshResult, getAnalysisStore, hasAnyData, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
 import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
 import type { Field, FieldMeasurement } from "@/lib/land/types";
 import { ActionButton } from "../parts";
 import { Bars, Legend, LineChart } from "./charts";
 import { openLandChanges } from "@/lib/land/changes";
+import { SaveForecast } from "./SaveForecast";
 import { formatDate, inputText, parseLocaleNumber, useI18n } from "@/lib/i18n";
 import { fmt as fmtN } from "@/lib/land/format";
 import { LanguageSwitcher } from "../LanguageSwitcher";
@@ -62,43 +63,63 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [live, setLive] = useState<Partial<Record<SectionName, Section<unknown>>>>({});
-  const [storageNote, setStorageNote] = useState<"storageRead" | "storageWrite" | "storageRemove" | "inputsNotSaved" | null>(null);
+  const [storageNote, setStorageNote] = useState<"storageRead" | "storageWrite" | "storageRemove" | "storageKept" | "inputsNotSaved" | null>(null);
   /** The reason a run brought nothing back while an earlier saved result was left in place. */
   const [keptSaved, setKeptSaved] = useState<string | null>(null);
   // the latest of both, for saves made from callbacks that began before the last change
   const latest = useRef<{ inputs: AnalysisInputs; rec: FieldAnalysisRecord }>({ inputs, rec: { fieldId: field.id } });
   const clearGen = useRef(0);
-  /** Nothing is written over a record that has not been read: it may hold a result and waterings. */
-  const loaded = useRef<boolean | "failed">(false);
+  /** The saved record was read, or the user removed it. Until then nothing is written over it: it may hold waterings that exist nowhere else. */
+  const readSaved = useRef(false);
+  const touched = useRef(false);
   const runningNow = useRef(false);
   const [interrupted, setInterrupted] = useState(false);
   const changes = useRef<ReturnType<typeof openLandChanges> | null>(null);
 
   useEffect(() => {
     let alive = true;
+    let late = false;
     const s = session.current;
-    const read = () => store.get(field.id).then(
-      (r) => {
-        if (!alive) return;
-        const base = savedInputs(field, r);
-        loaded.current = true;
-        latest.current = { inputs: base, rec: r ?? { fieldId: field.id } };
-        setRec(latest.current.rec);
-        setInputs(base);
-        setResult(freshResult(r, inputsHash(field, base)) ?? null);
-      },
-      () => {
-        if (!alive) return;
-        loaded.current = "failed";
-        setRec({ fieldId: field.id });
-        setStorageNote("storageRead");
-      },
-    );
-    void read();
+    readSaved.current = false;
+    touched.current = false;
+    const show = (r: FieldAnalysisRecord | undefined) => {
+      const base = savedInputs(field, r);
+      latest.current = { inputs: base, rec: r ?? { fieldId: field.id } };
+      setRec(latest.current.rec);
+      setInputs(base);
+      setResult(freshResult(r, inputsHash(field, base)) ?? null);
+      setStorageNote((n) => (n === "storageRead" || n === "inputsNotSaved" ? null : n));
+    };
+    const read = store.get(field.id).then((r) => {
+      if (!alive || readSaved.current) return;
+      if (late && touched.current) {
+        // The form is already in use: keep it, and keep the saved record too.
+        if (r) setStorageNote("storageKept");
+        else {
+          // nothing was saved: what has been typed meanwhile can be saved now
+          readSaved.current = true;
+          setStorageNote((n) => (n === "storageRead" || n === "inputsNotSaved" ? null : n));
+          const typed = latest.current.inputs;
+          store.saveTyped(field.id, typed, typed, inputsBasis(field)).catch(() => setStorageNote("inputsNotSaved"));
+        }
+        return;
+      }
+      readSaved.current = true;
+      show(r);
+    });
+    const openUnread = () => {
+      if (!alive) return;
+      late = true;
+      setRec({ fieldId: field.id });
+      setStorageNote("storageRead");
+    };
+    answersInTime(read).then((inTime) => { if (!inTime) openUnread(); }, openUnread);
     // another tab saved, ran or cleared an analysis: show what is stored now
     const channel = openLandChanges("dala-analysis-changes");
     changes.current = channel;
-    channel.subscribe(() => void read());
+    channel.subscribe(() => {
+      if (readSaved.current) store.get(field.id).then((r) => { if (alive) show(r); }, () => undefined);
+    });
     return () => {
       alive = false;
       channel.close();
@@ -133,27 +154,6 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
   // A stored result that freshResult refused: from another engine version, or from before the field was edited.
   const outdated = !result && !!rec?.result;
 
-  /** What is typed is saved as it is typed, so closing the panel does not lose a watering. */
-  const update = (patch: Partial<AnalysisInputs>) => {
-    setBlocked(false);
-    const next = { ...latest.current.inputs, ...patch };
-    const basis = inputsBasis(field);
-    const record = { ...latest.current.rec, inputs: next, basis };
-    latest.current = { inputs: next, rec: record };
-    setInputs(next);
-    setRec(record);
-    if (loaded.current === "failed") setStorageNote("inputsNotSaved");
-    else if (loaded.current) {
-      store.saveTyped(field.id, patch, next, basis).then(
-        () => {
-          setStorageNote((n) => (n === "inputsNotSaved" ? null : n));
-          changes.current?.announce();
-        },
-        () => setStorageNote("inputsNotSaved"),
-      );
-    }
-  };
-
   const body = useRef<HTMLDivElement>(null);
   const [blocked, setBlocked] = useState(false);
   /** A box marked as wrong stops the analysis: text that is not a number leaves the last good value in use unseen. */
@@ -164,8 +164,47 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     else setConsentOpen(true);
   };
 
+  /** Shows ``note`` if the storage work fails or is slow, and takes it back when slow work succeeds after all. */
+  const watchStorage = useCallback(async (work: Promise<void>, note: "storageWrite" | "storageRemove" | "inputsNotSaved") => {
+    const done = work.then(() => setStorageNote((n) => (n === note ? null : n)));
+    if (!(await answersInTime(done).catch(() => false))) setStorageNote(note);
+    done.catch(() => setStorageNote(note));
+  }, []);
+
+  /** What is typed is saved as it is typed, so closing the panel does not lose a watering. */
+  const update = (patch: Partial<AnalysisInputs>) => {
+    touched.current = true;
+    setBlocked(false);
+    const next = { ...latest.current.inputs, ...patch };
+    const basis = inputsBasis(field);
+    const record = { ...latest.current.rec, inputs: next, basis };
+    latest.current = { inputs: next, rec: record };
+    setInputs(next);
+    setRec(record);
+    if (!readSaved.current) setStorageNote((n) => (n === "storageKept" ? n : "inputsNotSaved"));
+    else void watchStorage(store.saveTyped(field.id, patch, next, basis).then(() => changes.current?.announce()), "inputsNotSaved");
+  };
+
+  const save = useCallback(async (next: FieldAnalysisRecord, gen: number) => {
+    if (!readSaved.current) {
+      if (await store.get(field.id)) {
+        if (!readSaved.current) {
+          setStorageNote("storageKept");
+          return;
+        }
+      }
+      readSaved.current = true;
+    }
+    if (gen !== clearGen.current) return;
+    await store.put(next);
+    // A clear that started while the write was in flight wins: remove what was just written.
+    if (gen !== clearGen.current) await store.remove(field.id);
+    changes.current?.announce();
+  }, [field.id, store]);
+
   const start = useCallback(async () => {
     setConsentOpen(false);
+    touched.current = true;
     const consentAt = new Date().toISOString();
     const { token, signal } = session.current.begin(field.id);
     const gen = clearGen.current;
@@ -182,8 +221,13 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
       });
       if (!session.current.isCurrent(token, field.id) || gen !== clearGen.current) return; // field switched, edited, cleared or deleted meanwhile
       // what is on the device now, not what this panel remembers: an earlier write may have failed
-      const saved = (await store.get(field.id).catch(() => undefined))?.result;
-      if (!session.current.isCurrent(token, field.id) || gen !== clearGen.current) return;
+      let saved: AnalysisResult | undefined;
+      let known = true;
+      if (!hasAnyData(res)) {
+        const look = store.get(field.id).then((r) => { saved = r?.result; });
+        known = await answersInTime(look).catch(() => false);
+        if (!session.current.isCurrent(token, field.id) || gen !== clearGen.current) return;
+      }
       // A run that brought nothing back must not replace a saved result that has something in it.
       const keep = !hasAnyData(res) && !!saved && hasAnyData(saved);
       // the inputs may have changed while the run was going: save what is in the boxes now
@@ -196,15 +240,8 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
         const failed = [res.weather, res.observations, res.soil].find((s) => s.status === "error");
         setKeptSaved(failed?.status === "error" ? failed.code : "unknown");
       }
-      try {
-        // after a failed read, a run that brought nothing back must not be written over the unread record
-        if (loaded.current !== "failed" || hasAnyData(res)) await store.put(next);
-        // A clear that started while the write was in flight wins: remove what was just written.
-        if (gen !== clearGen.current) await store.remove(field.id);
-        changes.current?.announce();
-      } catch {
-        setStorageNote("storageWrite");
-      }
+      // a run that brought nothing back is not written while what is stored is unknown
+      if (known) await watchStorage(save(next, gen), "storageWrite");
     } catch {
       /* cancelled: nothing to show */
     } finally {
@@ -214,7 +251,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
       }
       setLive({});
     }
-  }, [field, m, inputs, store]);
+  }, [field, m, inputs, save, watchStorage, store]);
 
   const clear = async () => {
     clearGen.current += 1;
@@ -226,13 +263,9 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
     setResult(null);
     setRunning(false);
     setLive({});
-    try {
-      await store.remove(field.id);
-      setStorageNote(null);
-      changes.current?.announce();
-    } catch {
-      setStorageNote("storageRemove");
-    }
+    readSaved.current = true;
+    setStorageNote(null);
+    await watchStorage(store.remove(field.id).then(() => changes.current?.announce()), "storageRemove");
   };
 
   const cropInfo = modelCropFor(field.crop);
@@ -257,7 +290,7 @@ export function AnalysisPanel({ field, m, onClose }: { field: Field; m: FieldMea
 
         <div ref={body} className="grid flex-1 gap-3 overflow-y-auto p-4">
           {/* Locked until the saved inputs are read: they replace the form, so anything typed before would be lost. */}
-          <fieldset disabled={!rec} className="min-w-0">
+          <fieldset disabled={!rec} className="min-w-0" onInput={() => { touched.current = true; }}>
             <InputsForm field={field} inputs={inputs} update={update} cropReason={cropInfo.reason} />
           </fieldset>
 
@@ -661,6 +694,7 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
           {sens.skipped.length > 0 && <p className="text-[10.5px] text-muted">{t.results.notTested} {sens.skipped.map((x) => `${x.input} ${x.side} (${reasonText(x.reason, L)})`).join("; ")}.</p>}
         </div>
       )}
+      <SaveForecast r={r} />
     </Block>
   );
 }

@@ -6,7 +6,6 @@ from app.api.common import GLOFAS, OWID, forecast_period, meta, national_availab
 from app.calculations import (
     ASSESSMENT_WINDOW_MONTHS,
     calculate_security_index,
-    dry_season_streak,
     time_intelligence,
     year_over_year_summary,
 )
@@ -30,31 +29,29 @@ def overview() -> Overview:
     coverage = float(latest["production_twh"]) / float(latest["consumption_twh"]) * 100
 
     metrics: list[Metric] = []
-    streak = None
     if wb.seasons is not None and not wb.seasons.empty:
         season = wb.seasons.iloc[-1]
-        streak = dry_season_streak(wb.seasons)
         metrics.append(
             Metric(
                 key="season_deviation",
-                label="Growing-season river water vs usual",
+                label="Modelled growing-season river flow vs usual",
                 value=num(season["anomaly_pct"], 2),
                 unit="%",
                 period=f"Apr–Sep {int(season['year'])}",
                 kind="modelled",
-                detail="Naryn modelled flow, April–September mean vs the 1997–2024 average.",
+                detail="Naryn modelled flow, April–September mean vs the 1997–2024 average. It can differ from official inflow.",
             )
         )
         last = wb.monthly.iloc[-1]
         metrics.append(
             Metric(
                 key="latest_month_flow",
-                label=f"Naryn flow vs a usual {last['date']:%B}",
+                label=f"Modelled Naryn flow vs a usual {last['date']:%B}",
                 value=num(last["anomaly_pct"], 2),
                 unit="%",
                 period=f"{last['date']:%B %Y}",
                 kind="modelled",
-                detail="Latest complete month of modelled discharge vs the same month's 1997–2024 average.",
+                detail="Latest complete month of modelled discharge vs the same month's 1997–2024 average. It can differ from official inflow.",
             )
         )
     metrics += [
@@ -102,7 +99,6 @@ def overview() -> Overview:
         data=OverviewData(
             metrics=metrics,
             security_label=str(security["label"]),
-            dry_season_streak=streak,
             year_over_year=year_over_year_summary(changes),
             latest_year=latest_year,
             data_mode=mode,

@@ -162,7 +162,7 @@ export function FeaturePanel({ className = "" }: { className?: string }) {
           <span className="t-num text-[28px] font-light">{Math.round(selection.elevation).toLocaleString()}</span>
           <span className="text-[12px] text-muted">m, Copernicus DEM (averaged to ~450 m cells)</span>
         </div>
-        {last && <p className="mt-2 text-[12px] text-faint">Nearest river series: Naryn (GloFAS), {monthLabel(last.month)} {signed(last.anomaly_pct)}% vs usual.</p>}
+        {last && <p className="mt-2 text-[12px] text-faint">Nearest river series: modelled Naryn flow (GloFAS), {monthLabel(last.month)} {signed(last.anomaly_pct)}% vs usual. It can differ from official inflow.</p>}
       </>
     );
   }

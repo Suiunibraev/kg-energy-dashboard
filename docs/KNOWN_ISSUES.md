@@ -575,9 +575,11 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
   typed, without a word. Older than PR #41; found because check 9 of `field-analysis.e2e.mjs` failed in CI, on Chromium at `238646b` and on
   both engines at `fba432d`. **Fix:** the form and its button stay locked until the saved inputs are read. **Status:** TESTED: with the store held busy
   for 2 s the typed value was lost on the old form and is kept now (Chromium, WebKit). The lock made a silent browser store worse: the form stayed
-  locked for good (separate review, F2). Every read and write now fails after 5 s (`STORAGE_WAIT_MS`), so the form unlocks with its default
-  values and says that saved analyses could not be read, and a run ends with its result. TESTED with a store that never answers (check 10).
-  **Limit:** if storage is only slower than 5 s, the saved inputs are not shown, and running an analysis then replaces them.
+  locked for good (separate review, F2). After 5 s (`STORAGE_WAIT_MS`) the form now unlocks with its default values and says that saved analyses
+  could not be read (check 10). The first version of that limit (`83de9d8`) lost data: when storage was only slow, the next analysis replaced the saved
+  record, recorded waterings included (re-check, R1). **Rule now:** nothing is written over a saved record that the form has not read. A late record fills an
+  untouched form; if the form is in use, the record is kept, the new analysis is not saved, and the page says so. A save that succeeds late takes its
+  message back (R2). TESTED with slow storage (checks 11 and 12, Chromium and WebKit). Two tabs open on the same field still overwrite each other, as before.
 
 ## 3. Pre-existing issues (water and electricity analytics, backend, process)
 
@@ -586,7 +588,7 @@ These predate My Land and are unchanged. IDs follow the existing-system audit of
 | ID | Sev. | Issue | Affected feature | Status |
 | --- | --- | --- | --- | --- |
 | D1 | High | National fallback is a synthetic formula series (2000–2024), not real data; electricity endpoints keep serving it, labelled `availability: "fallback"`; only the PDF is blocked | Balance, forecast, risk, overview | Mitigated (labelled) |
-| D2 | High | River flow is modelled GloFAS for one grid cell, not gauged; only relative anomalies are meaningful | Water page | Documented |
+| D2 | High | River flow is modelled GloFAS for one grid cell, not gauged; relative anomalies can also be wrong in sign and size (HY-01) | Water page | Documented |
 | D4 | High | Monthly electricity history is synthetic (annual totals × fixed weights) | Forecast, Security Index | Documented |
 | D7 | High | Toktogul volumes: only 4 press-quoted values; official figures restricted since May 2025 | Water page | Documented |
 | D3 | Medium | GloFAS baseline limited to 1997–2024 and includes the evaluated years | Flow anomaly | Documented |
@@ -596,7 +598,7 @@ These predate My Land and are unchanged. IDs follow the existing-system audit of
 | D9 | Medium | Hydro multiplier does not enter the index; scenario scores can be identical | Risk scenarios | Partly documented |
 | D10 | Medium | Only net imports available; residual ≈ 0 by construction | Balance | Documented |
 | D12 | Medium | Regional data: one year, ПЭС areas ≠ oblasts; silent year substitution | Regions | Mostly documented |
-| D11, D13–D16 | Low | Unflagged interpolation; descriptive carry-over correlation; unweighted season mean; two definitions of "dry"; snapshot provenance | Various | Open/Documented |
+| D11, D13–D16 | Low | Unflagged interpolation; descriptive carry-over correlation; unweighted season mean; two definitions of "dry" (D15, ended by HY-01); snapshot provenance | Various | Open/Documented |
 | B1 | Medium | `next_12_months_twh` sums fewer than 12 months when `months < 12` | `/electricity/forecast` | Open |
 | B2 | Medium | Summer peak falls back to the minimum month when no Jun–Aug month is in the horizon | `/electricity/forecast` | Open |
 | B3 | Medium | Cache refresh is synchronous; a transient upstream failure caches fallback for a full TTL | All endpoints | Open |
@@ -610,6 +612,36 @@ Full descriptions and evidence for D, B, F (site) and T items: see the existing-
 reproduced in `docs/MATHEMATICS.md` (formulas and limitations), `docs/API_REFERENCE.md` (endpoint
 behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
+
+### HY-01 · High (accuracy) · Dry and wet labels on modelled river flow were often wrong (found and fixed 2026-12-22)
+- **Issue:** the site applied "more than 20 % below or above the 1997–2024 average" to GloFAS flow and called the
+  seasons dry or wet. The same rule on the official April–September Toktogul inflow, compiled from the bulletins of the
+  Interstate Commission for Water Coordination (`www.cawater-info.net/library/rus/icwc/`), gives another class in 8 of
+  29 seasons (95 % range 15–46 %): 1998, 2007, 2016, 2020, 2021, 2022, 2025 and 2026. 2003 has no official value.
+  Five of the last eight seasons were wrong, and "8 below-average seasons in a row" is 2 in the official record.
+- **The count depends on the 20 % limit:** 10 seasons differ at 10 % and 15 %, 7 at 19 %, 6 at 25 % and 9 at 30 %. Two
+  seasons sit at the edge in the official record: 1997 (−20.3 %) and 2016 (+19.6 %). At every limit tried the labels are
+  wrong for at least 6 of 29, so the conclusion does not rest on the limit.
+- **Not reproducible from this repository:** the official values are not committed because their reuse terms were not
+  checked. Read on 2026-12-22: bulletins no. 22 to 121 (`NN-ru.pdf`), inflow to Toktogul summed over April to September,
+  against the mean of 1997–2024. 1997 and 1998 come from
+  gauge 16936 of the open CA-discharge set (`zenodo.org/records/8147591`), because the bulletins start later. Every "8 of 29" in these documents and in the code
+  rests on this calculation. The fresh-thread review of PR #44 repeated it with its own script and got the same 8.
+- **Cause:** not known. GloFAS gives about 32 % of the official inflow in 1997–2018 and about 26 % in 2019–2026.
+- **Fixed on the branch of REVIEW_HANDOFF Entry H1:** labels, colours and count removed; warning added (D-HY-01). This
+  also ends the two definitions of "dry" (D15).
+- **Open:** (1) `classification`, `threshold_pct` and `dry_season_streak` (always null) stay in the API for older pages;
+  remove them, `SEASON_THRESHOLD_PCT` and their two tests after the new page is live. (2) The size of the modelled
+  differences is still likely too low for recent years; the page warns but does not correct it. (3) Monthly differences
+  use the same model and were not checked against official values. (4) Showing official inflow waits for its reuse terms.
+
+### HY-02 · Medium (accuracy) · The site says that regular Toktogul volumes are not public, but they are (found 2026-12-22)
+- **Issue:** the pages say that only a few public volume figures exist and that regular figures have been restricted
+  since May 2025. The bulletins named in HY-01 go on printing the volume: no. 113 gives 11,374 million m³ for 1 October
+  2025 and no. 121 gives 11,400 for 1 October 2026. The claim is older than PR #44, which does not change it.
+- **Where:** `frontend/features/analyses.tsx` (reservoir reading), `features/explore/Story.tsx`,
+  `components/map/MapOverlay.tsx`, `app.py`, `backend/app/api/water.py` (reservoirs note), and D7 above.
+- **Status:** open. Correct the wording first; showing the volumes themselves waits for the bulletins' reuse terms.
 
 ## 5. Phase 5 accounts and sync (development flag, added 2026-12-18)
 
@@ -649,7 +681,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   4. **Winter:** snow storage, melt and frozen soil are not modelled, so after a winter rest the balance starts at spring growth from a new observation or named scenarios.
   5. **Cold spring weeks:** the rule for a return to winter rest uses development stage 0.5, which has no source. In Naryn it still ends the balance after a cold week in early May (REVIEW_HANDOFF WW1, Q1).
   6. **Temperature source:** ERA5 and ERA5-Land give central flowering dates 8 to 17 days apart in the same season (MATHEMATICS §15.7a). Choose and check one source before use.
-  7. **Pilot records:** a frozen winter wheat forecast is marked only by its crop name; score it apart from the other crops. The forecast-file check of PR #37 does not yet check the dates inside `winterWheat` (temperature dates, `floweringDate`); whichever of the two pull requests merges second must add that.
+  7. **Pilot records:** a frozen winter wheat forecast is marked only by its crop name; score it apart from the other crops (the evaluation does not separate them yet). The forecast-file check covers the inputs inside `winterWheat` since PR #37: dates, flowering date, and a latitude of at most one decimal. The API itself accepts a finer latitude, so a page that sends it must round first.
 - **Status:** Open; rice, alfalfa, orchards, pasture and greenhouse crops unchanged.
 
 ### FA-23 · Low · A vanishingly small field area gives HTTP 500
@@ -750,9 +782,14 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 | P7-11 | High | Resolved (pending review) 2026-12-20 | Fix: `build_pairs` skips readings with irrigation between issue and reading (`irrigation_after_issue`) and readings after irrigation the forecast could not have known (`irrigation_unknown_at_issue`, review finding M1); re-dated events keep their duration (M2); METHOD §3 rule 10, D-P7-07. Original issue: the frozen forecast is the no-additional-irrigation branch and `build_pairs` does not read irrigation observations, so irrigation applied after the issue time would be scored as forecast error. Score such pairs separately or replay them as a labelled hindcast before any real run (found while planning, 2026-12-20; `docs/pilot/PILOT_PLAN.md` §7). |
 | P7-12 | Low | Open | Training pairs (`Pair.as_known_at`) are filtered on the latest outcome time; a correction that moves a reading across an irrigation start on the same comparison date can let an earlier version into training (fresh-thread review of `eb1dff1`). Pairs lost to the irrigation rules are not yet reported by lead, so the dry-down bias of the kept set is not visible. |
 | P7-13 | Medium | Resolved (pending review) 2026-12-20 | "Known at issue" was read from the pilot store, but the forecast used only its own request's `irrigationLog`, so water missing from the request was scored as DALA error and water in it but entered late lost a pair; a depth corrected after issue was scored too (second fresh-thread review of `a973889`). Fix: METHOD §3 rule 10 (P7-13 part), D-P7-08. Fresh-thread review of #31 (`4211255`): M1 the log's depth was not compared with the store's (fixed: `irrigation_depth_differs_from_forecast_inputs`, `irrigation_depth_unverifiable`); L1 a request without `irrigationLog` fell back to store times (fixed: `irrigation_log_missing_from_inputs`). Not fixed: the skip label `lead_0_same_day` also covers a before-noon reading on the issue day (lead −1), behaviour correct, label imprecise; logged water with no store record is scored and only counted in the audit (review L2); with `stageOverride` the replay start has no lower bound, which can only skip extra pairs (review I1); with a log, a record corrected after issue to the depth the log already had is still skipped as corrected (conservative). |
-| P8-11 | Medium | Open | The web page cannot save a forecast's request and response, which `pilot.py snapshot` needs (2026-12-20). |
-| P8-12 | Low | Open | No record shape for soil moisture measured directly from a core: `Calibration.method` is factory, gravimetric_site or none (2026-12-20). |
-| P8-13 | High | Open | The consent draft allows "agreed verbally". The 2008 personal data law required written or e-signed consent; the Digital Code replaced it in February 2026 and its consent rules have not been read. Owner to confirm with a lawyer or the agency before use (2026-12-20; sources in `docs/pilot/PILOT_PLAN.md`). |
+| P8-11 | Medium | Resolved (pending review) 2026-12-22 | The web page could not save a forecast for `pilot.py snapshot`. Fix: "Save forecast file" under the water result (`dala.forecast.export.v1`) and `snapshot --forecast`; the 24-hour limit is a judgement (D-P8-10). |
+| P8-12 | Low | Resolved (pending review) 2026-12-22 | No record shape for soil moisture measured directly on a core. Fix: `Observation.core` holds the weighings and must give the recorded value (D-P8-09). |
+| P8-13 | High | Open, needs a lawyer | The consent draft must meet the Digital Code, which replaced the 2008 law in February 2026. Read 2026-12-22 from an unofficial copy (the official site was not readable): consent must be provable, not written as such; 11 gaps listed in `docs/pilot/CONSENT_LAW_REVIEW.md`, draft v0.2 answers what it can. Remaining: check against the official text, the lawyer's questions, and the owner's blanks (responsible person, contact, end date, recipients). |
+| P8-14 | Low | Open | Consent can be withdrawn only as a whole: `Withdrawal` has no field for a single point, while consent draft v0.2 lets a grower stop one of the four (2026-12-22). Until then note it and stop recording that kind by hand. |
+| P8-15 | High before real use | Open | `pilot.py export` includes growers who declined point 4 (use in a report) and growers who withdrew; the data dictionary says the store respects every tick. Needs two exports: one grower's own records, and a report export limited to consenting, active growers. Export files are also readable by other users of the computer (found by the security pre-check of PR #37, 2026-12-22). |
+| P8-16 | Low | Open | Typed notes reach the CSV exports unchanged, so a cell starting with `=` could run as a formula in a spreadsheet; the field area is kept at full precision and, with the 1 km position, could single out one plot (extends P8-04) (security pre-check of PR #37, 2026-12-22). |
+| P8-17 | Medium | Resolved (pending review) 2026-12-22 | A forecast file frozen under the wrong field was stored with only a warning, scored against that field, and could not be taken back (re-check of `effc76a` on PR #37, R1). Fix: a doubtful match is refused unless `--same-field` is given, and `pilot.py retract` leaves a snapshot out of scoring and is counted in the reports. Two fields with the same crop, planting date and nearly the same area still cannot be told apart. |
+| P8-18 | Low | Open | `pilot.py snapshot --request --response` does not compare the forecast with the field record, so a forecast for another crop, area or planting date is stored without a warning (pre-check of PR #37, 2026-12-22; older than that PR). Use `--forecast` files in the pilot. |
 | P8-10 | Low | Open | A correction's time is when it is recorded (1 h tolerance). A correction typed late on paper and entered days later counts from the entry, which is the safe direction for evaluation. |
 
 ## 6. Interface languages (Phase 6, branch `claude/phase6-i18n-1797612127`, added 2026-12-18)

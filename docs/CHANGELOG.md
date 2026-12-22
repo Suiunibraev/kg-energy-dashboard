@@ -30,7 +30,8 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
   the change and the trend can differ from before (MATHEMATICS §15.4).
 - **Not fixed, soil (LT-02):** SoilGrids is slow at the provider; asking for less was tried and not shown to help.
 - **Fixed, form (LT-12):** the analysis form is locked until the inputs saved on the device are read, so they no longer replace a value typed
-  just after opening it. If the browser's storage does not answer within 5 s, the form unlocks and says so.
+  just after opening it. If the browser's storage does not answer within 5 s, the form unlocks and says so; saved
+  entries that were not read are never overwritten.
 - **Fixed, form (LT-03, LT-08):** a value outside the backend's limits is named under its box and nothing is sent; empty boxes
   are no longer read out as "Not a number".
 - **Fixed, electricity (LT-04, LT-07):** the scenario text no longer says that the wet year improves an index that is the same in
@@ -193,6 +194,29 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
 
 ---
 
+## 2026-12-22 · Pilot preparation gaps: forecast file, soil cores, consent rules (draft)
+
+- **Added (P8-11):** "Save forecast file" under the water result on My Land: the exact request and response of the
+  forecast, with no field name, note, outline or point. `pilot.py snapshot --forecast FILE` reads it, with checks on
+  age, day, crop and area. The same file cannot be stored twice, also not under another field, and the operator must
+  say whether the grower saw it. A doubtful match with the field is refused unless confirmed with `--same-field`.
+- **Added:** a forecast file for winter wheat (experimental, off by default) is checked too: temperature and flowering
+  dates, and a latitude of at most one decimal.
+- **Added:** `pilot.py retract` takes a wrongly stored forecast out of scoring; it stays in the store, and the audit and
+  evaluation report count such cases, separately those made after a later moisture reading. One such late retraction keeps a comparison from counting as evidence.
+- **Fixed:** the rule against late snapshots compared calendar days in different time zones, so a forecast issued just
+  after midnight in Bishkek could be refused because of a reading of the same day. Both now use the Bishkek day.
+- **Added (P8-12):** a soil-moisture record can hold the weighings of a soil core instead of a sensor calibration.
+- **Changed (P8-13):** consent draft v0.2 and `docs/pilot/CONSENT_LAW_REVIEW.md`, a reading of the Digital Code from an
+  unofficial copy, for a lawyer to confirm. Draft v0.1 wrongly said the field outline stays on the phone.
+- **Changed (evaluation):** a reading taken before a forecast file was put in the store, and a badly dried core, are not
+  scored (`measured_before_freeze`, `core_not_reliable`).
+- **Changed:** `pilot.py delete` refuses a contacts file that does not exist, instead of leaving the name behind.
+- **Status:** IMPLEMENTED and TESTED with fictional data. No calculation of the product changed. Russian and Kyrgyz
+  texts are drafts. Details: REVIEW_HANDOFF Entry P4.
+
+---
+
 ## 2026-12-20 · First pilot plan (documents only, draft)
 
 - **Status:** PLANNED. No grower contacted, nothing bought, no data.
@@ -243,6 +267,20 @@ Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_IS
 - **Added:** `run-smoke.mjs` passes `DEBUG` (for example `pw:api`) to the suite.
 - **Found, not changed:** My Land loads the 3D scene invisibly (KNOWN_ISSUES T-05).
 - No product code and no assertion changed. Details: REVIEW_HANDOFF Entry T3.
+
+---
+
+## 2026-12-22 · No dry or wet labels on modelled river flow (draft)
+
+- **Removed:** the dry and wet labels, the red and blue colours that carried them and the "in a row" count, from the
+  website, the API text and the Streamlit app. Checked against the official Toktogul inflow, the labels were wrong for
+  8 of 29 growing seasons and the count was 8 where the official record gives 2 (KNOWN_ISSUES HY-01).
+- **Added:** on every page that shows river flow, a sentence that it is a model's estimate and can differ from the official
+  inflow; a `flow_basis` column in the river-flow and growing-season downloads.
+- **Unchanged:** the modelled numbers themselves, the PDF briefing (it holds no river-flow claim) and the "Dry year"
+  and "Wet year" electricity scenarios, which are fixed adjustments and not read from the river.
+- **API:** `dry_season_streak` is now null. `classification` and `threshold_pct` are deprecated and still sent, for
+  pages from before this change (`docs/DEPLOYMENT.md`). Details: REVIEW_HANDOFF Entry H1.
 
 ---
 

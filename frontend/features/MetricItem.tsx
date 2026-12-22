@@ -2,12 +2,12 @@
 
 import type { Metric } from "@/lib/types";
 import { KindBadge, Num } from "@/components/ui";
-import { scoreTone, toneFor } from "@/lib/format";
+import { scoreTone } from "@/lib/format";
 
 const digits: Record<string, number> = { season_deviation: 0, latest_month_flow: 0, domestic_coverage: 0, net_imports: 1, security_score: 0 };
 const short: Record<string, string> = {
-  season_deviation: "Growing-season water",
-  latest_month_flow: "Naryn, latest month",
+  season_deviation: "Modelled season flow",
+  latest_month_flow: "Modelled monthly flow",
   domestic_coverage: "Made at home",
   net_imports: "Net imports",
   security_score: "Security score",
@@ -15,7 +15,7 @@ const short: Record<string, string> = {
 
 export function metricColor(m: Metric) {
   if (m.key === "security_score" && m.value !== null) return scoreTone(m.value);
-  if (m.key === "season_deviation" || m.key === "latest_month_flow") return toneFor(m.value);
+  if (m.key === "season_deviation" || m.key === "latest_month_flow") return "var(--color-water)"; // no red or blue by size: HY-01
   if (m.key === "net_imports") return (m.value ?? 0) > 0 ? "var(--color-warn)" : "var(--color-hydro)";
   return "var(--color-fg)";
 }

@@ -258,6 +258,7 @@ const en = {
     inputsNotSaved: "What you typed could not be saved on this device and will be gone after you close the panel.",
     storageRead: "Stored analyses could not be read on this device (browser storage unavailable). New results are shown but may not be kept.",
     storageWrite: "This result could not be saved on this device (browser storage is full or unavailable). It is shown now but will be gone after you close the panel.",
+    storageKept: "Entries saved earlier for this field were found after you started using the form. They are kept, so this analysis is not saved. Close the panel and open it again to see the saved entries.",
     storageRemove: "The stored analysis could not be removed from this device's storage. Try again, or clear site data in the browser settings.",
     partial: "Partial results, still working",
     analysed: (when: string) => `Analysed ${when}`,
@@ -322,6 +323,11 @@ const en = {
     wiltingTooHigh: "Must be lower than the field capacity.",
     dayTooMuch: (max: number) => `The waterings on this day add up to more than ${max} mm.`,
     mmNet: "mm net",
+  },
+  forecastFile: {
+    title: "Keep this forecast for a field trial",
+    note: "Saves a file on this device with the forecast and the numbers behind it: crop, planting date, area, soil, weather and watering. It does not contain the field's name, notes or exact location; the weather and soil values can hint at the general area. Nothing is sent.",
+    button: "Save forecast file",
   },
   results: {
     satelliteTitle: "Latest clear satellite pass",

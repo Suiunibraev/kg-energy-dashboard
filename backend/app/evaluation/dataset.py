@@ -37,6 +37,8 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from app.pilot.records import CoreSample
+
 TZ = ZoneInfo("Asia/Bishkek")
 MAX_LEAD = 7
 PERSISTENCE_MAX_AGE_DAYS = 10
@@ -334,6 +336,15 @@ def evidence_kind(snapshots: list, observations: list[dict]) -> str:
     return "none" if not flags else ("synthetic" if flags == {True} else "real")
 
 
+def _uncalibrated(o: dict) -> bool:
+    return (o.get("calibration") or {}).get("method") == "none"
+
+
+def _core_doubted(o: dict) -> bool:
+    """A core dried outside the standard, or with more water than pore space, is no reference value."""
+    return bool(o.get("core")) and bool(CoreSample(**o["core"]).doubts())
+
+
 def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forecast", include_uncalibrated: bool = False) -> tuple[list[Pair], dict]:
     """snapshots: PredictionSnapshot records (or their JSON dicts); observations: rows from
     PilotStore.observation_versions() (full history, retracted included), or plain rows (treated as one
@@ -359,6 +370,7 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
     for s in snapshots:
         fid = _snap_get(s, "field_id")
         issued = _dt(_snap_get(s, "issued_at"))
+        frozen = _dt(f) if (f := s.get("frozen_at") if isinstance(s, dict) else getattr(s, "frozen_at", None)) else None
         layers = (_snap_get(s, "inputs") or {}).get("layers") or []
         pred = {date.fromisoformat(k): float(v) for k, v in _snap_get(s, "predicted_depletion_mm").items()}
         taw = {date.fromisoformat(k): float(v) for k, v in (_snap_get(s, "predicted_taw_mm") or {}).items()}
@@ -371,7 +383,7 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
             v = _known(o, issued)
             if v is None or _dt(v["observed_at"]) > issued:
                 continue
-            if not include_uncalibrated and (o.get("calibration") or {}).get("method") == "none":
+            if not include_uncalibrated and (_uncalibrated(o) or _core_doubted(o)):
                 continue
             known.append((o, v))
         last = max(known, key=lambda x: _dt(x[1]["observed_at"]), default=None)
@@ -389,9 +401,11 @@ def build_pairs(snapshots: list, observations: list[dict], *, kind: str = "forec
             oat = _dt(cur["observed_at"])
             if oat <= issued or oat.astimezone(TZ).date() > issue_day + timedelta(days=MAX_LEAD + 1):
                 continue  # not an outcome of this forecast
-            uncal = (o.get("calibration") or {}).get("method") == "none"
+            if frozen is not None and oat <= frozen:
+                skip("measured_before_freeze"); continue  # the forecast was put in the store after this measurement
+            uncal = _uncalibrated(o) or _core_doubted(o)
             if uncal and not include_uncalibrated:
-                skip("uncalibrated"); continue
+                skip("uncalibrated" if _uncalibrated(o) else "core_not_reliable"); continue
             cd = compare_date_for(oat)
             lead = (cd - issue_day).days
             if lead < 1 or lead > MAX_LEAD:
@@ -431,7 +445,20 @@ MIN_FIELDS = 2
 MIN_TEST_DATES = 5
 
 
-def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], skipped: dict) -> dict:
+def late_retraction_reason(retractions: list[dict] | None) -> str | None:
+    """Why no score may count as evidence: a forecast dropped once a reading existed may have been dropped for being bad."""
+    n = sum(bool(r["after_reading"]) for r in retractions or [])
+    return f"{n} forecast(s) retracted after a later reading" if n else None
+
+
+def retraction_summary(retractions: list[dict] | None) -> dict | None:
+    if retractions is None:
+        return None
+    return {"snapshots_retracted": len(retractions), "snapshots_retracted_after_reading": sum(bool(r["after_reading"]) for r in retractions),
+            "rows": retractions}
+
+
+def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], skipped: dict, retractions: list[dict] | None = None) -> dict:
     """What exists, what is missing, and whether any metric may be reported as evidence.
 
     Eligibility is computed ONLY from matched, qualified (calibrated) REAL pairs. Records that match
@@ -458,6 +485,8 @@ def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], 
         reasons.append(f"fewer than {MIN_TEST_PAIRS} matched real calibrated pairs")
     if len(real_dates) < MIN_TEST_DATES:
         reasons.append(f"fewer than {MIN_TEST_DATES} forecast issue dates with matched real pairs")
+    if late := late_retraction_reason(retractions):
+        reasons.append(late)
     return {
         "fields": fields,
         "snapshots": len(snapshots),
@@ -481,8 +510,10 @@ def audit_dataset(snapshots: list, observations: list[dict], pairs: list[Pair], 
 
 
 def load_from_store(store) -> tuple[list, list[dict]]:
-    """Snapshots and observation histories for evaluation, without withdrawn participants' records."""
+    """Snapshots and observation histories for evaluation, without withdrawn participants' records and without
+    retracted snapshots (pass PilotStore.retractions() to evaluate() and audit_dataset(), so the verdict knows)."""
     gone = store.withdrawn_participants()
     fields_gone = {r.field_id for r in store.records() if r.kind == "field" and r.participant_id in gone}
-    snaps = [r for r in store.records() if r.kind == "snapshot" and r.field_id not in fields_gone]
+    retracted = {r.snapshot_id for r in store.records() if r.kind == "retraction"}
+    snaps = [r for r in store.records() if r.kind == "snapshot" and r.field_id not in fields_gone and r.snapshot_id not in retracted]
     return snaps, store.observation_versions()

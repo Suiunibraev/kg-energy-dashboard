@@ -26,7 +26,4 @@ export const timeAgo = (iso: string) => {
   return `${Math.round(s / 86400)} d ago`;
 };
 
-export const toneFor = (anomaly: number | null | undefined, threshold = 20) =>
-  anomaly === null || anomaly === undefined ? "var(--color-muted)" : anomaly < -threshold ? "var(--color-crit)" : anomaly > threshold ? "var(--color-water)" : "var(--color-muted)";
-
 export const scoreTone = (score: number) => (score >= 75 ? "var(--color-hydro)" : score >= 50 ? "var(--color-warn)" : "var(--color-crit)");

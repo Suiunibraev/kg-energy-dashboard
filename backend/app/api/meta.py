@@ -109,11 +109,15 @@ EXPORTS = {
 }
 
 
+# Written into every row, because a downloaded file loses the notes on the page.
+FLOW_BASIS = "modelled (GloFAS), not measured; can differ from official inflow"
+
+
 def _water_frame(attr: str) -> pd.DataFrame:
     frame = getattr(datasets.water_bundle(), attr)
     if frame is None:
         raise HTTPException(status_code=503, detail="River-flow data unavailable")
-    return frame
+    return frame.assign(flow_basis=FLOW_BASIS)
 
 
 @router.get("/exports/{dataset}.csv")

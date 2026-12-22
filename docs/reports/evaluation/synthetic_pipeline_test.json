@@ -50,6 +50,11 @@
    "fewer than 5 forecast issue dates with matched real pairs"
   ]
  },
+ "retractions": {
+  "snapshots_retracted": 0,
+  "snapshots_retracted_after_reading": 0,
+  "rows": []
+ },
  "splits": [
   {
    "split": "temporal",
