@@ -615,6 +615,37 @@ reading are not independent. (2) Irrigation depth carries the area's uncertainty
 the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
 them. (4) P7-11 is handled in #26. No test applies (documents only).
 
+## Entry C1 — 2026-12-22, lower backend memory and reused dashboard answers (KNOWN_ISSUES PROD-04)
+
+**Branch** `claude/project-thread-4f0v1i`, cut from PR #38's branch and containing it. **Merge order: #38, then this one**,
+each with "Create a merge commit". **Owner's request:** the recommended free capacity fixes in one draft pull request.
+
+**What changed**
+- `backend/Dockerfile`: `ENV MALLOC_ARENA_MAX=2` (D-PERF-01).
+- `backend/app/fieldanalysis/zonal.py`: `overlap_weights` intersects only the pixels that the outline crosses (D-PERF-02,
+  MATHEMATICS §15.2).
+- `backend/app/core/response_cache.py` and one line in `backend/app/main.py`: finished answers of 12 public GET
+  endpoints are kept for up to 10 minutes (D-PERF-03).
+
+**No change** to results, response schemas, `ENGINE_VERSION` or the frontend.
+
+**Evidence** (all inputs synthetic or recorded fixtures; nothing was run against production)
+- The regression tests for each of the three parts fail on the previous code and pass now.
+- Whole per-scene results, old `overlap_weights` against new, on 52 random fields: byte-identical JSON.
+- Local runs held to a small server's CPU and memory, real GDAL reads of synthetic files. Sixty analyses, three at a
+  time: peak memory 506 MB with the earlier code and allocator, 289 MB with this branch (resident memory after the last one 493 MB and 254 MB). One run each.
+- Home page data: about 75 ms of processor time per visit before, about 4 ms now.
+
+**To check**
+1. `cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_response_cache.py`
+2. `overlap_weights` against your own reference: outlines on grid lines, through pixel corners, thinner than a pixel,
+   partly outside the grid, and at the limit of 2,000 vertices.
+3. The kept answers: nothing from a field, an account or one visitor's origin or encoding can be replayed to another.
+4. The image sets the variable: `docker run --rm <image> env`. The image was not built here (no Docker daemon); CI builds it.
+
+**Limits of this change:** the memory figures are estimates for production. Days of continuous use were not tested, and
+the terrain-height read was replaced by a delay in the local runs.
+
 ## Entry M1 — 2026-12-20, independent verification of the mathematics
 
 | | |
