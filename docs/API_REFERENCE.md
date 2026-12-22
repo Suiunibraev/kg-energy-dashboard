@@ -46,6 +46,7 @@ A preflight for `POST` returns 400 "Disallowed CORS method". In production the b
 | `"water"` key | `_load_water()` → Open-Meteo GloFAS (or snapshot), anomalies, seasons; TTL `WATER_CACHE_TTL` (default 21600 s). Exceptions are caught and cached as `error` (monthly=None) for the full TTL | same |
 | Toktogul reports | `load_toktogul_reports()` re-reads `data/toktogul_volume_reports.csv` on **every** `water_bundle()` call (not cached) | same |
 | Forecasts | `functools.lru_cache(maxsize=256)` on `_forecast_cached(version, scenario, months, start_month)`; `version = f"n{int(stored_at)}"` so a reload invalidates | same |
+| `ResponseCache` | Finished 200 answers of the public dashboard GET endpoints, kept per path and query for up to 10 minutes or until a dataset reloads; at most 64. Exports, the PDF, field analysis and account routes are never kept (2026-12-22) | `backend/app/core/response_cache.py` |
 | Fallback results | Fallback/snapshot results are cached for the full TTL like live ones (no shorter retry) | inferred from `get_or_set` |
 | HTTP cache headers | None set by the API (no `Cache-Control`/`ETag`). Next.js adds `Cache-Control: public, max-age=604800, stale-while-revalidate=86400` only for `/geo/:file*` static assets | `frontend/next.config.ts` |
 | Client cache | `frontend/lib/api.ts` `fetchJson`: in-memory `Map` keyed by path, TTL 5 min, errors not cached | `frontend/lib/api.ts` |

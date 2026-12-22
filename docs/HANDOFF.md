@@ -96,6 +96,11 @@ Every formula in MATHEMATICS §11 and §15–§18 was checked against FAO-56 and
 document corrections, six proposals (MATHEMATICS §19). Run `verify.py` after any change to the scientific code.
 See REVIEW_HANDOFF Entry M1.
 
+## Backend memory and repeated work (2026-12-22, branch `claude/project-thread-4f0v1i`, draft, not merged)
+
+Stacked on PR #38; merge #38 first. Two memory pools instead of many, shapes only for outline pixels, and dashboard
+answers kept for up to 10 minutes. IMPLEMENTED and TESTED, not deployed. REVIEW_HANDOFF Entry C1, KNOWN_ISSUES PROD-04.
+
 ## Browser job in CI (2026-12-20, PR #19, draft)
 
 The intermittent Chromium failure (T-04) was slow software rendering against a 20 s step limit, not a product

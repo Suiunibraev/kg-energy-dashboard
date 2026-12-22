@@ -180,6 +180,16 @@ and labelled as such.
 
 ---
 
+## 2026-12-22 · Backend memory and repeated work (draft)
+
+- **Changed:** the backend image limits the C library to two memory pools (`MALLOC_ARENA_MAX=2`). Together with
+  the next item, peak memory in one local run of a fixed workload was about 40% lower (not reproducible from this repository).
+- **Changed:** `overlap_weights` builds shapes only for the pixels on a field's outline. The weights are the same;
+  large fields need less time and memory.
+- **Added:** finished answers of the public dashboard endpoints are kept for up to 10 minutes, or until the data
+  behind them reloads (`backend/app/core/response_cache.py`).
+- No change to results, response schemas, `ENGINE_VERSION` or the page. Details: REVIEW_HANDOFF Entry C1, DECISIONS D-PERF-01 to 03.
+
 ## 2026-12-20 · Browser test in CI: cause of the intermittent Chromium failure fixed (draft, PR #19)
 
 - **Status:** IMPLEMENTED and TESTED on GitHub's hosted runner (12 of 12 runs passed after the fix; 4 of 6 before).

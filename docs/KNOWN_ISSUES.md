@@ -275,6 +275,13 @@ REVIEW_HANDOFF Entry F1.
   deployed it; `rasterReady` is `true`; `/observations` and `/history` answer 200 on production for the
   fictional field (HANDOFF "Current state"). **Status:** Fixed, LIVE VERIFIED.
 
+### PROD-04 · High · Backend used more memory than it needs (fixed in a draft pull request, 2026-12-22)
+- **Description:** measured on a local copy, not on production. The C library kept more memory pools than the service
+  needs, and `overlap_weights` built more shapes than it needs.
+- **Fix:** `MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, and shapes only for outline pixels (DECISIONS D-PERF-01, D-PERF-02).
+- **Remaining:** a backend started outside this image does not get the setting. Days of continuous use were not tested.
+  **Status:** IMPLEMENTED and TESTED; not LIVE VERIFIED.
+
 ### PROD-02 · High · Weather is unavailable on production when Open-Meteo's free quota is used up
 - **Description:** `/weather` answered 503 `rate_limited` three times between 08:35 and 08:42 UTC and 503
   `unreachable` once at 08:47 UTC. Open-Meteo's free tier limits calls per IP address (10,000 a day), and a

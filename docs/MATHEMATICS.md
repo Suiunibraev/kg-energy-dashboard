@@ -558,7 +558,8 @@ Units: dimensionless. NDMI is a canopy-water index; it is never presented as soi
 
 The field polygon is projected to the scene's UTM CRS (pyproj, always_xy). For each pixel *i* the
 weight w_i = area(pixel_i ∩ field) in m² is computed exactly with shapely; weights below
-10⁻⁶ of a pixel's area are zeroed (floating slivers). Over valid pixels *V*:
+10⁻⁶ of a pixel's area are zeroed (floating slivers). Only pixels the outline passes through are intersected as
+shapes: any other pixel is wholly inside (w_i = pixel area) or wholly outside (0), and its centre decides which. Over valid pixels *V*:
 
 - mean = Σ w_i x_i / Σ w_i; variance = Σ w_i (x_i − mean)² / Σ w_i; std = √variance.
 - Weighted quantile (median, P10, P90): lower weighted quantile, the smallest x with cumulative weight

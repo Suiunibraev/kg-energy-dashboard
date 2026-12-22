@@ -664,6 +664,58 @@ reading are not independent. (2) Irrigation depth carries the area's uncertainty
 the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
 them. (4) P7-11 is handled in #26. No test applies (documents only).
 
+## Entry C1 — 2026-12-22, lower backend memory and reused dashboard answers (KNOWN_ISSUES PROD-04)
+
+**Branch** `claude/project-thread-4f0v1i`, cut from PR #38's branch and containing it. **Merge order: #38, then this one**,
+each with "Create a merge commit". **Owner's request:** the recommended free capacity fixes in one draft pull request.
+
+**What changed**
+- `backend/Dockerfile`: `ENV MALLOC_ARENA_MAX=2` (D-PERF-01).
+- `backend/app/fieldanalysis/zonal.py`: `overlap_weights` intersects only the pixels that the outline crosses (D-PERF-02,
+  MATHEMATICS §15.2).
+- `backend/app/core/response_cache.py` and one line in `backend/app/main.py`: finished answers of 12 public GET
+  endpoints are kept for up to 10 minutes (D-PERF-03).
+
+**No change** to results, response schemas, `ENGINE_VERSION` or the frontend.
+
+**Evidence** (all inputs synthetic or recorded fixtures; nothing was run against production)
+- The regression tests for each of the three parts fail on the previous code and pass now.
+- Old `overlap_weights` against new: identical weights in 4,556 random and grid-aligned cases (reviewer role), and
+  identical statistics and quality gates on 5,376 small fields (maths role), both on `7818106`. After the fix below, on
+  `179d9bf`: identical weights in 2,438 cases, and in 592 more by the reviewer role (189 with holes).
+- Peak memory in one fixed local workload was about 40% lower, one run each, real GDAL reads of synthetic files. The
+  workload and its scripts are with the owner, so this figure is not reproducible from this repository.
+- Home page data: the main cost was the repeated calculation, which a kept answer skips. The first measurement gave
+  about 75 ms of processor time per visit before and 4 ms now; the reviewer role measured 120 and 38 ms on eight
+  endpoints, test client included.
+
+**Pre-check** by the `dala-reviewer` and `dala-math` roles on `7818106` (not independent review). No wrong result found: the
+maths role compared 4.4 million pixels with its own exact rational-arithmetic reference, worst difference 1e-9 of a
+pixel. Fixed after it:
+1. `overlap_weights` called from several threads with the same polygon could abort the process (GEOS point queries on a
+   shared prepared polygon). No current caller shares one. It now queries a private copy;
+   `test_the_callers_polygon_is_not_prepared` fails on `7818106`.
+2. The test for replayed encoding missed a change that would let gzip alter a kept answer; it now asks for gzip twice.
+3. Wording and sources of some statements in the documents.
+
+A second pre-check, of the fixes only (`179d9bf`), found no code or test defect and four low documentation points, fixed.
+
+**Fresh-thread review** (`4821bdc..642c382`): no wrong result and nothing that blocks merging after #38. Two low points, fixed
+with tests that fail without the fix: the 10-minute limit used by the app was not tested (the test passed its own), and
+`overlap_weights` no longer accepted a field in several parts (`MultiPolygon`; no current caller sends one).
+
+The entry stays in this position on purpose, so that the open pull requests do not conflict.
+
+**To check**
+1. `cd backend && python -m pytest -q tests/test_fa_overlap_weights.py tests/test_response_cache.py`
+2. `overlap_weights` against your own reference: outlines on grid lines, through pixel corners, thinner than a pixel,
+   partly outside the grid, and at the limit of 2,000 vertices.
+3. The kept answers: nothing from a field, an account or one visitor's origin or encoding can be replayed to another.
+4. The image sets the variable: `docker run --rm <image> env`. The image was not built here (no Docker daemon); CI builds it.
+
+**Limits of this change:** the memory figures are local; the effect on production is not known. Days of continuous use were not tested, and
+the terrain-height read was replaced by a delay in the local runs.
+
 ## Entry M1 — 2026-12-20, independent verification of the mathematics
 
 | | |

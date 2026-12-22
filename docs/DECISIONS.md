@@ -398,6 +398,31 @@ Any view of the past (baselines, training data) is rebuilt from what was recorde
 available from `corrected_at`, which must be its recording time; backdating is refused. Withdrawal is its own
 record; deleting data is a separate, explicit step.
 
+## Performance decisions (2026-12-22)
+
+### D-PERF-01. Two allocator pools, set in the image — Accepted
+- **Problem:** glibc gives threads separate memory pools, up to 8 per core, which is more than this service needs.
+- **Alternatives:** restart the process on a schedule (interrupts analyses); another allocator such as jemalloc (one more
+  library in the image); one long-lived thread pool (a larger change to the service, and other libraries start threads too).
+- **Choice:** `ENV MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, so it travels with the code and not with a hosting setting.
+- **Trade-off:** threads share pools and may wait for each other. The same local workload took about 4% longer (one run each).
+
+### D-PERF-02. Shapes only for outline pixels — Accepted
+- **Problem:** the exact overlap of every pixel with the field was computed as a shape, ten or more times per scene.
+- **Choice:** a pixel the outline does not cross is wholly inside or outside, which its centre decides; only the others are
+  intersected. The areas stay exact, so results and `ENGINE_VERSION` do not change. The point query uses a private copy
+  of the polygon, because the first queries on one prepared polygon from several threads can abort the process.
+- **Alternatives:** process rows in batches (less memory, same time); a rasterised mask (faster, but not exact at edges).
+
+### D-PERF-03. Keep finished dashboard answers in the process for 10 minutes — Accepted
+- **Problem:** the same public answers were recalculated for every visit, although their data reloads every 1 to 6 hours.
+- **Choice:** an ASGI middleware with a fixed list of public GET paths; an answer is dropped after 10 minutes or when a
+  dataset reloads. Field analysis and account routes never pass through it. At most 64 answers of 256 KB.
+- **Trade-off:** data can be up to 10 minutes older than before, and `generated_at` in `/status` is the time the kept
+  answer was made. `retrieved_at` still states when the data was loaded.
+- **Alternative:** `Cache-Control` for Vercel's edge cache. It would also save the request itself, but Vercel's behaviour
+  for a proxied backend was not checked.
+
 ## Phase 6 decisions (interface languages, 2026-12-18)
 
 ### D-P6-01. Own typed catalogues instead of an i18n library — Accepted
