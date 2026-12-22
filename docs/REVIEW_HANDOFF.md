@@ -485,11 +485,11 @@ short, for the owner to confirm with a lawyer.
 4. Older stores and older saved results still load.
 5. The consent documents claim no more than was read. The official text was not read.
 
-**Evidence** (fictional data; run on the branch before `main` was merged in unless said otherwise).
+**Evidence** (fictional data; unit suites on `75c1aee`, `main` merged in; browser suites on the same page code before that merge).
 
 | Check | Result |
 | --- | --- |
-| `cd backend && python -m pytest -q` | 688 passed, 5 skipped |
+| `cd backend && python -m pytest -q` | 726 passed, 6 skipped |
 | `python -m pytest -q tests` | 29 passed |
 | `cd frontend && npx vitest run`, `tsc --noEmit`, `eslint .`, `npm run build` | 326 passed, 3 skipped; clean; clean; built |
 | Browser: `field-analysis` | Chromium 8 of 8. The new checks compare the file byte for byte with the request sent |
