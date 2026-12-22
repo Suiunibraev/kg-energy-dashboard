@@ -30,16 +30,23 @@ export function rangesOption(inputs: AnalysisInputs, soil: SoilResponse | null):
   return out.length ? { soilMap: out } : null;
 }
 
-/** The water-balance request with the ranges option; asks again without it when the backend refuses it. */
-export async function postBalance(request: object, ranges: ReturnType<typeof rangesOption>, opts: Parameters<typeof postJson>[2]): Promise<unknown> {
-  if (!ranges) return postJson("/water-balance", request, opts);
-  try {
-    return await postJson("/water-balance", { ...request, ranges }, opts);
-  } catch (e) {
-    // A backend from before the ranges refuses the unknown option (HTTP 422).
-    if (!(e instanceof AnalysisError) || e.code !== "invalid_request") throw e;
-    return postJson("/water-balance", request, opts);
+type RangesOption = NonNullable<ReturnType<typeof rangesOption>>;
+
+/**
+ * The water-balance request with the ranges option; asks again without it when the backend refuses it. ``sent`` is
+ * the request that was answered, for the forecast file.
+ */
+export async function postBalance<R extends object>(request: R, ranges: RangesOption | null, opts: Parameters<typeof postJson>[2]): Promise<{ data: unknown; sent: R & { ranges?: RangesOption } }> {
+  if (ranges) {
+    const sent = { ...request, ranges };
+    try {
+      return { data: await postJson("/water-balance", sent, opts), sent };
+    } catch (e) {
+      // A backend from before the ranges refuses the unknown option (HTTP 422).
+      if (!(e instanceof AnalysisError) || e.code !== "invalid_request") throw e;
+    }
   }
+  return { data: await postJson("/water-balance", request, opts), sent: request };
 }
 
 const VERDICTS = ["none_in_window", "open_ended", "between", "one_day", "cannot_tell"];

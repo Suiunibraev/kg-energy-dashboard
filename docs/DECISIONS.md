@@ -238,6 +238,17 @@ Import checks the latest saved fields inside the write transaction. A matching l
 The default preserves distinct source farms. It first matches local IDs, then unambiguous names and otherwise creates new farms. An explicit destination can combine groups. This approach reads all saved boundaries per batch, which is a tradeoff for small browser-local collections. No schema change or automatic cleanup of existing duplicates is involved.
 
 
+## River-flow decision (2026-12-22)
+
+### D-HY-01. Modelled river flow is shown as numbers, without dry or wet labels — Accepted (2026-12-22)
+- **Problem:** the ±20 % rule applied to GloFAS put 8 of 29 seasons in a different class than the same rule applied to
+  official inflow (KNOWN_ISSUES HY-01). Calling every season "near normal" would have missed 6.
+- **Decision:** show the modelled values and their difference from the model's own average, with a sentence that they
+  can differ from official inflow. No class, no alarm colour, no count of seasons. The owner told the project to go
+  ahead with this recommendation.
+- **Not chosen:** rescaling the model (still 6 wrong; a correction fitted to a step in 2019 gives 3, but its date came
+  from the same data), and showing official inflow instead, which needs its reuse terms checked first.
+
 ## Mathematics decisions (2026-12-20, PR #27)
 
 ### D-MATH-01. Follow FAO-56 as printed, with the ASCE-EWRI lower limit on Rs/Rso — Accepted (2026-12-20)
@@ -341,6 +352,31 @@ form is used only with an in-person translator.
 Found in the self-review math pass. Flow × time and meters give gross water; DALA's balance uses net. The
 record requires `depth_basis`; conversion to net needs a measured or assumed efficiency, recorded with the
 comparison, never silently applied at capture.
+
+### D-P8-09 A core reading stores its weighings, and the value must follow from them — Proposed (2026-12-22)
+Problem: a core has no sensor and no calibration, and mass-based moisture is easily mistaken for volumetric.
+Alternatives: a new `calibration.method` "core" (hides the inputs, nothing to check); a separate record kind (every
+reader of soil moisture would need to know it). Choice: an optional `core` object on a soil-moisture observation,
+instead of a calibration; the record is refused when the value does not follow from the weighings. Trade-off: a wrong
+weight means retracting and re-entering. Migration: additive to `dala.pilot.v1`; older records load unchanged, but an
+older copy of the tools refuses a store that contains the new fields.
+
+### D-P8-10 The web page saves a forecast file; nothing is sent — Proposed (2026-12-22)
+Problem: `pilot.py snapshot` needs the exact request and response, which only the page has. Alternatives: rebuild the
+request later (would not be what was forecast); post it to a server (sends more than needed and needs a store).
+Choice: a download on the device. The file's issue time is used, because that is when the forecast was made, and it must
+be frozen within 24 hours (a judgement: long enough to carry a file from the field to a laptop the same day). `frozen_at` keeps the time of freezing. Trade-off: the file can be edited and the phone's
+clock can be wrong; both are only partly caught.
+
+### D-P8-11 A wrongly stored forecast is retracted, not deleted — Proposed (2026-12-22)
+Problem: a file frozen under the wrong field was scored and could not be taken back. Alternatives: allow retraction only
+before a later reading exists (a mistake found later would stay in the scores); delete the snapshot (loses the history).
+Choice: retraction at any time with a reason, the snapshot kept, and the count reported, with those made after a later
+reading separate. One late retraction makes every comparison descriptive only, because dropping known misses improves the
+score. This is strict: an honest mistake found late also costs the evidence status. A second score that includes the
+retracted forecasts could show whether it mattered; it is not built. Trade-off: someone could still drop a bad forecast; the reports show that it happened, not why, and a
+reading that was never entered cannot be counted. An older `pilot.py` refuses a store that holds a retraction, so update
+every computer that reads the store first.
 
 ## Documentation decisions (2026-12-20)
 

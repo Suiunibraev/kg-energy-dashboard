@@ -797,20 +797,20 @@ def naryn_flow_chart(monthly: pd.DataFrame, years: int = 6) -> go.Figure:
 
 
 def irrigation_season_chart(season: pd.DataFrame) -> go.Figure:
-    colors = [PALETTE["red"] if value < -20 else PALETTE["teal"] if value > 20 else PALETTE["zero_line"] for value in season["anomaly_pct"]]
+    """Modelled flow per growing season. One colour: the model cannot say which seasons were dry or wet (HY-01)."""
     fig = go.Figure(
         go.Bar(
             x=season["year"],
             y=season["anomaly_pct"],
-            marker_color=colors,
-            hovertemplate="<b>%{x}</b><br>April–September flow vs average: %{y:+.0f}%<extra></extra>",
+            marker_color=PALETTE["blue"],
+            hovertemplate="<b>%{x}</b><br>Modelled April–September flow vs average: %{y:+.0f}%<extra></extra>",
         )
     )
     fig.add_hline(y=0, line_color=PALETTE["zero_line"])
     fig.update_layout(
         margin=dict(l=10, r=22, t=16, b=16),
         height=340,
-        yaxis_title="vs 1997–2024 average, %",
+        yaxis_title="Modelled flow vs 1997–2024 average, %",
         xaxis_title="",
         showlegend=False,
     )
@@ -827,7 +827,7 @@ def carryover_chart(paired: pd.DataFrame) -> go.Figure:
             textposition="top center",
             textfont=dict(size=10, color=PALETTE["muted"]),
             marker=dict(size=9, color=PALETTE["blue"]),
-            hovertemplate="<b>%{text}</b><br>Previous April–September flow: %{x:.0f} m³/s"
+            hovertemplate="<b>%{text}</b><br>Previous April–September modelled flow: %{x:.0f} m³/s"
             "<br>Hydropower output: %{y:.1f} TWh<extra></extra>",
         )
     )

@@ -108,19 +108,21 @@ A result that fails a threshold is reported as it comes. A pass supports a state
 this crop and this season only. `reports/fieldanalysis/VALIDATION.md` §8 gives "MAE < 25 mm" as an example
 that was never agreed.
 
-## 7. Gaps found while planning (none fixed here; documents-only change)
+## 7. Gaps found while planning (updated 2026-12-22)
 
 1. **Irrigation inside a forecast window (P7-11).** The snapshot stores the no-additional-irrigation
    branch and `build_pairs` did not read irrigation observations, so water applied after the issue time
    would have been scored as forecast error. Fixed in pull request #26 (KNOWN_ISSUES P7-11): such readings,
    and readings after irrigation that was written down only after the forecast, are skipped and counted. Every irrigation event must therefore be
    recorded with its start and end time, or the reading after it is scored wrongly.
-2. **No way to save a forecast from the web page (P8-11)** for `pilot.py snapshot --request --response`.
-3. **No record shape for a direct core measurement (P8-12).** `Calibration.method` is factory,
-   gravimetric_site or none.
-4. **Consent form and current law (P8-13).** The draft allows "agreed verbally". The 2008 law required
-   written or electronically signed consent (Art. 9) [S7]; the Digital Code replaced that law in February
-   2026 [S8] and its consent articles were not read for this plan. This is not legal advice.
+2. **Saving a forecast from the web page (P8-11).** Added: "Save forecast file" under the water result, read by
+   `pilot.py snapshot --forecast FILE` within 24 hours.
+3. **A record for a direct core measurement (P8-12).** Added: the weighings are stored in `core` and must give the
+   recorded value.
+4. **Consent form and current law (P8-13), open.** The Digital Code replaced the 2008 law [S7] in February 2026
+   [S8]. Read from an unofficial copy, it asks for consent that can be proved, not for a written form as such.
+   Draft v0.2 of the consent text and the open questions for a lawyer are in
+   [CONSENT_LAW_REVIEW.md](CONSENT_LAW_REVIEW.md). This is not legal advice.
 5. **Which forecast is frozen.** Proposed: the one a grower without a sensor would see (weather provider
    plus the grower's irrigation and rain entries), not one started from the sensor reading. Persistence then
    has an information advantage at short leads, to be stated in the report.

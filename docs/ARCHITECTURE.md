@@ -110,7 +110,7 @@ My Land additions are marked `[My Land]`; additions after Phase 1 are marked `[+
 ├── app.py                        legacy Streamlit app (kept at root on purpose, see §14)
 ├── energy_dashboard/             shared analytical core (used by app.py AND the API)
 │   ├── data_sources.py           OWID/World Bank loaders, synthetic fallback, regional metrics
-│   ├── derived.py                ensure_national_metrics, dry_season_streak
+│   ├── derived.py                ensure_national_metrics
 │   ├── forecasting.py            monthly disaggregation, Holt-Winters, SCENARIOS, RANGE_Z
 │   ├── policy.py                 security index, rules, briefing, actions, scenarios
 │   ├── reporting.py              ReportLab PDF briefing
@@ -611,7 +611,7 @@ analysis itself is unchanged: both the new API and the legacy Streamlit app impo
 | Security index, rules, actions | `energy_dashboard/policy.py` | 35/20/20/25 index, policy thresholds, briefing text, scenario comparison | `GET /electricity/risk` |
 | PDF briefing | `energy_dashboard/reporting.py` | ReportLab executive briefing | `GET /electricity/briefing.pdf` (disabled on fallback data, as before) |
 | Water | `energy_dashboard/water.py` | GloFAS via Open-Meteo with snapshot fallback, anomalies, growing seasons, carry-over correlation, Toktogul reports | `GET /water/flow`, `/water/seasons`, `/water/carryover`, `/water/reservoirs` |
-| Helpers in `app.py` | `ensure_national_metrics`, `dry_season_streak` | Derived columns, dry-season streak | Moved unchanged to `energy_dashboard/derived.py`; `app.py` now imports them |
+| Helpers in `app.py` | `ensure_national_metrics` | Derived columns | Moved unchanged to `energy_dashboard/derived.py`; `app.py` now imports them |
 | Streamlit UI | `app.py`, `ui.py`, `story.py` | Pages, Plotly charts, CSS scroll scene | Legacy only. Replaced by the Next.js frontend |
 
 No formula, threshold, weight or data source was changed in v2. The only code moved was the two
@@ -632,7 +632,7 @@ All routes are under `/api/v1`. OpenAPI docs at `/docs`. Full reference: `docs/A
 | --- | --- |
 | `GET /overview` | Headline indicators with period and kind |
 | `GET /water/flow` | Monthly modelled flow, same-month normal, p10–p90, anomaly |
-| `GET /water/seasons` | April–September means, anomaly, dry/wet class, streak |
+| `GET /water/seasons` | April–September modelled means and anomaly (class fields deprecated, HY-01) |
 | `GET /water/reservoirs` | Toktogul volumes quoted by officials, with links |
 | `GET /water/carryover` | Previous-summer flow vs hydropower, r, n, fit line |
 | `GET /electricity/balance` | Annual production, use, mix, trade, gap, residual |

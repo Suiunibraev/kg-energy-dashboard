@@ -73,6 +73,7 @@ class PointRequest(BaseModel):
 
 
 Fraction = Annotated[float, Field(ge=0, le=1)]
+Triple = Annotated[list[Fraction], Field(min_length=3, max_length=3)]  # a list, not a tuple: saved forecast files are checked in strict mode
 
 
 class SoilMapLayerIn(BaseModel):
@@ -80,9 +81,9 @@ class SoilMapLayerIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     topM: float = Field(ge=0, lt=5)
     bottomM: float = Field(gt=0, le=5)
-    fc: tuple[Fraction, Fraction, Fraction]
-    wp: tuple[Fraction, Fraction, Fraction]
-    stones: tuple[Fraction, Fraction, Fraction]
+    fc: Triple
+    wp: Triple
+    stones: Triple
 
 
 class RangesIn(BaseModel):
@@ -283,7 +284,7 @@ async def water_balance(body: WaterBalanceRequest, request: Request):
     async def add_ranges(out: dict) -> dict:
         """After the balance has given its place back, so a queue for ranges never refuses a balance."""
         rows = body.ranges.soilMap
-        soil_map = None if rows is None else [SoilMapLayer(l.topM, l.bottomM, l.fc, l.wp, l.stones) for l in rows]
+        soil_map = None if rows is None else [SoilMapLayer(l.topM, l.bottomM, tuple(l.fc), tuple(l.wp), tuple(l.stones)) for l in rows]
         try:
             async with RANGES.hold(lambda: _client_left(request)):
                 out["ranges"] = await run_in_threadpool(ranges_or_reason, planned[0], out, soil_map)

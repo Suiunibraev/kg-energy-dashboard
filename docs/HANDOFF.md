@@ -1,6 +1,6 @@
 # DALA handoff
 
-## Current state (2026-12-22, `main` at `5004c8b`)
+## Current state (2026-12-22, `main` at `d89fe6c`)
 
 This file started as the Phase 1 "My Land" handoff and each later piece of work added a dated section
 above the original. **Those sections keep the words of their day**: a heading that says "draft, not merged"
@@ -14,7 +14,7 @@ series is open:
 | #22 (recurring mistakes, self-review loop, link check), #23 (pilot plan), #24 (satellite reads fixed on production) | **merged** to `main` on 2026-12-20 |
 | #25 (public name), #26 (P7-11), #27 (maths verification, engine 0.2.1), #28 (hidden 3D scene, T-05 and T-07), #29 (ECMWF weather), #30 (browser suites and hydration, T-08), #31 (P7-13), #32 (ERA5 baseline) | **merged** to `main` on 2026-12-22 by the owner. The result is identical to the tree that was tested before the merges (REVIEW_HANDOFF Entry T5) |
 | #33–#35 (see `docs/CHANGELOG.md`; #35 is the ERA5 request fix, WX-11) | **merged** to `main` on 2026-12-22 |
-| #39 (rain rank withheld, WX-12), #38 (API request limits), #42 (backend memory, PROD-04), #36 (winter wheat stages, experimental and off) | **merged** to `main` on 2026-12-22, in this order. Their effect on production was not checked here |
+| #39 (rain rank withheld, WX-12), #38 (API request limits), #42 (backend memory, PROD-04), #36 (winter wheat stages, experimental and off), #37 (pilot preparation: forecast file, soil cores, consent), #44 (river flow without dry and wet labels) | **merged** to `main` on 2026-12-22, in this order. Their effect on production was not checked here |
 
 The sections below that say "draft" or "not merged" for #18 to #32 were written before they merged.
 
@@ -83,6 +83,12 @@ REVIEW_HANDOFF Entry P3.
 
 Readings taken after post-issue irrigation are now skipped in evaluation (P7-11). This branch is cut from the
 pilot-plan branch below and merges after it. See REVIEW_HANDOFF Entry P2.
+
+## Pilot preparation gaps (2026-12-22, branch `claude/pilot-gaps-1797918000`)
+
+P8-11 (forecast file from the web page) and P8-12 (soil-core records) are implemented and tested with fictional data.
+P8-13 (consent and the Digital Code) is read and written up in `docs/pilot/CONSENT_LAW_REVIEW.md`, and needs a lawyer
+and the owner's blanks in `docs/pilot/CONSENT.md`. The pilot plan is still a proposal. See REVIEW_HANDOFF Entry P4.
 
 ## First pilot plan (2026-12-20, branch `claude/project-thread-vg2k9k`, draft, not merged)
 
@@ -157,6 +163,13 @@ thread has no project packages and WebKit cannot launch until that runs. Vercel 
 production backend until the owner restricts `BACKEND_URL` to Production (KNOWN_ISSUES ENV-01). See
 REVIEW_HANDOFF Entry E1.
 
+## River flow without dry and wet labels (2026-12-22, PR #44, merged on 2026-12-22)
+
+The site called growing seasons dry or wet from modelled flow, and the check against official inflow showed that this
+was often wrong. The labels, their colours and the "in a row" count are gone; the modelled numbers stay with a warning.
+Next steps, in order: remove the deprecated API fields once the new page is live, then check whether official inflow
+may be shown. KNOWN_ISSUES HY-01, REVIEW_HANDOFF Entry H1.
+
 ## Browser suites and hydration (2026-12-20, branch `claude/project-thread-93x9ja`, draft)
 
 A browser suite must not act on a server-rendered control before the page has hydrated. Choose files with
@@ -199,7 +212,7 @@ Tools and documents to run a 2–3 grower pilot later; nothing has been run with
 
 Continuity notes:
 - Records: `backend/app/pilot/`; append-only JSONL; ids `P-/F-/O-/C-/S-`, fictional ones `SYN-`.
-- Freeze a prediction with `pilot.py snapshot` as soon as DALA is run; late snapshots are refused.
+- Freeze a prediction with `pilot.py snapshot` (`--forecast FILE` for a file saved on the page) as soon as DALA is run; late snapshots are refused.
 - Contacts file must sit outside the store folder (`pilot.py delete` refuses otherwise).
 - Before use: owner review of consent, native ky/ru consent translation, decide where the store lives.
 

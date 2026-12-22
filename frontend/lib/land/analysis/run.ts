@@ -22,7 +22,7 @@ export interface RunDeps {
   /** Called as sections finish (for progressive display). */
   onSection?: (name: SectionName, s: Section<unknown>) => void;
 }
-export type SectionName = keyof Omit<AnalysisResult, "fieldId" | "inputsHash" | "createdAt">;
+export type SectionName = keyof Omit<AnalysisResult, "fieldId" | "inputsHash" | "createdAt" | "balanceSent">;
 
 /** Kyrgyzstan uses UTC+6 all year (no daylight saving). */
 export const BISHKEK_OFFSET_MS = 6 * 3600 * 1000;
@@ -176,6 +176,7 @@ export async function runAnalysis(field: Field, m: FieldMeasurement, inputs: Ana
     ]);
     halt();
     let balance: Section<WaterBalanceResponse>;
+    let balanceSent: AnalysisResult["balanceSent"];
     const fc33 = soil.status === "ok" ? soil.data.layers.fc33 : null;
     const layers: SoilLayerIn[] | null = inputs.soilSource === "manual" ? manualLayers(inputs) : Array.isArray(fc33) ? fc33 : null;
     if (!inputs.modelCrop || !inputs.plantingDate) {
@@ -186,9 +187,15 @@ export async function runAnalysis(field: Field, m: FieldMeasurement, inputs: Ana
       balance = skip("balance", "Soil values are unavailable. Enter field capacity, wilting point and depth yourself.");
     } else {
       const wd = weather.data;
-      balance = await sec("balance", async () => checkBalance(await postBalance(waterBalanceRequest(inputs, wd, layers, m.areaHa), rangesOption(inputs, soil.status === "ok" ? soil.data : null), opts)));
+      balance = await sec("balance", async () => {
+        const request = waterBalanceRequest(inputs, wd, layers, m.areaHa);
+        const answer = await postBalance(request, rangesOption(inputs, soil.status === "ok" ? soil.data : null), opts);
+        const data = checkBalance(answer.data);
+        balanceSent = { issuedAt: (deps.now?.() ?? new Date()).toISOString(), request: answer.sent };
+        return data;
+      });
     }
-    return { weather, soil, balance };
+    return { weather, soil, balance, balanceSent };
   })();
 
   const [sat, wat] = await Promise.all([satellite, water]);
@@ -199,5 +206,6 @@ export async function runAnalysis(field: Field, m: FieldMeasurement, inputs: Ana
     createdAt: now.toISOString(),
     observations: sat.observations, history: sat.history,
     weather: wat.weather, soil: wat.soil, balance: wat.balance,
+    ...(wat.balanceSent ? { balanceSent: wat.balanceSent } : {}),
   };
 }

@@ -13,6 +13,7 @@ import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, typ
 import type { Field, FieldMeasurement } from "@/lib/land/types";
 import { ActionButton } from "../parts";
 import { Bars, Legend, LineChart } from "./charts";
+import { SaveForecast } from "./SaveForecast";
 import { formatDate, inputText, parseLocaleNumber, useI18n } from "@/lib/i18n";
 import { fmt as fmtN } from "@/lib/land/format";
 import { LanguageSwitcher } from "../LanguageSwitcher";
@@ -566,6 +567,7 @@ function BalanceBlock({ r, inputs }: { r: AnalysisResult; inputs: AnalysisInputs
           {sens.skipped.length > 0 && <p className="text-[10.5px] text-muted">{t.results.notTested} {sens.skipped.map((x) => `${x.input} ${x.side} (${reasonText(x.reason, L)})`).join("; ")}.</p>}
         </div>
       )}
+      <SaveForecast r={r} />
     </Block>
   );
 }
