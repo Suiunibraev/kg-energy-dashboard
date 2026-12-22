@@ -439,14 +439,19 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
   had been checked. Reproduced from the container against live Earth Search. **Cause:** the pass limit was applied before looking
   at the clouds, and the answer did not say that passes were left out. `/history` had the same fault: it reads 1 to 3 images per
   season, chosen by the cloud cover of the whole tile, and said `no_clear_scene` if they failed.
-- **Fix:** if none of the newest passes is usable, the 20 m cloud mask of up to 24 older passes is read (one small read each,
-  four at a time) and the newest up to 4 clear ones are analysed. `no_clear_scene` needs every pass found to be read, a search
-  that was not cut off and no unreadable image; otherwise the status is `no_clear_scene_in_checked_passes`, or
-  `scenes_unreadable` when nothing could be read. `search` and each season carry the counts. `/history` still reads the same
-  number of images; it now says how many of how many.
-- **Cost:** nothing more when a newest pass is clear. Otherwise at most one more search, 24 mask reads and 4 full analyses.
-  One live run from the container: 6.2 s against 4.7 s before. **Remaining limits:** a window can hold more than 30 passes
-  where tiles or orbits overlap, and the S3 fallback is not searched again when it was cut off; both are stated in the answer.
+- **Fix:** if none of the newest passes is usable, older ones are looked at in batches of four, newest first: the 20 m cloud mask
+  of each, then the full analysis of those that are clear enough, until one gives a usable image. `no_clear_scene` needs
+  every pass found to be read, a search that was not cut off and no unreadable image. Otherwise the status is
+  `no_clear_scene_in_checked_passes`, or `scenes_unreadable` when images failed to read and none showed the field. `search` and each season
+  carry the counts. If a pass newer than the image shown could not be read, the page says so (`newerPassesUnread`).
+  `/history` opens a further tile of a pass only when the first misses part of the field, and says how many of how many it checked.
+- **Cost:** nothing more when a newest pass is clear. Otherwise at most one more search, the masks of 24 older passes (one read per
+  overlapping tile until one covers the field) and 4 full analyses of five reads per tile. No batch starts after 45 s, a batch in which
+  nothing could be read ends the look-back, and there is none when the newest passes already failed to read. One live run from the
+  container: 6.2 s against 4.7 s before (measured before the batches were added).
+- **Remaining limits, all stated in the answer:** at most about 30 passes are judged (the page asks for 45 days; a 120-day window can
+  hold about 59); a cut-off S3 fallback is not searched again. A read that has already started is not interrupted, so a stalled
+  provider can still hold one of the two analysis slots after the page has given up (90 s). Memory on Render was not measured.
 
 ### LT-02 · Medium · Soil data is slow and sometimes fails
 - **Description:** on the live site `/soil` failed twice after about 42 s and answered once after 33 s; without soil there is no
@@ -460,9 +465,11 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
 
 ### LT-03 · Medium · A value out of range failed the whole water balance without naming the field
 - **Description:** an irrigation efficiency of 7 was sent and came back as "invalid request". **Fix:** `INPUT_LIMITS`
-  (`frontend/lib/land/analysis/payload.ts`) marks the box, says the allowed range and stops the analysis before consent.
-  `test_schema_contract.py` checks each limit against the API. The API also refuses a wilting point at or above field
-  capacity; the form now says so.
+  (`frontend/lib/land/analysis/payload.ts`) marks the box, says the allowed range and stops the analysis before consent. This
+  covers waterings of more than 300 mm, also when two on one day add up to more, and a planned watering of 0.
+  `test_schema_contract.py` posts each limit, and values outside it, to `/water-balance`. Some lower ends are stricter than the
+  service's (efficiency, flow, soil depth, field capacity). The largest depletion depends on the soil, so the service still
+  checks that one and its message names it.
 
 ### LT-04 · Medium · The briefing said that the wet year improves an index that does not change
 - **Description:** "The wet-year case improves the index to 39.0/100", the same as the dry year. The numbers are right: the reserve

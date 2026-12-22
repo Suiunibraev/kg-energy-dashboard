@@ -153,19 +153,115 @@ def test_history_unreadable_passes():
     assert s["status"] == "scenes_unreadable"
 
 
-def test_history_reads_one_tile_per_pass_and_does_not_judge_a_pass_by_a_tile_that_misses_the_field():
-    class TwoTiles(Stac):
-        def search(self, bbox, start, end, limit=60):
-            out = []
-            for n in range(self.count):
-                for tile in ("43TDH", "43TEH"):
-                    out.append(make_scene(f"P{n:02d}", f"{day(n)}T05:57:31Z", tile=tile))
-            return out
+class Tiles(Stac):
+    """Two overlapping tiles for every pass; images are named P<pass>-<tile>."""
 
-    class Outside(Reader):
-        def __call__(self, href, win, t):
+    def search(self, bbox, start, end, limit=60):
+        self.limits.append(limit)
+        return [make_scene(f"P{n:02d}{t}", f"{day(n)}T05:57:31Z", tile=tile) for n in range(self.count) for t, tile in (("a", "43TDH"), ("b", "43TEH"))][:limit]
+
+
+class TileReader(Reader):
+    """``outside``, ``broken`` and ``empty`` name images (P00a); ``empty`` ones hold no data over the field."""
+
+    def __init__(self, outside=(), broken=(), empty=(), clear=()):
+        super().__init__()
+        self.sets, self.nodata = (set(outside), set(broken), set(empty), set(clear)), SyntheticReader(nodata_box=EVERYWHERE)
+
+    def __call__(self, href, win, t):
+        sid, band = href.rsplit("/", 2)[-2], href.rsplit("/", 1)[-1].split(".")[0]
+        self.reads.append((sid, band))
+        outside, broken, empty, clear = self.sets
+        if sid in outside:
             raise ReadError("outside_tile", "field is outside this tile")
+        if sid in broken:
+            raise ReadError("read_failed", "synthetic failure")
+        return (self.nodata if sid in empty else self.sunny if sid in clear else self.cloudy)(href, win, t)
 
-    h = lambda stac, reader: service.field_history(FIELD, "2025-06-01", END, 1, 2, stac=stac, inventory=NoInventory(), reader=reader)["seasons"][0]
-    assert h(TwoTiles(1), Outside())["status"] == "scenes_unreadable"
-    assert h(Stac(1), Outside())["status"] == "no_scene"
+
+def season(stac, reader, n=2):
+    return service.field_history(FIELD, "2025-06-01", END, 1, n, stac=stac, inventory=NoInventory(), reader=reader)["seasons"][0]
+
+
+def test_history_tries_the_next_tile_only_when_the_first_misses_the_field():
+    miss = TileReader(outside={"P00a"}, clear={"P00b"})
+    assert season(Tiles(1), miss)["status"] == "ok"
+    full = TileReader()
+    assert season(Tiles(1), full)["status"] == "no_clear_scene" and len(full.reads) == 10  # two seasons, one image of five bands each
+    assert season(Tiles(1), TileReader(outside={"P00a", "P00b"}))["status"] == "no_scene"
+
+
+def test_history_passes_beside_the_field_do_not_use_up_the_images_of_a_season():
+    beside = {f"P{n:02d}{t}" for n in (3, 4) for t in "ab"}  # the first two in the season's order
+    s = season(Tiles(5), TileReader(outside=beside, clear={"P02a"}), 3)
+    assert s["status"] == "ok" and s["passes"] == {"passesFound": 3, "passesChecked": 3, "allPassesChecked": True}
+
+
+def test_unreadable_is_not_said_of_images_that_were_read():
+    """One tile of each pass was read and cloudy, the other failed: checked in part, not unreadable."""
+    r = run(Tiles(3), TileReader(broken={f"P{n:02d}b" for n in range(3)}))
+    assert r["status"] == "no_clear_scene_in_checked_passes"
+
+
+def test_an_image_without_data_over_the_field_is_not_an_image_of_it():
+    empty = {f"P{n:02d}{t}" for n in range(3) for t in "ab"}
+    assert run(Tiles(3), TileReader(empty=empty))["status"] == "no_scene"
+
+
+def test_a_newer_pass_that_could_not_be_read_is_reported():
+    r = run(Stac(6), Reader(clear={3, 5}, broken={0, 4}))
+    assert r["latestUsableSceneId"] == "P03" and r["search"]["newerPassesUnread"] == 1  # P00; P04 is older
+    assert run(Stac(6), Reader(clear={3}))["search"]["newerPassesUnread"] == 0
+
+
+def test_an_outage_stops_the_look_back():
+    down = Reader(broken=set(range(40)))
+    stac = Stac(40)
+    r = run(stac, down)
+    assert r["status"] == "scenes_unreadable" and len(down.reads) == 6 and stac.limits == [18]
+    later = Reader(broken=set(range(6, 40)))  # the provider fails after the newest passes were read
+    r = run(Stac(40), later)
+    assert r["status"] == "no_clear_scene_in_checked_passes"
+    assert len([1 for n, _ in later.reads if n >= 6]) == service.WORKERS
+
+
+def test_the_look_back_stops_at_its_time_limit(monkeypatch):
+    clock = iter([0.0, 10.0] + [service.LOOK_BACK_UNTIL_S] * 50)
+    monkeypatch.setattr(service.time, "perf_counter", lambda: next(clock))
+    r = run(Stac(17), Reader())
+    s = r["search"]
+    assert r["status"] == "no_clear_scene_in_checked_passes"
+    assert (s["passesFound"], s["passesChecked"], s["allPassesChecked"]) == (17, 6 + service.WORKERS, False)
+
+
+def test_the_look_back_stops_at_the_first_clear_image():
+    reader = Reader(clear={8, 20})
+    assert run(Stac(30), reader)["latestUsableSceneId"] == "P08"
+    assert max(n for n, _ in reader.reads) < 6 + service.WORKERS
+
+
+def test_at_most_four_older_passes_are_analysed_in_full(monkeypatch):
+    monkeypatch.setattr(service, "_usable", lambda o: False)  # clear, but refused by another gate
+    reader = Reader(clear=set(range(6, 30)))
+    r = run(Stac(17), reader)
+    assert len({n for n, band in reader.reads if n >= 6 and band != "scl"}) == service.MAX_LOOK_BACK_ANALYSES
+    assert r["search"]["allPassesChecked"] is False
+
+
+def test_the_repeated_search_never_falls_back_to_one_request_per_image():
+    class Inventory(NoInventory):
+        name, calls = "earth-search-s3-inventory", 0
+
+        def search(self, *a, **k):
+            Inventory.calls += 1
+            return []
+    r = service.observations(FIELD, START, END, 6, stac=Stac(60, fail_after=1), inventory=Inventory(), reader=Reader())
+    assert Inventory.calls == 0 and r["search"]["allPassesChecked"] is False
+
+
+def test_an_image_without_a_time_is_rejected_not_an_error():
+    class Undated(Stac):
+        def search(self, *a, **k):
+            return [*super().search(*a, **k), {"id": "x", "properties": {"proj:epsg": 32643}}]
+    r = run(Undated(3), Reader())
+    assert r["status"] == "no_clear_scene_in_checked_passes" and len(r["search"]["rejected"]) == 1

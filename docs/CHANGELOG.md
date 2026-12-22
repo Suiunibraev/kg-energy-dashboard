@@ -17,7 +17,7 @@ and labelled as such.
 Found by using the live site on 2026-12-22 (`main` `64a6f23`). Details: KNOWN_ISSUES LT-01 to LT-09, REVIEW_HANDOFF Entry L1.
 
 - **Fixed, satellite (LT-01):** when none of the newest 6 passes is clear, `/observations` now looks further back (cloud mask
-  only, up to 24 older passes) and analyses the clear ones. "No clear image" is said only when every pass was checked;
+  only, up to 24 older passes, 45 s) and analyses the clear ones. "No clear image" is said only when every pass was checked;
   otherwise the page says how many were. `/history` gives the same counts per season.
 - **Changed, soil (LT-02):** one SoilGrids statistic is requested instead of three, because only the mean was used. The live
   time-outs were not reproduced, so this lowers the load but is not proven to end them.

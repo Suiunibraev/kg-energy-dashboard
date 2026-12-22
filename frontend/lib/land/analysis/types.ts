@@ -81,7 +81,7 @@ export interface ObservationsResponse {
   observations: ObservationV2[];
   latestUsableSceneId: string | null;
   status: "ok" | "no_scene" | NoClearStatus;
-  search: { adapter: string | null; from: string; to: string; found: number; passesAnalysed: number; errors: { adapter: string; code: string }[] } & Partial<PassCounts>;
+  search: { adapter: string | null; from: string; to: string; found: number; passesAnalysed: number; errors: { adapter: string; code: string }[]; notes?: { reason: string }[]; rejected?: unknown[]; truncated?: boolean; newerPassesUnread?: number } & Partial<PassCounts>;
   engineVersion: string;
 }
 

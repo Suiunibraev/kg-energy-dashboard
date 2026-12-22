@@ -5,8 +5,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { Label } from "@/components/ui";
 import { AnalysisSession } from "@/lib/land/analysis/client";
-import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, et0ComparisonText, floor1, knownText, noClearImageText, reasonText, seasonStatusText } from "@/lib/land/analysis/explain";
-import { defaultInputs, INPUT_LIMITS, inputLimitProblem, inputsHash, type InputLimit, MAX_ANALYSIS_AREA_HA, modelCropFor } from "@/lib/land/analysis/payload";
+import { describeBalance, describeDelivery, describeExcluded, describeIndex, describeObservation, describeWeather, et0ComparisonText, floor1, knownText, newerUnreadText, noClearImageText, reasonText, seasonStatusText } from "@/lib/land/analysis/explain";
+import { defaultInputs, INPUT_LIMITS, inputLimitProblem, inputsHash, type InputLimit, MAX_ANALYSIS_AREA_HA, modelCropFor, overwateredDates } from "@/lib/land/analysis/payload";
 import { bishkekDate, runAnalysis, type SectionName } from "@/lib/land/analysis/run";
 import { freshResult, getAnalysisStore, type FieldAnalysisRecord } from "@/lib/land/analysis/store";
 import { MODEL_CROPS, type AnalysisInputs, type AnalysisResult, type Branch, type ModelCrop, type Section } from "@/lib/land/analysis/types";
@@ -315,6 +315,7 @@ function NumberInput({ label, value, onChange, limit, problem, unit, hint }: { l
 function InputsForm({ field, inputs, update, cropReason }: { field: Field; inputs: AnalysisInputs; update: (p: Partial<AnalysisInputs>) => void; cropReason?: string }) {
   const { t, locale } = useI18n();
   const T = t.inputs;
+  const overwatered = overwateredDates(inputs.irrigationLog);
   return (
     <Block title={T.title} kind="input" source={T.source}>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -388,7 +389,7 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
           {inputs.irrigationLog.map((r, k) => (
             <div key={k} className="flex flex-wrap items-center gap-2 text-[12px]">
               <input type="date" aria-label={`${T.wateringDate} ${k + 1}`} value={r.date} onChange={(e) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, date: e.target.value } : x)) })} className="border border-line bg-transparent px-2 py-1" />
-              <DecimalInput limit="waterMm" value={r.netMm} onChange={(v) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, netMm: v ?? 0 } : x)) })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.netDepth} />
+              <DecimalInput limit="waterMm" problem={overwatered.has(r.date) ? T.dayTooMuch(INPUT_LIMITS.waterMm.max) : undefined} value={r.netMm} onChange={(v) => update({ irrigationLog: inputs.irrigationLog.map((x, j) => (j === k ? { ...x, netMm: v ?? 0 } : x)) })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.netDepth} />
               <span className="text-muted">{t.units.mm}</span>
               <button type="button" className="text-muted hover:text-fg" onClick={() => update({ irrigationLog: inputs.irrigationLog.filter((_, j) => j !== k) })} aria-label={T.remove}>×</button>
             </div>
@@ -397,7 +398,7 @@ function InputsForm({ field, inputs, update, cropReason }: { field: Field; input
           <span className="text-[11.5px] text-muted">{T.planned}</span>
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
             <input type="date" aria-label={T.plannedDate} value={inputs.candidate?.date ?? ""} onChange={(e) => update({ candidate: e.target.value ? { date: e.target.value, netMm: inputs.candidate?.netMm ?? 30 } : null })} className="border border-line bg-transparent px-2 py-1" />
-            <DecimalInput limit="waterMm" value={inputs.candidate?.netMm ?? null} onChange={(v) => update({ candidate: inputs.candidate ? { ...inputs.candidate, netMm: v ?? 0 } : null })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.plannedDepth} disabled={!inputs.candidate} />
+            <DecimalInput limit="plannedMm" value={inputs.candidate?.netMm ?? null} onChange={(v) => update({ candidate: inputs.candidate ? { ...inputs.candidate, netMm: v ?? 0 } : null })} className="w-20 border border-line bg-transparent px-2 py-1" aria-label={T.plannedDepth} disabled={!inputs.candidate} />
             <span className="text-muted">{T.mmNet}</span>
           </div>
         </div>
@@ -438,6 +439,7 @@ function SatelliteBlock({ r }: { r: AnalysisResult }) {
       {!latest ? <p className="text-[12.5px] text-warn">{noClearImageText(d, L)} {t.results.searched(d.search.from, d.search.to)}</p> : (
         <>
           <p className="text-[12.5px]">{describeObservation(latest, L)}</p>
+          {newerUnreadText(d, L) && <p className="text-[12.5px] text-warn">{newerUnreadText(d, L)}</p>}
           {latest.indices.map((i) => <p key={i.name} className="text-[12.5px] text-muted">{describeIndex(i, L)}</p>)}
           <div className="grid grid-cols-2 gap-2 text-[11.5px] sm:grid-cols-4">
             {latest.indices.map((i) => (

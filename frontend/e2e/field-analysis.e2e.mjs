@@ -367,9 +367,21 @@ await check(9, "A wrong value is named in the form and nothing is sent", async (
       t.ok(await eff.getAttribute("aria-invalid") === "true", `${value} marked`);
       t.ok(await eff.evaluate((el) => !!document.getElementById(el.getAttribute("aria-describedby"))), `${value}: box linked to its message`);
       await analyze.click();
-      await panel.getByText("Correct the marked values in the form first. Nothing was sent.").waitFor();
+      await panel.getByText("This analysis was not started: correct the marked values in the form first.").waitFor();
       t.ok(await consent.count() === 0 && await eff.evaluate((el) => el === document.activeElement), `${value}: not started, box focused`);
     }
+    await eff.fill("0.7");
+    const depths = panel.getByRole("textbox", { name: "Net depth in mm", exact: true });
+    for (let i = 0; i < 2; i += 1) await panel.getByRole("button", { name: /Add a watering/ }).click();
+    await depths.first().fill("301");
+    await panel.getByText("Enter a value from 0 to 300.").waitFor();
+    await depths.first().fill("200");
+    await depths.last().fill("101");
+    await panel.getByText("The waterings on this day add up to more than 300 mm.").first().waitFor();
+    t.ok(await panel.locator('input[aria-invalid="true"]').count() === 2, "two waterings on one day are added up");
+    await depths.last().fill("100");
+    await analyze.scrollIntoViewIfNeeded();
+    t.ok(await panel.locator('input[aria-invalid="true"]').count() === 0, "300 mm on one day is accepted");
     await panel.locator("select").filter({ hasText: "SoilGrids" }).selectOption("manual");
     await eff.fill("1");
     t.ok(await panel.locator('input[aria-invalid="true"]').count() === 0, "the limit itself is accepted");

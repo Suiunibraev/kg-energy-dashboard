@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
 import en from "@/lib/i18n/en";
 import ky from "@/lib/i18n/ky";
 import ru from "@/lib/i18n/ru";
-import { et0ComparisonText, noClearImageText, seasonStatusText } from "../explain";
-import { inputLimitProblem, INPUT_LIMITS } from "../payload";
+import { et0ComparisonText, newerUnreadText, noClearImageText, seasonStatusText } from "../explain";
+import { inputLimitProblem, INPUT_LIMITS, overwateredDates } from "../payload";
 import type { ObservationsResponse, SeasonEntry } from "../types";
 
 const LANGS = [{ t: en, locale: "en" }, { t: ru, locale: "ru" }, { t: ky, locale: "ky" }] as const;
@@ -31,6 +31,20 @@ describe("no clear satellite image", () => {
     it(`${L.locale}: gives no count when the search itself was cut off`, () => {
       const cut = noClearImageText(obs("no_clear_scene_in_checked_passes", { found: 60, passesAnalysed: 6, passesFound: 20, passesChecked: 20, allPassesChecked: false }), L);
       expect(cut).toBe(L.t.reasons.no_clear_scene_in_checked_passes);
+      const both = noClearImageText(obs("no_clear_scene_in_checked_passes", { found: 60, passesAnalysed: 6, passesFound: 59, passesChecked: 30, allPassesChecked: false, truncated: true }), L);
+      expect(both).toBe(L.t.reasons.no_clear_scene_in_checked_passes);
+    });
+    it(`${L.locale}: an answer without counts is not taken as "none" when it reports unread images`, () => {
+      expect(noClearImageText(obs("no_scene", { found: 3, passesAnalysed: 3, notes: [{ reason: "read_failed" }] }), L)).toBe(L.t.reasons.scenes_unreadable);
+      expect(noClearImageText(obs("no_scene", { found: 0, passesAnalysed: 0 }), L)).toBe(L.t.reasons.no_scene);
+      expect(noClearImageText(obs("no_clear_scene", { found: 6, passesAnalysed: 6, notes: [{ reason: "read_failed" }] }), L)).toBe(L.t.reasons.no_clear_scene_in_checked_passes);
+      expect(noClearImageText(obs("no_clear_scene", { found: 6, passesAnalysed: 6, rejected: [{}] }), L)).toBe(L.t.reasons.no_clear_scene_in_checked_passes);
+      expect(noClearImageText(obs("no_clear_scene", { found: 6, passesAnalysed: 6, notes: [{ reason: "same_pass_other_tile_less_coverage" }] }), L)).toBe(L.t.reasons.no_clear_scene);
+    });
+    it(`${L.locale}: names newer passes that could not be read`, () => {
+      expect(newerUnreadText(obs("ok", { newerPassesUnread: 2 }), L)).toContain("2");
+      expect(newerUnreadText(obs("ok", { newerPassesUnread: 0 }), L)).toBe("");
+      expect(newerUnreadText(obs("ok", {}), L)).toBe("");
     });
     it(`${L.locale}: every new status has its own text`, () => {
       expect(L.t.reasons.scenes_unreadable).toBeTruthy();
@@ -59,6 +73,20 @@ describe("form limits", () => {
     expect(inputLimitProblem("efficiency", 7)).toBe(true);
     expect(inputLimitProblem("efficiency", 0.7)).toBe(false);
     expect(inputLimitProblem("efficiency", null)).toBe(false);
+  });
+});
+
+describe("watering limits", () => {
+  it("refuses what the service refuses: more than 300 mm, and a planned watering of nothing", () => {
+    expect(inputLimitProblem("waterMm", 301)).toBe(true);
+    expect(inputLimitProblem("waterMm", 0)).toBe(false);
+    expect(inputLimitProblem("plannedMm", 0)).toBe(true);
+    expect(inputLimitProblem("rootDepthMaxM", 0.14)).toBe(true);
+  });
+  it("adds up the waterings of one day, as the request does", () => {
+    const rows = [{ date: "2025-07-01", netMm: 200 }, { date: "2025-07-01", netMm: 100 }, { date: "2025-07-02", netMm: 200 }];
+    expect(overwateredDates(rows).size).toBe(0);
+    expect([...overwateredDates([...rows, { date: "2025-07-02", netMm: 101 }])]).toEqual(["2025-07-02"]);
   });
 });
 

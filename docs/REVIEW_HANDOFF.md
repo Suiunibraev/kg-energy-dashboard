@@ -52,9 +52,21 @@ fails on every point (hidden indicators, 35 labels drawn with overlaps at both w
 new backend: its own field-analysis suite, 8/8. The fixtures have a clear image, so the old page with a new status was
 checked in the code only: it shows an unknown status code as plain words.
 
-**For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are 24 mask reads and 4 further
-analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` reads the same
-images as before and only counts better: is that enough? (4) The new Russian and Kyrgyz sentences are unreviewed drafts.
+**Pre-check of `ade0bf1`, round 1 (reviewer and security roles, same model, started by this thread).** All findings were reproduced and fixed
+in the next commit; 10 of the new pass-search tests fail on `ade0bf1`.
+
+| Finding | Outcome |
+| --- | --- |
+| High: the form allowed 1000 mm for a watering, the engine 300; planned 0, root depth 0.14 and two waterings on one day also passed the form. The contract test built only the request model | `INPUT_LIMITS` corrected, `overwateredDates` added, the test now posts to the endpoint; two missing refusal texts added in three languages |
+| Medium: "could not be read" was said of images that were read or never tried | Read, failed and not tried are counted apart; `/history` tries the next tile when the first misses the field |
+| Medium: a newer pass that failed to read was not mentioned beside the image shown | `newerPassesUnread` and a sentence |
+| Medium: answers without counts (old backend, saved results) could still say "none" | The page compares them with the notes, rejected images and `found` |
+| Medium (security): an outage or slow provider held an analysis slot about four times longer; the repeated search could fall back to 60 single requests | Batches, 45 s limit, stop on failure, no fallback on the repeated search |
+| Low: a total shown for a cut-off search; "Nothing was sent"; cost stated in passes, not reads; an image without a time caused an error | Corrected |
+
+**For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are the masks of 24 older passes and 4 further
+analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` still opens only 2 or 3 images
+per season and says so: is that enough? (4) The new Russian and Kyrgyz sentences are unreviewed drafts.
 
 **Not checked:** production (`/soil` timing above all, LT-02), a real phone, a real screen reader, Safari.
 

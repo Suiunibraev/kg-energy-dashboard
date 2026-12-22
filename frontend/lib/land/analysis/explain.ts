@@ -32,19 +32,30 @@ export function knownText(text: string, L: Lang = EN): string {
 
 export const reasonText = (code: string, L: Lang = EN) => (L.t.reasons as Record<string, string>)[code] ?? code.replaceAll("_", " ");
 
+const HARMLESS_NOTES = ["same_pass_other_tile_less_coverage", "outside_tile"]; // as in the service
+
 /**
- * Why there is no clear image. "None was clear" is said only when every pass was checked: services before
- * 2026-12-22 checked the newest passes only and reported the same code, so their answer is not taken at its word.
+ * Why there is no clear image. "None was clear" and "no image exists" are said only when every pass was checked.
+ * Services before 2026-12-22 (and results saved from them) gave no counts and could say both after checking only the
+ * newest passes or failing to read them, so without counts the answer is compared with what else it reports.
  */
 export function noClearImageText(d: Pick<ObservationsResponse, "status" | "search">, L: Lang = EN): string {
   const s = d.search;
   if (s.allPassesChecked === undefined) {
-    return reasonText(d.status === "no_clear_scene" && s.found > s.passesAnalysed ? "no_clear_scene_in_checked_passes" : d.status, L);
+    const partial = s.found > s.passesAnalysed || !!s.rejected?.length || !!s.notes?.some((n) => !HARMLESS_NOTES.includes(n.reason));
+    if (d.status === "no_scene") return reasonText(s.found > 0 ? "scenes_unreadable" : "no_scene", L);
+    return reasonText(d.status === "no_clear_scene" && partial ? "no_clear_scene_in_checked_passes" : d.status, L);
   }
   const text = reasonText(d.status, L);
   // When the search was cut off, the number of passes is not known and no total is shown.
-  const partial = d.status === "no_clear_scene_in_checked_passes" && s.passesChecked! < s.passesFound!;
+  const partial = d.status === "no_clear_scene_in_checked_passes" && !s.truncated && s.passesChecked! < s.passesFound!;
   return partial ? `${text} ${L.t.results.passesChecked(s.passesChecked!, s.passesFound!)}` : text;
+}
+
+/** Shown beside the latest clear image when a newer pass could not be read. */
+export function newerUnreadText(d: Pick<ObservationsResponse, "search">, L: Lang = EN): string {
+  const n = d.search.newerPassesUnread ?? 0;
+  return n > 0 ? L.t.results.newerUnread(n) : "";
 }
 
 /** The same rule for an earlier season, where only the least cloudy passes are read. */
