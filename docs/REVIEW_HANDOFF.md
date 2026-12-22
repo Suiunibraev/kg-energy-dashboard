@@ -19,7 +19,12 @@ and the real client against a local server): a job rejected later is reported as
 **Pre-check** (`dala-reviewer`, on `cb2d8b8`) found, and this version fixes with tests: the HTTP 400 rejection was
 taken as final; after a refusal the next point was still requested; a key pasted with a line break could be printed;
 the refusal counter was not reset by a bad series; points of an unfinished tile were thrown away. The client's own
-retries were cut from 20 to 6 per call so a late request cannot use up the job's time limit.
+retries were cut from 20 to 6 per call.
+**Second pre-check** (on `6a5f1b6`), fixed with tests: the client itself repeated an HTTP 429 submission every 60 s
+(24 submissions for one point), now one submission per wait; a request could start 30 minutes past the budget, now
+none starts after 280 minutes, which leaves 50 for the last one; a failed cross-check was repeated from the same kept
+points, now dropped; an incomplete kept point was accepted; an HTTP 401 before the submission was not final; tiles
+that received points counted as refused in a row.
 **Not checked:** a real run with this version; the duration of one request; the Actions cache steps.
 **Production, same day:** `weather-ingest` run 50965427526 succeeded (60 tiles) and three fictional points
 (42.81 N 74.64 E, 40.52 N 72.80 E, 41.43 N 76.00 E) were answered from ECMWF tiles without `fallbackFrom`: ECMWF weather

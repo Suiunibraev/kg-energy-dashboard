@@ -363,12 +363,11 @@ REVIEW_HANDOFF Entry F1.
   gave up the whole tile and went straight on to the next one. ECMWF asks users to "submit requests sequentially"
   and may suspend accounts that do not comply (forum.ecmwf.int/t/15481); no numeric limit was found. **Fix:** one
   request at a time, retries after 1, 5 and 15 minutes, the service's reason in the log (never the key), stop after
-  two refused tiles in a row or at once on a refused key, licence or request, and no request after the time budget
-  plus 30 minutes. The owner had the run cancelled after 59 minutes: no tile (16 points) was finished, and the log
+  two refused tiles in a row or at once on a refused key, licence or request, and no request after the time budget. The owner had the run cancelled after 59 minutes: no tile (16 points) was finished, and the log
   shows one dropped connection and three HTTP 502 answers from the service. Finished points are therefore kept
   between runs. TESTED with stand-ins only. **Not known:** how long one request takes (now logged), so how many daily
-  runs the 960 points need. **Remaining:** when polling fails or a run is cancelled, its last job stays queued at
-  Copernicus, so a retry can briefly overlap it. **Status:** Fix implemented, not merged.
+  runs the 960 points need. **Remaining:** when polling fails, a submission's answer is lost or a run is cancelled, the
+  last job can stay queued at Copernicus, so a retry can overlap it. **Status:** Fix implemented, not merged.
 
 ### WX-10 · Low · The daily Rs ≤ 1.1 Rso limit may refuse whole mountain tiles
 - **Description:** one day above the limit in about 12,800 refuses the point, so the whole tile, and every run

@@ -103,7 +103,6 @@ def _csv_text(blob: bytes) -> str:
 # these waits; a rejection for "too many requests" needs minutes, not seconds.
 RETRY_WAITS_S = (60, 300, 900)
 MAX_CDS_FAILURES_IN_A_ROW = 2  # tiles; then the service is refusing us, and asking on would only make it worse
-OVERRUN_MINUTES = 30           # a tile in progress may run this long past --max-minutes
 
 
 class CdsError(RuntimeError):
@@ -116,6 +115,30 @@ class CdsError(RuntimeError):
 
 class BudgetReached(Exception):
     """The run's time is over in the middle of a tile."""
+
+
+class SubmitError(RuntimeError):
+    """A submission that got no job; ``response`` is the service's answer, if there was one."""
+
+    def __init__(self, message: str, response=None):
+        super().__init__(message)
+        self.response = response
+
+
+def submit_once(send):
+    """Wrap the client session's ``request``: a POST (it queues a job) that fails is not repeated by the client's own
+    retry loop, which would ask again every 60 s and could queue a second job. The caller waits minutes instead."""
+    def request(method, *args, **kwargs):
+        if method.upper() != "POST":
+            return send(method, *args, **kwargs)
+        try:
+            r = send(method, *args, **kwargs)
+        except Exception as exc:
+            raise SubmitError(f"submission failed: {type(exc).__name__}: {exc}") from None
+        if r.status_code in (408, 429) or r.status_code >= 500:
+            raise SubmitError(f"submission answered HTTP {r.status_code}: {r.text[:200]}", r)
+        return r
+    return request
 
 
 class Fetcher:
@@ -137,6 +160,7 @@ class Fetcher:
                 raise SystemExit("CDSAPI_URL must be on https://cds.climate.copernicus.eu/")
             import cdsapi
             self.client = cdsapi.Client(url=url, key=key, quiet=True, progress=False, retry_max=6, sleep_max=60)
+            self.client.session.request = submit_once(self.client.session.request)
 
     def _reason(self, exc: Exception) -> str:
         """The service's own words on one line (why a request was rejected), never the key."""
@@ -166,9 +190,9 @@ class Fetcher:
                     where = f"{lat:.2f},{lon:.2f}: {type(exc).__name__}: {self._reason(exc)}"
                     response = getattr(exc, "response", None)
                     status = getattr(response, "status_code", None)
-                    # Only the submission itself (".../processes/<dataset>/execution"). A job that was rejected or
+                    # Only the submission (".../processes/<dataset>" and ".../execution"). A job that was rejected or
                     # failed later also comes back as HTTP 400, from ".../jobs/<id>/results", and is tried again.
-                    submitting = str(getattr(response, "url", "")).split("?")[0].endswith("/execution")
+                    submitting = str(getattr(response, "url", "")).split("?")[0].find("/processes/") > 0
                     if submitting and 400 <= status < 500 and status not in (408, 429):
                         # The key, licence or request was refused: the same for every point, and repeated invalid
                         # requests can get the account disabled.
@@ -245,7 +269,8 @@ class PointStore:
     def __init__(self, folder: Path | None):
         self.folder = folder
         fa = Path(e5.__file__).parent
-        self.stamp = hashlib.sha256(b"".join((fa / f).read_bytes() for f in ("era5_daily.py", "weather.py", "fao56.py"))
+        code = ("era5_daily.py", "weather.py", "fao56.py", "providers/openmeteo.py")
+        self.stamp = hashlib.sha256(b"".join((fa / f).read_bytes() for f in code)
                                     + Path(__file__).read_bytes()).hexdigest()
         if folder is not None:
             folder.mkdir(parents=True, exist_ok=True)
@@ -259,6 +284,8 @@ class PointStore:
         try:
             d = json.loads(self._file(lat, lon).read_text())
             ok = (d["stamp"], d["years"], d["point"]["lat"], d["point"]["lon"]) == (self.stamp, list(years), lat, lon)
+            n = (dt.date(years[1], 12, 31) - dt.date(years[0], 1, 1)).days + 1
+            ok = ok and "elevationM" in d["point"] and all(len(d["point"][k]) == n for k in ("precipMm", "et0Mm"))
             return d["point"] if ok else None
         except (OSError, ValueError, KeyError, TypeError):
             return None
@@ -389,7 +416,7 @@ def main(argv=None) -> int:
     generated = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     t0 = time.monotonic()
     manifest_tiles = dict(published)
-    fetcher.deadline = t0 + (a.max_minutes + OVERRUN_MINUTES) * 60
+    fetcher.deadline = t0 + a.max_minutes * 60  # finished points are kept, so nothing is started late
     store = PointStore(a.points)
     built, failed, refused = 0, [], 0
     cross, mode = None, a.crosscheck
@@ -410,7 +437,7 @@ def main(argv=None) -> int:
             print(f"time budget reached; {len(todo) - built - len(failed)} tiles left for the next run")
             break
         name = ed.tile_name(lat0, lon0)
-        t1 = time.monotonic()
+        t1, fetched = time.monotonic(), fetcher.fetched
         try:
             tile = build_tile(fetcher, lat0, lon0, years, a.workers, generated, store)
             refused = 0
@@ -421,7 +448,7 @@ def main(argv=None) -> int:
             break
         except CdsError as exc:
             failed.append(name)
-            refused += 1
+            refused = 1 if fetcher.fetched > fetched else refused + 1  # points received in between: not in a row
             print(f"::warning::{name} not built: {exc}", flush=True)
             if exc.fatal or refused >= MAX_CDS_FAILURES_IN_A_ROW:
                 print("::error::the Climate Data Store is refusing requests; stopping. Finished tiles are published "
@@ -440,6 +467,8 @@ def main(argv=None) -> int:
             print(f"cross-check with Open-Meteo's ERA5: {json.dumps(cross)}")
             if cross["status"] == "failed" or (cross["status"] == "not_run" and mode == "required"):
                 # A convention error affects every tile: publish nothing from this run.
+                if cross["status"] == "failed":  # or the next run would compare the same kept points again
+                    store.drop(tile_points(lat0, lon0))
                 print(f"::error::cross-check {cross['status']}: {cross.get('reason')}; nothing from this run is published")
                 return 2
             if cross["status"] == "not_run":

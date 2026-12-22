@@ -172,7 +172,7 @@ merge itself changes nothing visible.
    in a row are refused, or at once when the key, licence or request is refused; the build log gives the reason and
    the time each request took. Finished points of an unfinished tile are kept in the Actions cache for the next run
    (it drops entries unused for 7 days; they are then requested again). Do
-   not start extra runs to go faster (KNOWN_ISSUES WX-11). It creates the
+   not start extra runs to go faster (KNOWN_ISSUES WX-11). No request starts after the 280-minute budget. It creates the
    `weather-baseline` pre-release and pushes nothing to any branch.
 3. Check: an analysis of a fictional field near Bishkek shows a rainfall percentile, and the weather response's
    `baseline.source` starts with "ERA5 (Copernicus" and has `cwb30Percentile` (no `fallbackFrom`).

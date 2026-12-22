@@ -490,8 +490,56 @@ def _fake_point(calls):
         if len(calls) >= f.limit:
             raise bl.BudgetReached
         calls.append((lat, lon))
-        return {"lat": lat, "lon": lon, "elevationM": 1.0, "precipMm": [1.0], "et0Mm": [None]}
+        n = (bl.dt.date(years[1], 12, 31) - bl.dt.date(years[0], 1, 1)).days + 1
+        return {"lat": lat, "lon": lon, "elevationM": 1.0, "precipMm": [1.0] * n, "et0Mm": [None] * n}
     return f
+
+
+def _resp(status):
+    return type("R", (), {"status_code": status, "text": "too many", "url": "https://cds/processes/x/execution"})()
+
+
+@pytest.mark.parametrize("answer", [429, 503, 408, ConnectionError("reset"), TimeoutError("read")])
+def test_a_failed_submission_is_sent_once_and_left_to_the_long_waits(answer):
+    sent = []
+
+    def send(method, url, **k):
+        sent.append(method)
+        if isinstance(answer, Exception):
+            raise answer
+        return _resp(answer)
+    with pytest.raises(bl.SubmitError) as e:  # not a type that the client's own retry loop repeats
+        bl.submit_once(send)("post", "https://cds/processes/x/execution", json={})
+    assert sent == ["post"] and getattr(e.value.response, "status_code", None) == (answer if isinstance(answer, int) else None)
+
+
+def test_other_answers_reach_the_client_unchanged():
+    assert bl.submit_once(lambda m, u: _resp(401))("post", "u").status_code == 401
+    assert bl.submit_once(lambda m, u: _resp(503))("get", "u").status_code == 503  # polling keeps the client's retries
+
+
+def test_a_failed_crosscheck_drops_the_kept_points(tmp_path, monkeypatch):
+    store = tmp_path / "points"
+    monkeypatch.setattr(bl, "build_point", lambda f, la, lo, y: {
+        "lat": la, "lon": lo, "elevationM": 1.0, "precipMm": [1.0] * 366, "et0Mm": [1.0] * 366})
+    monkeypatch.setattr(bl, "crosscheck", lambda p, y: {"status": status, "reason": "x", "year": 2020})
+    monkeypatch.setattr(bl, "Fetcher", lambda *a: type("F", (), {"fetched": 1})())
+    for status, kept in (("not_run", 16), ("failed", 0)):
+        assert bl.main(["--out", str(tmp_path / "o"), "--years", "2020-2020", "--tiles", "n42e074", "--points", str(store),
+                        "--crosscheck", "auto"]) == 2
+        assert len(list(store.iterdir())) == kept
+
+
+def test_refused_tiles_that_received_points_are_not_in_a_row(tmp_path, monkeypatch):
+    f, tried = type("F", (), {"fetched": 0})(), []
+
+    def fake(fetcher, *a):
+        tried.append(a)
+        f.fetched += len(tried) <= 3  # the first three tiles each receive a point before the refusal
+        raise bl.CdsError("rejected")
+    monkeypatch.setattr(bl, "build_tile", fake)
+    monkeypatch.setattr(bl, "Fetcher", lambda *a: f)
+    assert bl.main(["--out", str(tmp_path / "o"), "--years", "2020-2020"]) == 1 and len(tried) == 4
 
 
 def test_points_of_an_unfinished_tile_are_kept_for_the_next_run(tmp_path, monkeypatch):
@@ -508,7 +556,10 @@ def test_points_of_an_unfinished_tile_are_kept_for_the_next_run(tmp_path, monkey
     assert store.get(42.0, 74.0, YEARS) and store.get(42.0, 74.0, (1991, 2020)) is None  # other years: not used
     store.stamp = "other code"
     assert store.get(42.0, 74.0, YEARS) is None
-    (tmp_path / "42.00_74.00.json").write_text("{")
+    kept = tmp_path / "42.00_74.00.json"
+    kept.write_text(kept.read_text().replace("[1.0, ", "[", 1))  # one day short
+    assert bl.PointStore(tmp_path).get(42.0, 74.0, YEARS) is None
+    kept.write_text("{")
     assert bl.PointStore(tmp_path).get(42.0, 74.0, YEARS) is None
     store.drop(bl.tile_points(42, 74))
     assert not list(tmp_path.iterdir())
@@ -583,4 +634,4 @@ def test_cds_requests_are_never_parallel(tmp_path, monkeypatch):
     wf = (ROOT / ".github/workflows/weather-baseline.yml").read_text()
     assert "--workers" not in wf
     # the job's own limit must leave room for the overrun and the upload
-    assert 280 + bl.OVERRUN_MINUTES < 330 and "--max-minutes 280" in wf and "timeout-minutes: 330" in wf
+    assert "--max-minutes 280" in wf and "timeout-minutes: 330" in wf
