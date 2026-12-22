@@ -273,7 +273,7 @@ of running and waiting places; when they are full, or after 60 s of waiting (sat
 Common rules: JSON bodies ≤ 256 KB; unknown fields are rejected (422) so names, notes or ids cannot be
 sent; errors are `{"detail": {"code", "message"}}` (422 input, 503 provider/busy) and never echo the
 input; every response has `Cache-Control: no-store`; boundaries are not stored, cached or logged.
-Boundary: GeoJSON Polygon (WGS 84, lon/lat), 100 m²–500 ha, ≤ 2000 vertices, outline ≤ 50 km (`outline_too_long`), inside 66–82 E, 36–46 N.
+Boundary: GeoJSON Polygon (WGS 84, lon/lat), 100 m²–500 ha, ≤ 2000 vertices, inside 66–82 E, 36–46 N.
 
 | Method and path | Request | Response schema | Notes |
 | --- | --- | --- | --- |

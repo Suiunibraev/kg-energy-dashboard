@@ -413,7 +413,7 @@ record; deleting data is a separate, explicit step.
 - **Choice:** `ENV MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, so it travels with the code and not with a hosting setting.
 - **Trade-off:** threads share pools and may wait for each other. The same local workload took about 4% longer (one run each).
 
-### D-PERF-02. Shapes only for outline pixels — Accepted
+### D-PERF-02. Shapes only for outline pixels — Accepted, replaced by D-PERF-04
 - **Problem:** the exact overlap of every pixel with the field was computed as a shape, ten or more times per scene.
 - **Choice:** a pixel the outline does not cross is wholly inside or outside, which its centre decides; only the others are
   intersected. The areas stay exact, so results and `ENGINE_VERSION` do not change. The point query uses a private copy
@@ -429,13 +429,16 @@ record; deleting data is a separate, explicit step.
 - **Alternative:** `Cache-Control` for Vercel's edge cache. It would also save the request itself, but Vercel's behaviour
   for a proxied backend was not checked.
 
-### D-PERF-04. Refuse field outlines longer than 50 km — Accepted (draft pull request)
-- **Problem:** since D-PERF-02 the work of an analysis grows with the length of the outline, which had no limit of its own.
-- **Choice:** `parse_boundary` refuses a boundary with an ellipsoidal outline above 50 km (422 `outline_too_long`). A square
-  500 ha field has 9 km; a round 490 ha field drawn with 1,999 points, each up to 4% off the circle, has about 35 km.
-- **Alternatives:** fewer points (would also refuse detailed imported fields); a limit on outline pixels (depends on the
-  satellite grid, harder to explain to a farmer); simplifying the outline (changes the user's field without saying so).
-- **Trade-off:** a real field above the limit gets no analysis, weather or soil. It stays on the device and can be redrawn.
+### D-PERF-04. Pixel overlap summed along the outline — Accepted (draft pull request), replaces D-PERF-02
+- **Problem:** D-PERF-02 still made one shape operation for each pixel on the outline, and its cost depends on the whole field.
+- **Choice:** sum the covered area of each pixel from the pieces of the outline (Green's theorem, MATHEMATICS §15.2). No shape
+  operations, no point queries, and edges are handled in groups so that memory stays small.
+- **`ENGINE_VERSION` stays 0.2.1:** weights differ from the earlier ones by at most 10⁻⁹ of a pixel, and no quality gate changed in
+  12,816 random cases. In 8 of them, with outlines snapped to a 5 or 10 m grid, a median or P10 moved to the neighbouring value, because
+  exactly half (or a tenth) of the area lay below it and the last digits decided. On snapped outlines the new weights are closer to exact
+  rational areas (error 2·10⁻¹³ m² against 4·10⁻⁹ m²). A field drawn in longitude and latitude does not land on such a grid.
+- **Alternatives:** refuse fields with a long outline (tried first: it refuses users and did not bound the time); cut the
+  field into blocks before the shape operations (faster, but still tied to the shape).
 
 ## Phase 6 decisions (interface languages, 2026-12-18)
 

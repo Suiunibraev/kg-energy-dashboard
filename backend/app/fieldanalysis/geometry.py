@@ -23,7 +23,6 @@ SUPPORTED_BBOX = (66.0, 36.0, 82.0, 46.0)
 MAX_VERTICES = 2000
 MIN_AREA_M2 = 100.0
 MAX_AREA_HA = 500.0  # bounds pixels per request: 500 ha = 50,000 pixels at 10 m
-MAX_OUTLINE_M = 50_000.0  # bounds the work along the edge; a square 500 ha field has 9 km (DECISIONS D-PERF-04)
 
 _GEOD = Geod(ellps="WGS84")
 
@@ -70,14 +69,12 @@ def parse_boundary(geojson: dict) -> Boundary:
     poly = shape({"type": "Polygon", "coordinates": [pts]})
     if not poly.is_valid:
         raise InputError("self_intersection", "boundary is not a valid simple polygon")
-    area, outline = _GEOD.polygon_area_perimeter([p[0] for p in pts], [p[1] for p in pts])
+    area, _ = _GEOD.polygon_area_perimeter([p[0] for p in pts], [p[1] for p in pts])
     area = abs(area)
     if area < MIN_AREA_M2:
         raise InputError("too_small", f"field smaller than {MIN_AREA_M2:.0f} m2")
     if area > MAX_AREA_HA * 1e4:
         raise InputError("too_large", f"analysis is limited to {MAX_AREA_HA:.0f} ha per field")
-    if outline > MAX_OUTLINE_M:
-        raise InputError("outline_too_long", f"the outline is longer than {MAX_OUTLINE_M / 1000:.0f} km; draw it with fewer turns")
     c = poly.centroid
     return Boundary(polygon=poly, area_m2=area, centroid=(c.x, c.y), bbox=poly.bounds)
 

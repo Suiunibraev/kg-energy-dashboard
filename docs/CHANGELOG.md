@@ -195,11 +195,11 @@ and labelled as such.
 
 ---
 
-## 2026-12-22 · Limit on the length of a field outline (draft)
+## 2026-12-22 · Pixel overlap summed along the outline (draft)
 
-- **Added:** the analysis endpoints refuse a boundary whose outline is longer than 50 km (422 `outline_too_long`), with a
-  message in English, Russian and Kyrgyz (Russian and Kyrgyz are machine-made drafts). A square 500 ha field has 9 km.
-- No result changes for a field that is accepted. Details: REVIEW_HANDOFF Entry C2, DECISIONS D-PERF-04.
+- **Changed:** `overlap_weights` adds up the covered area of each pixel along the field's outline instead of using shape
+  operations. Less processor time for fields with detailed outlines; areas agree with the earlier ones to 10⁻⁹ of a pixel.
+- No change to response schemas, `ENGINE_VERSION` or the page. Details: REVIEW_HANDOFF Entry C2, DECISIONS D-PERF-04.
 
 ## 2026-12-22 · Backend memory and repeated work (PR #42, merged)
 

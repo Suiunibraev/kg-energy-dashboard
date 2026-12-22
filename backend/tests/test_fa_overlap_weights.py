@@ -1,4 +1,4 @@
-"""Pixel overlap areas: the outline-only method against an all-pixels reference written here. SYNTHETIC shapes."""
+"""Pixel overlap areas: the sums along the outline against an all-pixels reference written here. SYNTHETIC shapes."""
 
 import math
 
@@ -86,13 +86,29 @@ def test_most_vertices_allowed():
     check(circle, *grid())
 
 
-def test_shapes_built_grow_with_the_perimeter_not_the_area(monkeypatch):
-    built = []
-    real = shapely.box
-    monkeypatch.setattr(zonal.shapely, "box", lambda *a, **k: built.append(np.size(a[0])) or real(*a, **k))
-    side = 1000.0  # 100 ha: 10,000 pixels, about 400 of them on the outline
-    overlap_weights(affinity.translate(Polygon([(X, Y), (X + side, Y), (X + side, Y + side), (X, Y + side)]), 3, 3), *grid())
-    assert sum(built) <= 4 * (side / 10 + 2)
+def test_no_shape_operation_per_pixel(monkeypatch):
+    """The cost of a shape operation depends on the whole field, so none may be made for each pixel."""
+    field = star(np.random.default_rng(3), 400, 30)
+    want = reference(field, *grid())
+    for name in ("intersection", "box", "contains_xy"):
+        monkeypatch.setattr(shapely, name, lambda *a, **k: pytest.fail("shape operation"))
+    np.testing.assert_allclose(overlap_weights(field, *grid()), want, rtol=0, atol=1e-4)
+
+
+def test_edges_added_in_groups_give_the_same_areas(monkeypatch):
+    field = star(np.random.default_rng(4), 400, 39)
+    want = overlap_weights(field, *grid())
+    monkeypatch.setattr(zonal, "EDGES_AT_ONCE", 1)
+    np.testing.assert_allclose(overlap_weights(field, *grid()), want, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("outer", [False, True])
+@pytest.mark.parametrize("hole", [False, True])
+def test_the_drawing_direction_does_not_matter(outer, hole):
+    ring = [(X, Y), (X + 203, Y), (X + 203, Y + 157), (X, Y + 157)]
+    inner = [(X + 41, Y + 38), (X + 99, Y + 38), (X + 70, Y + 90)]
+    field = Polygon(ring[::-1] if outer else ring, [inner[::-1] if hole else inner])
+    assert check(field, *grid()).sum() == pytest.approx(203 * 157 - 58 * 52 / 2, rel=1e-9)
 
 
 def test_the_callers_polygon_is_not_prepared():

@@ -280,7 +280,7 @@ REVIEW_HANDOFF Entry F1.
   needs, and `overlap_weights` built more shapes than it needs.
 - **Fix:** `MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, and shapes only for outline pixels (DECISIONS D-PERF-01, D-PERF-02).
 - **Remaining:** a backend started outside this image does not get the setting. Days of continuous use were not tested.
-  **Status:** IMPLEMENTED and TESTED; not LIVE VERIFIED.
+  **Status:** IMPLEMENTED and TESTED. Deployed 2026-12-22; the memory of the live server was not read, so the effect is not LIVE VERIFIED.
 
 ### PROD-02 · High · Weather is unavailable on production when Open-Meteo's free quota is used up
 - **Description:** `/weather` answered 503 `rate_limited` three times between 08:35 and 08:42 UTC and 503

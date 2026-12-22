@@ -203,9 +203,6 @@ with the image, so nothing is set in Render. After the deploy, check `/health`, 
 analysis of a fictional field, and compare the memory graph in Render with the days before. To roll back, redeploy the
 previous backend commit.
 
-**Outline limit (draft follow-up).** Merge in one step; either side may deploy first. An older page shows the new refusal
-as "outline too long" in English in every language; a newer page with an older backend never receives it.
-
 ## Environment variables
 
 See `.env.example` and `docs/ARCHITECTURE.md` §11. No API keys or paid services are required.

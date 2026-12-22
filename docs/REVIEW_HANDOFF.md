@@ -768,22 +768,28 @@ reading are not independent. (2) Irrigation depth carries the area's uncertainty
 the Digital Code date could not be checked from the reviewer's environment; the plan already says to re-read
 them. (4) P7-11 is handled in #26. No test applies (documents only).
 
-## Entry C2 — 2026-12-22, limit on the length of a field outline
+## Entry C2 — 2026-12-22, pixel overlap summed along the outline
 
 **Branch** `claude/project-thread-4f0v1i`, cut from `main` `5004c8b` after PRs #38 and #42 merged; no other pull request is
-needed first. **Request:** the reviewer of PR #42 recommended a limit; the author's thread carried it out as a small follow-up.
+needed first. **Request:** a follow-up to the review of PR #42, so that the time of an analysis depends less on the field's outline.
 
-**What changed:** `parse_boundary` (`backend/app/fieldanalysis/geometry.py`) refuses an outline above 50 km, measured on the
-WGS 84 ellipsoid, with code `outline_too_long`; one message in each of the three languages; status lines of PRs #38 and
-#42 in the documents. **No change** to calculations, `ENGINE_VERSION` or response schemas.
+**What changed:** `overlap_weights` in `backend/app/fieldanalysis/zonal.py` (method: MATHEMATICS §15.2, reasons: DECISIONS D-PERF-04), its
+tests, and the status lines of PRs #38 and #42 in the documents. **No change** to response schemas, `ENGINE_VERSION`, or the frontend.
+
+**Evidence** (synthetic shapes and values, local)
+- Old against new, 12,816 random fields and grids, about three quarters of them snapped to a grid or rectangular: largest weight difference 8·10⁻¹⁰ of a pixel, the
+  same pixels counted, the same quality gates. Eight times a median or P10 moved to the neighbouring value, at an exact tie (D-PERF-04).
+- Against exact rational areas on snapped outlines: largest error 2·10⁻¹³ m² (earlier method 4·10⁻⁹ m²).
+- Two of the tests fail on the earlier code.
+
+**History of this pull request:** its first commit (`b41cb2b`) refused long outlines instead. The pre-check (`dala-reviewer`) showed that
+this did not bound the time and that two sentences about it were wrong, so the limit was removed.
 
 **To check**
-1. `cd backend && python -m pytest -q tests/test_fa_service.py -k "outline or limits or detailed"`: two of these fail without the limit.
-2. Whether a real field of at most 500 ha could have an outline above 50 km (D-PERF-04).
-3. The page with a refused field: the message, and that weather, soil and satellite cards all explain it.
-
-**Limits of this change:** a person has not read the Russian and Kyrgyz messages. The field drawing tool does not warn
-before the analysis. The cost of an analysis was measured on a local computer only.
+1. `cd backend && python -m pytest -q tests/test_fa_overlap_weights.py`
+2. `overlap_weights` against your own reference: outlines on and beside grid lines, holes and parts in both drawing directions, fields
+   partly outside the grid on each side, 2,000 vertices.
+3. Whether leaving `ENGINE_VERSION` unchanged is justified.
 
 ## Entry C1 — 2026-12-22, lower backend memory and reused dashboard answers (KNOWN_ISSUES PROD-04)
 

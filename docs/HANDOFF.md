@@ -106,7 +106,7 @@ See REVIEW_HANDOFF Entry M1.
 
 Two memory pools instead of many, shapes only for outline pixels, and dashboard
 answers kept for up to 10 minutes. IMPLEMENTED and TESTED. REVIEW_HANDOFF Entry C1, KNOWN_ISSUES PROD-04.
-**Follow-up (draft):** field outlines longer than 50 km are refused (`outline_too_long`), REVIEW_HANDOFF Entry C2.
+**Follow-up (draft):** pixel overlaps are summed along the outline (D-PERF-04), REVIEW_HANDOFF Entry C2.
 
 ## Browser job in CI (2026-12-20, PR #19, draft)
 

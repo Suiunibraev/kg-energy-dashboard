@@ -8,10 +8,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from pyproj import Geod, Transformer
-from shapely.geometry import shape
 
-from app.fieldanalysis import drought, geometry, planner, service, soil as soilmod, weather as wx
+from app.fieldanalysis import drought, planner, service, soil as soilmod, weather as wx
 from app.fieldanalysis.fao56 import InputError
 from app.fieldanalysis.geometry import coarse_point, mgrs_tile, parse_boundary
 from app.fieldanalysis.providers.http import ProviderError
@@ -101,44 +99,6 @@ def test_boundary_validation_limits():
     with pytest.raises(InputError) as e:
         parse_boundary(utm_square_lonlat(470000, 4740000, 3000, 3000))  # 900 ha
     assert e.value.code == "too_large"
-
-
-def comb(tooth_m, teeth=60, pitch=30.0):
-    """A strip with narrow teeth: a small area inside a long outline. FICTIONAL."""
-    pts = [(0.0, 0.0)]
-    for i in range(teeth):
-        x = i * pitch
-        pts += [(x + 1, 40 + tooth_m), (x + 16, 40 + tooth_m), (x + 16, 40), (x + 31, 40)]
-    pts += [(teeth * pitch + 1, 0.0), (0.0, 0.0)]
-    to_lonlat = Transformer.from_crs("EPSG:32643", "EPSG:4326", always_xy=True)
-    return {"type": "Polygon", "coordinates": [[list(to_lonlat.transform(470000 + x, 4740000 + y)) for x, y in pts]]}
-
-
-def test_outline_length_limit():
-    parse_boundary(comb(380))  # 49.8 km
-    with pytest.raises(InputError) as e:
-        parse_boundary(comb(390))  # 51.0 km
-    assert e.value.code == "outline_too_long"
-
-
-def test_outline_limit_is_inclusive(monkeypatch):
-    ring = comb(200)
-    length = Geod(ellps="WGS84").geometry_length(shape(ring))
-    monkeypatch.setattr(geometry, "MAX_OUTLINE_M", length + 0.01)
-    parse_boundary(ring)
-    monkeypatch.setattr(geometry, "MAX_OUTLINE_M", length - 0.01)
-    with pytest.raises(InputError):
-        parse_boundary(ring)
-
-
-def test_largest_detailed_field_is_within_the_outline_limit():
-    """A round 490 ha field drawn with 1,999 points, every one up to 4% off the circle: far rougher than a real edge."""
-    rng = np.random.default_rng(1)
-    t = np.linspace(0, 2 * np.pi, 2000)[:-1]
-    r = 1275 * rng.uniform(0.96, 1.0, len(t))
-    to_lonlat = Transformer.from_crs("EPSG:32643", "EPSG:4326", always_xy=True)
-    ring = [list(to_lonlat.transform(470000 + a, 4740000 + b)) for a, b in zip(r * np.cos(t), r * np.sin(t))]
-    assert parse_boundary({"type": "Polygon", "coordinates": [[*ring, ring[0]]]}).area_ha > 480
 
 
 def test_dedup_and_same_pass_grouping():
