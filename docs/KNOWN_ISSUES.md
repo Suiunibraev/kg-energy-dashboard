@@ -542,7 +542,10 @@ draft pull request (REVIEW_HANDOFF Entry L1), **IMPLEMENTED and TESTED, not LIVE
 - **Description:** the form could be used before the inputs saved on the device were read; when they arrived they replaced what had been
   typed, without a word. Older than PR #41; found because check 9 of `field-analysis.e2e.mjs` failed in CI, on Chromium at `238646b` and on
   both engines at `fba432d`. **Fix:** the form and its button stay locked until the saved inputs are read. **Status:** TESTED: with the store held busy
-  for 2 s the typed value was lost on the old form and is kept now (Chromium, WebKit).
+  for 2 s the typed value was lost on the old form and is kept now (Chromium, WebKit). The lock made a silent browser store worse: the form stayed
+  locked for good (separate review, F2). Every read and write now fails after 5 s (`STORAGE_WAIT_MS`), so the form unlocks with its default
+  values and says that saved analyses could not be read, and a run ends with its result. TESTED with a store that never answers (check 10).
+  **Limit:** if storage is only slower than 5 s, the saved inputs are not shown, and running an analysis then replaces them.
 
 ## 3. Pre-existing issues (water and electricity analytics, backend, process)
 

@@ -159,4 +159,14 @@ describe("store", () => {
     await s.clear();
     expect(await s.get("y")).toBeUndefined();
   });
+
+  it("fails instead of waiting for storage that never answers", async () => {
+    const open = vi.spyOn(indexedDB, "open").mockReturnValue(Object.assign(Object.create(IDBOpenDBRequest.prototype), { addEventListener() {} }));
+    try {
+      const s = indexedDbAnalysisStore("dala-analysis-silent", 20);
+      for (const call of [s.get("x"), s.put({ fieldId: "x" }), s.remove("x"), s.clear()]) await expect(call).rejects.toThrow("did not answer");
+    } finally {
+      open.mockRestore();
+    }
+  });
 });

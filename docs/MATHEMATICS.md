@@ -602,6 +602,10 @@ classification alone, with the same weights, mask and cloud buffer as §15.2. Th
 `low_valid_area_fraction` gate (0.60) before the pass is analysed in full. This only selects passes; every shown
 value still comes from the full analysis and all its gates.
 
+**Which images a season uses (2026-12-22).** When the first tile of a pass misses the field, or shows only part of it, the pass is now read from
+its next tile, and passes beside the field no longer use up the images of a season. The formulas are unchanged, but at such places a season's
+median, the change and the trend can differ from earlier results. At two places compared by the reviewer they were identical.
+
 ### 15.5 Weather and ET₀ (`fao56.py`, `weather.py`)
 
 Daily FAO-56 Penman–Monteith (eq. 6), G = 0:

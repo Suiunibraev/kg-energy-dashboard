@@ -47,19 +47,31 @@ export function memoryAnalysisStore(): AnalysisStore {
   };
 }
 
-export function indexedDbAnalysisStore(dbName = ANALYSIS_DB): AnalysisStore {
+export const STORAGE_WAIT_MS = 5000;
+
+/** Browser storage can fail to answer at all. Fail instead, so that the panel says so and stays usable; a late answer is ignored. */
+function answered<T>(work: Promise<T>, waitMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("storage did not answer")), waitMs);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+export function indexedDbAnalysisStore(dbName = ANALYSIS_DB, waitMs = STORAGE_WAIT_MS): AnalysisStore {
   let dbp: Promise<IDBPDatabase> | null = null;
   const db = () => (dbp ??= openDB(dbName, 1, { upgrade(d) { d.createObjectStore(STORE, { keyPath: "fieldId" }); } }));
   return {
-    async get(id) { return (await db()).get(STORE, id); },
-    async put(rec) { await (await db()).put(STORE, rec); },
+    async get(id) { return answered(db().then((d) => d.get(STORE, id)), waitMs); },
+    async put(rec) { await answered(db().then((d) => d.put(STORE, rec)), waitMs); },
     async saveTyped(id, patch, shown, basis) {
-      const tx = (await db()).transaction(STORE, "readwrite");
-      await tx.store.put(withTyped(await tx.store.get(id), id, patch, shown, basis));
-      await tx.done;
+      await answered(db().then(async (d) => {
+        const tx = d.transaction(STORE, "readwrite");
+        await tx.store.put(withTyped(await tx.store.get(id), id, patch, shown, basis));
+        await tx.done;
+      }), waitMs);
     },
-    async remove(id) { await (await db()).delete(STORE, id); },
-    async clear() { await (await db()).clear(STORE); },
+    async remove(id) { await answered(db().then((d) => d.delete(STORE, id)), waitMs); },
+    async clear() { await answered(db().then((d) => d.clear(STORE)), waitMs); },
   };
 }
 
