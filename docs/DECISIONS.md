@@ -344,6 +344,16 @@ Input eligibility (audit), split adequacy (compared rows and training size) and 
 are reported separately. "Scored" and an evidence label need an eligible comparison, not just an eligible
 input. Thresholds were not loosened and no baseline is substituted when persistence is missing.
 
+### D-P7-07 Readings taken after post-issue irrigation are excluded, not rescored — Proposed (2026-12-20)
+The frozen forecast is the no-additional-irrigation branch, so a reading after the grower irrigated measured a
+different scenario and would have been scored as a large DALA error (KNOWN_ISSUES P7-11, found while planning
+the pilot). Alternatives: (a) exclude such pairs (chosen: smallest change, no new model run, same pairs for every
+model); (b) replay the water balance with the recorded irrigation (better use of data, but it is a hindcast
+with information unknown at issue time and must be labelled and reported apart); (c) freeze a forecast that
+includes the grower's planned irrigation (needs a plan the grower does not usually have). Cost: fewer pairs on
+often-irrigated fields, and the dry-down pairs kept are those where the model's drying rate is tested, not its
+response to water. Revisit with (b) after the pilot if too few pairs remain.
+
 ### D-PROC-01 Stacked PRs are planned for sequential merging — Accepted (2026-12-19)
 PRs #13, #14 and #15 were siblings off #12 and each appended to the same docs, so every merge made the others
 conflict. From now on: one consolidated PR for related phases, or a linear chain; the remaining merge order is
