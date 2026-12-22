@@ -333,6 +333,8 @@ REVIEW_HANDOFF Entry F1.
   account, accepts the ERA5 licence and adds the `CDS_API_KEY` secret (docs/DEPLOYMENT.md); the CSV layout
   (zip, `valid_time`, short names, SI units) is taken from published client code, not from a download of our
   own, and the parser refuses anything else. **Status:** Fix implemented, not deployed.
+  *Update 2026-12-22:* PR #32 merged and the backend's status lists the ERA5 baseline provider. **Status:** Deployed;
+  no baseline has been built yet (still BLOCKED on the `CDS_API_KEY` secret).
   *Update 2026-12-20 (fresh-thread review of 92523a1, M1):* the per-hour ranges could not tell a mean flux in
   W m⁻² from J m⁻² per hour, nor run-accumulated from hourly precipitation. The builder now refuses a series
   with any day's Rs above 1.1 Rso, a mean Rs/Ra outside 0.3–0.85 or a mean annual P outside 30–3000 mm, and
@@ -408,7 +410,7 @@ REVIEW_HANDOFF Entry F1.
   *Update 2026-12-20 (same branch, after the second pre-check):* the rule now applies on every path; below 20
   years both percentiles are null with `percentileReason` `insufficient_baseline_years`
   (`test_open_meteo_weather_with_few_years_gives_no_percentile`, `test_fallback_archive_with_few_years_…`).
-  **Status:** Fix implemented, not deployed.
+  **Status:** Fix implemented and merged (PR #32, 2026-12-22); not checked on production.
 
 ### WX-04 · Low (testing) · Browser suites still exercise the Open-Meteo path
 - **Description:** the fixture backend serves recorded Open-Meteo responses, so the browser suites test

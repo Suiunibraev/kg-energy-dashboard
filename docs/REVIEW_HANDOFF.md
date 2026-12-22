@@ -14,13 +14,17 @@ fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it w
 below describe `main` itself. Heads merged: #25 `f474c89`, #26 `6b6d30f`, #27 `c68a70e`, #28 `50303be`, #29 `05964f8`,
 #30 `d2436a9`, #31 `cee004b`, #32 `f8cbb97`.
 
-**Last rehearsal (2026-12-20, after Entry T4's record; #28 and #31 had moved).** 56 ordered pairs and 62 full orders
+**Last rehearsal (2026-12-20, after Entry T4's record; #28, #30 and #31 had moved).** 56 ordered pairs and 62 full orders
 without conflict, one tree. On it: backend 655 passed, 5 skipped (psycopg, eccodes not installed); shared analytics 29;
-`verify.py` 278 checks, 0 failed; frontend unit 320 passed, 3 skipped; lint, type check, build clean; field-analysis
-8/8 and stage 8/8 (Chromium; stage also on Playwright WebKit), i18n 12/12, a11y pass, stress pass. Not rerun on that
-tree: my-land and field-analysis on WebKit (both passed on the pass before it).
+`verify.py --quick` 278 checks, 0 failed (repeated on this branch 2026-12-22, same result); frontend unit 320 passed,
+3 skipped; lint, type check, build clean; field-analysis 8/8 and stage 8/8 (Chromium; stage also on Playwright WebKit),
+i18n 12/12, a11y pass, stress pass. Not rerun on that tree: my-land, and field-analysis on WebKit (both passed
+on the pass before it).
 
-**This change:** documents only (HANDOFF, ROADMAP, DEVELOPMENT_STATUS, DEPLOYMENT, KNOWN_ISSUES, this file, CHANGELOG).
+**This change:** documents only (HANDOFF, ROADMAP, DEVELOPMENT_STATUS, DEPLOYMENT, KNOWN_ISSUES, PROJECT_CONTEXT,
+DATA_SOURCES, this file, CHANGELOG). A separate-context pre-check of `7574487` confirmed heads, order and live values and
+found five stale or loose wordings; four are fixed. The fifth (ARCHITECTURE §15.1 says weather is "normally" read from
+ECMWF tiles) describes the design and stays; HANDOFF says no tiles exist yet.
 
 **Not checked:** an analysis on production after the merges; a real phone; either weather workflow (no run exists yet).
 

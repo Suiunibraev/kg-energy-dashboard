@@ -10,15 +10,16 @@ by the owner's decision of 2026-12-20 the site keeps that descriptive name and a
 (`dala.fields.v1`) and the API schema names (`dala.observation.v2`, `dala.waterbalance.v2`). The meaning
 of the name is not recorded in the repository.
 
-*Updated 2026-12-20 against `main` at `e49a6f6`; merge states refreshed at `b40ddbb`. Earlier versions of this page described Phase 1 only.*
+*Updated 2026-12-20 against `main` at `e49a6f6`; merge states refreshed 2026-12-22 at `18f664f`. Earlier versions of this page described Phase 1 only.*
 
 - **Owner:** Suiun (GitHub `Suiunibraev`). Repository: `Suiunibraev/kg-energy-dashboard`.
 - **Production:** `https://kg-energy-dashboard.vercel.app` (Vercel frontend, Render API `kg-energy-api`)
   deploys from `main`. On 2026-12-20 the Vercel production deployment was on `e49a6f6` and the API
   reported `engineVersion` `dala-fa-0.2.0` and `waterBalanceSchema` `dala.waterbalance.v2`
-  (`docs/DEPLOYMENT.md`). The legacy Streamlit app is at `https://kg-energy-dashboard.streamlit.app/`.
-- **Merged to `main`:** pull requests #3–#21 (Phases 0–8 as described below, the engineering tooling, the
-  setup and review protocol, the browser-check fix and the documentation audit).
+  (`docs/DEPLOYMENT.md`). On 2026-12-22 the API reported engine `dala-fa-0.2.1`. The legacy Streamlit app is at `https://kg-energy-dashboard.streamlit.app/`.
+- **Merged to `main`:** pull requests #3–#32 (Phases 0–8 as described below, the engineering tooling, the
+  setup and review protocol, the browser-check fixes, the documentation audit, the pilot plan, the mathematics
+  verification, the "by DALA" name, ECMWF weather and the ERA5 baseline).
 - **Open:** check GitHub; this line is not kept current.
 - **Review:** a separate fresh Claude thread per pull request (`docs/TARGET_ENVIRONMENT.md` §1.1).
   ChatGPT was the reviewer until 2026-12-20.
