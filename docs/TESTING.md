@@ -25,10 +25,10 @@ record of one piece of work and keeps the branch names and counts of its day.
 - `backend/tests/test_fa_pass_search.py`: synthetic passes with chosen cloud, tile and read failures: the older clear image is found,
   "none" only when all were judged, limits at and beyond their boundary, an outage, the time limit, overlapping tiles, history counts. No network.
 - `test_schema_contract.py::test_form_limits_match_the_api` reads `INPUT_LIMITS` from the page's source and posts each
-  limit, and values outside it, to `/water-balance`. `test_reporting.py` covers the scenario text, `test_api.py` the 12-month peaks.
+  limit, and values outside it, to `/water-balance`. `test_reporting.py` covers the scenario text, `test_api.py` and `tests/test_app_monthly.py` (runs the Streamlit page) the 12-month peaks.
 - `frontend/lib/land/analysis/__tests__/live-findings.test.ts` and `frontend/lib/declutter.test.ts`: messages in three languages, input
   limits, label choice.
-- Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet) and 9 (wrong values), `stage.e2e.mjs` check 9 (short windows, map
+- Browser: `field-analysis.e2e.mjs` checks 6 (credits, opaque sheet), 9 (wrong values, slow storage) and 10 (storage that never answers), `stage.e2e.mjs` check 9 (short windows, map
   labels, Water page), `a11y.e2e.mjs` one more state (a marked wrong value).
 
 ## ECMWF weather, PR #29 (2026-12-20)

@@ -418,6 +418,43 @@ await check(9, "A wrong value is named in the form and nothing is sent", async (
   }
 });
 
+/* Review of PR 41 at e997975 (F2): the form is locked until the saved inputs are read, so storage that never answers
+   locked it for good without a word. */
+await check(10, "Storage that never answers: the form unlocks and says so, and a result is shown", async (t) => {
+  const sctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
+  await stub(sctx);
+  await sctx.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (name, ...rest) {
+      if (name !== "dala-analysis") return open.call(this, name, ...rest);
+      return Object.assign(Object.create(IDBOpenDBRequest.prototype), { addEventListener() {} }); // a request that never answers
+    };
+  });
+  const { page: p, errors: errs } = await newPage(sctx);
+  try {
+    await importFields(p);
+    const det = await openField(p, "Demo maize plot");
+    await det.getByRole("button", { name: "Analyze field" }).click();
+    const panel = p.getByRole("dialog", { name: /Analysis of Demo maize plot/ });
+    const eff = panel.getByRole("textbox", { name: /^Irrigation efficiency/ });
+    await eff.waitFor();
+    t.ok(await eff.isDisabled(), "locked while waiting");
+    await panel.getByText(/Stored analyses could not be read on this device/).waitFor({ timeout: 20000 });
+    await eff.fill("0.55");
+    t.ok(await eff.inputValue() === "0.55", "usable afterwards");
+    await panel.getByRole("button", { name: "Analyze field" }).click();
+    const c = p.getByRole("alertdialog");
+    await c.getByRole("checkbox").check();
+    await c.getByRole("button", { name: "Send and analyze" }).click();
+    await panel.getByText(/This result could not be saved on this device/).waitFor();
+    await panel.getByText("Latest clear satellite pass").first().waitFor();
+    t.ok(await panel.getByRole("button", { name: "Analyze again" }).isEnabled(), "the run ends and the result is shown");
+    t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  } finally {
+    await sctx.close();
+  }
+});
+
 /* Review of PR 32 at 92523a1 (m3, m4): an ERA5 past-years baseline shows the water-balance rank and a licence
    link. The fixture backend's weather answer is patched with a SYNTHETIC baseline (no real ERA5 values). */
 await check(8, "ERA5 baseline: water-balance rank and licence link shown", async (t) => {

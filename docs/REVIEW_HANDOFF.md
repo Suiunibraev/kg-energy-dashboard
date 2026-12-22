@@ -131,6 +131,14 @@ the final code: backend 736 passed, 6 skipped (one test less, the soil request);
 `field-analysis` 9/9 on Chromium and Playwright WebKit; `a11y`, `stress`, `i18n` passed; `my-land` 22/22. `stage` was not rerun locally. The form
 lock was not in any pre-check round.
 
+**Separate review of `e997975`** ([on GitHub](https://github.com/Suiunibraev/kg-energy-dashboard/pull/41#pullrequestreview-6455485781)): nothing blocks merging, four
+low points, all done afterwards. F1: tests added for the Streamlit peaks (`tests/test_app_monthly.py`, runs the page), the 60 % share of an older pass and
+the oldest pass of a cut-off search; each fails when its behaviour is broken as the reviewer described. F2: storage that never answers no longer
+locks the form (LT-12); check 10 fails without the time limit. F3, F4: MATHEMATICS §15.4 and DEPLOYMENT. **Only F2 changes behaviour and needs a
+re-check** (`frontend/lib/land/analysis/store.ts`). Results: backend 739 passed, 6 skipped; analytics 34;
+frontend unit 352 passed, 3 skipped; type check, lint, build clean; `field-analysis` 10/10 on Chromium and Playwright WebKit; `a11y` and `stress`
+passed; `my-land` 22/22. `stage` and `i18n` were not rerun locally.
+
 **For the reviewer.** (1) Is any path left where "none" is said although a pass was not judged? (2) Are the masks of 24 older passes and 4 further
 analyses, with one more search, an acceptable load, given two analyses at a time per server? (3) `/history` still opens only 2 or 3 images
 per season and says so: is that enough? (4) The new Russian and Kyrgyz sentences are unreviewed drafts.

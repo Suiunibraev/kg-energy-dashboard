@@ -89,6 +89,27 @@ def test_older_passes_cost_one_small_read_each_and_only_when_needed():
     assert [band for n, band in far.reads if 6 <= n <= 9] == ["scl"] * 4  # cloud mask only
 
 
+@pytest.mark.parametrize("cloud_edge, found", [(470110, True), (470150, False)])  # 65 % and 55 % clear; the limit is 60 %
+def test_an_older_pass_is_analysed_from_the_same_clear_share_as_a_newest_one(cloud_edge, found):
+    reader = Reader(clear={8})
+    reader.sunny = SyntheticReader(cloud_box=(0, 0, cloud_edge, 1e7))
+    older = run(Stac(11), reader)
+    reader = Reader(clear={0})
+    reader.sunny = SyntheticReader(cloud_box=(0, 0, cloud_edge, 1e7))
+    newest = run(Stac(1), reader)["observations"][0]["indices"][0]["support"]["validAreaFraction"]
+    assert newest == pytest.approx(0.65 if found else 0.55, abs=0.02)
+    assert (older["latestUsableSceneId"] == "P08") is found
+
+
+def test_the_oldest_pass_of_a_cut_off_search_is_not_judged():
+    """Its second tile, the one that shows the field, may be what the search cut off."""
+    r = service.observations(FIELD, START, END, 6, stac=Tiles(120), inventory=NoInventory(), reader=TileReader())
+    assert r["search"]["truncated"] and not r["search"]["allPassesChecked"]
+    scenes = [make_scene(f"P{n:02d}{t}", f"{day(n)}T05:57:31Z") for n in range(3) for t in "ab"][:-1]
+    assert [g[0].id[:3] for g in service._passes_newest_first(scenes, True)] == ["P00", "P01"]
+    assert [g[0].id[:3] for g in service._passes_newest_first(scenes, False)] == ["P00", "P01", "P02"]
+
+
 def test_no_clear_scene_only_when_every_pass_was_checked():
     r = run(Stac(11), Reader())
     s = r["search"]
