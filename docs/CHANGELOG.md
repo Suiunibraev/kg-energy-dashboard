@@ -26,6 +26,7 @@ and labelled as such.
   measured and is withheld as a precaution. They are withheld, with a plain explanation in English,
   Russian and Kyrgyz (ru/ky drafts), until both sides are comparable. The section title no longer promises a
   dry-period check. The backend no longer requests the 35-year archive for it, which also saves Open-Meteo quota.
+- **Tests (KNOWN_ISSUES T-09):** the stage suite waits for a chapter's text to appear instead of sleeping 2.5 s.
 - **Recorded:** station check of the temperature correction (WX-05). No calculation of weather, ET₀ or the water
   balance changed.
 

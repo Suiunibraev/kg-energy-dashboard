@@ -703,6 +703,15 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Update 2026-12-20 (PR #19):** cause found. The map is WebGL drawn in software on the runner; the phone context rendered at pixel ratio 2.6 and the first page stayed open, so screenshots took 9 to 16 s and some clicks up to 19.7 s against a 20 s limit (2 of 6 runs of unchanged code failed). Fixed in the suite: phone context at pixel ratio 1, first page closed after check 4, step limit 60 s. After the fix the slowest step in 12 hosted runs was 11.0 s and all 12 passed. No assertion changed. Details: REVIEW_HANDOFF Entry T3. **Status:** Fixed in PR #19, pending merge; keep watching the failure rate.
 - **Update 2026-12-20:** PR #19 merged. Status: Resolved, with the failure rate still to be watched (`docs/TARGET_ENVIRONMENT.md` asks for 20 consecutive green runs before any required check).
 
+### T-09 · Low (process) · The stage suite gave a chapter's text a fixed 2.5 s to appear
+- **Description:** on 2026-12-22 `stage.e2e.mjs` check 4 failed once in the WebKit job ("/ (after two more returns): a chapter's text
+  fades in when scrolled to", run 50989927161 on `b5b3c5f`, a commit that changed documents only; the commit before passed).
+  `revealWorks` slept 2.5 s and read the opacity once. **Measured** in the container (Playwright WebKit, 36 reveals, idle and
+  under CPU load): the text showed after 0.01–2.1 s, the slowest after a return, when one frame alone took 1.8 s because
+  the map is rebuilt with software WebGL; the page never scrolled away. A 3 s stall put in on purpose gives the same
+  failure. So a frame stall is the likely cause; the runner's own frame times were not recorded. **Fix:** wait for the text to show, at most 20 s, and print the time. With
+  scroll events blocked on purpose the check still fails. The product is unchanged. **Status:** Fix implemented and tested.
+
 ### T-08 · Medium (process) · Browser suites chose a file before the page had hydrated
 - **Description:** on 2026-12-20 the Chromium browser job failed on PR #27's head `b517ade` (run 50642196394,
   attempt 1, job 156264673630): field-analysis checks 1 to 4 timed out, the first one waiting for the import
