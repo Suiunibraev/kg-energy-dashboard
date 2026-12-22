@@ -871,6 +871,8 @@ skipped with a reason, and a failure never removes the base result. One-at-a-tim
 water (spread 0.42 in D/RAW) > root depth (0.29) ≈ field capacity (0.29) ≈ ET₀/Kc (0.29) > rain (0.27);
 the panel names the top measurement (e.g. "measure soil moisture now").
 
+Since 2026-12-22 a response can also carry ranges for the date and the amount, computed per request: §15.13.
+
 ### 15.10 Soil prior (`soil.py`)
 
 ISRIC SoilGrids v2.0 at the ~1 km rounded point: wv0033 (FC proxy, 33 kPa), wv0010 (shown for
@@ -1001,6 +1003,67 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
   including leap years, boundary hours and missing values.
   `backend/tests/test_weather_baseline.py`: an offline build from synthetic hourly files (2.4 mm a day by hand →
   72 mm over 30 days) read back by the backend's window function. No real ERA5 series has been processed yet.
+
+### 15.13 Ranges for the watering date and amount (`ranges.py`, added 2026-12-22)
+
+The planner's daily balance (§15.8, no added irrigation) is repeated N = 4000 times with inputs drawn together from
+the ranges below (fixed seed, so equal requests give equal answers). **This carries input spread through the model.
+It is not accuracy, not a calibrated probability, and not field-validated.**
+
+Per run, for each day: z and Kc from the drawn root depth and stage lengths; new root depth arrives with the drawn
+dryness; D ← max(0, D − rain − I − CR); RAW = clip(p + 0.04 (5 − ETc), 0.1, 0.8) TAW with ETc = Kc ET₀;
+Ks = clip((TAW − D)/(TAW − RAW), 0, 1); D ← D + min(Ks ETc, TAW − D). All depths in mm.
+
+- **First short day** = first day from today with D_end > RAW. Lowest and highest day reported: the 10th and 90th
+  percentiles (inverted CDF), where "not within the projected days" is one day after the last. The planner's own day is
+  the best estimate; the range is widened to contain it if needed.
+- **Verdict:** `none_in_window` (both ends beyond the window), `one_day`, `between`, `open_ended` (only the late end
+  beyond), `cannot_tell` (today is possible and so is the last projected day or later, near the season end, with 1 to 3 projected days: only when
+  "no shortage" is possible too and at least 2 days are left (J), so "today or tomorrow" stays an answer).
+- **Lean:** `earlier` or `later` when more than half of the runs fell before or after the best estimate, else null. `likelyToday`: more
+  than half of the runs are short today; the page then says "check the field now", also with `cannot_tell`.
+- **Amount** = max(0, D_start − f RAW) on the first projected day that is short from start to end in the planner's balance
+  without added water and has no recorded water, f the requested target. "Short at the start" is D_start > RAW, or a short end of
+  the day before (RAW moves with ETc and root growth, so comparing D_start alone could pass over a field that stays short); 10th–90th percentile; volume = 10 A · net / efficiency (m³, A in ha). It is the need before any pump or
+  per-watering limit. A day that starts short and does not end short is passed over: its rain is enough. (The rule
+  `refill_at_raw` ignores that rain, so the single-estimate table can show an earlier watering.) Withheld for
+  `cannot_tell`, rain-fed fields and when there is no such day. `afterRecovery` is true when
+  the first shortage ends before that day; the page then says not to wait for it. `moreThanOneDay`: `yes` when the stated flow (24 h a day)
+  or per-watering limit cannot give even the low end in one day, `maybe` when only the high end does not fit, else `no`.
+
+| Input | Drawn from | Basis |
+| --- | --- | --- |
+| Field capacity, wilting point, stones (map) | two-piece normal through SoilGrids Q0.05, mean, Q0.95; one score for all depths; correlation 0.8 between the two water contents (J); draws with 0–1 m fine-earth capacity outside 0.05–0.20 m³/m³ (widened to include the map's own middle) rejected, as are layers holding 0.02 m³/m³ or less; stones limited to 0–0.8 | SoilGrids v2.0; FAO-56 Table 19 |
+| Soil capacity (grower's own values) | × 0.84–1.16, uniform, wilting point kept | FAO-56 Table 19, spread inside one class (loam) |
+| Maximum root depth | uniform over the crop's published range, or stated value × 0.8–1.2 | FAO-56 Table 22; J for a stated value |
+| Kc,ini | w [(1−u) K₂₉ + u K₃₀ᵦ]: Annex 7 eq. 7-3/7-4 for light (Figure 29) and heavy (Figure 30b) wettings, one interval of 4–14 days (J) for both, u uniform 0–1 (J), wetted share w 0.6–1.0, at the mean ET₀ of the whole window (at least 0.5 mm/d); then × the crop's Table 12 value / 0.30 (J: a crop with a higher table value is wetted more often), at most 1.15 | FAO-56 Annex 7, Tables 12, 20 |
+| Kc,mid | triangular: maize 0.95–1.20–1.28, wheat 1.00–1.15–1.36, potato ± 15 % (J), as factors of the climate-adjusted value | [review of field studies](https://repositorio.ulisboa.pt/server/api/core/bitstreams/bc169874-aa8a-4d56-9a74-f0f0d7725267/content); its wheat rows are winter wheat. These are observed values, multiplied into a climate-adjusted Kc, so climate spread is partly counted twice |
+| Stage lengths | one factor for all stages, triangular: maize 0.79–1–1.14, potato 0.90 (J)–1–1.36, spring wheat 0.89–1–1.56; a stage named by the grower: anywhere inside that stage | FAO-56 Table 11, days from planting to full cover relative to the default (55–80 of 70, 55–75 of 55, 40–70 of 45) |
+| p | × 0.9–1.1, uniform | FAO-56 ch. 8, texture effect |
+| ET₀ | standing error 9 % (normal) and daily error 10.7 % (lognormal, mean 1); forecast days 1–7 also a lognormal error of 8.5, 10, 11.6, 14.3, 17.1, 19 and 21 %, its score 0.7 × one shared by all days + 0.714 × the day's own (J) | ERA5-Land against [38 stations in Sicily](https://www.iris.unisa.it/bitstream/11386/4773823/2/Pelosi%20and%20Chirico%202021_post-print.pdf): 14 % in all, the split into two parts is DALA's; days 1, 3, 5 measured on ECMWF runs, the rest interpolated or extrapolated (J) |
+| Rain | standing lognormal factor 0.316, median 1 (also on redrawn days); runoff up to 0.2 on top of the stated share (J); days ahead redrawn, each on its own, from what followed forecasts of that size and lead (`data/forecast_rain_misses.json`; from 10 mm up as a share of the forecast); the grower's own gauge readings kept | [ERA5-Land against gauges in Central Asia](https://www.mdpi.com/2072-4292/14/23/6039); ECMWF open data, 8 valley cells, May–August 2026 |
+| Recorded irrigation, efficiency | stated × 0.67–1.25, uniform, one factor for the net depth already applied and for the volume; efficiency at most 1 | [FAO](https://www.fao.org/4/t7202e/t7202e08.htm) 60 % for surface irrigation; limits J |
+| Start: "refilled" | 0–25 % of TAW short of full (J) | judgement; it can only move the date earlier |
+| Start: a stated shortage or moisture reading | ± 0.03 m³/m³ (standard deviation); runs whose soil cannot hold the stated shortage are dropped | illustrative sensor error (J) |
+| Dryness of soil that new roots reach | 0–50 % of its capacity, uniform (the planner assumes 0) | J |
+
+J = judgement, not a published range. Fewer than 200 distinct possible draws: no range (`too_few_possible_cases`); `runs` counts distinct draws.
+
+**Checks** (`backend/tests/test_fa_ranges.py`): with nothing varied the repeated balance equals the planner within
+1e-9 mm in all tested cases; the bare-soil Kc equals `scripts/fieldanalysis/independent/reference.py`; hand values
+for stage length, p and new root depth; the percentile step on known outcomes. Against the separate vector model of the
+22 December study (not in this repository; 20 000 runs, 10 cases) the share of runs short by each day differed by at most 0.012 and both ends of
+every range fell on the same day. Dates can still move by up to about 3 days between seeds at a late end that few
+runs reach, and a verdict at the limit can change to or from `cannot_tell` (3 of 45 cases over 12 seeds); the shares move by less than 0.04.
+In the pre-check of `4ba7104` a loop written from this section agreed in 13 cases (shares within 0.0063 at 200 000 runs) once choices
+missing here were filled in; they are now stated above. The factors for Kc,ini, stage length, heavy rain and efficiency changed after it.
+
+**Limits.** A bias of the rain is **not** in the ranges: ECMWF rain was 1.3–1.8 times the gauges at valley stations (station
+check of 22 December), and the Central Asia study cited above also finds its model too wet at 93 % of stations. With rain
+divided by 1.58 the share of runs short today rose from 0.60 to 0.78 for one maize case and ranges ended 2 to 3 days earlier. Three draws can only move
+dates earlier than the planner (refill short of full, extra runoff, dry subsoil), and on the test soil the middle of the
+drawn capacities is about 20 % below the mean the planner uses, so the best estimate is often later than most runs; the page then says so. Capillary rise, Kc,end, today's
+own forecast error, stage shifts from heat and salinity are not varied. The rain table comes from one season and compares the model with itself, not with gauges.
 
 ## 17. Pilot unit conversions (Phase 8, `backend/app/pilot/units.py`)
 
@@ -1146,3 +1209,7 @@ without field observations, and the project rule is to add complexity only for a
 | M1-P4 | p is not adjusted for soil texture (FAO-56 ch. 8: −5 to −10 % on clay, +5 to +10 % on sand). | RAW changes by the same 5–10 %. | Small; add with the texture class from SoilGrids if pilot readings show stress earlier or later than predicted. |
 | M1-P5 | The current depletion is never updated from measurements after the start. | — | Sequential data assimilation (for example a scalar Kalman update of D with the sensor error of §17) once sensors report regularly. |
 | M1-P6 | The evaluation converts one sensor layer to whole-root-zone depletion with the same fraction (§18). | A 10 cm sensor in a 1 m root zone is not representative after a light rain. | Several depths, depth-weighted, before any accuracy claim. |
+
+**Update 2026-12-22 (M1-P2).** IMPLEMENTED as §15.13, with 4000 runs instead of about 200: at 200 the ends of the date range
+moved by up to 2 days between repeats. The ranges are uncalibrated until pilot readings exist. They use the
+SoilGrids Q0.05 and Q0.95 values, so `/soil` must go on requesting them.

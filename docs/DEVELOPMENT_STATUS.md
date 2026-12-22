@@ -1,6 +1,6 @@
 # Development status
 
-*Updated 2026-12-22 against `main` at `18f664f`.* The per-phase summary below is current. The detailed
+*Updated 2026-12-22 against `main` at `4635cb5`.* The per-phase summary below is current. The detailed
 feature tables for Phases 0 and 1 further down are a **record of 2026-12-18** (branch `feature/my-land`
 at `8f72ee4`, before it merged) and are kept as written; their "re-test pending", "not merged" and
 "NOT STARTED" notes are superseded by the summary and by the later entries in `docs/TESTING.md`.
