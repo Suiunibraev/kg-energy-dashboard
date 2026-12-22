@@ -7,7 +7,8 @@ import type { Field, LngLat, PolygonGeometry } from "../types";
 import type { AnalysisInputs, ModelCrop, ObservationRequest, SoilLayerIn, WeatherResponse } from "./types";
 import { MODEL_CROPS } from "./types";
 
-export const ANALYSIS_MODEL_VERSION = "dala-fa-0.2.0";
+/** Engine whose saved results this page may show again. Must equal the backend's ENGINE_VERSION (backend/tests/test_schema_contract.py). */
+export const ANALYSIS_MODEL_VERSION = "dala-fa-0.2.1";
 /** The only water-balance response version this page can display (must match backend PLAN_SCHEMA). */
 export const BALANCE_SCHEMA = "dala.waterbalance.v2";
 

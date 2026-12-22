@@ -117,6 +117,10 @@ The page shows water balances only for the response version in `BALANCE_SCHEMA`
 response version changes, test old page + new backend and new page + old backend, and write the rollout
 order in `docs/DEPLOYMENT.md`.
 
+When `ENGINE_VERSION` (`backend/app/fieldanalysis/__init__.py`) changes, change `ANALYSIS_MODEL_VERSION` in
+`payload.ts` in the same pull request; the same test enforces it. Otherwise devices go on showing results
+saved from the old engine (`docs/KNOWN_ISSUES.md` FA-22).
+
 ## Documentation at the end of every session
 
 Update `docs/HANDOFF.md`, `REVIEW_HANDOFF.md`, `CHANGELOG.md`, `KNOWN_ISSUES.md`, `DECISIONS.md`,

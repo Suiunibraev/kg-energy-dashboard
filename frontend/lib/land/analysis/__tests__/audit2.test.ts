@@ -8,7 +8,7 @@ import type { Field, FieldMeasurement } from "../../types";
 import { describeBalance, reasonText } from "../explain";
 import { freshResult, type FieldAnalysisRecord } from "../store";
 import v1Body from "./fixtures/waterbalance_v1_main.json";
-import { BALANCE_SCHEMA, defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, PayloadError, rainByDate, sumByDate, waterBalanceRequest } from "../payload";
+import { ANALYSIS_MODEL_VERSION, BALANCE_SCHEMA, defaultInputs, inputsHash, MAX_ANALYSIS_AREA_HA, PayloadError, rainByDate, sumByDate, waterBalanceRequest } from "../payload";
 import { bishkekDate, checkWindow, defaultWindow, FORECAST_DAYS, historyWindow, parseIsoDate, runAnalysis } from "../run";
 import type { WaterBalanceResponse, WeatherResponse } from "../types";
 
@@ -259,5 +259,17 @@ describe("response version (deployment compatibility, 2026-12-19)", () => {
     const mk = (schema: string) => ({ fieldId: "a", updatedAt: "", inputs: defaultInputs(field()), result: { inputsHash: hash, balance: { status: "ok", data: { schema } } } }) as unknown as FieldAnalysisRecord;
     expect(freshResult(mk("dala.waterbalance.v1"), hash)).toBeUndefined();
     expect(freshResult(mk("dala.waterbalance.v2"), hash)).toBeDefined();
+  });
+  it("a stored result computed by another engine version is not shown again (FA-22)", () => {
+    // A new page can save an answer from a backend that has not been updated yet, under the new key.
+    const hash = "abc";
+    const ok = (engineVersion?: string) => ({ status: "ok", data: { schema: BALANCE_SCHEMA, ...(engineVersion ? { engineVersion } : {}) } });
+    const mk = (sections: object) => ({ fieldId: "a", updatedAt: "", inputs: defaultInputs(field()), result: { inputsHash: hash, ...sections } }) as unknown as FieldAnalysisRecord;
+    for (const name of ["observations", "history", "balance"]) {
+      expect(freshResult(mk({ [name]: ok("dala-fa-0.0.0") }), hash), name).toBeUndefined();
+      expect(freshResult(mk({ [name]: ok(ANALYSIS_MODEL_VERSION) }), hash), name).toBeDefined();
+    }
+    // A failed or skipped section, or one without a version, says nothing about the engine.
+    expect(freshResult(mk({ balance: { status: "error", code: "network", message: "" }, history: { status: "skipped", reason: "" }, observations: ok() }), hash)).toBeDefined();
   });
 });

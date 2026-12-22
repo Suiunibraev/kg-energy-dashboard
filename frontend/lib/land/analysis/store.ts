@@ -4,7 +4,7 @@
  * is sent anywhere.
  */
 import { openDB, type IDBPDatabase } from "idb";
-import { BALANCE_SCHEMA } from "./payload";
+import { ANALYSIS_MODEL_VERSION, BALANCE_SCHEMA } from "./payload";
 import type { AnalysisInputs, AnalysisResult } from "./types";
 
 export const ANALYSIS_DB = "dala-analysis";
@@ -58,5 +58,9 @@ export function freshResult(rec: FieldAnalysisRecord | undefined, hash: string):
   // Belt and braces: never re-show a stored water balance of another response version.
   const b = rec.result.balance;
   if (b?.status === "ok" && (b.data as { schema?: unknown } | undefined)?.schema !== BALANCE_SCHEMA) return undefined;
+  // The hash holds the version this page expects, not the one that answered: during an update the old backend may still answer.
+  for (const s of [rec.result.observations, rec.result.history, rec.result.balance]) {
+    if (s?.status === "ok" && s.data?.engineVersion && s.data.engineVersion !== ANALYSIS_MODEL_VERSION) return undefined;
+  }
   return rec.result;
 }

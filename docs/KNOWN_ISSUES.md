@@ -545,6 +545,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 ### FA-22 · Low · The page's result cache key still names engine 0.2.0
 - **Description:** `frontend/lib/land/analysis/payload.ts` builds its local cache key with `ANALYSIS_MODEL_VERSION = "dala-fa-0.2.0"`. After the backend moves to 0.2.1, a result cached on a device before the change is shown again until the field's inputs change. Only overcast days differ (FA-21). The file was left alone because other work is changing My Land at the same time. **Fix:** set the constant to the backend's engine version in the next frontend change, or read it from `/status`. **Status:** Open.
 - **Also (fresh-thread review, 2026-12-20):** the flag `rs_rso_below_0.3_limited` reaches the response in `et0_flags` but has no UI text, so a user does not see that ET₀ was limited on a heavily overcast day. Same frontend PR.
+- **Update 2026-12-22:** the cache key is fixed: the page names `dala-fa-0.2.1`, `test_schema_contract.py` fails when it differs from the backend's `ENGINE_VERSION`, and a saved result computed by another engine version is not shown again. TESTED. **Still open:** the UI text for `rs_rso_below_0.3_limited`.
 
 ### FA-12 · Low · Container cannot reach several providers
 - **Description:** Open-Meteo, SoilGrids and the Earth Search STAC API are blocked in the development container; they were exercised through recorded fixtures (captured live in the owner's browser) and, for Sentinel-2, through the reachable S3 bucket. **Status:** By design (environment), documented in TESTING.md.

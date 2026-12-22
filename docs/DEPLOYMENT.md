@@ -133,6 +133,10 @@ distinguishable. Stale cache: the page's local cache key still names `dala-fa-0.
 cached before the backend update is shown again until that field's inputs change (KNOWN_ISSUES FA-22). Only
 overcast days differ, so the effect is small, but it is real until the frontend constant is updated.
 
+Update 2026-12-22 (FA-22): the page now names `dala-fa-0.2.1`, and CI requires the page and backend versions to
+match. Either deployment order still works. If the page updates first, an answer from the old backend is shown
+when it arrives but is not shown again after the panel is reopened; the grower runs the analysis again.
+
 ## Previews and staging (2026-12-20)
 
 There is no deployed staging backend (`docs/TARGET_ENVIRONMENT.md` §4). Behaviour is checked by the CI
