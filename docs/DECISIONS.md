@@ -572,7 +572,8 @@ Arrows move the map in 20 px steps and Space places a corner; Enter still finish
 pointer events, so it passes the same checks as a click. A separate keyboard drawing engine was rejected.
 
 ### D-LAND-02. A run that fetches nothing does not replace a saved result — Proposed
-Results from different runs are never mixed section by section. Only a run with no successful section keeps the old one.
+Results from different runs are never mixed section by section. The old result is kept when a run brought nothing, or when a
+part failed and a part the old one has would be lost.
 
 ### D-LAND-03. A tab that is behind refuses to save, instead of merging — Proposed
 Every guarded write carries a new token. A form writes only over a token it was shown, and never re-creates a removed record.
