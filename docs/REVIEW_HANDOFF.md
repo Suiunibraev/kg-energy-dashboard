@@ -580,7 +580,7 @@ them, and found delete, analysis and consent clear of the bars in English, Russi
 
 | Finding | Outcome |
 | --- | --- |
-| 1, high: a watering logged offline is lost, and an offline run replaces the stored result (APP-02) | Accepted, open. Fixed in the separate My Land pull request, which merges first |
+| 1, high: a watering logged offline is lost, and an offline run replaces the stored result (APP-02) | Accepted, open on this branch. Fixed in `claude/project-thread-kczoc7`, which merges first. Rehearsed with its `1ef9524`: no conflict, and new offline checks for both pass on Chromium and Playwright WebKit in the combined files; on this branch alone they fail. They are added here at the refresh |
 | 2, high: export in the app very likely saves nothing but says "Exported" | Fixed: `share.tsx`, `saveText` in `lib/land/geojson.ts`. Suite check 6 fails without `share.tsx`. Not run on a phone |
 | 3, low notes | `npm audit`, MapLibre's `-dev` files and CI not installing `mobile/` stay as they are |
 
