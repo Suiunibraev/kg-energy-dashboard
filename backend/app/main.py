@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.core.config import settings  # noqa: I001 - sets up sys.path for energy_dashboard first
+from app.core.limits import BodyLimit
 from app.api import electricity, fields, land, meta, overview, water
 from app.services import datasets
 
@@ -42,6 +43,7 @@ app = FastAPI(
     "modelled, derived, reported or forecast.",
     lifespan=lifespan,
 )
+app.add_middleware(BodyLimit)  # added first, so it runs inside CORS and its refusals carry CORS headers
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
@@ -63,5 +65,5 @@ async def validation_error(_request, exc: RequestValidationError):
 
 
 @app.get("/health")
-def health() -> dict:
+async def health() -> dict:  # async: answers from the event loop even when every worker thread is taken
     return {"ok": True}

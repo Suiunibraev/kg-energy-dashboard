@@ -45,6 +45,10 @@ then retarget #32 to `main`. Its fresh-thread review (at 92523a1) asked for unit
 water-balance rank on the page and a licence link; all four are fixed on the same branch, and the owner items
 are KNOWN_ISSUES WX-08 (check the first build's cross-check) and WX-09 (ruleset, SHA pinning).
 
+**API limits, 2026-12-22 (branch `claude/project-thread-luopvh`, draft).** Request size, record counts and the number of
+analyses running and waiting are limited, and `/health` is independent of them. IMPLEMENTED and TESTED, not deployed.
+REVIEW_HANDOFF Entry R1.
+
 **Update earlier on 2026-12-20, before #24 merged (kept as written).** The first
 field analysis on production, with a fictional field, found that **every satellite request fails**
 (KNOWN_ISSUES PROD-01: `rasterio` cannot load in the Render image) and that **weather is unavailable** while

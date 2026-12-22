@@ -220,6 +220,29 @@ pre-check of `b0aa3bb` found no blocking defect and four low points, corrected i
 also covers the default engine, the empty text waits until storage was read, and DEPLOYMENT and this entry were
 completed. `docs/HANDOFF.md` and the status tables are left to PR #33, which edits them.
 
+## Entry R1 — 2026-12-22, request limits on the API
+
+**Branch** `claude/project-thread-luopvh`, cut from `main` `bb48d7e`; no other pull request is needed first.
+**Owner's request:** make the API's limits hold, in one draft pull request.
+
+**What changed**
+- `backend/app/core/limits.py`: `BodyLimit` (reads and counts the body before anything parses it, then hands it on) and
+  `Gate` (fixed running and waiting places; waiting holds no worker thread).
+- `backend/app/api/fields.py`: three gates. Satellite 2 running and 8 waiting, weather and soil 12 and 24, water balance
+  4 and 24, each waiting at most 20 s. Record counts capped. The per-route size check is gone because the middleware covers it.
+- `backend/app/main.py`: the middleware, inside CORS; `/health` answers from the event loop.
+
+**No change** to calculations, `ENGINE_VERSION`, response schemas or the frontend. The page already shows `busy` in
+three languages. A request with more than 400 rain readings or waterings gets a general input error.
+
+**To check:** the limits at, just below and just above each boundary; a refused request leaves no place taken; a body
+in several parts reaches the app whole; streamed CSV and PDF downloads still work.
+`cd backend && python -m pytest -q tests/test_request_limits.py` (synthetic input, no network).
+
+**Limits of this change:** the numbers are for one process and are a judgement for the present server size, not a
+measured optimum. There is still no limit per visitor (KNOWN_ISSUES B4–B11). A cloud copy whose batch of 100 fields
+exceeds 5 MB is refused; accounts are not deployed.
+
 ## Entry W1 (PR #29) — 2026-12-20, weather from ECMWF open data
 
 **Branch** `claude/project-thread-kmxnt0`, base `main` `26ec3a9`; the branch also carries the documents-only

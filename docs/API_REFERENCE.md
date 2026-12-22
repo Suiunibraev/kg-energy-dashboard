@@ -264,6 +264,11 @@ Superseded proposal: the earlier `/latest` endpoint and the Phase 1 `SatelliteOb
 replaced by the contracts below (`frontend/lib/land/analysis/types.ts`). Router:
 `backend/app/api/fields.py`; service: `backend/app/fieldanalysis/service.py`. CORS now allows GET and POST.
 
+Limits (2026-12-22, `backend/app/core/limits.py`): a body above 256 KB is refused on every route with 413 `too_large`,
+whether or not its length was declared. Satellite, weather and soil, and water-balance requests each have a fixed number
+of running and waiting places; when they are full, or after 20 s of waiting, the answer is 503 `busy` with `Retry-After`
+(seconds). `userRain` and `irrigationLog` take at most 400 dates, each schedule 60.
+
 Common rules: JSON bodies ≤ 256 KB; unknown fields are rejected (422) so names, notes or ids cannot be
 sent; errors are `{"detail": {"code", "message"}}` (422 input, 503 provider/busy) and never echo the
 input; every response has `Cache-Control: no-store`; boundaries are not stored, cached or logged.

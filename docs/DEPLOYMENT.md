@@ -148,6 +148,12 @@ from the old one and is kept (KNOWN_ISSUES FA-22).
 Rolling back only the backend hides saved results in the same way until both are on one version. Until then the
 page calls a recent result out of date, and analyzing again shows it once but does not keep it visible.
 
+## API request limits (2026-12-22)
+
+Backend only; no variable and no order to follow. Old and current pages work with both backends: the responses are
+unchanged and the page already handles `busy`. After the deploy, check `/health` and run one analysis of a fictional
+field. To roll back, redeploy the previous backend commit.
+
 ## Previews and staging (2026-12-20)
 
 There is no deployed staging backend (`docs/TARGET_ENVIRONMENT.md` §4). Behaviour is checked by the CI

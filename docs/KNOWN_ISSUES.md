@@ -465,7 +465,7 @@ These predate My Land and are unchanged. IDs follow the existing-system audit of
 | B1 | Medium | `next_12_months_twh` sums fewer than 12 months when `months < 12` | `/electricity/forecast` | Open |
 | B2 | Medium | Summer peak falls back to the minimum month when no Jun–Aug month is in the horizon | `/electricity/forecast` | Open |
 | B3 | Medium | Cache refresh is synchronous; a transient upstream failure caches fallback for a full TTL | All endpoints | Open |
-| B4–B11 | Low | In-process cache only, cold starts; uncached CSV reads; unhandled 500 paths; `data_mode` reflects OWID only; `retrieved_at` is load time; no auth/rate limit, CORS allows any `*.vercel.app`; `restriction_note` holds a URL; hard-coded Toktogul coordinates | API | Open/Documented |
+| B4–B11 | Low | In-process cache only, cold starts; uncached CSV reads; unhandled 500 paths; `data_mode` reflects OWID only; `retrieved_at` is load time; no auth or per-visitor rate limit (request size and concurrent work are limited since 2026-12-22, DECISIONS D-API-01), CORS allows any `*.vercel.app`; `restriction_note` holds a URL; hard-coded Toktogul coordinates | API | Open/Documented |
 | F1 (site) | Medium | Methodology PDF link stays active in fallback mode and returns a 503 body | Methodology | Open |
 | F2–F6 (site) | Low | Hand-maintained TS types; per-tab cache; real-GPU performance not profiled; unused `/exports` index; no frontend unit tests in CI | Frontend | Open |
 | T1 | Medium | Core tests are not network-isolated (`tests/test_data_contract.py` calls OWID/World Bank live) | Tests | Open |
