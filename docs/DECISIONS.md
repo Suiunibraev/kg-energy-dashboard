@@ -478,7 +478,8 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
 - **Alternatives:** more worker threads (more memory); a separate job queue (another service to run
   and pay for); refuse without waiting (a third grower at the same moment would always be refused).
 - **Choice:** count the body before parsing; give satellite, lookup and water-balance requests separate places to run
-  and to wait, and drop a waiting request when its visitor leaves. A started one keeps its place until it ends.
+  and to wait, and drop a waiting request when its visitor leaves. A started one keeps its place until it ends,
+  and a free place is given without first asking whether the visitor is still there.
 - **Trade-off:** in a rush some growers see "busy, try again in a minute" instead of a long wait.
 - **Limits:** counted per process. With more than one process each has its own places. Not
   per visitor: many phones share one address.
