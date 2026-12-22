@@ -611,6 +611,110 @@ await check(8, "ERA5 baseline: water-balance rank and licence link shown", async
   }
 });
 
+/* Ranges for the date and the amount. The backend's own answer decides which wording is expected, so this checks
+   that the page shows what the model returned. The refusal in the last part is what a backend from before the
+   ranges answers to an option it does not know (HTTP 422, extra_forbidden). */
+await check(13, "Ranges: cannot tell yet, a range with best estimate, three languages, and an old backend", async (t) => {
+  const rctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Bishkek" });
+  await stub(rctx);
+  let oldBackend = false;
+  const answers = [];
+  await rctx.route("**/api/v1/fields/analysis/water-balance", async (r) => {
+    const asked = JSON.parse(r.request().postData());
+    if (oldBackend && "ranges" in asked) {
+      answers.push({ refused: true });
+      return r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: [{ type: "extra_forbidden", loc: ["body", "ranges"], msg: "Extra inputs are not permitted" }] }) });
+    }
+    const res = await r.fetch();
+    answers.push({ asked, body: await res.json() });
+    await r.fulfill({ response: res });
+  });
+  const { page: p, errors: errs } = await newPage(rctx);
+  try {
+    await importFields(p);
+    const det = await openField(p, "Demo maize plot");
+    await det.getByRole("button", { name: "Analyze field" }).click();
+    const panel = p.getByRole("dialog", { name: /Demo maize plot/ });
+    const balance = panel.locator('section[aria-label^="Root-zone water"]');
+    const analyze = async () => {
+      answers.length = 0;
+      await panel.getByRole("button", { name: /^Analyze/ }).click();
+      const c = p.getByRole("alertdialog");
+      await c.getByRole("checkbox").check();
+      await c.getByRole("button", { name: "Send and analyze" }).click();
+      await panel.getByText(/^Analysed /).waitFor({ timeout: 60000 });
+      return (await balance.evaluate((el) => el.textContent)).replace(/[\u00a0\u202f]/g, " ");
+    };
+    // Shown once storage was read. Reading it replaces the form, so an entry made before then is lost.
+    await panel.getByText("This field is sent for analysis only after you agree.").waitFor();
+    await panel.getByLabel("Soil water at the start").selectOption("depletion");
+    await panel.getByLabel(/^Irrigation efficiency/).fill("0.6");
+
+    let txt = await analyze();
+    let r = answers.at(-1).body.ranges;
+    t.ok(answers.length === 1 && answers[0].asked.ranges.soilMap.length > 0, "asked once, with the soil map's low and high values");
+    t.ok(r?.shortage?.verdict === "cannot_tell", `maize, last full 20 days ago: ${r?.shortage?.verdict ?? r?.reason}`);
+    t.ok(/DALA cannot tell yet when the crop will run short/.test(txt) && /any day from today to 23 August/.test(txt), "says it cannot tell yet");
+    t.ok(/same probe a day or two after a full watering/.test(txt), "names the paired measurement");
+    t.ok(!(await balance.locator("table").isVisible()), "single-estimate table folded away");
+    t.ok(!/would (most )?improve this estimate/i.test(txt), "no second, different measurement advice");
+    const chart = () => balance.locator('svg[role="img"]').first().getAttribute("aria-label");
+    t.ok(!/stress line/.test(await chart()), "chart description gives no single date");
+    await scrollToSection(p, "Root-zone water");
+    await shot(p, "ranges-cannot-tell.png");
+    await balance.getByText("Show the single-estimate calculation").click();
+    t.ok(await balance.locator("table").isVisible(), "table opens on request");
+
+    await panel.getByRole("button", { name: "+ Add a watering" }).click(); // today
+    await panel.getByLabel("Net depth in mm", { exact: true }).first().fill("5");
+    txt = await analyze();
+    r = answers.at(-1).body.ranges;
+    t.ok(r?.shortage?.verdict === "cannot_tell" && !(await balance.locator("table").isVisible()) && await balance.getByTestId("applied-today").isVisible(), `5 mm recorded today (${r?.shortage?.verdict}): stays visible beside the closed table`);
+    await panel.getByRole("button", { name: "Remove" }).click();
+
+    await panel.getByLabel("Crop model").selectOption("potato");
+    await panel.getByLabel("On date").fill("2025-08-16");
+    await panel.getByLabel(/^Depletion/).fill("40");
+    txt = await analyze();
+    r = answers.at(-1).body.ranges;
+    t.ok(r?.shortage?.verdict === "between" && r.refill?.volumeM3, `potato, 40 mm short today: ${r?.shortage?.verdict ?? r?.reason}`);
+    const { earliest, latest, best: bestDay } = r.shortage; // the page must show the backend's dates, whatever they are
+    const shown = (iso, months) => (months ? `${Number(iso.slice(8))} ${months}` : iso.split("-").reverse().join("."));
+    t.ok([earliest, latest, bestDay].every((d) => d?.startsWith("2025-08-")) && txt.includes(`could start running short between ${shown(earliest, "August")} and ${shown(latest, "August")}. Best estimate: ${shown(bestDay, "August")}.`), `date range ${earliest} to ${latest}, best estimate ${bestDay}`);
+    const m = /would take about ([\d,]+) to ([\d,]+) m³\. Best estimate: ([\d,]+) m³/.exec(txt);
+    const [lo, hi, best] = (m ?? []).slice(1).map((x) => Number(x.replaceAll(",", "")));
+    const v = r.refill?.volumeM3 ?? {};
+    t.ok(m && lo <= v.low && hi >= v.high && Math.abs(best - v.best) <= 0.06 * v.best && lo > 0.8 * v.low && hi < 1.2 * v.high, `amount shown ${lo} to ${hi}, best ${best} m³`);
+    t.ok(await balance.locator("table").isVisible() && /single estimates, not ranges/.test(txt), "table shown and labelled as single estimates");
+    // The saved forecast file must hold the request that was answered, ranges option included (pilot.py snapshot --forecast).
+    await panel.getByText("Keep this forecast for a field trial").click();
+    const [dl] = await Promise.all([p.waitForEvent("download"), panel.getByRole("button", { name: "Save forecast file" }).click()]);
+    const file = path.join(TMP, "forecast-ranges.json");
+    await dl.saveAs(file);
+    const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+    t.ok(kept.request.ranges?.soilMap?.length > 0 && JSON.stringify(kept.request) === JSON.stringify(answers.at(-1).asked) && kept.response.ranges?.status === "ok", "forecast file holds the request sent, with the ranges option");
+    await scrollToSection(p, "Root-zone water");
+    await shot(p, "ranges-between.png");
+
+    for (const [lang, needles] of [["ru", [`с ${shown(earliest, "августа")} по ${shown(latest, "августа")}`, `Лучшая оценка: ${shown(bestDay, "августа")}`]], ["ky", [`${shown(earliest)} – ${shown(latest)}`, `Эң жакшы баалоо: ${shown(bestDay)}`]]]) {
+      await panel.getByTestId("language-switcher").selectOption(lang);
+      const s = (await panel.evaluate((el) => el.textContent)).replace(/[\u00a0\u202f]/g, " ");
+      t.ok(needles.every((x) => s.includes(x)), `${lang}: range and best estimate`);
+    }
+    await panel.getByTestId("language-switcher").selectOption("en");
+
+    oldBackend = true;
+    await panel.getByLabel(/^Depletion/).fill("41"); // an edit, so that a new result is needed
+    txt = await analyze();
+    t.ok(answers.length === 2 && answers[0].refused && !("ranges" in answers[1].asked), "old backend: asked again without the option");
+    t.ok(/projected to (be short of water by the end of today|start running short)/.test(txt) && !/Best estimate/.test(txt), "old backend: the balance as before, no range");
+    t.ok(errs.length === 0, `page errors: ${errs.join(" | ") || "none"}`);
+  } finally {
+    await p.screenshot({ path: path.join(SHOTS, "check13-final-state.png"), timeout: 5000 }).catch(() => {});
+    await rctx.close();
+  }
+});
+
 if (LOCAL_ONLY) {
   await check(7, "Local only: no request left for a host outside the stubs", async (t) => {
     t.ok(apiLog.length > 0 && apiLog.every((r) => isLoopback(r.url)), `${apiLog.length} analysis requests, all to loopback`);

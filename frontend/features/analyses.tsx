@@ -101,7 +101,7 @@ export function useAnalysis(id: AnalysisId, compact: boolean): Resolved {
         const last = r[r.length - 1];
         return {
           ready: true, meta: d.meta, option: opt.reservoirOption(r, compact),
-          interpretation: `Only ${r.length} public volume figures exist since ${r[0].date.slice(0, 4)}. The latest, ${last.volume_bcm} bn m³ on ${last.date}, was stated by ${last.reported_by}. Regular figures have been restricted since May 2025, so nothing is interpolated between reports.`,
+          interpretation: `This chart shows ${r.length} volume figures quoted in the press since ${r[0].date.slice(0, 4)}. The latest, ${last.volume_bcm} bn m³ on ${last.date}, was stated by ${last.reported_by}. It is not a full record: the bulletins of the regional water commission (ICWC) also print the volume, and they are not shown here yet. Nothing is interpolated between reports.`,
           csv: () => downloadCsv("toktogul_reports.csv", r as unknown as Record<string, unknown>[]),
         };
       }

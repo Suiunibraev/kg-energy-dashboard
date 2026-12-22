@@ -112,7 +112,7 @@ Frontend usage was found by grepping `frontend/` (excluding My Land files). Hook
 - Frontend: `useSeasons()` in `WaterPage.tsx`, `analyses.tsx`, `Story.tsx`.
 
 ### GET `/api/v1/water/reservoirs` → `Reservoirs` (`water.py::reservoirs`)
-- Purpose: Toktogul volumes quoted by officials (packaged CSV).
+- Purpose: Toktogul volumes quoted in the press (packaged CSV).
 - `data: ReservoirData`: `name: str`, `lat: 41.79`, `lon: 72.85` (hard-coded), `reports: list[ReservoirReport{date: "YYYY-MM-DD", volume_bcm: float, reported_by, source_publication, source_url, note: str}]`, `restriction_note: str` (contains the URL `https://en.fergana.agency/news/138144/`, not a sentence).
 - `meta.availability="packaged"`, `kind="reported"`; `meta.sources` are built from distinct (publication, url) pairs in the CSV.
 - Does not 503 when river flow is unavailable.
@@ -274,7 +274,7 @@ of running and waiting places; when they are full, or after 60 s of waiting (sat
 Common rules: JSON bodies ≤ 256 KB; unknown fields are rejected (422) so names, notes or ids cannot be
 sent; errors are `{"detail": {"code", "message"}}` (422 input, 503 provider/busy) and never echo the
 input; every response has `Cache-Control: no-store`; boundaries are not stored, cached or logged.
-Boundary: GeoJSON Polygon (WGS 84, lon/lat), 100 m²–500 ha, ≤ 2000 vertices, inside 66–82 E, 36–46 N.
+Boundary: GeoJSON Polygon (WGS 84, lon/lat), 100 m²–500 ha, ≤ 2000 vertices, ≤ 10 km from corner to corner of its bounding box and a satellite window of ≤ 160,000 pixels at 10 m, about 16 km² (`too_spread_out`), inside 66–82 E, 36–46 N.
 
 | Method and path | Request | Response schema | Notes |
 | --- | --- | --- | --- |
@@ -303,6 +303,19 @@ Experimental, since 2026-12-22: `winterWheat` in the water-balance request, with
 
 Example and field-by-field detail: the pydantic models in `backend/app/api/fields.py` and
 `backend/tests/test_fa_service.py` (API tests).
+
+**Ranges (optional, added 2026-12-22).** `/water-balance` accepts `ranges: {soilMap: [{topM, bottomM, fc, wp, stones}] | null}`,
+each of `fc`, `wp`, `stones` three fractions: low, middle and high map value (SoilGrids Q0.05, mean, Q0.95, fine earth), for
+the same layers as `layers`; `null` means the soil values are the grower's own. The answer then has a `ranges` block:
+
+- `{schema: "dala.ranges.v1", status: "ok", runs, shortage: {verdict, earliest, latest, best, days, lean, likelyToday}, refill: {date, netMm: {low, best, high}, volumeM3: {low, best, high} | null, moreThanOneDay, afterRecovery} | null, basis: {percentiles: [10, 90], calibrated: false, soil: "map" | "own"}}`.
+  `verdict` is `none_in_window`, `open_ended`, `between`, `one_day` or `cannot_tell`; a `null` date means "not within the projected days".
+  `lean` is `earlier`, `later` or null: where more than half of the runs fell relative to `best`. `likelyToday`: more than half of the runs are short today. `afterRecovery`: in the planner's balance the first shortage ends before `refill.date` (rain, recorded water), so the amount is for a later one. `moreThanOneDay` is `yes` (the stated flow or limit cannot deliver even the low end in one day), `maybe` (not the high end) or `no`.
+- or `{schema, status: "unavailable", reason}` with `plan_<status>`, `start_unknown`, `crop_not_covered`, `soil_capacity_implausible`,
+  `soil_map_invalid`, `soil_map_mismatch`, `no_projection`, `too_few_possible_cases`, `busy` (25 ranges already running or waiting, or a wait of more than 5 s; the balance is still sent) or `internal_error`.
+
+Nothing else in the answer changes, and without the option the answer is as before. A backend from before this option refuses
+it (422, `extra_forbidden`); the page then asks again without it. Definitions: MATHEMATICS §15.13.
 
 ### 6.2 Phase 5 — accounts and server storage (PROPOSED)
 

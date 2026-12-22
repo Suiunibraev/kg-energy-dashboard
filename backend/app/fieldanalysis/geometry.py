@@ -16,6 +16,7 @@ import numpy as np
 import shapely
 
 from .fao56 import InputError
+from .providers.raster import MAX_WINDOW_PIXELS
 
 # Central Asia window that contains Kyrgyzstan with margin. A [lat, lon] swap of a Kyrgyz field
 # lands at lon 39-43, lat 69-80 and is rejected here.
@@ -23,6 +24,8 @@ SUPPORTED_BBOX = (66.0, 36.0, 82.0, 46.0)
 MAX_VERTICES = 2000
 MIN_AREA_M2 = 100.0
 MAX_AREA_HA = 500.0  # bounds pixels per request: 500 ha = 50,000 pixels at 10 m
+MAX_ACROSS_M = 10_000.0  # corner to corner of the bounding box; a square 500 ha field has 3.2 km (DECISIONS D-PERF-05)
+READ_MARGIN_M = 120.0  # a read is up to this much wider and higher than the field: 20 m alignment and the cloud buffer
 
 _GEOD = Geod(ellps="WGS84")
 
@@ -75,8 +78,22 @@ def parse_boundary(geojson: dict) -> Boundary:
         raise InputError("too_small", f"field smaller than {MIN_AREA_M2:.0f} m2")
     if area > MAX_AREA_HA * 1e4:
         raise InputError("too_large", f"analysis is limited to {MAX_AREA_HA:.0f} ha per field")
+    w, s, e, n = poly.bounds
+    if _GEOD.inv(w, s, e, n)[2] > MAX_ACROSS_M or not _fits_one_read(poly):
+        raise InputError("too_spread_out", "The field is too long or too spread out for one satellite image. Draw it as separate parts.")
     c = poly.centroid
     return Boundary(polygon=poly, area_m2=area, centroid=(c.x, c.y), bbox=poly.bounds)
+
+
+def _fits_one_read(poly_lonlat: Polygon) -> bool:
+    """Whether the 10 m window around the field stays within the read limit, on the grid of every UTM zone whose images
+    may cover it (near a zone edge also the neighbour's). Otherwise every read would be refused later."""
+    lon, lat = poly_lonlat.centroid.coords[0]
+    for epsg in {utm_epsg(lon + d, lat) for d in (-0.5, 0.0, 0.5)}:
+        x0, y0, x1, y1 = to_crs(poly_lonlat, epsg).bounds
+        if (x1 - x0 + READ_MARGIN_M) * (y1 - y0 + READ_MARGIN_M) > MAX_WINDOW_PIXELS * 100:
+            return False
+    return True
 
 
 def to_crs(poly_lonlat: Polygon, epsg: int) -> Polygon:

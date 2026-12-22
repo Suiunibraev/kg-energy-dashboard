@@ -164,8 +164,16 @@ export interface WeatherResponse {
 
 export interface SoilLayerIn { topM: number; bottomM: number; thetaFc: number; thetaWp: number }
 
+/** One SoilGrids depth as mapped: theta (m3/m3, fine earth) and stone fraction by statistic. */
+export type SoilStat = Partial<Record<"mean" | "Q0.05" | "Q0.95", number | null>>;
+export interface SoilRow { top_m: number; bottom_m: number; wv0033?: SoilStat; wv1500?: SoilStat; cfvo?: SoilStat }
+
+/** Low, middle and high map value of one layer, as the ranges need them. */
+export interface SoilMapLayerIn { topM: number; bottomM: number; fc: number[]; wp: number[]; stones: number[] }
+
 export interface SoilResponse {
   schema: "dala.soil.v1";
+  rows?: SoilRow[];
   layers: Record<"fc33" | "fc10", SoilLayerIn[] | { error: string }>;
   default: "fc33";
   source: { name: string; url: string; licence: string; resolutionM: number };
@@ -293,6 +301,22 @@ export interface BalanceQuality {
 
 export interface SensitivityItem { input: string; measurement: string; spread: number | null; lowRatio: number | null; highRatio: number | null; lowCrossingDay: number | null; highCrossingDay: number | null; notes?: string[] }
 
+export interface Spread { low: number; best: number; high: number }
+
+/**
+ * How far the date and amount move when the inputs vary (backend ranges.py). Not accuracy and not calibrated.
+ * A date of null means "not within the projected days".
+ */
+export interface IrrigationRanges {
+  schema: "dala.ranges.v1";
+  status: "ok" | "unavailable";
+  reason?: string;
+  runs?: number;
+  shortage?: { verdict: "none_in_window" | "open_ended" | "between" | "one_day" | "cannot_tell"; earliest: string | null; latest: string | null; best: string | null; days: number; lean: "earlier" | "later" | null; likelyToday: boolean };
+  refill?: { date: string; netMm: Spread; volumeM3: Spread | null; moreThanOneDay: "yes" | "maybe" | "no"; afterRecovery: boolean } | null;
+  basis?: { percentiles: number[]; calibrated: boolean; soil: "map" | "own" };
+}
+
 export interface WaterBalanceResponse {
   schema: "dala.waterbalance.v2";
   status: "ok" | "out_of_season" | "incomplete_history" | "partial_projection";
@@ -306,6 +330,8 @@ export interface WaterBalanceResponse {
   flags: string[];
   assumptions?: Record<string, unknown>;
   sensitivity?: { status: "ok" | "partial" | "unavailable"; reason?: string; ranked: SensitivityItem[]; skipped: { input: string; side: string; reason: string }[]; parameterization?: string };
+  /** Present only when asked for, and only from a backend that knows the option. */
+  ranges?: IrrigationRanges;
   engineVersion?: string;
 }
 
@@ -341,8 +367,8 @@ export interface AnalysisInputs {
   dataSaver?: boolean;
 }
 
-/** Body of POST /water-balance, as built by waterBalanceRequest(). */
-export type WaterBalanceRequest = ReturnType<typeof import("./payload").waterBalanceRequest>;
+/** Body of POST /water-balance, as built by waterBalanceRequest(), with the ranges option when it was sent. */
+export type WaterBalanceRequest = ReturnType<typeof import("./payload").waterBalanceRequest> & { ranges?: { soilMap: SoilMapLayerIn[] | null } };
 
 export interface AnalysisResult {
   fieldId: string;

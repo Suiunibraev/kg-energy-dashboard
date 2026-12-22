@@ -13,7 +13,7 @@ from energy_dashboard.ui import irrigation_season_chart
 ROOT = Path(__file__).resolve().parents[1]
 CLAIM = re.compile(
     r"growing seasons were dry|(dry|wet)(ter|test)? (and wet )?(growing )?seasons|wetter or drier|in a row|"
-    r"below-average growing|less river water|red bars|teal bars",
+    r"no longer published|stopped being published|below-average growing|less river water|red bars|teal bars",
     re.I,
 )
 

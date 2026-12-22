@@ -111,7 +111,7 @@ export function FeaturePanel({ className = "" }: { className?: string }) {
             <li key={x.date} className="flex justify-between"><span>{x.date}</span><span className="text-muted">{x.volume_bcm} bn m³</span></li>
           ))}
         </ul>
-        <div className="mt-3 flex items-center gap-2"><KindBadge kind="reported" /><span className="text-[11px] text-faint">Regular figures restricted since May 2025</span></div>
+        <div className="mt-3 flex items-center gap-2"><KindBadge kind="reported" /><span className="text-[11px] text-faint">Quoted in the press, not a full record</span></div>
         <Link href="/water#reservoir" className="mt-3 inline-flex items-center gap-1 text-[12px] text-water hover:underline">Reservoir analysis <ArrowUpRight size={12} /></Link>
       </>
     );

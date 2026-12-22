@@ -275,12 +275,12 @@ REVIEW_HANDOFF Entry F1.
   deployed it; `rasterReady` is `true`; `/observations` and `/history` answer 200 on production for the
   fictional field (HANDOFF "Current state"). **Status:** Fixed, LIVE VERIFIED.
 
-### PROD-04 · High · Backend used more memory than it needs (fixed in a draft pull request, 2026-12-22)
+### PROD-04 · High · Backend used more memory than it needs (fixed in PR #42, merged 2026-12-22)
 - **Description:** measured on a local copy, not on production. The C library kept more memory pools than the service
   needs, and `overlap_weights` built more shapes than it needs.
 - **Fix:** `MALLOC_ARENA_MAX=2` in `backend/Dockerfile`, and shapes only for outline pixels (DECISIONS D-PERF-01, D-PERF-02).
 - **Remaining:** a backend started outside this image does not get the setting. Days of continuous use were not tested.
-  **Status:** IMPLEMENTED and TESTED; not LIVE VERIFIED.
+  **Status:** IMPLEMENTED and TESTED. Deployed 2026-12-22 (the kept answers of the same pull request were seen live); the memory of the live server was not read, so the effect is not LIVE VERIFIED.
 
 ### PROD-02 · High · Weather is unavailable on production when Open-Meteo's free quota is used up
 - **Description:** `/weather` answered 503 `rate_limited` three times between 08:35 and 08:42 UTC and 503
@@ -578,7 +578,7 @@ These predate My Land and are unchanged. IDs follow the existing-system audit of
 | D1 | High | National fallback is a synthetic formula series (2000–2024), not real data; electricity endpoints keep serving it, labelled `availability: "fallback"`; only the PDF is blocked | Balance, forecast, risk, overview | Mitigated (labelled) |
 | D2 | High | River flow is modelled GloFAS for one grid cell, not gauged; relative anomalies can also be wrong in sign and size (HY-01) | Water page | Documented |
 | D4 | High | Monthly electricity history is synthetic (annual totals × fixed weights) | Forecast, Security Index | Documented |
-| D7 | High | Toktogul volumes: only 4 press-quoted values; official figures restricted since May 2025 | Water page | Documented |
+| D7 | High | Toktogul volumes: only 4 press-quoted values are shown; ICWC bulletins print more (HY-02) | Water page | Documented |
 | D3 | Medium | GloFAS baseline limited to 1997–2024 and includes the evaluated years | Flow anomaly | Documented |
 | D5 | Medium | Forecast range (±1.64 σ) uncalibrated and constant width | Forecast chart | Partly documented |
 | D6 | Medium | Forecast anchored to January after the last data year; long extrapolation to today | Forecast | Documented |
@@ -618,18 +618,19 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 - **Cause:** not known. GloFAS gives about 32 % of the official inflow in 1997–2018 and about 26 % in 2019–2026.
 - **Fixed on the branch of REVIEW_HANDOFF Entry H1:** labels, colours and count removed; warning added (D-HY-01). This
   also ends the two definitions of "dry" (D15).
+- **Merged** as #44 on 2026-12-22. The new API and the new page text were read on production the same day.
 - **Open:** (1) `classification`, `threshold_pct` and `dry_season_streak` (always null) stay in the API for older pages;
   remove them, `SEASON_THRESHOLD_PCT` and their two tests after the new page is live. (2) The size of the modelled
   differences is still likely too low for recent years; the page warns but does not correct it. (3) Monthly differences
   use the same model and were not checked against official values. (4) Showing official inflow waits for its reuse terms.
 
-### HY-02 · Medium (accuracy) · The site says that regular Toktogul volumes are not public, but they are (found 2026-12-22)
-- **Issue:** the pages say that only a few public volume figures exist and that regular figures have been restricted
+### HY-02 · Medium (accuracy) · The site said that regular Toktogul volumes are not public, but they are (found 2026-12-22)
+- **Issue:** the pages said that only a few public volume figures exist and that regular figures had been restricted
   since May 2025. The bulletins named in HY-01 go on printing the volume: no. 113 gives 11,374 million m³ for 1 October
   2025 and no. 121 gives 11,400 for 1 October 2026. The claim is older than PR #44, which does not change it.
 - **Where:** `frontend/features/analyses.tsx` (reservoir reading), `features/explore/Story.tsx`,
   `components/map/MapOverlay.tsx`, `app.py`, `backend/app/api/water.py` (reservoirs note), and D7 above.
-- **Status:** open. Correct the wording first; showing the volumes themselves waits for the bulletins' reuse terms.
+- **Status:** wording corrected in the pull request of REVIEW_HANDOFF Entry H2. Open: showing the volumes themselves waits for the bulletins' reuse terms.
 
 ## 5. Phase 5 accounts and sync (development flag, added 2026-12-18)
 
@@ -662,7 +663,7 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 ### FA-02 · High (product) · Winter wheat is not supported
 - **Description:** winter wheat needs vernalisation and degree-day staging; the planner refuses it (`unsupported_crop`), as well as rice, alfalfa, orchards, pasture and greenhouse crops. **Status:** Open.
-- **Update 2026-12-22 (draft PR):** an experimental stage model exists in the backend, off by default (MATHEMATICS §15.7a, DECISIONS D-FA-16). IMPLEMENTED, TESTED, not FIELD VALIDATED. Growers still cannot use it. Open before it could be offered:
+- **Update 2026-12-22 (PR #36, merged):** an experimental stage model exists in the backend, off by default (MATHEMATICS §15.7a, DECISIONS D-FA-16). IMPLEMENTED, TESTED, not FIELD VALIDATED. Growers still cannot use it. Open before it could be offered:
   1. **Parameters:** none is from a Kyrgyz variety. Published ranges put flowering 3 to 4 weeks apart in Chuy and more in Naryn. Needs observed heading or flowering dates for local varieties (for example from Sommer et al. 2013 or the pilot).
   2. **Temperatures since sowing:** the weather endpoint gives at most 92 past days, less than an autumn sowing needs in spring. The caller must supply the series, or an observed flowering date.
   3. **Page:** no input for winter wheat, no texts for its reasons, no en/ru/ky strings.
@@ -726,6 +727,15 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
 
 ### FA-20 · High (deployment) · New page could not read the old backend's water balance (found 2026-12-19, fixed)
 - **Description:** a v2 frontend with the v1 backend on main showed "incomplete result". **Fix:** version checked first, explained as `service_version`; v1 is never rendered; `/status` reports `waterBalanceSchema`; contract test. **Status:** Resolved (pending review). Rollout steps in `docs/DEPLOYMENT.md`.
+
+### FA-24 · Medium · Limits of the ranges for the watering date and amount (2026-12-22, open)
+- **Not calibrated:** nothing shows how often the real date falls inside a range. Needs pilot readings (MATHEMATICS §15.13).
+- **Shared rain bias is left out:** ECMWF rain was 1.3–1.8 times the gauges at valley stations, so real shortages may come earlier than the range says (MATHEMATICS §15.13, Limits). Applying a correction needs an owner decision.
+- **Depends on `/soil` requesting SoilGrids Q0.05 and Q0.95.** Without them the page shows no range for a mapped soil. `test_soil_request_asks_for_the_low_and_high_map_values` fails if they are dropped.
+- **The late end can move by up to about 3 days** between seeds when few runs reach it; the seed is fixed, so a user does not see it move for equal inputs.
+- **Saved results** from before the change, answers from an older backend and maps without low and high values show the single date, called a rough estimate.
+- **Very small efficiency values** (below about 1e-305) make the answer infinite: without ranges some still end in HTTP 500, as on `main`.
+- **Entries typed while saved inputs are still loading are lost** (a moment after the panel opens; seen by an automated test in WebKit; the loading code is the same on `main`). **Status:** Open.
 
 ### FA-21 · Medium · Overcast days raised ET₀ through a negative net longwave term (found 2026-12-20, fixed)
 - **Description:** FAO-56 eq. 39 was applied with Rs/Rso limited above only. Below 0.26 the cloud factor is negative and Rnl < 0, which adds energy and raises ET₀ (0.15–0.30 mm/d on synthetic overcast days; MATHEMATICS §19.2, M1-03). **Fix:** Rs/Rso limited to 0.3–1.0 (ASCE-EWRI 2005 eq. 18), flag `rs_rso_below_0.3_limited`, regression tests in `backend/tests/test_fa_math_verification.py`, engine `dala-fa-0.2.1`. **Status:** Resolved (pending review).
@@ -863,6 +873,13 @@ behaviour) and `docs/DATA_SOURCES.md` (source limitations).
   scroll events blocked on purpose the check still fails. *Correction, same day (separate review of `d77bfc2`):* that first
   version accepted a text that appears and then hides again, which the 2.5 s sleep had caught. The check now also needs the
   text to be there 2.5 s after it appeared; a story changed on purpose to play by itself passes before and fails after. The product is unchanged. **Status:** Fix implemented and tested.
+
+### T-10 · Low (process) · The stage suite gave the 3D scene a fixed 2.5 s to be removed
+- **Description:** on 2026-12-22 `stage.e2e.mjs` check 4 failed twice in the Chromium job ("/my-land (after /): no terrain canvas (found 1)"), on
+  `main` `23a815b` and on `d75c328`; neither changed the frontend. The page removes the scene 600 ms after its last slot, by a timer that a slow
+  frame holds up. **Measured** in the container: gone before the 2.5 s were over without load; with eight busy processes on four cores it
+  was once still there and went 408 ms later. **Fix:** wait for the removal, at most 20 s, and print the time. A scene that is never removed still
+  fails. The product is unchanged. **Status:** Fix implemented and tested.
 
 ### T-08 · Medium (process) · Browser suites chose a file before the page had hydrated
 - **Description:** on 2026-12-20 the Chromium browser job failed on PR #27's head `b517ade` (run 50642196394,

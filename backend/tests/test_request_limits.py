@@ -391,4 +391,4 @@ def test_the_chosen_limits():
     assert (limits.MAX_BODY_BYTES, limits.MAX_LAND_BODY_BYTES) == (256 * 1024, 5 * 1024 * 1024)
     assert (fields.MAX_DAILY_RECORDS, fields.MAX_SCHEDULE_EVENTS) == (4000, 60)
     assert {g.name: (g.running, g.waiting, g.wait_s) for g in fields.GATES} == {
-        "satellite": (2, 8, 60), "lookups": (12, 24, 20), "balances": (4, 24, 20)}
+        "satellite": (2, 8, 60), "lookups": (12, 24, 20), "balances": (4, 24, 20), "ranges": (1, 24, 5)}

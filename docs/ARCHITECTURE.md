@@ -633,7 +633,7 @@ All routes are under `/api/v1`. OpenAPI docs at `/docs`. Full reference: `docs/A
 | `GET /overview` | Headline indicators with period and kind |
 | `GET /water/flow` | Monthly modelled flow, same-month normal, p10–p90, anomaly |
 | `GET /water/seasons` | April–September modelled means and anomaly (class fields deprecated, HY-01) |
-| `GET /water/reservoirs` | Toktogul volumes quoted by officials, with links |
+| `GET /water/reservoirs` | Toktogul volumes quoted in the press, with links |
 | `GET /water/carryover` | Previous-summer flow vs hydropower, r, n, fit line |
 | `GET /electricity/balance` | Annual production, use, mix, trade, gap, residual |
 | `GET /electricity/forecast?scenario=&months=` | Estimated history + forecast with range and peaks |
@@ -729,6 +729,10 @@ observation schema `dala.observation.v2`; water-balance schema `PLAN_SCHEMA` in 
 equal `BALANCE_SCHEMA` in `frontend/lib/land/analysis/payload.ts` (currently `dala.waterbalance.v2`;
 enforced by `backend/tests/test_schema_contract.py`). The page shows a "different version" message for
 any other water-balance version instead of rendering it.
+
+Ranges (`ranges.py`, `dala.ranges.v1`, versioned on its own) repeat the finished plan's balance 4000 times with numpy, only
+when a request asks: a little processor time and memory, more for a whole season, and no network. One range is
+computed at a time per process; it starts after the balance has given its place back, and a request that waits more than 5 s, or finds 25 before it, gets its balance without a range. A failure never removes the base result.
 
 The constrained irrigation scheduler (`scheduler.py`) is experimental and runs only when the server sets
 `DALA_EXPERIMENTAL_OPTIMIZER=1`. The status route reports `experimentalOptimizer`.
