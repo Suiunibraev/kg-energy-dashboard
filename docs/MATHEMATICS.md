@@ -945,17 +945,31 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
   and wind speed √(u² + v²) are trapezoidal means of the same 25 values (end weights ½, divided by 24).
   Any missing hour makes the values that need it missing, never zero. A value outside its physical range
   (e.g. a temperature in °C or a pressure in hPa, or more than 0.1 m of precipitation in one hour) refuses the
-  whole series.
+  whole series. The two accumulations may be one 16-bit packing step of their range below zero (76 J m⁻², 1.5·10⁻⁶ m)
+  and are then 0: ERA5 stores a night's zero as about −1.2 J m⁻² at some hours. 24 such steps are 0.002 MJ m⁻² a day.
+- **Spurious 10 m winds** (`without_spurious_wind`). ERA5's analysis sometimes gives impossible winds in the last hours of
+  an assimilation window; ECMWF lists the cases with a component above 50 m s⁻¹ and replaces such winds itself from
+  19 February 2020 (confluence.ecmwf.int, "ERA5 large 10m winds"). Here u₁₀ and v₁₀ are missing when either exceeds
+  50 m s⁻¹, and for 19–21 UTC on 1992-11-23, 1993-07-05, 2009-12-18, 2011-12-24 and 2016-11-28, the listed cases that
+  reach the tile area. In the ERA5 fields the highest speed in the area on 2009-12-18 is 8.4, 21.9, 60.2, 144.6 and 6.4 m s⁻¹
+  at 18, 19, 20, 21 and 22 UTC. The local day (01–03 h on the next date) then has no ET₀, never an estimate, so the
+  windows ending on 30 calendar days lose that year. The hour 18 UTC is kept: at most 11.4 m s⁻¹ in the area, and it
+  closes the previous local day with weight 1/48. More than 24 hours above 50 m s⁻¹ refuse the series (units). Limitation: spurious winds below
+  50 m s⁻¹ on unlisted days stay in; three are known (KNOWN_ISSUES WX-13), and they add 0.6 to 1.2 m s⁻¹ to that day's mean.
+- **Completeness.** A series of at least 365 days is refused when P or ET₀ is missing on more than 1 % of them.
 - **Plausibility of the converted series** (fresh-thread review of 92523a1, M1; `era5_daily.check_plausible`).
   A mean flux in W m⁻² read as J m⁻² per hour gives Rs 3600× too small, and precipitation accumulated from the
   forecast start gives P several times too large; both pass the per-hour ranges. The series is refused when
-  (a) any day's Rs > 1.1 Rso, Rso = (0.75 + 2·10⁻⁵ z) Ra (eqs. 21, 37, z from eq. 7); (b) the mean Rs/Ra over
+  (a) any day's Rs > Ra, or Rs > 1.1 Rso on more than 1 % of the days, Rso = (0.75 + 2·10⁻⁵ z) Ra (eqs. 21, 37, z from eq. 7); (b) the mean Rs/Ra over
   at least 30 complete days lies outside 0.3–0.85 (FAO-56 gives 0.25–0.75 for overcast to clear days; the
   limits leave room for clear high-altitude days and rule out a 3600× error); (c) the mean annual P over at
-  least 365 complete days, Σ P / n · 365.25, lies outside 30–3000 mm. Margins measured on one real
+  least 365 complete days, Σ P / n · 365.25, lies outside 10–3000 mm. Margins measured on one real
   ERA5 point (Open-Meteo's ERA5, 1991–2025, 39.25 N 79.5 E in the Taklamakan edge, grid 1130 m; pre-check of
   d8f0eb6): max Rs/Rso 1.045, mean Rs/Ra 0.659, mean annual P 49.6 mm (single years 9–159 mm). Deeper desert
-  cells may be drier, and high mountain cells (most likely to approach 1.1 Rso) were not checked; a tile that
+  cells are drier (38 mm at 39.00 N 80.75 E). Rs/Rso was measured on 2026-12-23 in ERA5 fields for all 960 points on 339
+  random days: 4 of 325,440 point-days exceed 1.1, highest 1.105, on two days in March (a full series at 41.50 N 79.75 E from Open-Meteo's ERA5 has 3 of 12,784 days above, highest 1.11); hence a share and not a maximum
+  (KNOWN_ISSUES WX-10). Clear days over snow would explain it (multiple reflection between snow and sky is not in eq. 37); ERA5 has
+  0.094 m water equivalent of snow at the highest point and day; no other day was checked. A tile that
   fails a limit is not built and the page shows the Open-Meteo fallback with its reason. The P limits refuse
   run-accumulated precipitation only where the true P exceeds about 400 mm a year, which is why the
   cross-check below is required. Tests: `test_fa_era5.py` (the reviewer's ÷3600 reproduction, the Rso limit at
@@ -969,7 +983,7 @@ Hersbach et al. 2020, doi:10.1002/qj.3803), 0.25° grid, nearest grid point, CC 
   total on the wrong days). A failure publishes nothing from the run. With `--crosscheck auto` (the workflow)
   it is required until one has passed for the build's last year, and that record is kept as `crossCheck` in the
   release manifest; a build for a new year range is checked again.
-  Not yet run on real data (KNOWN_ISSUES WX-08).
+  Not yet run on real data: the first real run built no tile (KNOWN_ISSUES WX-08, WX-13).
 - **ET₀** is `weather.compute_et0` (FAO-56 eq. 6) with the dew point (eq. 14), the day's mean surface
   pressure for γ, and the grid height for Rso (eq. 37) only. That height is z = (293 / 0.0065)(1 −
   (p̄ / 101.3)^(1/5.26)) m, FAO-56 eq. 7 solved for z, with p̄ the series' mean pressure in kPa. Stored to

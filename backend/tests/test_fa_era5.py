@@ -77,6 +77,92 @@ def test_parse_csv_clamps_only_tiny_negative_accumulations():
         e5.parse_csv(HEADER + "2020-01-01 00:00:00,42.75,74.5,280,270,1,1,90000,-0.001,0\n")
 
 
+@pytest.mark.parametrize("ssrd,tp,ok", [
+    (-1.1655092, 0.0, True),   # REAL: ERA5 at 2011-12-16 21 UTC; refused every tile of run 51291530517
+    (-76.2, 0.0, True), (-76.4, 0.0, False),      # one 16-bit packing step of 5e6 J m-2 is 76.29
+    (0.0, -1.52e-6, True), (0.0, -1.54e-6, False),  # and of 0.1 m is 1.526e-6
+])
+def test_accumulations_may_be_one_packing_step_below_zero(ssrd, tp, ok):
+    text = HEADER + f"2011-12-16 21:00:00,42.0,74.0,263,258,1,1,85000,{tp},{ssrd}\n"
+    if ok:
+        r = e5.parse_csv(text)[0][dt.datetime(2011, 12, 16, 21)]
+        assert r["ssrd"] == 0.0 and r["tp"] == 0.0
+    else:
+        with pytest.raises(e5.SeriesError, match="outside"):
+            e5.parse_csv(text)
+
+
+def test_a_refusal_names_every_variable_out_of_range():
+    text = (HEADER + "2020-01-01 00:00:00,42.75,74.5,280,270,1,1,900,0,0\n"
+                     "2020-01-01 01:00:00,42.75,74.5,280,270,1,1,901,1.5,0\n")
+    with pytest.raises(e5.SeriesError) as e:
+        e5.parse_csv(text)
+    assert "sp=900.0 at 2020-01-01T00:00:00" in str(e.value) and len(str(e.value)) <= 200  # the log cuts at 200
+    assert "sp 2 h (900 to 901), tp 1 h (1.5 to 1.5)" in str(e.value)
+
+
+# ---------------------------------------------------------------- ERA5's documented spurious winds
+
+# REAL ERA5 u10, v10 at 43.00 N 75.00 E on 18 December 2009, 19-23 UTC (ARCO-ERA5; the 21 UTC v10 is also in the log of
+# run 51291530517). The other variables in these tests are SYNTHETIC.
+WIND_2009 = {19: (-11.542165, -9.704586), 20: (-24.064697, -46.01838), 21: (-51.378113, -119.02084),
+             22: (-2.4687662, 1.0498276), 23: (-2.6396694, 1.1423264)}
+
+
+def december_rows(wind: dict, day=dt.date(2009, 12, 18)) -> dict:
+    def f(t):
+        r = {"ssrd": 200_000.0}  # 4.8 MJ m-2 a day, possible in December
+        if t.date() == day and t.hour in wind:
+            r["u10"], r["v10"] = wind[t.hour]
+        return r
+    return hourly_rows(dt.datetime(day.year, day.month, day.day) - dt.timedelta(hours=6), 24 * 3 + 1, f)
+
+
+def test_spurious_wind_makes_its_local_day_missing_and_no_other():
+    rows, _ = e5.parse_csv(to_csv(december_rows(WIND_2009), 43.0, 75.0))  # refused by the old +-80 m/s range
+    s = e5.point_series(rows, 43.0, dt.date(2009, 12, 18), dt.date(2009, 12, 20))
+    # 19-21 UTC on the 18th is 01-03 h on the 19th in Kyrgyzstan
+    assert [e is None for e in s["et0Mm"]] == [False, True, False]
+    assert s["precipMm"] == [0.0, 0.0, 0.0]  # precipitation does not depend on the wind
+    assert s["windHoursRemoved"] == 3
+    normal = e5.point_series(december_rows({}), 43.0, dt.date(2009, 12, 18), dt.date(2009, 12, 20))
+    assert (s["et0Mm"][0], s["et0Mm"][2]) == (normal["et0Mm"][0], normal["et0Mm"][2])
+
+
+def test_a_listed_evening_is_removed_where_the_excess_stays_below_the_limit():
+    rows = december_rows({20: (0.0, -30.0), 21: (0.0, -45.0)})
+    s = e5.point_series(rows, 42.0, dt.date(2009, 12, 19), dt.date(2009, 12, 19))
+    assert s["et0Mm"] == [None]
+
+
+@pytest.mark.parametrize("v,missing", [(50.0, False), (50.1, True), (-50.1, True), (-49.9, False)])
+def test_wind_limit_on_an_unlisted_day(v, missing):
+    day = dt.date(2015, 3, 10)
+    s = e5.point_series(december_rows({21: (0.0, v)}, day), 42.0, dt.date(2015, 3, 11), dt.date(2015, 3, 11))
+    assert (s["et0Mm"][0] is None) is missing
+    assert s["maxWindMs"] == pytest.approx(5.0 if missing else abs(v))
+
+
+def test_many_winds_over_the_limit_mean_wrong_units():
+    def rows(n):
+        return {t: {**r, "u10": 60.0} if k < n else r
+                for k, (t, r) in enumerate(hourly_rows(dt.datetime(2015, 3, 9, 18), 24 * 4 + 1).items())}
+    e5.point_series(rows(24), 42.0, dt.date(2015, 3, 10), dt.date(2015, 3, 13))
+    with pytest.raises(e5.SeriesError, match="wind component"):
+        e5.point_series(rows(25), 42.0, dt.date(2015, 3, 10), dt.date(2015, 3, 13))
+
+
+def test_a_window_with_a_spurious_wind_day_leaves_that_year_out():
+    # end to end on SYNTHETIC years: the ranking has one year fewer, not a year with an invented ET0
+    rows = {}
+    for y in (2008, 2009):
+        rows.update(plausible_year(y))
+    s = e5.point_series(rows, 42.75, dt.date(2008, 1, 1), dt.date(2009, 12, 31))
+    tile = {"schema": e5.BASELINE_SCHEMA, "start": "2008-01-01", "end": "2009-12-31", "points": [s]}
+    assert e5.windows(tile, 0, dt.date(2026, 12, 25), 2025)["yearsUsed"] == [2008]
+    assert e5.windows(tile, 0, dt.date(2026, 12, 18), 2025)["yearsUsed"] == [2008, 2009]
+
+
 # ---------------------------------------------------------------- local days
 
 DAY = dt.date(2020, 6, 2)
@@ -559,13 +645,26 @@ def test_mean_flux_in_w_m2_read_as_j_m2_is_refused():
         e5.point_series(rows, 42.75, *YEAR)
 
 
-def test_one_day_above_clear_sky_radiation_is_refused():
-    rows = plausible_year()
+def bright_days(n: int, rs_frac: float) -> dict:
+    """The plausible SYNTHETIC year with Rs = rs_frac x Ra on ``n`` days from 1 March."""
+    rows, first = plausible_year(), dt.date(2020, 3, 1)
     for t, r in rows.items():
-        if (t + dt.timedelta(hours=5)).date() == dt.date(2020, 7, 1):
-            r["ssrd"] *= 0.95 / 0.55  # Rs = 0.95 Ra > 1.1 x (0.75 + 2e-5 z) Ra at z ~ 1000 m
-    with pytest.raises(e5.SeriesError, match="Rso"):
-        e5.point_series(rows, 42.75, *YEAR)
+        if 0 <= ((t + dt.timedelta(hours=5)).date() - first).days < n:
+            r["ssrd"] *= rs_frac / 0.55
+    return rows
+
+
+def test_a_few_days_above_clear_sky_radiation_are_accepted_but_not_more():
+    # A few late-winter days reach about 1.11 x Rso in ERA5 itself (KNOWN_ISSUES WX-10); 0.95 Ra is above 1.1 x Rso here.
+    e5.point_series(bright_days(3, 0.95), 42.75, *YEAR)   # 1 % of 366 days is 3.66
+    with pytest.raises(e5.SeriesError, match="on 4 of 366 days, first 2020-03-01"):
+        e5.point_series(bright_days(4, 0.95), 42.75, *YEAR)
+
+
+def test_one_day_with_more_radiation_than_the_top_of_the_atmosphere_is_refused():
+    e5.point_series(bright_days(1, 0.999), 42.75, *YEAR)
+    with pytest.raises(e5.SeriesError, match="exceeds Ra"):
+        e5.point_series(bright_days(1, 1.001), 42.75, *YEAR)
 
 
 def test_rs_at_the_clear_sky_limit_is_accepted():
@@ -577,14 +676,30 @@ def test_rs_at_the_clear_sky_limit_is_accepted():
         e5.point_series(plausible_year(rs_frac=limit + 1e-3), 42.75, *YEAR)
 
 
-@pytest.mark.parametrize("p,ok", [(0.0, False), (0.08, False), (0.09, True), (8.0, True), (8.3, False)])
+@pytest.mark.parametrize("p,ok", [(0.0, False), (0.027, False), (0.028, True), (8.0, True), (8.3, False)])
 def test_annual_precipitation_bounds(p, ok):
-    # 0.08 mm/day = 29 mm/yr, 0.09 = 33; 8.0 mm/day = 2922 mm/yr, 8.3 = 3032 (bounds 30..3000)
+    # 0.027 mm/day = 9.9 mm/yr, 0.028 = 10.2; 8.0 mm/day = 2922 mm/yr, 8.3 = 3032 (bounds 10..3000)
     if ok:
         e5.point_series(plausible_year(p_mm_day=p), 42.75, *YEAR)
     else:
         with pytest.raises(e5.SeriesError, match="annual precipitation"):
             e5.point_series(plausible_year(p_mm_day=p), 42.75, *YEAR)
+
+
+@pytest.mark.parametrize("var,name", [("tp", "precipitation"), ("t2m", "ET0")])
+def test_a_series_with_more_than_one_percent_of_days_missing_is_refused(var, name):
+    def rows(n):  # noon UTC of the first n days: one local day each
+        return {t: {**r, var: None} if t.year == 2020 and t.timetuple().tm_yday <= n and t.hour == 12 else r
+                for t, r in plausible_year().items()}
+    e5.point_series(rows(3), 42.75, *YEAR)  # 1 % of 366 days is 3.66
+    with pytest.raises(e5.SeriesError, match=f"{name} missing on 4 of 366 days"):
+        e5.point_series(rows(4), 42.75, *YEAR)
+
+
+def test_a_cut_off_download_is_refused():
+    rows = {t: r for t, r in plausible_year().items() if t < dt.datetime(2020, 11, 1)}
+    with pytest.raises(e5.SeriesError, match="missing on 61 of 366 days"):
+        e5.point_series(rows, 42.75, *YEAR)
 
 
 def test_short_series_skips_the_mean_checks_but_not_the_daily_one():

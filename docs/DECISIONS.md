@@ -615,6 +615,10 @@ the repository, schemas and My Land use it as the product name. Evidence: REVIEW
   the manifest, because the conventions are the same for every tile and run. A mismatch always stops the run.
   Trade-off: if Open-Meteo's free quota is always spent on the runner's shared address, nothing is published
   and the page keeps the visible Open-Meteo fallback; publishing unchecked tiles was judged worse.
+  *Update 2026-12-23:* limits now measured on real ERA5 (Rs ≤ Ra each day, at most 1 % of days above 1.1 Rso, annual P
+  10–3000 mm). ERA5's documented spurious winds count as missing instead of being filled from neighbouring hours or from
+  ECMWF's replacement fields: an estimate would hide the gap, and the cost is one year fewer in windows around five dates
+  (KNOWN_ISSUES WX-13).
 
 ### D-WX-03. Rain is ranked against past years only when both come from comparable sources — Accepted (implemented on the coordinator's request; the owner can reverse it by not merging)
 - **Problem:** ECMWF and ERA5 rain differ by a factor that changes from place to place, so ranking one against the
