@@ -655,7 +655,7 @@ def bright_days(n: int, rs_frac: float) -> dict:
 
 
 def test_a_few_days_above_clear_sky_radiation_are_accepted_but_not_more():
-    # Clear days over snow reach 1.105 x Rso in ERA5 itself (KNOWN_ISSUES WX-10); 0.95 Ra is above 1.1 x Rso here.
+    # A few late-winter days reach about 1.11 x Rso in ERA5 itself (KNOWN_ISSUES WX-10); 0.95 Ra is above 1.1 x Rso here.
     e5.point_series(bright_days(3, 0.95), 42.75, *YEAR)   # 1 % of 366 days is 3.66
     with pytest.raises(e5.SeriesError, match="on 4 of 366 days, first 2020-03-01"):
         e5.point_series(bright_days(4, 0.95), 42.75, *YEAR)
@@ -684,6 +684,22 @@ def test_annual_precipitation_bounds(p, ok):
     else:
         with pytest.raises(e5.SeriesError, match="annual precipitation"):
             e5.point_series(plausible_year(p_mm_day=p), 42.75, *YEAR)
+
+
+@pytest.mark.parametrize("var,name", [("tp", "precipitation"), ("t2m", "ET0")])
+def test_a_series_with_more_than_one_percent_of_days_missing_is_refused(var, name):
+    def rows(n):  # noon UTC of the first n days: one local day each
+        return {t: {**r, var: None} if t.year == 2020 and t.timetuple().tm_yday <= n and t.hour == 12 else r
+                for t, r in plausible_year().items()}
+    e5.point_series(rows(3), 42.75, *YEAR)  # 1 % of 366 days is 3.66
+    with pytest.raises(e5.SeriesError, match=f"{name} missing on 4 of 366 days"):
+        e5.point_series(rows(4), 42.75, *YEAR)
+
+
+def test_a_cut_off_download_is_refused():
+    rows = {t: r for t, r in plausible_year().items() if t < dt.datetime(2020, 11, 1)}
+    with pytest.raises(e5.SeriesError, match="missing on 61 of 366 days"):
+        e5.point_series(rows, 42.75, *YEAR)
 
 
 def test_short_series_skips_the_mean_checks_but_not_the_daily_one():

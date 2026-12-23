@@ -19,13 +19,17 @@ imports the module but does not read baseline tiles today (WX-12).
 **Mathematical changes:** which hours count as missing and when a series is refused (MATHEMATICS §15.12). Formulas unchanged.
 **Evidence from real data:** hourly fields of ARCO-ERA5
 (`storage.googleapis.com/gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3`, chunk = hours since 1900-01-01).
-Its value at the refused wind is −119.02084, the same as in the log. Read there: 16 hours of each of 7 listed evenings, 250 random
+Its value at the refused wind is −119.02084 (log: −119.021194). Read there: 16 hours of each of 7 listed evenings, 250 random
 hours for negative accumulations, and Rs/Rso for all 960 points on 339 random days. Annual P of five dry cells came from Open-Meteo's ERA5.
-**Reproduce:** `cd backend && python -m pytest -q tests/test_fa_era5.py` (15 of the tests fail with `4635cb5`'s module).
+**Reproduce:** `cd backend && python -m pytest -q tests/test_fa_era5.py` (18 of the tests fail with `4635cb5`'s module).
+**Pre-check** (`dala-reviewer`, on `2c15ad9`; a pre-check, not the fresh-thread review): no blocker. It passed a real 35-year
+series (Open-Meteo's ERA5) through the builder to `windows`, and matched 400 random days with its own FAO-56 (ET₀ within 0.005 mm, P equal).
+Fixed after it: a cut-off series was accepted as complete (older than this change); wordings that went beyond the evidence.
+Recorded, not fixed: three unlisted spurious winds of 15 to 24 m/s (WX-13).
 **Please check:** that ECMWF's list has no further evening that reaches 39–43.75 N, 69–80.75 E since 1991 (it was read
 through a page summariser, twice); whether losing one day in the whole area on each listed evening is right for points that were
 not affected (1993-07-05 touches only the south).
-**Not checked:** a complete real series through the builder; the cross-check; unlisted spurious winds below 50 m/s.
+**Not checked:** a complete file from Copernicus itself through the builder; the cross-check; unlisted spurious winds below 50 m/s.
 
 ## Entry W3 — 2026-12-22, ERA5 build: sequential requests
 

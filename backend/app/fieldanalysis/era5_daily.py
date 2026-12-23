@@ -73,7 +73,7 @@ RANGES = {
     "t2m": (170.0, 340.0), "d2m": (150.0, 330.0),
     "u10": (-400.0, 400.0), "v10": (-400.0, 400.0),  # ERA5 holds spurious winds up to ~300 m/s (below)
     # Accumulations come from 16-bit packed fields, so a true zero can read as a tiny negative number (the whole
-    # night side of the globe is ssrd = -1.17 J m-2 at 2011-12-16 21 UTC). One packing step of the range is
+    # night side of the globe is ssrd = about -1.2 J m-2 at 2011-12-16 21 UTC). One packing step of the range is
     # allowed below zero: 76 J m-2, which is 0.002 MJ a day, and 0.0015 mm of rain.
     "sp": (30_000.0, 110_000.0), "tp": (-0.1 / 65536, 0.1), "ssrd": (-5.0e6 / 65536, 5.0e6),
 }
@@ -84,7 +84,7 @@ RANGES = {
 # Such a wind is treated as missing, so that day has no ET0. It is not replaced by an estimate.
 WIND_COMPONENT_MAX = 50.0  # m/s, ECMWF's own limit
 # Around a listed case the points nearby carry too much wind as well, below that limit. In ERA5 fields of these five
-# evenings (all the listed cases that reach the tile area) the excess is large at 19-21 UTC and gone at 22 UTC. At
+# evenings (all the listed cases that reach the tile area) the excess is large within 19-21 UTC and gone at 22 UTC. At
 # 18 UTC it is at most a few m/s and counts 1/48 of a daily mean, so the hour is kept and only one local day is lost.
 SPURIOUS_WIND_EVENINGS = frozenset({dt.date(1992, 11, 23), dt.date(1993, 7, 5), dt.date(2009, 12, 18),
                                     dt.date(2011, 12, 24), dt.date(2016, 11, 28)})
@@ -94,12 +94,13 @@ MAX_WINDS_OVER_LIMIT = 24  # hours in one series; more means wrong units, and th
 # J m-2 per hour from a mean flux in W m-2, nor hourly from run-accumulated precipitation, so the daily
 # values are checked against physics and climate as well; a series that fails is refused, never published.
 RS_MAX_FRACTION_OF_RSO = 1.1          # Rs <= 1.1 Rso (FAO-56 eq. 37 at the grid height), except on a few days:
-RS_OVER_RSO_MAX_SHARE = 0.01          # clear days over snow in February to April reach 1.105 (docs/MATHEMATICS.md §15.12)
+RS_OVER_RSO_MAX_SHARE = 0.01          # in ERA5 a few late-winter days reach about 1.11 (docs/MATHEMATICS.md §15.12)
 RS_MAX_FRACTION_OF_RA = 1.0           # any day: no more than arrives at the top of the atmosphere
 RS_RA_MEAN_RANGE = (0.3, 0.85)        # mean Rs/Ra over the complete days (FAO-56: Rs/Ra 0.25..0.75 plus slack)
 RS_RA_MIN_DAYS = 30
 ANNUAL_P_RANGE_MM = (10.0, 3000.0)    # driest cell checked 38 mm (39.0 N 80.75 E, ERA5 1991-2025)
 ANNUAL_P_MIN_DAYS = 365
+MISSING_DAYS_MAX_SHARE = 0.01         # of a year or more: a cut-off download must not become a finished tile
 SOURCE = {
     "name": "ERA5 hourly time-series on single levels (Copernicus Climate Data Store), daily values by DALA",
     "url": "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels-timeseries",
@@ -275,6 +276,10 @@ def point_series(rows: dict[dt.datetime, dict[str, float | None]], lat: float, s
                           precip_mm=v["precip_mm"], et0_provider_mm=None) for d, v in zip(dates, vals)]
     check_plausible(dates, vals, lat, elev)
     wx.compute_et0(days, lat, elev, ea_preference=("dewpoint",))
+    for name, xs in (("precipitation", [d.precip_mm for d in days]), ("ET0", [d.et0_mm for d in days])):
+        missing = sum(x is None for x in xs)
+        if len(xs) >= ANNUAL_P_MIN_DAYS and missing > MISSING_DAYS_MAX_SHARE * len(xs):
+            raise SeriesError(f"{name} missing on {missing} of {len(xs)} days")
     return {"elevationM": elev, "precipMm": [d.precip_mm for d in days], "et0Mm": [d.et0_mm for d in days],
             "windHoursRemoved": wind_removed, "maxWindMs": wind_top}
 

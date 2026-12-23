@@ -389,20 +389,23 @@ REVIEW_HANDOFF Entry F1.
 
 ### WX-13 · Medium · The first real ERA5 series were all refused: limits set from assumption, not from the data
 - **Description:** run 51291530517 (2026-12-23) received one series for each of the 60 tiles and refused every one, so
-  nothing was published. Two causes, both confirmed in the ERA5 fields themselves (ARCO-ERA5, Google's public copy):
-  1. `ssrd` is −1.17 J m⁻² instead of 0 over the whole night side of the globe at 2011-12-16 21 UTC, a packing artefact. The limit
+  nothing was published. Two causes, both seen in the ERA5 fields themselves (ARCO-ERA5, Google's public copy):
+  1. `ssrd` is −1.17 J m⁻² instead of 0 at night at 2011-12-16 21 UTC (−1.25 on 47 % of the globe in ARCO-ERA5), a packing artefact. The limit
      was −1.0. Stopped 59 tiles.
   2. 10 m winds of 119 m/s at 43.00 N 75.00 E on 2009-12-18 21 UTC: an error ECMWF documents
      ([ERA5 large 10m winds](https://confluence.ecmwf.int/spaces/CKB/pages/140382814/ERA5+large+10m+winds)). One of its
      recurring places is 43.1 N 74.6 E, next to Bishkek. Stopped one tile and would have stopped more; at points
      further out the excess stays below any limit and would have entered ET₀ unseen.
-  A third limit would have stopped tiles next (WX-10).
+  A third limit would have refused further tiles next (WX-10).
 - **Fix:** accumulations may be one packing step below zero (then 0). A wind component above 50 m/s, ECMWF's own limit,
   is missing, as are the hours 19–21 UTC on the five listed evenings that reach the tile area; that local day has no ET₀,
-  and the 30-day windows that contain it leave that year out. A refusal now names every variable out of range. Tests with the
+  and the 30-day windows that contain it leave that year out. A series of a year or more with over 1 % of its days
+  missing is refused (before, a cut-off download became a finished tile). A refusal now names every variable out of range. Tests with the
   real values fail on `4635cb5`. MATHEMATICS §15.12.
-- **Remaining:** spurious winds below 50 m/s on an unlisted day are not detected; the build log gives the highest wind
-  kept at each point, to be read after the first complete build. No complete real series has gone through the builder
+- **Remaining:** spurious winds below 50 m/s on unlisted days stay in. A separate-context pre-check found three near
+  Bishkek with the same shape (a jump at 21 UTC, normal at 22): 23.7 m/s on 1998-12-13, 17.4 on 2019-12-25, 15.0 on
+  1999-11-26. They raise the daily mean wind by 0.6 to 1.2 m/s, so ET₀ is too high on that one winter day. The wind has no
+  units check that would notice km/h. No complete file from Copernicus itself has gone through the builder
   yet. **Status:** Fix IMPLEMENTED and TESTED, not merged.
 
 ### WX-10 · Low · The daily Rs ≤ 1.1 Rso limit may refuse whole mountain tiles
@@ -414,7 +417,7 @@ REVIEW_HANDOFF Entry F1.
   if mountain tiles fail on a few days, limit the share of days above 1.1 Rso instead of the maximum.
   *Update 2026-12-23:* measured before the next run. In ERA5 fields for all 960 points, 120 random days (1991–2025) and 219
   random days from 1 February to 15 April, 4 of 325,440 point-days exceed 1.1 (highest 1.105, 41.50 N 79.75 E,
-  2003-03-07; four points on two days). All high ratios are in February to April, which fits clear days over snow. Over 35 years this would
+  2003-03-07; four points on two days). All high ratios are in February to April, which fits clear days over snow. Over 35 years this would probably
   have refused many tiles. Now up to 1 % of days may exceed 1.1 Rso and none may exceed Ra. The lower limit for annual P is
   10 mm instead of 30: the driest cell checked has 38 mm. **Status:** Fix IMPLEMENTED and TESTED, not merged.
 
