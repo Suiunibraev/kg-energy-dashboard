@@ -45,6 +45,11 @@ then retarget #32 to `main`. Its fresh-thread review (at 92523a1) asked for unit
 water-balance rank on the page and a licence link; all four are fixed on the same branch, and the owner items
 are KNOWN_ISSUES WX-08 (check the first build's cross-check) and WX-09 (ruleset, SHA pinning).
 
+**ERA5 build, 2026-12-23.** PR #35 merged on 2026-12-22. The first real run with it got all 60 requested series from
+Copernicus without a rejection, then refused every one because two limits did not fit real ERA5 data. The fix is a draft
+pull request (KNOWN_ISSUES WX-13, REVIEW_HANDOFF Entry W5). No past-years tile is published yet, and the site does not use
+them while the comparison is withheld (WX-12). After the merge: read the next scheduled run's log and `crossCheck`.
+
 **API limits, 2026-12-22 (PR #38, merged the same day as `23a815b`).** Request size, record counts and the number of
 analyses running and waiting are limited, and `/health` is independent of them. IMPLEMENTED and TESTED.
 REVIEW_HANDOFF Entry R1.

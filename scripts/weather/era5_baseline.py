@@ -264,6 +264,8 @@ def build_point(fetcher: Fetcher, lat: float, lon: float, years: tuple[int, int]
     if info and (abs(info["latitude"] - lat) > 1e-3 or abs(info["longitude"] - lon) > 1e-3):
         raise e5.SeriesError(f"series is for {info}, not {lat},{lon}")
     s = e5.point_series(rows, lat, dt.date(years[0], 1, 1), dt.date(years[1], 12, 31))
+    print(f"{lat:.2f},{lon:.2f}: {s['windHoursRemoved']} spurious wind hours removed, highest wind kept "
+          f"{s['maxWindMs']:.1f} m/s", flush=True)
     rnd = lambda xs: [None if x is None else round(x, 2) for x in xs]  # noqa: E731  0.01 mm
     return {"lat": lat, "lon": lon, "elevationM": round(s["elevationM"], 1),
             "precipMm": rnd(s["precipMm"]), "et0Mm": rnd(s["et0Mm"])}

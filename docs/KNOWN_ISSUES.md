@@ -380,8 +380,30 @@ REVIEW_HANDOFF Entry F1.
   service's reason in the log, never the key; finished points kept until their tile is published. TESTED through the
   real client library with a fake service only. **Not known:** how long one request takes (now logged), so how many
   daily runs the 960 points need. **Remaining:** a job started by hand on the same account delays the build, and one
-  that never ends blocks it (the log says so; delete it on the Copernicus website). **Status:** Fix implemented, not
-  merged.
+  that never ends blocks it (the log says so; delete it on the Copernicus website). **Status:** Merged
+  2026-12-22 (PR #35).
+  *Update 2026-12-23:* first real run with it (51291530517, `main` `4635cb5`): 60 requests, one after another, all
+  accepted and delivered, none repeated; the job-list filter works. One request took 3 to 157 s (median 35 s, mean
+  45 s), so at that rate 960 points need about 12 hours, three daily runs. The rate limit is no longer what stops the build (WX-13 is).
+  **LIVE VERIFIED** for 60 requests on one morning.
+
+### WX-13 · Medium · The first real ERA5 series were all refused: limits set from assumption, not from the data
+- **Description:** run 51291530517 (2026-12-23) received one series for each of the 60 tiles and refused every one, so
+  nothing was published. Two causes, both confirmed in the ERA5 fields themselves (ARCO-ERA5, Google's public copy):
+  1. `ssrd` is −1.17 J m⁻² instead of 0 over the whole night side of the globe at 2011-12-16 21 UTC, a packing artefact. The limit
+     was −1.0. Stopped 59 tiles.
+  2. 10 m winds of 119 m/s at 43.00 N 75.00 E on 2009-12-18 21 UTC: an error ECMWF documents
+     ([ERA5 large 10m winds](https://confluence.ecmwf.int/spaces/CKB/pages/140382814/ERA5+large+10m+winds)). One of its
+     recurring places is 43.1 N 74.6 E, next to Bishkek. Stopped one tile and would have stopped more; at points
+     further out the excess stays below any limit and would have entered ET₀ unseen.
+  A third limit would have stopped tiles next (WX-10).
+- **Fix:** accumulations may be one packing step below zero (then 0). A wind component above 50 m/s, ECMWF's own limit,
+  is missing, as are the hours 19–21 UTC on the five listed evenings that reach the tile area; that local day has no ET₀,
+  and the 30-day windows that contain it leave that year out. A refusal now names every variable out of range. Tests with the
+  real values fail on `4635cb5`. MATHEMATICS §15.12.
+- **Remaining:** spurious winds below 50 m/s on an unlisted day are not detected; the build log gives the highest wind
+  kept at each point, to be read after the first complete build. No complete real series has gone through the builder
+  yet. **Status:** Fix IMPLEMENTED and TESTED, not merged.
 
 ### WX-10 · Low · The daily Rs ≤ 1.1 Rso limit may refuse whole mountain tiles
 - **Description:** one day above the limit in about 12,800 refuses the point, so the whole tile, and every run
@@ -390,7 +412,11 @@ REVIEW_HANDOFF Entry F1.
   The cross-check also uses Open-Meteo's free API, once per new year range; its terms are non-commercial
   (DATA_SOURCES). **Proposed solution:** after the first build, compare the failed tiles with the Kyrgyz tiles;
   if mountain tiles fail on a few days, limit the share of days above 1.1 Rso instead of the maximum.
-  **Status:** Open (needs the first build).
+  *Update 2026-12-23:* measured before the next run. In ERA5 fields for all 960 points, 120 random days (1991–2025) and 219
+  random days from 1 February to 15 April, 4 of 325,440 point-days exceed 1.1 (highest 1.105, 41.50 N 79.75 E,
+  2003-03-07; four points on two days). All high ratios are in February to April, which fits clear days over snow. Over 35 years this would
+  have refused many tiles. Now up to 1 % of days may exceed 1.1 Rso and none may exceed Ra. The lower limit for annual P is
+  10 mm instead of 30: the driest cell checked has 38 mm. **Status:** Fix IMPLEMENTED and TESTED, not merged.
 
 ### WX-09 · Low (owner action) · Weather workflows: tag-pinned actions and an unprotected `main`
 - **Description:** fresh-thread review of 92523a1, m5. The `weather-baseline` publish job has

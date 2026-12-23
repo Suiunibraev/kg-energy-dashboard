@@ -7,6 +7,26 @@ describe the day they were written (all pull requests up to #32 have merged). Th
 fresh Claude thread (`docs/TARGET_ENVIRONMENT.md` §1.1); before 2026-12-20 it was ChatGPT.
 **Nothing here is field-validated.** All field geometries are fictional.
 
+## Entry W5 — 2026-12-23, ERA5 build: limits checked against real ERA5
+
+**Request:** check the first real `weather-baseline` run and fix what it shows. **Base** `main` `4635cb5`.
+**The run** (51291530517, scheduled 02:20 UTC, started 08:54, ended red after 46 minutes): 60 requests one at a time, all
+delivered, no rejection or retry. The job-list filter that Entry W3 left open works. 59 tiles refused for `ssrd=-1.1655092`
+at 2011-12-16 21 UTC, one for `v10=-119.021194` at 2009-12-18 21 UTC. Nothing published; no cross-check ran.
+**Changed:** `backend/app/fieldanalysis/era5_daily.py` (`RANGES`, `without_spurious_wind`, `check_plausible`, the refusal
+text), one log line in `scripts/weather/era5_baseline.py`, tests in `backend/tests/test_fa_era5.py`, documents. The backend
+imports the module but does not read baseline tiles today (WX-12).
+**Mathematical changes:** which hours count as missing and when a series is refused (MATHEMATICS §15.12). Formulas unchanged.
+**Evidence from real data:** hourly fields of ARCO-ERA5
+(`storage.googleapis.com/gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3`, chunk = hours since 1900-01-01).
+Its value at the refused wind is −119.02084, the same as in the log. Read there: 16 hours of each of 7 listed evenings, 250 random
+hours for negative accumulations, and Rs/Rso for all 960 points on 339 random days. Annual P of five dry cells came from Open-Meteo's ERA5.
+**Reproduce:** `cd backend && python -m pytest -q tests/test_fa_era5.py` (15 of the tests fail with `4635cb5`'s module).
+**Please check:** that ECMWF's list has no further evening that reaches 39–43.75 N, 69–80.75 E since 1991 (it was read
+through a page summariser, twice); whether losing one day in the whole area on each listed evening is right for points that were
+not affected (1993-07-05 touches only the south).
+**Not checked:** a complete real series through the builder; the cross-check; unlisted spurious winds below 50 m/s.
+
 ## Entry W3 — 2026-12-22, ERA5 build: sequential requests
 
 **Request:** the owner reported that Copernicus rejects some requests as too many in a short time. **Base** `main`

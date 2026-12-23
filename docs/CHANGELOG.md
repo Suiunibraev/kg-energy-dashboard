@@ -4,6 +4,13 @@ Append-only. Add new entries at the top; do not rewrite earlier entries (correct
 Dates are commit dates (UTC+8 as recorded by git). Earlier entries are reconstructed from `git log main`
 and labelled as such.
 
+## 2026-12-23 · ERA5 build accepts ERA5's real data (draft)
+
+- **Fixed:** the first real build received all 60 series and refused every one. Night-time radiation of −1.17 J m⁻² is
+  now read as zero, ERA5's documented spurious winds near Bishkek count as missing, and a few clear days above 1.1 Rso no
+  longer refuse a whole tile (KNOWN_ISSUES WX-13, WX-10). A refusal lists everything out of range. The site does not read
+  these tiles today (WX-12), so nothing visible changes.
+
 ## 2026-12-22 · ERA5 build sends one request at a time (draft)
 
 - **Fixed:** `scripts/weather/era5_baseline.py` sent four requests at once to the Climate Data Store, which rejected

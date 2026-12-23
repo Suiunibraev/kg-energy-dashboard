@@ -28,7 +28,8 @@ one fixed offset so every year's day is the same 24 UTC hours.)
   ``v10``) are instantaneous. The 25 values valid at L-1 18:00 ... L 18:00 give Tmax and Tmin
   (sample extremes) and trapezoidal time means of dew point, pressure and wind speed.
 
-A day with any of those hours missing is missing (``None``), never zero.
+A day with any of those hours missing is missing (``None``), never zero. ERA5's documented spurious winds count
+as missing (``without_spurious_wind``).
 
 Known differences from the current-window values (``ecmwf_daily``), recorded in docs/MATHEMATICS.md:
 ERA5 is a reanalysis and IFS HRES a forecast, at different model versions; ERA5 Tmax/Tmin are extremes
@@ -69,16 +70,35 @@ TIME_COLUMNS = ("valid_time", "time", "date")
 # Plausible ranges in the expected units; a value outside one means the units or the columns are not
 # what this module assumes, and the whole series is refused rather than converted wrongly.
 RANGES = {
-    "t2m": (170.0, 340.0), "d2m": (150.0, 330.0), "u10": (-80.0, 80.0), "v10": (-80.0, 80.0),
-    "sp": (30_000.0, 110_000.0), "tp": (-1e-6, 0.1), "ssrd": (-1.0, 5.0e6),
+    "t2m": (170.0, 340.0), "d2m": (150.0, 330.0),
+    "u10": (-400.0, 400.0), "v10": (-400.0, 400.0),  # ERA5 holds spurious winds up to ~300 m/s (below)
+    # Accumulations come from 16-bit packed fields, so a true zero can read as a tiny negative number (the whole
+    # night side of the globe is ssrd = -1.17 J m-2 at 2011-12-16 21 UTC). One packing step of the range is
+    # allowed below zero: 76 J m-2, which is 0.002 MJ a day, and 0.0015 mm of rain.
+    "sp": (30_000.0, 110_000.0), "tp": (-0.1 / 65536, 0.1), "ssrd": (-5.0e6 / 65536, 5.0e6),
 }
+# Spurious 10 m winds: a documented ERA5 error. The analysis becomes unstable towards the end of an assimilation
+# window (09 or 21 UTC) at a few places, one of them 43.1 N 74.6 E, next to Bishkek; the next hour is normal again.
+# ECMWF replaces winds whose component exceeds 50 m/s from 19 February 2020 on and lists the earlier cases:
+# https://confluence.ecmwf.int/spaces/CKB/pages/140382814/ERA5+large+10m+winds
+# Such a wind is treated as missing, so that day has no ET0. It is not replaced by an estimate.
+WIND_COMPONENT_MAX = 50.0  # m/s, ECMWF's own limit
+# Around a listed case the points nearby carry too much wind as well, below that limit. In ERA5 fields of these five
+# evenings (all the listed cases that reach the tile area) the excess is large at 19-21 UTC and gone at 22 UTC. At
+# 18 UTC it is at most a few m/s and counts 1/48 of a daily mean, so the hour is kept and only one local day is lost.
+SPURIOUS_WIND_EVENINGS = frozenset({dt.date(1992, 11, 23), dt.date(1993, 7, 5), dt.date(2009, 12, 18),
+                                    dt.date(2011, 12, 24), dt.date(2016, 11, 28)})
+SPURIOUS_WIND_HOURS_UTC = range(19, 22)
+MAX_WINDS_OVER_LIMIT = 24  # hours in one series; more means wrong units, and the series is refused
 # Daily plausibility of the converted series (review of 92523a1, M1). The per-hour ranges above cannot tell
 # J m-2 per hour from a mean flux in W m-2, nor hourly from run-accumulated precipitation, so the daily
 # values are checked against physics and climate as well; a series that fails is refused, never published.
-RS_MAX_FRACTION_OF_RSO = 1.1          # any day: Rs <= 1.1 Rso (FAO-56 eq. 37 at the grid height)
+RS_MAX_FRACTION_OF_RSO = 1.1          # Rs <= 1.1 Rso (FAO-56 eq. 37 at the grid height), except on a few days:
+RS_OVER_RSO_MAX_SHARE = 0.01          # clear days over snow in February to April reach 1.105 (docs/MATHEMATICS.md §15.12)
+RS_MAX_FRACTION_OF_RA = 1.0           # any day: no more than arrives at the top of the atmosphere
 RS_RA_MEAN_RANGE = (0.3, 0.85)        # mean Rs/Ra over the complete days (FAO-56: Rs/Ra 0.25..0.75 plus slack)
 RS_RA_MIN_DAYS = 30
-ANNUAL_P_RANGE_MM = (30.0, 3000.0)    # Taklamakan edge cell ~50 mm (ERA5), wet Tien Shan slopes < 1500 mm
+ANNUAL_P_RANGE_MM = (10.0, 3000.0)    # driest cell checked 38 mm (39.0 N 80.75 E, ERA5 1991-2025)
 ANNUAL_P_MIN_DAYS = 365
 SOURCE = {
     "name": "ERA5 hourly time-series on single levels (Copernicus Climate Data Store), daily values by DALA",
@@ -121,6 +141,7 @@ def parse_csv(text: str) -> tuple[dict[dt.datetime, dict[str, float | None]], di
         vcols[short] = c
     rows: dict[dt.datetime, dict[str, float | None]] = {}
     lats, lons = set(), set()
+    first_bad, bad = "", {}  # every value out of range is counted, so one refused run shows all there is to look at
     for r in reader:
         t = _parse_time(r[tcol])
         vals: dict[str, float | None] = {}
@@ -130,7 +151,9 @@ def parse_csv(text: str) -> tuple[dict[dt.datetime, dict[str, float | None]], di
             if v is not None:
                 lo, hi = RANGES[short]
                 if not lo <= v <= hi:
-                    raise SeriesError(f"{short}={v} at {t.isoformat()} outside {lo}..{hi} (units?)")
+                    first_bad = first_bad or f"{short}={v} at {t.isoformat()} outside {lo:.7g}..{hi:.7g} (units?)"
+                    n, least, most = bad.get(short, (0, v, v))
+                    bad[short] = (n + 1, min(least, v), max(most, v))
                 if short in ("tp", "ssrd"):
                     v = max(v, 0.0)  # tiny negative accumulations are numerical noise (range above)
             vals[short] = v
@@ -138,12 +161,35 @@ def parse_csv(text: str) -> tuple[dict[dt.datetime, dict[str, float | None]], di
         for key, acc in (("latitude", lats), ("longitude", lons)):
             if key in cols and (r.get(cols[key]) or "").strip():
                 acc.add(round(float(r[cols[key]]), 4))
+    if bad:
+        raise SeriesError(first_bad + "; all out of range: "
+                          + ", ".join(f"{k} {n} h ({a:.4g} to {b:.4g})" for k, (n, a, b) in bad.items()))
     info = {}
     if len(lats) == 1 and len(lons) == 1:
         info = {"latitude": lats.pop(), "longitude": lons.pop()}
     elif lats or lons:
         raise SeriesError("more than one location in one series")
     return rows, info
+
+
+def without_spurious_wind(rows: dict[dt.datetime, dict[str, float | None]]
+                          ) -> tuple[dict[dt.datetime, dict[str, float | None]], int, float]:
+    """Rows with ERA5's documented spurious winds set to missing, how many hours that were, and the highest speed kept."""
+    out, removed, over, top = {}, 0, 0, 0.0
+    for t, r in rows.items():
+        u, v = r.get("u10"), r.get("v10")
+        if u is not None and v is not None:
+            too_high = max(abs(u), abs(v)) > WIND_COMPONENT_MAX
+            over += too_high
+            if too_high or (t.date() in SPURIOUS_WIND_EVENINGS and t.hour in SPURIOUS_WIND_HOURS_UTC):
+                r = {**r, "u10": None, "v10": None}
+                removed += 1
+            else:
+                top = max(top, math.hypot(u, v))
+        out[t] = r
+    if over > MAX_WINDS_OVER_LIMIT:
+        raise SeriesError(f"{over} hours with a wind component above {WIND_COMPONENT_MAX:.0f} m/s (units?)")
+    return out, removed, top
 
 
 def _local_window(day: dt.date) -> dt.datetime:
@@ -186,16 +232,20 @@ def elevation_from_pressure(p_kpa: float) -> float:
 def check_plausible(dates: list[dt.date], vals: list[dict], lat: float, elev: float) -> None:
     """Refuse a converted series whose radiation or precipitation is physically or climatically impossible:
     the signature of a units or accumulation convention other than the one this module assumes."""
-    ratios = []
+    ratios, over = [], []
     for d, v in zip(dates, vals):
         if v["rs_mj"] is None:
             continue
         ra = fao56.extraterrestrial_radiation(lat, d.timetuple().tm_yday)
         rso = fao56.clear_sky_radiation(ra, elev)
+        if v["rs_mj"] > RS_MAX_FRACTION_OF_RA * ra:
+            raise SeriesError(f"Rs {v['rs_mj']:.1f} MJ m-2 on {d} exceeds Ra {ra:.1f} (radiation units or accumulation?)")
         if v["rs_mj"] > RS_MAX_FRACTION_OF_RSO * rso:
-            raise SeriesError(f"Rs {v['rs_mj']:.1f} MJ m-2 on {d} exceeds {RS_MAX_FRACTION_OF_RSO} x Rso "
-                              f"{rso:.1f} (radiation units or accumulation?)")
+            over.append(d)
         ratios.append(v["rs_mj"] / ra)
+    if len(over) > RS_OVER_RSO_MAX_SHARE * len(ratios):
+        raise SeriesError(f"Rs exceeds {RS_MAX_FRACTION_OF_RSO} x Rso on {len(over)} of {len(ratios)} days, first {over[0]} "
+                          "(radiation units or accumulation?)")
     if len(ratios) >= RS_RA_MIN_DAYS:
         m = sum(ratios) / len(ratios)
         lo, hi = RS_RA_MEAN_RANGE
@@ -212,6 +262,7 @@ def check_plausible(dates: list[dt.date], vals: list[dict], lat: float, elev: fl
 
 def point_series(rows: dict[dt.datetime, dict[str, float | None]], lat: float, start: dt.date, end: dt.date) -> dict:
     """Daily precipitation and DALA FAO-56 ET0 (mm) for local days start..end, plus the grid height used."""
+    rows, wind_removed, wind_top = without_spurious_wind(rows)
     dates = [start + dt.timedelta(days=k) for k in range((end - start).days + 1)]
     vals = [daily_values(rows, d) for d in dates]
     ps = [v["pressure_kpa"] for v in vals if v["pressure_kpa"] is not None]
@@ -224,7 +275,8 @@ def point_series(rows: dict[dt.datetime, dict[str, float | None]], lat: float, s
                           precip_mm=v["precip_mm"], et0_provider_mm=None) for d, v in zip(dates, vals)]
     check_plausible(dates, vals, lat, elev)
     wx.compute_et0(days, lat, elev, ea_preference=("dewpoint",))
-    return {"elevationM": elev, "precipMm": [d.precip_mm for d in days], "et0Mm": [d.et0_mm for d in days]}
+    return {"elevationM": elev, "precipMm": [d.precip_mm for d in days], "et0Mm": [d.et0_mm for d in days],
+            "windHoursRemoved": wind_removed, "maxWindMs": wind_top}
 
 
 # ---------------------------------------------------------------- stored tiles (read by the backend)

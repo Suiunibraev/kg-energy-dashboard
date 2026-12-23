@@ -201,7 +201,8 @@ WX-12), so building, changing or deleting the baseline changes nothing visible.
    are still published (after a failed build step; behaviour after a job time-out has not been seen yet). Requests
    go to Copernicus one at a time; a rejected one is retried after 1, 5 and 15 minutes. The run stops when two tiles
    in a row are refused, or at once when the key, licence or request is refused; the build log gives the reason and
-   the time each request took. Finished points are kept in the Actions cache until their tile is published
+   the time each request took, plus the highest wind kept at each point (a value far above 25 m/s deserves a look: KNOWN_ISSUES
+   WX-13). Finished points are kept in the Actions cache until their tile is published
    (it drops entries unused for 7 days; they are then requested again). Do
    not start extra runs to go faster (KNOWN_ISSUES WX-11). Nothing is submitted after the 265-minute budget, nor while the
    account has another job, also one started by hand on the Copernicus website. It creates the
